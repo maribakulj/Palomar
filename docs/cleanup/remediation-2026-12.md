@@ -1,0 +1,129 @@
+# Plan de remédiation — audit du 2026-12-14
+
+- **Base** : [`audit-2026-12-14.md`](./audit-2026-12-14.md), une contre-expertise exécutée de l'audit ChatGPT à la révision `4532f33` (1 377 tests verts, 4 défauts reproduits malgré la suite verte).
+- **Branche** : `claude/determined-ramanujan-a0mo36`
+- **Statut** : en cours, exécuté par une boucle autonome.
+- **Langue** : ce plan et l'audit sont en français. Le code, les docstrings, les ADR et les messages de commit restent en anglais, selon la convention du dépôt.
+
+## Objectif
+
+Faire grandir Palomar **en profondeur de preuve**, sans nouvelle fonctionnalité de format. À la fin du plan, trois invariants transversaux sont **exécutables** :
+
+1. **Fidélité bidirectionnelle** : une conversion ne peut ni perdre, ni déplacer, ni inventer une assertion sans que l'audit le signale.
+2. **Coût linéaire** : l'export batch d'un corpus curé est linéaire dans sa taille.
+3. **Identifiants maîtrisés** : un identifiant d'entité est versionné, assez large, publiable sous une base IRI institutionnelle, et migrable.
+
+Ils s'ajoutent à la correction des défauts confirmés : la fusion de statuts non commutative et l'IR incohérente acceptée.
+
+## Règles de travail (pour chaque itération de la boucle)
+
+1. **Reprendre ici.** Lire ce fichier, prendre la **première ligne ⬜** du tableau d'avancement, et la passer en 🔄.
+2. **Test d'abord.** Le test qui prouve le défaut, ou la garantie, arrive dans le même diff que le correctif, et il doit avoir été vu **rouge** avant le correctif.
+3. **Porte de qualité, à chaque commit** :
+   - `clj-kondo --lint src test` à 0 erreur et 0 avertissement ;
+   - `cljfmt check src test` propre ;
+   - les namespaces de test touchés au vert.
+4. **Porte de phase.** En fin de phase (A, B, C, D, E), la suite complète `clojure -M:sandbox:test` doit être verte.
+5. **Un item = un commit** (parfois deux, si un ADR précède le code), poussé sur la branche. Le commit et le hachage sont reportés dans le tableau.
+6. **Jamais de modification silencieuse d'un ADR accepté.** On ajoute un nouvel ADR (`Amends`/`Supersedes`) et on met à jour l'index `docs/adr/README.md`.
+7. **Toute garantie nouvelle ou modifiée** donne une ligne dans `docs/guarantees.md`, reliée à ses tests nommés, et une entrée dans `CHANGELOG.md`.
+8. **Ne pas faire** :
+   - ouvrir une PR (sauf demande explicite) ;
+   - forcer un push ;
+   - changer un moteur ou un modèle par défaut ;
+   - ajouter une dépendance au **moteur** (une dépendance de test est permise si elle est justifiée ici) ;
+   - réécrire hors du périmètre de l'item.
+9. **Item bloqué** (réseau, décision humaine, données inaccessibles) : le marquer 🚫 avec la raison, puis passer au suivant.
+10. **Fin de la boucle** quand toutes les lignes sont ✅ ou 🚫. Alors : suite complète, mise à jour de ce fichier (statut « terminé ») et rapport final.
+
+**Environnement** (conteneur éphémère) : la CLI Clojure n'est pas installée d'office. Si `clojure` est absent :
+
+```bash
+curl -fsSL -o /tmp/li.sh https://github.com/clojure/brew-install/releases/latest/download/linux-install.sh
+bash /tmp/li.sh --prefix "$SCRATCH/clj"
+```
+
+Puis `export PATH=$SCRATCH/clj/bin:$PATH`. Toujours lancer avec `-M:sandbox:…`. `clj-kondo` et `cljfmt` sont dans `.claude/bin` (hook de session).
+
+## Décisions verrouillées
+
+| # | Sujet | Choix | Raison |
+|---|---|---|---|
+| 1 | Conflit de décisions dans `merge-status` | **Nouveau statut `:conflicted`**, élément maximal d'un treillis de statuts. La fusion devient un *join* : commutative, associative, idempotente. | Un arbitrage par l'ordre d'arrivée n'est pas une décision. Le conflit est absorbant, et seul un curateur le lève (par `supersede`). Il est hors vigueur et en attente : il n'est jamais exporté comme fait. Nouvel ADR 0064 (amende 0005 et 0027). |
+| 2 | Statut absent (`nil`) | **Normalisé en `:asserted`** à l'entrée du runtime et de l'IR. | Aujourd'hui, l'export traite `nil` comme un fait, mais `in-force?` non. Une seule définition. |
+| 3 | IR incohérente | **`record-consistent?` exigé** en lecture (`ir/read-records`) et en écriture (`ir/->edn-line`). | Le docstring le qualifie de « pire mode de défaillance ». Il ne doit pas passer la frontière de l'IR. |
+| 4 | Streaming et revendications d'identité | **Refus explicite.** `convert-stream` rejette une notice qui porte une revendication d'identité en vigueur, avec un message qui renvoie au batch. Pas de phase globale. | Le chemin est inatteignable aujourd'hui. Une interdiction testée vaut mieux qu'une équivalence implicite qui deviendrait fausse plus tard. |
+| 5 | Fidélité Turtle, TriG et JSON-LD | **La vue (triplets) est auditée une fois**, comme N-Triples. Chaque sérialiseur est prouvé par **aller-retour** avec **Apache Jena en dépendance de test seulement** (Maven Central). | Les trois cibles rendent le même ensemble `triples`. Le moteur garde ses 4 dépendances. Le parseur est indépendant de Palomar. |
+| 6 | Fidélité DC, MODS, MARC | **Ré-import de la sortie** par les importateurs de Palomar, puis comparaison **par famille de prédicat canonique**, et pas par chaîne. | Rend la permutation de rôles visible (R2). Ce n'est pas totalement indépendant, mais chaque importateur est déjà testé sur des fixtures réelles. |
+| 7 | Fidélité Linked Art | **Extracteur structurel indépendant** des chemins de rôle (`produced_by/carried_out_by`, `about`, `represents`, `made_of`, `classified_as`, `identified_by`), comparé à ce que la notice affirme. | Linked Art n'est pas rendu depuis `triples`. Son contexte JSON-LD est distant, donc pas d'expansion. |
+| 8 | Inventions | **Nouvelle classe `:invented`** dans le rapport de fidélité. C'est un triplet ou une valeur de la sortie qu'aucune assertion de la notice n'explique, les triplets structurels (types, nœuds d'appellation, etc.) étant déclarés explicitement. | C'est le sens sortie → source, aujourd'hui absent. |
+| 9 | Identifiants d'entités | **Schéma d'identifiants v2 : 128 bits (32 hex)**, sa version inscrite dans le manifeste. La clé canonique est conservée sur l'entité (`:key`), pour que toute migration future soit calculable. Commande `ids-map` (ancien → nouveau). | Les identifiants d'entités sont globaux. Une collision fusionne deux Œuvres en silence. Les identifiants d'assertion (portée locale à la notice) **restent en 64 bits**, ce qu'un ADR justifie. |
+| 10 | IRI publiables | **`:base-iri` / `--base-iri`** pour les entités mintées, en remplacement de `urn:palomar:ent:`. Le défaut est inchangé. | Rend la sortie publiable telle quelle pour un établissement. |
+| 11 | Provenance obligatoire | **Profil `PublishableAssertion`** (provenance requise pour un fait). À l'export, il produit un diagnostic `:export/unsourced-fact`, et `--require-provenance` en fait un refus. | Le contrat devient vérifiable sans casser les usages génériques de l'IR. |
+| 12 | Archéologie des docstrings | **Pas de réécriture globale** des 891 renvois. Une convention est écrite, et elle s'applique aux fichiers touchés par ce plan. | Une réécriture massive serait elle-même un risque. |
+| 13 | Données réseau et annotation humaine | **Hors boucle.** On livre le protocole et le harnais. L'exécution sur données externes revient à l'humain. | L'environnement n'a pas forcément accès au réseau, et un corpus annoté indépendamment est un travail humain. |
+
+## Avancement
+
+Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raison)
+
+### Phase A — Correctifs vérifiables
+
+| # | Item | Définition de « fait » | Statut | Commit |
+|---|---|---|---|---|
+| A0 | Publier l'audit et ce plan | `docs/cleanup/audit-2026-12-14.md` et ce fichier sont commités | ✅ | (ce commit) |
+| A1 | Export batch linéaire | `identity_check` indexe les notices par `:id` (plus de `filter` par notice). `clustering-input` / `batch-view` indexent les alignements par sujet et par cible (plus de `dates-of` en O(A)). Test : 20 000 notices curées passent `with-conflicts` sous un budget fixé (aujourd'hui ≈ 60 s ; cible < 10 s), et le rapport t(2N)/t(N) est < 3. Mesure avant/après dans `docs/eval/scale.md`. | ⬜ | |
+| A2 | Statuts : treillis et `:conflicted` | ADR 0064. `:conflicted` dans `Status`, dans les prédicats de `model`, dans la politique d'export (retenu comme en attente), dans les graphes de dataset et dans PROV. `merge-status` = join. `nil` normalisé en `:asserted` (décision 2). Propriété (test.check) : commutativité, associativité et idempotence sur tous les statuts. R1 et le cas `nil`+`:proposed` en tests unitaires. `curate/supersede` lève un conflit. | ⬜ | |
+| A3 | IR : cohérence exigée | `ir/read-records` et `ir/->edn-line` refusent une notice incohérente, avec un `explain-consistency` dans `ex-data`. Tests : lecture et écriture refusées pour un sujet pendant ; non-régression sur toutes les fixtures IR. | ⬜ | |
+| A4 | Streaming : refus des revendications d'identité | `convert-stream` lève une exception sur une notice WEMI qui porte une revendication d'identité en vigueur (décision 4). Test avec une notice fabriquée. | ⬜ | |
+| A5 | Textes périmés | `scale.md` (« no cross-record state », équivalence batch/stream), le docstring de `convert-stream`, `bibr-work-clustering.md` l. 93 (« bounded by the data, not by the model ») et la ligne 178 de `guarantees.md` disent la vérité, avec la portée exacte de l'équivalence. | ⬜ | |
+| A6 | Petits correctifs | `manifest/build-info` lit avec `edn/read-string`. | ⬜ | |
+| A✓ | Porte de phase A | Suite complète verte, lint et format propres | ⬜ | |
+
+### Phase B — Fidélité bidirectionnelle (le vrai P0)
+
+| # | Item | Définition de « fait » | Statut | Commit |
+|---|---|---|---|---|
+| B1 | Harnais de mutation des exportateurs | Helper de test qui enveloppe le `:render` d'une cible avec une mutation : permutation de rôles, déplacement d'un littéral vers un autre prédicat, perte d'une valeur, invention d'un triplet ou d'une valeur. Un test par couple (cible × mutation pertinente) **exige que l'audit le signale**. Les tests qui échouent encore sont listés ici, marqués comme attendus rouges jusqu'à B2-B5 (pas de skip silencieux : une table `expected-red` vidée item par item). | ⬜ | |
+| B2 | Famille N-Triples : prédicat et inventions | Littéraux contrôlés par `(sujet, prédicat, littéral)` et plus seulement par nœud. Classe `:invented` (décision 8), avec une liste déclarée de triplets structurels. Les mutations N-Triples, CRM, CRM-only et N-Quads de B1 passent au rouge détecté. | ⬜ | |
+| B3 | Turtle, TriG, JSON-LD | Audit de la vue par la même logique que B2 (plus de « unchecked »). Jena en dépendance de **test** (`deps.edn` :test, :dev, :test/junit, :coverage). Propriété d'aller-retour : `parse-jena(render(T)) = T` pour les trois sérialiseurs, sur des notices générées et sur des fixtures. | ⬜ | |
+| B4 | DC, MODS, MARC : ré-import | Sortie ré-importée, puis comparaison par famille de prédicat canonique (décision 6). R2 (auteur ↔ sujet en DC) est détecté. Mutations B1 détectées pour ces cibles. | ⬜ | |
+| B5 | Linked Art : extracteur structurel | Décision 7. Mutations B1 Linked Art détectées. Le benchmark YCBA ne régresse pas. | ⬜ | |
+| B6 | Rapport et contrat | `:invented` dans le rapport API/CLI et dans `format`. Garanties dans `guarantees.md`. ADR 0065 « fidelity is checked both ways ». Table `expected-red` vide. | ⬜ | |
+| B✓ | Porte de phase B | Suite complète verte | ⬜ | |
+
+### Phase C — Contrats publiables
+
+| # | Item | Définition de « fait » | Statut | Commit |
+|---|---|---|---|---|
+| C1 | `PublishableAssertion` | Schéma Malli. Diagnostic `:export/unsourced-fact` sur les cibles qui énoncent des faits. Option API `:require-provenance?` et CLI `--require-provenance` (refus, rien d'écrit). Tests : un plugin factice sans provenance → diagnostic, puis refus ; les fixtures réelles passent. | ⬜ | |
+| C2 | Base IRI institutionnelle | `:base-iri` / `--base-iri` appliqué aux entités mintées dans tous les écrivains RDF et en Linked Art. IRI validée. Défaut inchangé. Tests sur chaque cible. | ⬜ | |
+| C3 | Identifiants d'entités v2 | ADR 0066. Entités en 128 bits. `:key` conservée sur l'entité. Version du schéma dans le manifeste. Ancien schéma calculable (`mint-entity-id` v1). Commande `ids-map` sur deux IR ou sur une IR (v1 → v2), qui sort un TSV, et option pour des triplets `owl:sameAs`. Version de l'IR incrémentée si nécessaire, avec lecture de l'ancienne. Tests de migration : une décision de curation survit au changement de schéma. | ⬜ | |
+| C4 | Artefact installable | Alias `:build` (tools.build) → uberjar versionné, `palomar/build.edn` écrit, SHA-256 et SBOM minimal (dépendances résolues, en JSON CycloneDX). Job CI qui construit le jar et lance `java -jar` hors du checkout sur une fixture. Release : jar, checksums et SBOM attachés. Versions des outils figées en CI (clj-kondo 2024.11.14, cljfmt 0.13.0, CLI Clojure). | ⬜ | |
+| C✓ | Porte de phase C | Suite complète verte | ⬜ | |
+
+### Phase D — Passage à l'échelle et dette
+
+| # | Item | Définition de « fait » | Statut | Commit |
+|---|---|---|---|---|
+| D1 | Profil LIDO | Profil d'une notice LIDO (25 à 30 ms aujourd'hui) : premier poste identifié et documenté. Corrigé s'il est local. Mesure avant/après dans `scale.md`. | ⬜ | |
+| D2 | Grands groupes d'autorité | Coût de `identity-check` avec k agents sur une même autorité (paires en k²) : mesuré. Les dates sont testées en O(k log k) par bornes (naissance max, mort min). Les événements sont bornés et le reste documenté. | ⬜ | |
+| D3 | Convention de docstrings | Section dans `CONTRIBUTING.md` : une docstring au présent, sans renvoi d'audit ni de lot (ceux-ci vont dans l'ADR ou le CHANGELOG). Appliquée aux fichiers touchés par ce plan. | ⬜ | |
+| D4 | Politique de promotion des modèles | `docs/eval/model-promotion.md` : critères pour qu'un moteur ou un modèle devienne le défaut (test externe pré-enregistré, intervalles par grappes, monde ouvert, revue). **Aucun défaut modifié.** | ⬜ | |
+| D✓ | Porte de phase D | Suite complète verte | ⬜ | |
+
+### Phase E — Preuve scientifique (en partie hors boucle)
+
+| # | Item | Définition de « fait » | Statut | Commit |
+|---|---|---|---|---|
+| E1 | O5 en monde ouvert : protocole et harnais | Protocole pré-enregistré (pool élargi à un extrait massif d'autorités, distracteurs non choisis par le corpus). Harnais qui lit un index d'autorités local (`authority_index`). Test sur distracteurs synthétiques. **L'exécution sur données BnF est hors boucle** (🚫 si le réseau manque), avec la marche à suivre écrite. | ⬜ | |
+| E2 | Persistance des décisions aux réimports | ADR 0067 (amende 0063). Une décision porte une empreinte de revendication indépendante de l'ordinal de l'agent local (notice, contenu de l'occurrence, prédicat, cible). Au réimport, une annotation orpheline est **ré-ancrée** si exactement une revendication correspond, sinon elle est rapportée. Tests : champ inséré avant le premier 7XX (scénario B d'ADR 0063), homonyme ajouté après curation, notice corrigée. | ⬜ | |
+| E3 | Corpus annoté indépendamment | Hors boucle : travail humain. Livrer le gabarit d'annotation et le guide de désaccords. | ⬜ | |
+| E✓ | Porte finale | Suite complète verte. Ce fichier passe en « terminé ». Rapport final. | ⬜ | |
+
+## Hors périmètre, avec raison
+
+- **Épinglage des actions GitHub par SHA** : il faut lire d'autres dépôts, ce que l'accès GitHub de cette session interdit. C'est laissé au mainteneur.
+- **Réorganisation des namespaces** proposée par ChatGPT : cosmétique et coûteuse. Elle n'apporte aucune preuve.
+- **Phase globale d'identité en streaming** : sans besoin (décision 4).
+- **Nouveaux formats, LLM dans le noyau, changement des moteurs par défaut.**
