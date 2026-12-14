@@ -356,12 +356,14 @@
    (Städel). Not written as what a dimension measures (L4 review)."
   #{"dimensions" "dimension" "measurements" "maße" "masse" "abmessungen"})
 
+(defn- extent-key [rid extent] [(str rid) "extent" extent])
+
 (defn extent-node
   "The node of what a dimension of record `rid` measures, `extent` (the frame,
    the sheet): a type of its own, minted apart from the record's types named
    by a label only, which the CIDOC CRM view and Linked Art both name (L4)."
   [rid extent]
-  (model/mint-entity-id :crm/E55_Type [(str rid) "extent" extent]))
+  (model/mint-entity-id :crm/E55_Type (extent-key rid extent)))
 
 (defn number-value
   "The measurement `s` as a decimal number with a dot, or nil when it is none:
@@ -981,21 +983,27 @@
         propose (fn [s p v a rule conf]
                   {:kind :assertion :value (model/assertion {:subject s :predicate p :value v :status :proposed :confidence conf
                                                              :provenance (model/provenance (assoc (prov a) :rule rule))})})
-        entity (fn [id kind & [iri]] {:kind :entity :value (model/entity (cond-> {:id id :kind kind :provenance (model/provenance (prov nil))}
-                                                                           iri (assoc :iri iri)))})
+        ;; every id this runner mints, with what it was minted from, so that
+        ;; its entity keeps its key (ADR 0066)
+        minted (volatile! {})
+        mint   (fn [kind key] (let [id (model/mint-entity-id kind key)] (vswap! minted assoc id [kind key]) id))
+        entity (fn [id kind & [iri]] (let [[mk key] (get @minted id)]
+                                       {:kind :entity :value (model/entity (cond-> {:id id :kind kind :provenance (model/provenance (prov nil))}
+                                                                             key (assoc :key key :mint-kind mk)
+                                                                             iri (assoc :iri iri)))}))
         ;; a human-made object only when the record says it was made; else
         ;; a physical object, and that is reported (post-audit 5, G4)
         made?  (human-made? record)
         okind  (if made? :crm/E22_Human-Made_Object :crm/E19_Physical_Object)
         ;; its id is the record's, whatever its class: an E19 enriched into an
         ;; E22 is the same node, its type alone changes (post-audit 6, H1)
-        obj    (model/mint-entity-id :lido/object [(str rid)])
+        obj    (mint :lido/object [(str rid)])
         unsaid (fn [p msg] (for [a (of p)]
                              {:kind :diagnostic
                               :value (dx/loss (cond-> {:category :dropped :subject rid :edge :projection :source-field p :message msg}
                                                 (fields a) (assoc :value (fields a))))}))
         typed  (fn [s p kind a {:keys [uri label]}]
-                 (let [t (model/mint-entity-id kind (if uri uri [(str rid) label]))]
+                 (let [t (mint kind (if uri uri [(str rid) label]))]
                    (concat [(entity t kind uri) (claim s p (model/reference t) a)]
                            (when label [(claim t :crm/P190_has_symbolic_content label a)]))))
         events (into {} (for [a (of :lido/event) :let [f (fields a)]] [(:index f) [f a]]))
@@ -1013,13 +1021,13 @@
      (for [a (of :lido/title)] (claim obj :crm/P190_has_symbolic_content (:value a) a))
      (mapcat #(typed obj :crm/P2_has_type :crm/E55_Type % (fields %)) (of :lido/work-type-concept))
      (mapcat #(typed obj :crm/P2_has_type :crm/E55_Type % (fields %)) (of :lido/classification-concept))
-     (mapcat (fn [a] (let [i (model/mint-entity-id :crm/E42_Identifier [(str rid) (:value a)])]
+     (mapcat (fn [a] (let [i (mint :crm/E42_Identifier [(str rid) (:value a)])]
                        [(entity i :crm/E42_Identifier) (claim obj :crm/P1_is_identified_by (model/reference i) a)
                         (claim i :crm/P190_has_symbolic_content (:value a) a)]))
              (of :lido/inventory-number))
      (mapcat (fn [a]
                (let [{:keys [type value unit extent]} (fields a)
-                     d (model/mint-entity-id :crm/E54_Dimension [(str rid) (str (some-> (model/evidence-of a) first :selector :value))])]
+                     d (mint :crm/E54_Dimension [(str rid) (str (some-> (model/evidence-of a) first :selector :value))])]
                  ;; P90 takes a number (E60); a value that is none is said as text
                  (if-let [n (number-value value)]
                    (concat [(entity d :crm/E54_Dimension) (claim obj :crm/P43_has_dimension (model/reference d) a)
@@ -1029,7 +1037,7 @@
                            ;; what is measured, the frame, the sheet: a type of the dimension
                            ;; too, a node of its own, apart from the label-only types (L4 review)
                            (when extent
-                             (let [t (extent-node rid extent)]
+                             (let [t (mint :crm/E55_Type (extent-key rid extent))]
                                [(entity t :crm/E55_Type) (claim d :crm/P2_has_type (model/reference t) a)
                                 (claim t :crm/P190_has_symbolic_content extent a)])))
                    [(claim obj :crm/P3_has_note (str/join " " (remove nil? [(some-> extent (str ":")) (some-> type (str ":")) value unit])) a)])))
@@ -1068,8 +1076,8 @@
                            (cond prior?    [:crm/E7_Activity nil]
                                  activity? [:crm/E7_Activity :crm/P12i_was_present_at]
                                  :else     [:crm/E5_Event :crm/P12i_was_present_at]))
-              e  (model/mint-entity-id kind [(str rid) n])
-              ts (model/mint-entity-id :crm/E52_Time-Span [(str rid) n])]
+              e  (mint kind [(str rid) n])
+              ts (mint :crm/E52_Time-Span [(str rid) n])]
           (concat
            [(entity e kind)]
            (when via [(claim obj via (model/reference e) a)])
@@ -1078,13 +1086,13 @@
                :value (dx/loss {:category :under-specified :subject rid :edge :projection :source-field :lido/event :aspect :relation :value f
                                 :message "an event that precedes the object (its commissioning, its planning): the object was not present at it, and no fact links them"})}])
            (when (= "design" (:kind f))
-             (let [d     (model/mint-entity-id :crm/E29_Design_or_Procedure [(str rid) n])
+             (let [d     (mint :crm/E29_Design_or_Procedure [(str rid) n])
                    prods (keep (fn [[pn [pf]]] (when (= "production" (:kind pf)) pn)) events)]
                (concat [(entity d :crm/E29_Design_or_Procedure) (claim e :crm/P94_has_created (model/reference d) a)]
                        ;; LIDO links no event to another: that a production
                        ;; used this design is a guess, one per production
                        (for [pn prods]
-                         (propose (model/mint-entity-id :crm/E12_Production [(str rid) pn]) :crm/P33_used_specific_technique (model/reference d) a
+                         (propose (mint :crm/E12_Production [(str rid) pn]) :crm/P33_used_specific_technique (model/reference d) a
                                   ;; below any promotion threshold: a guess,
                                   ;; however few the productions (I1 review)
                                   :rule.lido/design-used-by-production (/ 0.5 (count prods))))
@@ -1134,7 +1142,7 @@
       (sort-by (comp event-order key) events))
      (for [a (of :lido/materials) :when (production-event? events mkeys (event-key a))] (claim obj :crm/P3_has_note (:value a) a))
      (mapcat (fn [a] (let [{:keys [name uri]} (fields a)
-                           g (model/mint-entity-id :crm/E74_Group (or uri [(str rid) name]))]
+                           g (mint :crm/E74_Group (or uri [(str rid) name]))]
                        [(entity g :crm/E74_Group uri)
                         (claim obj (if (:former (fields a)) :crm/P49_has_former_or_current_keeper :crm/P50_has_current_keeper) (model/reference g) a)
                         (claim g :crm/P190_has_symbolic_content name a)]))
@@ -1174,7 +1182,7 @@
                 (unsaid :lido/subject-person "a person depicted by an object not said to be human-made: P62_depicts takes an E24, not projected")
                 (unsaid :lido/subject-place "a place depicted by an object not said to be human-made: P62_depicts takes an E24, not projected"))))
      (mapcat (fn [a] (let [{:keys [url]} (fields a)
-                           v (model/mint-entity-id :crm/E36_Visual_Item url)]
+                           v (mint :crm/E36_Visual_Item url)]
                        [(entity v :crm/E36_Visual_Item url) (claim obj :crm/P138i_has_representation (model/reference v) a)]))
              (of :lido/resource))
      (mapcat #(typed obj :crm/P104_is_subject_to :crm/E30_Right % (fields %)) (of :lido/rights-work-type))

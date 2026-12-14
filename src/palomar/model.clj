@@ -155,6 +155,13 @@
    ;; \"family\", or the authority's own term): on a `:reconcile/authority`
    ;; entity, what the export of an identity claim checks (ADR 0061).
    [:entity-type {:optional true} :string]
+   ;; Optional input the id was minted from, `[kind key]` (`mint-entity-id`'s
+   ;; arguments: the kind minted under, which a projection may later refine,
+   ;; and the canonical key, a string or a vector of parts). Kept so that the
+   ;; id can be computed again under another scheme (ADR 0066); absent on an
+   ;; entity whose id was not minted from a key (an IRI kept as is, an id read
+   ;; from an older document).
+   [:key {:optional true} [:tuple :keyword [:or [:string {:min 1}] [:vector {:min 1} :any]]]]
    [:provenance {:optional true} Provenance]])
 
 ;; ---------------------------------------------------------------------------
@@ -293,6 +300,14 @@
                 (pr-str (canonical x)))
               n))
 
+(def assertion-id-hex
+  "The hex digits of an assertion id's digest: 16, 64 bits. An assertion id
+   is matched within one record (its curation decisions, its duplicates),
+   where 64 bits keep a collision out of reach; across records it only names
+   a statement in a PROV export (a collision among 10⁷ statements: ~3·10⁻⁶).
+   Widening it would rewrite every decision's `:about` (ADR 0066)."
+  16)
+
 (defn assertion-id
   "The content-derived id of assertion `a`: `:asr/h<16 hex>` over its canonical
    subject, predicate and value (ADR 0027). Status, confidence and provenance are
@@ -301,7 +316,7 @@
    assertion; recompute it. The `h` keeps the name from starting with a digit,
    which no EDN reader would read back (ADR 0034)."
   [a]
-  (keyword "asr" (str "h" (content-digest [(:subject a) (:predicate a) (:value a)] 16))))
+  (keyword "asr" (str "h" (content-digest [(:subject a) (:predicate a) (:value a)] assertion-id-hex))))
 
 (defn encode-name
   "`s` as a keyword-name segment that reads back as EDN and decodes back
@@ -339,10 +354,33 @@
   (binding [*print-namespace-maps* false *print-length* nil *print-level* nil]
     (pr-str (vec parts))))
 
+(def entity-id-scheme
+  "The entity id scheme `mint-entity-id` mints (ADR 0066): 2, a 128-bit digest
+   (32 hex digits). Scheme 1, a 64-bit digest (16 hex), is the first half of
+   the digest of the same input: `mint-entity-id-v1` still computes it, so a
+   document written under scheme 1 can be mapped onto scheme 2
+   (`palomar.ids`)."
+  2)
+
+(def entity-id-hex
+  "The hex digits of an entity id's digest, by scheme."
+  {1 16 2 32})
+
+(defn- mint-entity-id*
+  [scheme kind key]
+  (when-not (keyword? kind)
+    (throw (ex-info "mint-entity-id requires a keyword kind" {:kind kind})))
+  (when-not (or (and (string? key) (seq key) (not (str/starts-with? key "[")))
+                (and (vector? key) (seq key)))
+    (throw (ex-info "mint-entity-id requires a non-empty string key not starting with [, or a vector of parts"
+                    {:key key})))
+  (keyword "ent" (str (name kind) "." (sha256-hex (pr-str [kind (if (vector? key) (tuple-key key) key)])
+                                                  (entity-id-hex scheme)))))
+
 (defn mint-entity-id
   "Construct a content-based identifier for a synthesized entity. Returns a
    keyword in the `:ent` namespace whose name is the entity `kind` followed by a
-   stable 64-bit hash of the canonical key — see ADR 0016 / 0017.
+   stable 128-bit hash of the canonical key — see ADR 0016 / 0017 / 0066.
 
    Unlike `mint-fragment-id` (which encodes a source locator), an entity id is a
    pure function of *content*: `kind` plus an opaque, plugin-supplied canonical
@@ -350,32 +388,59 @@
    of parts, encoded by `tuple-key`; a string key may not start with `[`, so
    the two forms never meet. Two records that imply the same entity therefore mint the same
    id independently — no shared state — and collapse by id at merge (ADR 0008).
-   The core does not interpret `kind` or `key`; it only hashes them.
+   The core does not interpret `kind` or `key`; it only hashes them. The entity
+   keeps its key (`entity`'s `:key`), so that its id can be computed again
+   under another scheme.
 
    Example:
 
      (mint-entity-id :lrmoo/work [\"flaubert\" \"madame bovary\"])
-     ;; => :ent/work.<16 hex chars>
+     ;; => :ent/work.<32 hex chars>
 
    `kind` must be a keyword; `key` a non-empty string or a non-empty vector.
 
-   Collision policy (audit S36). The hash is the first 64 bits of SHA-256, and
-   the kind is part of both the hashed input and the id, so ids collide only
-   between two keys of one kind. For n entities of a kind the chance of any
-   collision is about n²/2⁶⁵: ~3·10⁻⁶ for 10⁷, ~3·10⁻² for 10⁹. The key is not
-   stored on the entity, so a collision cannot be detected afterwards from the
-   id alone; the runtime does flag the detectable case, one id with two
-   different `:iri`s (`:entity-id-collision`). A corpus approaching 10⁹
-   entities of one kind should widen the digest, which changes every id (a
-   migration, not a silent switch)."
+   Collision policy (audit S36, ADR 0066). The hash is the first 128 bits of
+   SHA-256, and the kind is part of both the hashed input and the id, so ids
+   collide only between two keys of one kind. For n entities of a kind the
+   chance of any collision is about n²/2¹²⁹: ~10⁻²⁰ for 10⁹. Scheme 1 (64 bits,
+   `mint-entity-id-v1`) gave ~3·10⁻² for 10⁹: one silent merge of two Works in
+   a large union catalogue was a real risk. The runtime still flags the
+   detectable case, one id with two different `:iri`s or two different `:key`s
+   (`:entity-id-collision`)."
   [kind key]
-  (when-not (keyword? kind)
-    (throw (ex-info "mint-entity-id requires a keyword kind" {:kind kind})))
-  (when-not (or (and (string? key) (seq key) (not (str/starts-with? key "[")))
-                (and (vector? key) (seq key)))
-    (throw (ex-info "mint-entity-id requires a non-empty string key not starting with [, or a vector of parts"
-                    {:key key})))
-  (keyword "ent" (str (name kind) "." (sha256-hex (pr-str [kind (if (vector? key) (tuple-key key) key)]) 16))))
+  (mint-entity-id* entity-id-scheme kind key))
+
+(defn mint-entity-id-v1
+  "The id `mint-entity-id` minted under scheme 1 (64 bits, 16 hex digits), for
+   mapping a document written then onto the current scheme (ADR 0066)."
+  [kind key]
+  (mint-entity-id* 1 kind key))
+
+(defn minted-entity-id?
+  "True if `id` has the shape of a minted entity id under `scheme`: an `:ent`
+   keyword whose name ends in `.` and the scheme's hex digits."
+  [scheme id]
+  (and (keyword? id) (= "ent" (namespace id))
+       (boolean (re-matches (re-pattern (str ".+\\.[0-9a-f]{" (entity-id-hex scheme) "}")) (name id)))))
+
+(defn remint
+  "The id of entity `e` computed again from its `:key` under `scheme` (default
+   the current one), or nil when it has none (ADR 0066)."
+  ([e] (remint entity-id-scheme e))
+  ([scheme e]
+   (when-let [[kind key] (:key e)]
+     (mint-entity-id* scheme kind key))))
+
+(defn entity-id-v1
+  "Scheme 2 entity id `id` cut to scheme 1's width: the same kind, the first
+   16 hex digits of its digest. That is the entity's scheme 1 id when its key
+   names no other entity (a key holding an id holds the scheme's own:
+   `palomar.ids` computes those from `:key`, ADR 0066). nil for an id that is
+   not a scheme 2 minted id."
+  [id]
+  (when (minted-entity-id? 2 id)
+    (let [n (name id)]
+      (keyword "ent" (subs n 0 (- (count n) 16))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Value
@@ -618,13 +683,16 @@
     raw     (assoc :raw raw)))
 
 (defn entity
-  "Construct a synthesized Entity. Required: :id, :kind. :iri and :provenance
-   optional. `id` is normally produced by `mint-entity-id`; `:kind` is a plugin
-   keyword (e.g. :lrmoo/work); `:iri` is the external authority IRI when known.
-   See ADR 0017."
-  [{:keys [id kind iri entity-type provenance]}]
+  "Construct a synthesized Entity. Required: :id, :kind. :iri, :key and
+   :provenance optional. `id` is normally produced by `mint-entity-id`; `:kind`
+   is a plugin keyword (e.g. :lrmoo/work); `:iri` is the external authority IRI
+   when known. `:key` is the canonical key `id` was minted from, under
+   `:mint-kind` (default `:kind`): the entity keeps them as `[mint-kind key]`,
+   so that `remint` computes its id again (ADR 0066). See ADR 0017."
+  [{:keys [id kind iri entity-type key mint-kind provenance]}]
   (cond-> {:id id :kind kind}
     iri        (assoc :iri iri)
+    key        (assoc :key [(or mint-kind kind) key])
     entity-type (assoc :entity-type entity-type)
     provenance (assoc :provenance provenance)))
 

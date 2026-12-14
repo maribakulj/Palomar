@@ -29,8 +29,8 @@ decision from being read as shipped code (an audit honesty rule).
 | [0013](./0013-lrmoo-rich-pivot.md) | LRMoo as the rich pivot vocabulary, via a derived typed view | Accepted (partially implemented — see ADR) |
 | [0014](./0014-runtime-entity-minting.md) | Runtime entity minting (amends 0011) | Accepted |
 | [0015](./0015-loss-model.md) | Loss model: unit, edges, categories, metric | Accepted (partially implemented — see ADR; extended by 0024 and 0033) |
-| [0016](./0016-wemi-derivation.md) | WEMI derivation under LRMoo: synthesizing entities, identity, and reconciliation | Accepted (partially implemented; scale layer in 0018) |
-| [0017](./0017-entity-representation.md) | Synthesized entity representation (entities on records) | Accepted |
+| [0016](./0016-wemi-derivation.md) | WEMI derivation under LRMoo: synthesizing entities, identity, and reconciliation | Accepted (partially implemented; scale layer in 0018; id width amended by 0066) |
+| [0017](./0017-entity-representation.md) | Synthesized entity representation (entities on records) | Accepted (`:key` added by 0066) |
 | [0018](./0018-entity-resolution-at-scale.md) | Entity resolution at scale: reconcile-to-authority, equivalence as assertion, revisability | Accepted (partially implemented — see ADR; §2 amended by 0032) |
 | [0019](./0019-conversion-directionality.md) | Conversion directionality: spokes bidirectional, hub a target, CRM→LRM a downcast | Accepted (partially implemented — see ADR; partially superseded by 0022) |
 | [0020](./0020-single-pass-and-retire-project-phase.md) | Single pass per phase; retire the `:project` phase and `:cycles` | Accepted |
@@ -47,7 +47,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0031](./0031-source-evidence.md) | Every value keeps where it was read in its source | Accepted |
 | [0032](./0032-graded-alignments.md) | Alignments are graded SKOS mapping claims, never owl:sameAs | Accepted |
 | [0033](./0033-loss-taxonomy-and-relation-fidelity.md) | Loss aspects, a projection edge, and relation fidelity | Accepted (extended by 0065) |
-| [0034](./0034-library-api-and-edn-ir.md) | A stable library API and the pivot as an EDN file | Accepted |
+| [0034](./0034-library-api-and-edn-ir.md) | A stable library API and the pivot as an EDN file | Accepted (IR version 2 by 0066) |
 | [0035](./0035-construct-templates.md) | Graph templates in the rule language: construct, mint, optional, not | Accepted |
 | [0036](./0036-publication-events.md) | Publication and production events | Accepted |
 | [0037](./0037-oai-pmh-and-dcmi-terms.md) | OAI-PMH responses and DCMI Terms | Accepted |
@@ -79,6 +79,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0063](./0063-occurrence-local-agent-identity.md) | The occurrence, the local agent and the identity; a pseudonym is a relation between two identities | Accepted |
 | [0064](./0064-merging-statuses-is-a-join.md) | Merging statuses is a join; two decisions that disagree are a conflict | Accepted |
 | [0065](./0065-fidelity-is-checked-both-ways.md) | Fidelity is checked both ways | Accepted |
+| [0066](./0066-entity-ids-scheme-2.md) | Entity ids, scheme 2: 128 bits, a kept key, a map between schemes | Accepted |
 
 ## Template
 

@@ -16,6 +16,7 @@
      palomar authorities index <dump> --out <index> [--built YYYY-MM-DD]
      palomar apply-repairs <input-file> --from <fmt> [--policy <p>] [--to <fmt>] [--by <curator>] [--record-id <id>]
      palomar conformance   <input-file> --from <fmt> --profile <p> [--policy <p>] [--record-id <id>]
+     palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]
      palomar formats
      palomar ir-schema
      palomar --help
@@ -56,10 +57,12 @@
             [palomar.diagnostics :as dx]
             [palomar.fidelity :as fidelity]
             [palomar.authority-index :as index]
+            [palomar.ids :as ids]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
             [palomar.manifest :as manifest]
             [palomar.paths :as paths]
+            [palomar.plugins.lrmoo.export :as export]
             [palomar.reconciliation :as reconciliation]
             [palomar.validate :as validate]))
 
@@ -74,6 +77,7 @@
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
     "  palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
+    "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
     "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
     "                        [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
@@ -129,6 +133,9 @@
     "report writes the X→Y loss report to stdout (no document; --format edn|json for the raw map);"
     "audit writes the X→Y fidelity audit to stdout, both ways (lost, invented; ADR 0065):"
     "  exit 0 faithful, 1 flagged, 3 when the output could not be read back (--format edn|json for the raw map);"
+    "ids-map writes the map of entity ids between schemes (ADR 0066) to stdout, as TSV: of one IR document's ids"
+    "  onto scheme 1, or of an old (scheme 1) document's ids onto a re-import's; --same-as as owl:sameAs N-Triples,"
+    "  --migrate as the old document moved onto the new ids, its curation decisions with it (exit 1 if any id is unmapped);"
     "inspect writes what the source parses to (the canonical floor + minted entities) to stdout;"
     "reconcile writes the cross-record agent reconciliation (by authority id, then the engine's decisions) to stdout;"
     "reconcile explain writes why one mention was decided so; reconcile clusters, the mentions grouped into persons;"
@@ -152,6 +159,8 @@
           (#{"--with-proposals"} a) (recur (rest as) (assoc-in m [:flags "with-proposals"] true)) ; boolean
           (#{"--fail-on-invalid"} a) (recur (rest as) (assoc-in m [:flags "fail-on-invalid"] true)) ; boolean
           (#{"--require-provenance"} a) (recur (rest as) (assoc-in m [:flags "require-provenance"] true)) ; boolean
+          (#{"--same-as"} a)        (recur (rest as) (assoc-in m [:flags "same-as"] true)) ; boolean
+          (#{"--migrate"} a)        (recur (rest as) (assoc-in m [:flags "migrate"] true)) ; boolean
           (str/starts-with? a "--") (recur (drop 2 as) (assoc-in m [:flags (subs a 2)] (second as)))
           (:command m)              (recur (rest as) (update m :positional (fnil conj []) a))
           :else                     (recur (rest as) (assoc m :command a)))))))
@@ -669,6 +678,40 @@
                          "text" (str (fidelity/format-audit a) "\n"))
                  :err  ""})))))
 
+(defn- do-ids-map
+  "The map of entity ids between schemes (ADR 0066, `palomar.ids`): of one IR
+   document's ids onto scheme 1, or, given two, of the first (scheme 1)
+   document's onto the second's (a re-import under scheme 2). TSV by default;
+   `--same-as` writes `owl:sameAs` N-Triples (under `--base-iri`); `--migrate`
+   writes the first document moved onto the new ids, its curation decisions
+   with it. Exit 1 when an old id maps to nothing, after the output; 2 on a
+   usage error."
+  [flags [old new :as positional]]
+  (let [same-as? (get flags "same-as")
+        migrate? (get flags "migrate")
+        base     (get flags "base-iri")]
+    (cond
+      (or (nil? old) (< 2 (count positional)))
+      {:exit 2 :out "" :err (str "ids-map needs one or two IR files\n\n" usage)}
+      (and same-as? migrate?)
+      {:exit 2 :out "" :err "ids-map: --same-as and --migrate are exclusive"}
+      (and migrate? (nil? new))
+      {:exit 2 :out "" :err "ids-map --migrate needs the new IR file the ids are mapped onto"}
+      (and base (not same-as?))
+      {:exit 2 :out "" :err "ids-map: --base-iri goes with --same-as"}
+      (some-> base export/base-iri-problem)
+      {:exit 2 :out "" :err (str "--base-iri " (pr-str base) " cannot prefix an IRI: " (export/base-iri-problem base))}
+      :else
+      (guard #(let [olds (ir/read-records (slurp old))
+                    news (some-> new slurp ir/read-records)
+                    m    (if news (ids/ids-map olds news) (ids/ids-map olds))]
+                {:exit (if (seq (:unmapped m)) 1 0)
+                 :out  (cond
+                         same-as? (ids/->same-as (:pairs m) base)
+                         migrate? (ir/->edn (ids/migrate olds (:pairs m) news))
+                         :else    (ids/->tsv (:pairs m)))
+                 :err  (str (ids/summary m) "\n")})))))
+
 (defn- canon-floor
   "The record's own `:canon/*` string assertions, grouped by predicate."
   [record]
@@ -962,6 +1005,8 @@
    "validate"      {:roles input-only :run (fn [flags positional] (do-validate flags (first positional)))}
    "report"        {:roles input-only :run (fn [flags positional] (do-report flags (first positional)))}
    "audit"         {:roles input-only :run (fn [flags positional] (do-audit flags (first positional)))}
+   "ids-map"       {:roles (fn [_ [old new]] {:reads [["the IR file" old] ["the new IR file" new]] :writes []})
+                    :run   (fn [flags positional] (do-ids-map flags positional))}
    "inspect"       {:roles input-only :run (fn [flags positional] (do-inspect flags (first positional)))}
    "reconcile"     {:roles (fn [{:strs [authorities model manifest]} positional]
                              (let [[sub input] (reconcile-args positional)]

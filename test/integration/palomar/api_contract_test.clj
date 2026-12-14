@@ -127,7 +127,7 @@
                 [:records :transitions :summary]))
     (is (contains? (api/source-formats) :edn))
     (is (contains? (api/target-formats) :edn))
-    (is (= 1 api/ir-version))))
+    (is (= 2 api/ir-version))))
 
 (defn- well-formed? [^String s]
   (try (.parse (.newDocumentBuilder (doto (javax.xml.parsers.DocumentBuilderFactory/newInstance) (.setNamespaceAware true)))

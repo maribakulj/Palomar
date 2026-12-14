@@ -214,14 +214,19 @@
 
 (def all-rules (into actor-rules subject-rules))
 
+(defn agent-key
+  "The key `agent-node` mints an actor of record `rid` from."
+  [rid {:keys [uri event position]}]
+  [(or uri (str rid "|" event "|" position))])
+
 (defn agent-node
   "The node the rules make of an actor of record `rid`: its authority URI's,
    else its occurrence's (the record, the event, its position there), of the
    class its type names. What Linked Art references it by, so that both
    views name one node (post-audit 8, K5)."
-  [rid {:keys [uri event position type]}]
+  [rid {:keys [type] :as actor}]
   (model/mint-entity-id (rules/lookup-value :lido/actor-classes (or type ""))
-                        [(or uri (str rid "|" event "|" position))]))
+                        (agent-key rid actor)))
 
 (defn concept-node
   "The node the rules make of a subject concept of record `rid`."

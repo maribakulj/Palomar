@@ -180,9 +180,10 @@
                                  (lido-actors record))
                    nodes (distinct (for [f fs]
                                      {:id   (lido-rules/agent-node (:id record) f)
-                                      :kind (rules/lookup-value :lido/actor-classes (or (:type f) ""))}))]
+                                      :kind (rules/lookup-value :lido/actor-classes (or (:type f) ""))
+                                      :key  (lido-rules/agent-key (:id record) f)}))]
                (when (= 1 (count nodes)) (first nodes)))
-    :eac-cpf {:id (eac/agent-node record) :kind (eac/agent-class record)}
+    :eac-cpf {:id (eac/agent-node record) :kind (eac/agent-class record) :key (eac/agent-key record)}
     (:local (resolve-local record nm opts))))
 
 (defn resolve-local
@@ -206,8 +207,8 @@
                      (= 1 (count agents))       (first agents)
                      (and (empty? agents) (= 1 (count os))) (first os))]
     (cond
-      one                    {:local {:id (model/mint-entity-id k (::key one)) :kind k}}
-      (and (empty? os) n)    {:local {:id (model/mint-entity-id k [(:id record) nm]) :kind k}}
+      one                    {:local {:id (model/mint-entity-id k (::key one)) :kind k :key (::key one)}}
+      (and (empty? os) n)    {:local {:id (model/mint-entity-id k [(:id record) nm]) :kind k :key [(:id record) nm]}}
       (nil? n)               {:reason :no-name}
       :else                  {:reason :several-occurrences})))
 
@@ -651,6 +652,14 @@
     (:lido :eac-cpf) (raw-mentions record)
     (mapv #(assoc % :local (model/mint-entity-id (node-class (:kind %) nil) (::key %)))
           (local-key (raw-mentions record)))))
+
+(defn local-keys
+  "`{local-agent-id key}`: the key each local agent of `record` is minted from
+   (`model/mint-entity-id`, under its node class), so that its entity keeps it
+   (ADR 0066). A LIDO or EAC-CPF agent is the projection's node, which keeps
+   its own."
+  [record]
+  (into {} (keep (fn [o] (when-let [k (::key o)] [(:local o) k]))) (occurrences record)))
 
 (defn mentions
   "The agent mentions of `record`, one per occurrence, in document order

@@ -191,6 +191,7 @@
                           [k (if (bnode? k) (model/mint-entity-id kind [rid k]) k)]))
         ents   (for [[k kind] typed]
                  (model/entity (cond-> {:id (id-of k) :kind kind :provenance prov}
+                                 (bnode? k)       (assoc :key [rid k])
                                  (not (bnode? k)) (assoc :iri k))))
         rels   (concat
                 (for [[from pred to] relations]

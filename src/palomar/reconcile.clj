@@ -565,10 +565,10 @@
    Person; a LIDO actor's the rules' node. Nil when the record cannot tell
    which actor of that name it is."
   [r nm p]
-  (when-let [{:keys [id kind]} (mentions/local-agent r nm {:kind        (get-in p [:mention :kind])
-                                                           :entity-type (:entity-type p)
-                                                           :mention     (get-in p [:mention :id])})]
-    (model/entity {:id id :kind kind})))
+  (when-let [{:keys [id kind key]} (mentions/local-agent r nm {:kind        (get-in p [:mention :kind])
+                                                               :entity-type (:entity-type p)
+                                                               :mention     (get-in p [:mention :id])})]
+    (model/entity {:id id :kind kind :key key})))
 
 (defn- evidence-bindings
   "A proposal's evidence as the bindings of its mapping's provenance: the
@@ -685,7 +685,7 @@
                   ;; the authority as the alignment's target only: not an E21,
                   ;; since a proposal must not make an identified person
                   auth  (model/entity (cond-> {:id (model/mint-entity-id :reconcile/authority authority-id)
-                                               :kind :reconcile/authority :iri authority-id}
+                                               :kind :reconcile/authority :iri authority-id :key authority-id}
                                         ;; the type the authority states, which the export checks (ADR 0061)
                                         (string? (:entity-type p)) (assoc :entity-type (:entity-type p))))
                   prov  (model/provenance {:pass :infer :rule :reconcile/propose-agent-link :derivation [rid]})
@@ -766,7 +766,7 @@
     (if (some #(= id (model/assertion-id %)) (:assertions r)) r (update r :assertions (fnil conj []) a))))
 
 (defn- authority-entity [iri entity-type]
-  (model/entity (cond-> {:id (model/mint-entity-id :reconcile/authority iri) :kind :reconcile/authority :iri iri}
+  (model/entity (cond-> {:id (model/mint-entity-id :reconcile/authority iri) :kind :reconcile/authority :iri iri :key iri}
                   (string? entity-type) (assoc :entity-type entity-type))))
 
 (defn- retract-legacy
@@ -936,7 +936,7 @@
                                          (let [r1 (cond
                                                     held record
                                                     :else (-> record
-                                                              (add-entity (model/entity {:id (:id local) :kind (:kind local)}))
+                                                              (add-entity (model/entity (select-keys local [:id :kind :key])))
                                                               (add-entity auth)
                                                               (add-claim (model/assertion {:subject (:id local) :predicate :crm/P190_has_symbolic_content
                                                                                            :value name :status :asserted :provenance prov}))

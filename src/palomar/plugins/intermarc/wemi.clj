@@ -34,11 +34,12 @@
   (->> (:assertions record) (filter #(= pred (:predicate %))) first :value))
 
 (defn- entity-prod
-  "An `:entity` production. `iri` (optional) is the external authority IRI."
-  ([id kind prov] (entity-prod id kind prov nil))
-  ([id kind prov iri]
+  "An `:entity` production of the entity minted from `key`. `iri` (optional) is
+   the external authority IRI."
+  ([id kind key prov] (entity-prod id kind key prov nil))
+  ([id kind key prov iri]
    {:kind  :entity
-    :value (model/entity (cond-> {:id id :kind kind :provenance prov}
+    :value (model/entity (cond-> {:id id :kind kind :key key :provenance prov}
                            iri (assoc :iri iri)))}))
 
 (defn- ark-iri
@@ -72,24 +73,24 @@
   [record]
   (let [rid   (:id record)
         prov  (model/provenance {:pass :infer :rule :rule.intermarc/derive-wemi :derivation [rid]})
-        manif (model/mint-entity-id :lrmoo/F3_Manifestation [(str rid)])
+        mkey  [(str rid)]
+        manif (model/mint-entity-id :lrmoo/F3_Manifestation mkey)
         miri  (ark-iri record)
         x3    (field record :intermarc/f145_3)
         m245  (field record :intermarc/f245_a)]
-    (cond-> [(entity-prod manif :lrmoo/F3_Manifestation prov miri)]
+    (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov miri)]
       m245 (conj (assert-prod manif :lrmoo/R33_has_string m245 prov :asserted))
       x3   (into (let [expr (model/mint-entity-id :lrmoo/F2_Expression x3)
                        ttl  (field record :intermarc/f145_a)
                        a3   (field record :intermarc/f100_3)
                        auth (or a3 (field record :intermarc/f100_a))
                        wst  (if a3 :asserted :proposed)   ; authority-backed creator?
-                       work (when (and auth ttl)
-                              (model/mint-entity-id :lrmoo/F1_Work
-                                                    [auth (text/norm ttl)]))]
-                   (cond-> [(entity-prod expr :lrmoo/F2_Expression prov)
+                       wkey (when (and auth ttl) [auth (text/norm ttl)])
+                       work (when wkey (model/mint-entity-id :lrmoo/F1_Work wkey))]
+                   (cond-> [(entity-prod expr :lrmoo/F2_Expression x3 prov)
                             (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)]
                      ttl  (conj (assert-prod expr :lrmoo/R33_has_string ttl prov :asserted))
-                     work (into [(entity-prod work :lrmoo/F1_Work prov)
+                     work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
                                  (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov wst)
                                  (assert-prod work :lrmoo/R33_has_string ttl prov wst)])))))))
 
@@ -172,5 +173,5 @@
           id   (model/mint-entity-id :crm/E21_Person iri)
           prov (model/provenance {:pass :infer :rule :rule.intermarc/derive-wemi :derivation [(:id record)]})]
       (update record :entities (fnil conj [])
-              (model/entity {:id id :kind :crm/E21_Person :iri iri :provenance prov})))
+              (model/entity {:id id :kind :crm/E21_Person :iri iri :key iri :provenance prov})))
     record))

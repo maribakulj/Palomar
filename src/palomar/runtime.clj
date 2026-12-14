@@ -136,27 +136,34 @@
 
 (defn- merge-entity
   "Append entity `e` unless its id is already there (a re-mint, ADR 0016). When
-   the two carry different `:iri`s the same id names two things — a hash
-   collision or a modelling defect — so the first is kept and an
-   `:entity-id-collision` error is recorded instead of merging silently
-   (audit S36). A re-mint carrying an `:iri` the first lacked adds it."
+   the two carry different `:iri`s, or were minted from different `:key`s, the
+   same id names two things — a hash collision or a modelling defect — so the
+   first is kept and an `:entity-id-collision` error is recorded instead of
+   merging silently (audit S36, ADR 0066). A re-mint carrying an `:iri` or a
+   `:key` the first lacked adds it."
   [record e]
   (if-let [prev (some #(when (= (:id e) (:id %)) %) (:entities record))]
-    (cond
-      (and (:iri prev) (:iri e) (not= (:iri prev) (:iri e)))
-      (dedup-append record :diagnostics
-                    (model/diagnostic {:severity :error
-                                       :code     :entity-id-collision
-                                       :subject  (:id e)
-                                       :message  (str "entity id " (:id e) " names both " (:iri prev)
-                                                      " and " (:iri e))})
-                    diagnostic-identity)
+    (let [clash (fn [k] (and (k prev) (k e) (not= (k prev) (k e))))]
+      (cond
+        (or (clash :iri) (clash :key))
+        (let [k (if (clash :iri) :iri :key)
+              show (if (= k :iri) str pr-str)]
+          (dedup-append record :diagnostics
+                        (model/diagnostic {:severity :error
+                                           :code     :entity-id-collision
+                                           :subject  (:id e)
+                                           :message  (str "entity id " (:id e) " names both " (show (k prev))
+                                                          " and " (show (k e)))})
+                        diagnostic-identity))
 
-      ;; a re-mint that brings the authority iri the first one lacked keeps it
-      (and (:iri e) (not (:iri prev)))
-      (update record :entities (partial mapv #(if (= (:id e) (:id %)) (assoc % :iri (:iri e)) %)))
+        ;; a re-mint that brings the authority iri, or the key, the first one
+        ;; lacked keeps it
+        (some #(and (% e) (not (% prev))) [:iri :key])
+        (update record :entities (partial mapv #(if (= (:id e) (:id %))
+                                                  (merge % (select-keys e (filter (fn [k] (and (k e) (not (k %)))) [:iri :key])))
+                                                  %)))
 
-      :else record)
+        :else record))
     (update record :entities (fnil conj []) e)))
 
 (defn- merge-production [record production]

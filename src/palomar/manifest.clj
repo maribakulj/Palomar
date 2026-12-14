@@ -31,6 +31,7 @@
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
+            [palomar.ir :as ir]
             [palomar.model :as model]
             [palomar.ontology :as ontology]
             [palomar.plugins.canonical :as canonical]
@@ -40,6 +41,15 @@
   "The version of the manifest's own shape: 2 digests the engine's source tree
    (`:files`) and names the runtime and the dependencies."
   2)
+
+(defn identifiers
+  "The identifier schemes a run mints under: the entity id scheme and its
+   digest width, the assertion id's width, the IR version (ADR 0066)."
+  []
+  {:entity-scheme         model/entity-id-scheme
+   :entity-digest-bits    (* 4 (model/entity-id-hex model/entity-id-scheme))
+   :assertion-digest-bits (* 4 model/assertion-id-hex)
+   :ir-version            ir/version})
 
 (defn build-info
   "Palomar's version and commit, from the `palomar/build.edn` resource a release
@@ -196,6 +206,9 @@
                                         {:path (:path %) :fingerprinted? false})
                                      inputs)
              :outputs          (mapv #(assoc (fingerprint (:content %)) :path (:path %)) outputs)
+             ;; how the output's ids were minted, so that two runs' ids are
+             ;; known comparable, or mapped (`palomar.ids`, ADR 0066)
+             :identifiers      (identifiers)
              :options          (or opts {})}
       (seq rules)  (assoc :rules (vec (sort rules)))
       (seq vocabs) (assoc :vocabularies vocabs)

@@ -164,16 +164,21 @@
   [record]
   (get agent-kinds (native record :eac/entity-type) :rico/Agent))
 
+(defn agent-key
+  "The key `agent-node` mints the described agent from: its `entityId` when
+   that is an IRI, else the record's id."
+  [record]
+  (let [eid (native record :eac/entity-id)
+        iri (when (and eid (nil? (nt/iri-problem eid))) eid)]
+    (if iri iri [(str (:id record))])))
+
 (defn agent-node
   "The node the projection makes of the agent an EAC-CPF record describes:
    its `entityId`'s when that is an IRI (identity by an authority
    identifier, ADR 0041), else the record's, of its `agent-class`.
    `palomar.mentions` names the described agent's mention by it."
   [record]
-  (let [kind (agent-class record)
-        eid  (native record :eac/entity-id)
-        iri  (when (and eid (nil? (nt/iri-problem eid))) eid)]
-    (model/mint-entity-id kind (if iri iri [(str (:id record))]))))
+  (model/mint-entity-id (agent-class record) (agent-key record)))
 
 (defn- runner
   [record]
@@ -189,7 +194,8 @@
         claim (fn [p a] {:kind :assertion :value (model/assertion {:subject ag :predicate p :value (:value a) :status :asserted
                                                                    :provenance (model/provenance (prov a))})})]
     (concat
-     [{:kind :entity :value (model/entity (cond-> {:id ag :kind kind :provenance (model/provenance (prov nil))}
+     [{:kind :entity :value (model/entity (cond-> {:id ag :kind kind :key (if iri iri [(str rid)])
+                                                   :provenance (model/provenance (prov nil))}
                                             iri (assoc :iri iri)))}]
      (map #(claim :rico/name %) (concat (vals :eac/authorized-name) (vals :eac/name)))
      (map #(claim :rico/identifier %) (vals :eac/record-id))

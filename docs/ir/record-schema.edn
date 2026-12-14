@@ -20,6 +20,11 @@
     [:kind :keyword]
     [:iri {:optional true} :string]
     [:entity-type {:optional true} :string]
+    [:key
+     {:optional true}
+     [:tuple
+      :keyword
+      [:or [:string {:min 1}] [:vector {:min 1} :any]]]]
     [:provenance
      {:optional true}
      [:map

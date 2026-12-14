@@ -366,12 +366,17 @@
   [records]
   (model/content-digest (vec (sort (map (comp str :id) records))) 12))
 
+(defn- person-key
+  "The key `person-id` mints a cluster's person node from."
+  [[kind k batch]]
+  (cond-> [(name kind) (str k)] batch (conj batch)))
+
 (defn person-id
   "The person node of a cluster keyed by an authority's IRI (`[:authority
    iri batch]`) or a local agent's id (`[:agent id batch]`), `batch` a
    `batch-fingerprint`."
-  [[kind k batch]]
-  (model/mint-entity-id :reconcile/person (cond-> [(name kind) (str k)] batch (conj batch))))
+  [ck]
+  (model/mint-entity-id :reconcile/person (person-key ck)))
 
 (defn- target [a] (when (model/reference-value? (:value a)) (:value/target (:value a))))
 
@@ -526,7 +531,7 @@
 
 (defn- node-plan
   "The person node of each cluster holding a local agent: `{cluster-key
-   node-id}`. An existing node (one a membership in force or pending names)
+   [node-id mint-key]}`, `mint-key` nil for a node not minted here. An existing node (one a membership in force or pending names)
    goes, in order of preference, to the cluster that holds it as an item
    (an accepted membership), that holds its anchor (the authority, then
    the agent, its memberships' `?cluster` names), or that holds most of the
@@ -557,9 +562,11 @@
           (for [{:keys [key members authority]} (:clusters result)
                 :let [ls (sort-by str (filter (comp :record items) members))]
                 :when (seq ls)]
-            [key (or (first (map first (sort-by (juxt (comp first second) (comp str first)) (get claimed key))))
-                     (let [m (person-id (if authority [:authority (:iri (items authority)) batch] [:agent (first ls) batch]))]
-                       (if (existing m) (person-id [:agent (first ls) batch]) m)))]))))
+            [key (if-let [n (first (map first (sort-by (juxt (comp first second) (comp str first)) (get claimed key))))]
+                   [n nil]
+                   (let [ck (if authority [:authority (:iri (items authority)) batch] [:agent (first ls) batch])
+                         ck (if (existing (person-id ck)) [:agent (first ls) batch] ck)]
+                     [(person-id ck) (person-key ck)]))]))))
 
 (defn- flag-refused
   "`records` with each refused alignment that is still pending put to
@@ -737,28 +744,29 @@
   [records]
   (mapv
    (fn [r]
-     (reduce
-      (fn [r {:keys [a b name kind occurrences evidence]}]
-        (let [[s o] (sort-by str [a b])
-              prov  (model/provenance {:pass :infer :rule same-agent-rule :derivation [(:id r)]})
-              named (fn [r id] (add-claim r (model/assertion {:subject id :predicate :crm/P190_has_symbolic_content
-                                                              :value name :status :asserted :provenance prov})))]
-          (-> r
-              (add-entity (model/entity {:id a :kind kind}))
-              (add-entity (model/entity {:id b :kind kind}))
-              (named a)
-              (named b)
-              (add-claim (model/assertion {:subject s :predicate identity/same-agent :value (model/reference o)
-                                           :status :proposed
-                                           :provenance (assoc prov :bindings {'?record      (:id r)
-                                                                              '?name        name
-                                                                              '?occurrences occurrences
-                                                                              '?roles       (:roles evidence)
-                                                                              '?relators    (:relators evidence)
-                                                                              '?name-parts  (:name-parts evidence)
-                                                                              '?dates       (:dates evidence)
-                                                                              '?date-texts  (:date-texts evidence)})})))))
-      r (mentions/same-agent-proposals r)))
+     (let [ks (mentions/local-keys r)]
+       (reduce
+        (fn [r {:keys [a b name kind occurrences evidence]}]
+          (let [[s o] (sort-by str [a b])
+                prov  (model/provenance {:pass :infer :rule same-agent-rule :derivation [(:id r)]})
+                named (fn [r id] (add-claim r (model/assertion {:subject id :predicate :crm/P190_has_symbolic_content
+                                                                :value name :status :asserted :provenance prov})))]
+            (-> r
+                (add-entity (model/entity {:id a :kind kind :key (get ks a)}))
+                (add-entity (model/entity {:id b :kind kind :key (get ks b)}))
+                (named a)
+                (named b)
+                (add-claim (model/assertion {:subject s :predicate identity/same-agent :value (model/reference o)
+                                             :status :proposed
+                                             :provenance (assoc prov :bindings {'?record      (:id r)
+                                                                                '?name        name
+                                                                                '?occurrences occurrences
+                                                                                '?roles       (:roles evidence)
+                                                                                '?relators    (:relators evidence)
+                                                                                '?name-parts  (:name-parts evidence)
+                                                                                '?dates       (:dates evidence)
+                                                                                '?date-texts  (:date-texts evidence)})})))))
+        r (mentions/same-agent-proposals r))))
    records))
 
 (defn cluster-records
@@ -801,7 +809,7 @@
                            (str (first (sort-by str (filter (comp :record items) (by-key k)))))))
          revise  (fn [{:keys [record transitions]} local]
                    (let [k     (c-of local)
-                         node  (plan k)
+                         [node nkey] (plan k)
                          ms    (get memberships local)
                          in    (filter model/in-force? ms)
                          pend  (filter model/pending? ms)
@@ -825,7 +833,7 @@
                            (not want?) {:record r1 :transitions []}
                            old         (curate/reopen r1 (dissoc old ::record) "re-clustered: in this cluster again" ctx)
                            :else       {:record      (-> r1
-                                                         (add-entity (model/entity {:id node :kind :reconcile/person}))
+                                                         (add-entity (model/entity {:id node :kind :reconcile/person :key nkey}))
                                                          (update :assertions (fnil conj [])
                                                                  (membership local node (cond-> {'?cluster (pkey k) '?members (size k)}
                                                                                           (seq (eqs k)) (assoc '?equivalence (eqs k))))))

@@ -18,6 +18,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A map between entity id schemes, and a migration that keeps the
+  curation** (remediation 2026-12, C3; ADR 0066). `palomar ids-map <ir>
+  [<new-ir>]` writes, as TSV, each entity id of one document with its id
+  under the other scheme, or each id of an old document (scheme 1) with the
+  id a re-import of the same sources gives it. `--same-as` writes
+  `owl:sameAs` N-Triples between the entity IRIs (under `--base-iri`), and
+  `--migrate` writes the old document moved onto the new ids, its curation
+  decisions re-pointed to their claims' new ids. The run exits 1 when an id
+  maps to nothing. API: `palomar.ids` (`ids-map`, `migrate`, `->tsv`,
+  `->same-as`). Every minted entity keeps the key it was minted from
+  (`:key`, `model/remint`), and the run manifest names the schemes
+  (`:identifiers`).
 - **An institution's base IRI for the minted nodes** (remediation 2026-12,
   C2). `:base-iri` (API `export`/`convert`/`convert-stream`) and
   `convert --base-iri <iri>` name the nodes Palomar mints (entities,
@@ -665,6 +677,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   rule binds a falsey value) and guarded against regression by a behavioural test.
 
 ### Changed
+
+- **Entity ids are 128 bits (scheme 2) and the IR is version 2**
+  (remediation 2026-12, C3; ADR 0066). `mint-entity-id` keeps 32 hex digits
+  of the digest instead of 16, so two entities of one kind collide with a
+  probability of about 10⁻²⁰ among 10⁹, not 3·10⁻². Every entity id changes
+  once. `mint-entity-id-v1` still computes the old ids. The IR is written as
+  version 2 and versions 1 and 2 are read; an older Palomar refuses a
+  version 2 document rather than mixing its ids with its own. One id minted
+  from two keys is an `:entity-id-collision` error, as one id with two IRIs
+  already was. Assertion ids stay at 64 bits (ADR 0066 says why).
 
 - **A local agent per occurrence; an applied link keeps it** (lot O3, ADR
   0063; ADR 0058 and 0041 amended; revised after a contradictory review).

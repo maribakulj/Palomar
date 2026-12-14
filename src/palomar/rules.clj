@@ -636,7 +636,7 @@
               (if (every? #(and (string? %) (str/blank? %)) parts)
                 ::unbound
                 ;; a mint of one absolute IRI is that authority's node (K5)
-                (cond-> {::mint (mint-id kind parts) ::kind kind}
+                (cond-> {::mint (mint-id kind parts) ::kind kind ::key parts}
                   ;; an absolute IRI, of any scheme (urn:nbn:…), not a local key (K5 review)
                   (and (= 1 (count parts)) (string? (first parts)) (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:[^\s/|][^\s|]*$|^https?://\S+$" (first parts)))
                   (assoc ::iri (first parts)))))))
@@ -655,7 +655,7 @@
     (seq? t) (throw (ex-info "Unknown construct term" {:term t :supported term-stdlib}))
     :else    t))
 
-(defn- minted [v] (when (map? v) (when-let [id (::mint v)] (cond-> {:id id :kind (::kind v)} (::iri v) (assoc :iri (::iri v))))))
+(defn- minted [v] (when (map? v) (when-let [id (::mint v)] (cond-> {:id id :kind (::kind v) :key (::key v)} (::iri v) (assoc :iri (::iri v))))))
 
 (defn- run-construct
   "A `:construct` template (ADR 0035) under one binding row: an assertion per
@@ -682,8 +682,8 @@
                      (when-let [e (minted v)] {:mints [e]}))))
         ents   (distinct (mapcat :mints (remove nil? rows)))]
     (concat
-     (for [{:keys [id kind iri]} ents]
-       {:kind :entity :value (model/entity (cond-> {:id id :kind kind :provenance prov} iri (assoc :iri iri)))})
+     (for [{:keys [id kind iri key]} ents]
+       {:kind :entity :value (model/entity (cond-> {:id id :kind kind :key key :provenance prov} iri (assoc :iri iri)))})
      (keep :prod rows))))
 
 (def ^:private action-runners

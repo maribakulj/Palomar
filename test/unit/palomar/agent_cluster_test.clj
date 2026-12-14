@@ -230,7 +230,7 @@
           (is (= [:palomar/inCluster :proposed person] [(:predicate m) (:status m) (get-in m [:value :value/target])]))
           (is (= :reconcile/cluster-agents (get-in m [:provenance :rule])))
           (is (= {'?cluster dumas-iri '?members 3} (get-in m [:provenance :bindings])))
-          (is (some #(= {:id person :kind :reconcile/person} %) (:entities r))))))
+          (is (some #(= {:id person :kind :reconcile/person} (select-keys % [:id :kind])) (:entities r))))))
     (testing "the records stay valid and consistent"
       (is (every? model/valid-record? out))
       (is (every? model/record-consistent? out)))

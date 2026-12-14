@@ -28,8 +28,15 @@
             [palomar.model :as model]))
 
 (def version
-  "The IR version this namespace writes and reads."
-  1)
+  "The IR version this namespace writes: 2 since entity ids are minted under
+   scheme 2 (128 bits, ADR 0066), so that an older Palomar, which reads 1
+   only, refuses a document whose ids it would not collapse with its own."
+  2)
+
+(def readable-versions
+  "The IR versions this namespace reads. A version 1 document is read as it
+   is: its entity ids are scheme 1's, which `palomar.ids` maps onto scheme 2."
+  #{1 2})
 
 (defn- print-key
   [x]
@@ -82,7 +89,8 @@
 
 (defn read-records
   "The records of IR document `s` (a string or a `java.io.Reader`), in order.
-   Throws on a form that is not an envelope, on an unknown version, on a
+   Throws on a form that is not an envelope, on a version not in
+   `readable-versions`, on a
    record that fails `model/Record`, and on one that is not
    `model/record-consistent?` (a claim or a diagnostic about a subject the
    record does not carry). A record an older Palomar wrote with
@@ -99,9 +107,9 @@
           (throw (ex-info "ir: expected an envelope {:palomar/ir <version> :record <record>}"
                           {:form (if (map? form) (keys form) (type form))}))
 
-          (not= version (:palomar/ir form))
+          (not (contains? readable-versions (:palomar/ir form)))
           (throw (ex-info (str "ir: unsupported version " (pr-str (:palomar/ir form)))
-                          {:version (:palomar/ir form) :supported version}))
+                          {:version (:palomar/ir form) :supported readable-versions}))
 
           (not (model/valid-record? (:record form)))
           (throw (ex-info "ir: not a valid record"

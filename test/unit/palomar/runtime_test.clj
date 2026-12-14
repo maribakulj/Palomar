@@ -337,6 +337,18 @@
     (let [e  (model/entity {:id :ent/F1_Work.1 :kind :lrmoo/F1_Work})
           out (rt/merge-productions (book :r/e) [{:kind :entity :value e} {:kind :entity :value e}])]
       (is (= [e] (:entities out)))
+      (is (empty? (:diagnostics out)))))
+  (testing "ADR 0066: one id minted from two keys is a collision too"
+    (let [e1  (model/entity {:id :ent/F1_Work.0 :kind :lrmoo/F1_Work :key ["a"]})
+          e2  (model/entity {:id :ent/F1_Work.0 :kind :lrmoo/F1_Work :key ["b"]})
+          out (rt/merge-productions (book :r/e) [{:kind :entity :value e1} {:kind :entity :value e2}])]
+      (is (= [e1] (:entities out)))
+      (is (= [:entity-id-collision] (map :code (:diagnostics out))))))
+  (testing "a re-mint that brings the key the first lacked keeps it"
+    (let [e1  (model/entity {:id :ent/F1_Work.0 :kind :lrmoo/F1_Work})
+          e2  (model/entity {:id :ent/F1_Work.0 :kind :lrmoo/F1_Work :key ["a"]})
+          out (rt/merge-productions (book :r/e) [{:kind :entity :value e1} {:kind :entity :value e2}])]
+      (is (= [e2] (:entities out)))
       (is (empty? (:diagnostics out))))))
 
 (deftest a-merge-keeps-the-score-a-duplicate-brings
