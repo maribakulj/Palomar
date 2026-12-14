@@ -63,6 +63,8 @@ Puis `export PATH=$SCRATCH/clj/bin:$PATH`. Toujours lancer avec `-M:sandbox:…`
 | 12 | Archéologie des docstrings | **Pas de réécriture globale** des 891 renvois. Une convention est écrite, et elle s'applique aux fichiers touchés par ce plan. | Une réécriture massive serait elle-même un risque. |
 | 13 | Données réseau et annotation humaine | **Hors boucle.** On livre le protocole et le harnais. L'exécution sur données externes revient à l'humain. | L'environnement n'a pas forcément accès au réseau, et un corpus annoté indépendamment est un travail humain. |
 
+> **Précision de la décision 5 (B3).** L'audit lit chaque sortie avec un lecteur de Palomar (`palomar.plugins.lrmoo.rdf-read`, sous-ensemble déclaré de Turtle, TriG et JSON-LD compacté ; le reste est refusé avec sa position). Il vérifie donc ce que le fichier dit, et non la vue avant écriture. Jena reste en dépendance de test seulement : c'est l'oracle qui prouve que ce lecteur lit ce que lit un parseur indépendant, sur les fixtures et sur des triplets générés.
+
 ## Avancement
 
 Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raison)

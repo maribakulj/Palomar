@@ -17,9 +17,11 @@
    `:unaccounted`. Values are compared whitespace-insensitively (XML text is
    trimmed by the mappings). The check is by value: a value that happens to occur elsewhere
    in the output counts as present, so this can miss a loss (false negative) but
-   never invents one. Turtle has no decoder here and is reported as unchecked.
+   never invents one. A target with no decoder here is reported as unchecked.
 
-   Strings are not all a graph says. For the N-Triples family (`relation-targets`)
+   Strings are not all a graph says. For the RDF targets (`relation-targets`:
+   N-Triples, CRM, CRM-only, N-Quads, and Turtle, TriG and JSON-LD read back by
+   `palomar.plugins.lrmoo.rdf-read`)
    the audit also checks every relation (ADR 0033): each reference assertion the
    RDF view expresses must survive as the triple `iri(subject) —p→ iri(object)`,
    `p` its predicate or the CIDOC-CRM super-property a pure-CRM export writes in
@@ -38,15 +40,19 @@
             [palomar.plugins.lrmoo.dataset :as dataset]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.ntriples :as nt]
+            [palomar.plugins.lrmoo.rdf-read :as rr]
             [palomar.xml :as rx]))
 
 ;; --- decoders: every string value a document carries -------------------------
 
-(defn- nt-strings [doc]
-  (into #{} (mapcat (fn [[s _ o]] (keep #(or (:lit %) (:iri %)) [s o]))) (nt/parse doc)))
+(defn- rdf-strings
+  "The decoder of an RDF syntax read by `parse`: the IRIs and literals of its
+   subjects and objects."
+  [parse]
+  (fn [doc] (into #{} (mapcat (fn [[s _ o]] (keep #(or (:lit %) (:iri %)) [s o]))) (parse doc))))
 
-(defn- nq-strings [doc]
-  (into #{} (mapcat (fn [[s _ o]] (keep #(or (:lit %) (:iri %)) [s o]))) (nt/parse-quads doc)))
+(def ^:private nt-strings (rdf-strings nt/parse))
+(def ^:private nq-strings (rdf-strings nt/parse-quads))
 
 (defn- json-values [x]
   (cond
@@ -77,7 +83,8 @@
   {:ntriples   nt-strings
    :crm        nt-strings
    :crm-only   nt-strings
-   :jsonld     json-strings
+   :turtle     (rdf-strings rr/parse-turtle)
+   :jsonld     (rdf-strings rr/parse-jsonld)
    :linked-art json-strings
    :iiif       json-strings
    :dc         xml-strings
@@ -88,7 +95,8 @@
    :marc21-object   xml-strings
    :mods       xml-strings
    :prov       nt-strings
-   :nquads     nq-strings})
+   :nquads     nq-strings
+   :trig       (rdf-strings rr/parse-trig)})
 
 (defn decodable-targets
   "The targets whose output this audit can decode."
@@ -159,7 +167,12 @@
 (def ^:private relation-parsers
   "The targets whose relations this audit checks, with the parser of their
    output into `[s p o …]` terms."
-  {:ntriples nt/parse :crm nt/parse :crm-only nt/parse :nquads nt/parse-quads})
+  {:ntriples nt/parse :crm nt/parse :crm-only nt/parse :nquads nt/parse-quads
+   :turtle rr/parse-turtle :jsonld rr/parse-jsonld :trig rr/parse-trig})
+
+(def ^:private dataset-targets
+  "The targets that write a dataset (named graphs, ADR 0029)."
+  #{:nquads :trig})
 
 (defn relation-targets
   "The targets whose relations (reference assertions) this audit checks."
@@ -298,7 +311,7 @@
     []
     (let [quads   ((relation-parsers to) doc)
           by-g    (group-by #(:iri (nth % 3 nil)) quads)
-          dataset? (= :nquads to)]
+          dataset? (contains? dataset-targets to)]
       (vec (for [[g qs] by-g
                  :when (not (and dataset? (= g dataset/provenance-graph)))
                  :let  [ok (if (and dataset? (nil? g))

@@ -294,26 +294,37 @@
    "rdf"   "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
    "skos"  "http://www.w3.org/2004/02/skos/core#"})
 
-(defn- compact-iri
-  "`prefix:local` if `iri` sits under a known namespace, else nil."
-  [iri]
-  (some (fn [[pfx ns]] (when (str/starts-with? iri ns) (str pfx ":" (subs iri (count ns)))))
-        rdf-prefixes))
+(def ^:private plain-local
+  "A local name every Turtle reader takes unescaped, and JSON-LD reads as the
+   suffix of a compact IRI: ASCII letters, digits and `_`, with `-` and `.`
+   inside (PN_LOCAL holds more, but only escaped)."
+  #"(?:[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?)?")
 
 (defn- compact-prefix
-  "The prefix name of `iri` if it is compactable, else nil."
+  "The prefix name of `iri` if it is compactable, else nil: it sits under a
+   known namespace and the rest is a plain local name, so `prefix:local` reads
+   back as the same IRI (B3: an IRI such as `crm:-x` is not Turtle)."
   [iri]
-  (some (fn [[pfx ns]] (when (str/starts-with? iri ns) pfx)) rdf-prefixes))
+  (some (fn [[pfx ns]] (when (and (str/starts-with? iri ns) (re-matches plain-local (subs iri (count ns)))) pfx))
+        rdf-prefixes))
+
+(defn- compact-iri
+  "`prefix:local` if `iri` is compactable (see `compact-prefix`), else nil."
+  [iri]
+  (when-let [pfx (compact-prefix iri)]
+    (str pfx ":" (subs iri (count (rdf-prefixes pfx))))))
 
 (defn- ttl-iri [iri] (or (compact-iri iri) (str "<" iri ">")))
 (defn- ttl-term [o] (if (:iri o) (ttl-iri (:iri o)) (str "\"" (nt-escape (:lit o)) "\"" (literal-suffix o))))
 
 (defn- turtle-prefixes
-  "The `@prefix` lines for the namespaces `triples` use."
+  "The `@prefix` lines for the namespaces `triples` use, in subject,
+   predicate or object position."
   [triples]
   (let [used (into (sorted-set)
-                   (comp (mapcat (fn [[_ p o]]
-                                   [(when (not= p rdf-type) (compact-prefix p))
+                   (comp (mapcat (fn [[s p o]]
+                                   [(compact-prefix s)
+                                    (when (not= p rdf-type) (compact-prefix p))
                                     (when (:iri o) (compact-prefix (:iri o)))]))
                          (remove nil?))
                    triples)]

@@ -493,6 +493,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   explained by an assertion of the record (`:invented`), a dataset's graphs
   each by the assertions of its status. Before, a value moved to another
   predicate on its node, or a fact the exporter invented, went unseen.
+- **Turtle, TriG and JSON-LD are audited as graphs; two Turtle writer bugs**
+  (remediation 2026-12, B3). `palomar.plugins.lrmoo.rdf-read` reads back
+  a stated subset of Turtle, TriG and compacted JSON-LD, and refuses the
+  rest with its position; the fidelity audit checks these three outputs
+  triple by triple, as the N-Triples family (before, Turtle and TriG were
+  unchecked and JSON-LD only searched for strings, so a dropped or moved
+  value went unseen). Apache Jena 5.2.0, a test-only dependency, is the
+  reference: on every fixture record and on generated triples, rendering
+  then reading gives the triples back with both readers. The generated
+  triples found two writer bugs, now fixed: an IRI under a known namespace
+  was compacted even when its local name is not Turtle (`crm:-x`), and a
+  subject's prefix was not declared.
 
 - **The IR refuses an inconsistent record** (remediation 2026-12, A3):
   reading or writing a record whose claim or diagnostic names a subject it

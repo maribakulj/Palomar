@@ -56,6 +56,7 @@
                (str doc "\n" s " <" crm "P3_has_note> \"invented\" .")))})
 
 (def ^:private turtle-mutations
+  "Mutations of a Turtle or TriG document (the same statements, TriG's indented)."
   {:drop-literal                  #(str/replace-first % "\"Paris\"" "\"\"")
    :literal-to-another-predicate  #(str/replace-first % "crm:P82_at_some_time_within" "crm:P3_has_note")
    :relation-to-another-predicate #(str/replace-first % "crm:P14_carried_out_by" "crm:P11_had_participant")
@@ -93,6 +94,7 @@
    :crm      nt-mutations
    :nquads   nt-mutations
    :turtle   turtle-mutations
+   :trig     turtle-mutations
    :jsonld   jsonld-mutations
    :dc       dc-mutations
    :mods     mods-mutations
@@ -101,12 +103,7 @@
 (def ^:private expected-red
   "The pairs the audit does not see yet (B1). Each leaves this set in the item
    that makes the audit see it; the set is empty at B6."
-  #{[:turtle :drop-literal] [:turtle :literal-to-another-predicate]
-    [:turtle :relation-to-another-predicate] [:turtle :invented-literal]
-    ;; a value a rule derived (a place, a title) is checked in the N-Triples
-    ;; family only: dropped from JSON-LD, it goes unseen
-    [:jsonld :drop-literal] [:jsonld :literal-to-another-predicate] [:jsonld :relation-to-another-predicate] [:jsonld :invented-literal]
-    [:dc :swap-roles] [:dc :invented-value]
+  #{[:dc :swap-roles] [:dc :invented-value]
     [:mods :swap-roles] [:mods :invented-value]
     [:marc21 :swap-roles] [:marc21 :invented-value]})
 

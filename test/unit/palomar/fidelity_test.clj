@@ -162,8 +162,17 @@
       (is (seq unaccounted))
       (is (every? #(contains? #{:canon/note :dc/description} (:predicate %)) unaccounted)))))
 
-(deftest turtle-is-reported-as-unchecked
-  (is (:unchecked (audit :dc :turtle))))
+(deftest turtle-trig-and-jsonld-are-checked-as-graphs
+  (testing "B3: Turtle, TriG and JSON-LD are read back, values and relations alike"
+    (doseq [to [:turtle :trig :jsonld]]
+      (let [r (audit :intermarc to)]
+        (is (not (:unchecked r)) (str to))
+        (is (contains? (fidelity/relation-targets) to) (str to))
+        (is (pos? (:checked (:relations r))) (str to))
+        (is (empty? (:unaccounted r)) (str to))))))
+
+(deftest a-target-with-no-decoder-is-reported-as-unchecked
+  (is (:unchecked (audit :dc :edn))))
 
 (deftest the-prov-audit-checks-out-of-force-assertions-too
   (testing "PROV must record a rejected claim, so the audit counts it and finds it present"
@@ -171,7 +180,9 @@
           rejected (update rec :assertions
                            (partial mapv #(if (= :dc/date (:predicate %)) (assoc % :status :rejected) %)))
           strict   (fidelity/audit-record :prov rejected)
-          plain    (fidelity/audit-record :jsonld rejected)]
+          ;; the same record without the rejected claim: PROV counts one value less
+          plain    (fidelity/audit-record :prov (update rec :assertions
+                                                        (partial filterv #(not= :dc/date (:predicate %)))))]
       (is (empty? (:unaccounted strict)))
       (is (> (:checked strict) (:checked plain))))))
 
