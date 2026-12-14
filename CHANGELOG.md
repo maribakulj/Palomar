@@ -493,6 +493,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   explained by an assertion of the record (`:invented`), a dataset's graphs
   each by the assertions of its status. Before, a value moved to another
   predicate on its node, or a fact the exporter invented, went unseen.
+- **DC, MODS and MARC21 outputs are read back to check each value's role**
+  (remediation 2026-12, B4). The fidelity audit re-imports these outputs
+  with Palomar's own readers and compares canonical facts (an agent's name,
+  a title, a date, a note…) field by field, under `:roles`; a canonical fact
+  of the re-import the record never stated is `:invented`. Before, an
+  author written as a subject (`dc:creator` ↔ `dc:subject`, a MODS name
+  moved under `<subject>`, MARC 100 → 600) passed, since the string was
+  there. Only a loss naming the field and the value accounts for a
+  misplaced one. An output that cannot be read back is reported as
+  `:unchecked` (intermarc-ng → MARC21: no 001).
 - **Turtle, TriG and JSON-LD are audited as graphs; two Turtle writer bugs**
   (remediation 2026-12, B3). `palomar.plugins.lrmoo.rdf-read` reads back
   a stated subset of Turtle, TriG and compacted JSON-LD, and refuses the

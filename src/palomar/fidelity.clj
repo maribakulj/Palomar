@@ -27,7 +27,14 @@
    `p` its predicate or the CIDOC-CRM super-property a pure-CRM export writes in
    its place. A Work the export leaves unlinked from its Expression keeps every
    title, so no string check sees it; this one does. The relations are reported
-   apart, under `:relations`, with the same three classes."
+   apart, under `:relations`, with the same three classes.
+
+   A string found in a DC, MODS or MARC21 output does not say under which
+   field it was written: an author written as a subject keeps its string. For
+   these targets (`reimport-targets`) the output is read back by Palomar's own
+   reader for the format and its canonical facts compared, field by field,
+   under `:roles` (remediation B4); what the re-import states that the record
+   never did is `:invented`."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
             [palomar.convert :as convert]
@@ -372,6 +379,75 @@
                    :when (and l v)]
                [s [(norm l) (norm v)]]))))
 
+;; --- re-import: DC, MODS, MARC21 (B4, decision 6) ------------------------------
+
+(def ^:private reimport-opts
+  "The XML targets whose output the audit re-imports with Palomar's own reader
+   for that format, with the options it is read with."
+  {:dc {:record-id :fidelity/reimport} :mods {} :marc21 {}})
+
+(defn reimport-targets
+  "The targets whose output the audit re-imports to check each value's role."
+  []
+  (set (keys reimport-opts)))
+
+(defn- canonical-facts
+  "The `[field value]` canonical facts of assertions `as`: each string value
+   of a `:canon/*` field (an agent's name, a title, a date, a note…),
+   normalised. A role-bearing agent counts by its name: the importers state the
+   name as `:canon/agent` whether or not a role came with it."
+  [as]
+  (into #{}
+        (keep (fn [{:keys [predicate value]}]
+                (when (and (= "canon" (namespace predicate)) (string? value)) [predicate (norm value)])))
+        as))
+
+(defn- fact-reported?
+  "True when a loss in `losses`, about one of `subjects`, names canonical
+   `fact`'s field and its very value. A value-less loss on the field (a role
+   the format does not carry) says the role is gone, not that the name may be
+   written under another field."
+  [losses subjects [field value]]
+  (some #(and (contains? subjects (:subject %))
+              (= field (dx/loss-source-field %))
+              (let [v (get-in % [:detail :loss/value])] (and (string? v) (= value (norm v)))))
+        losses))
+
+(defn- reimport-audit
+  "Read `output` of XML target `to` back, and compare its canonical facts with
+   those of `record` (decision 6): a string match cannot tell an author from a
+   subject, a field of the format can. Checked are the canonical facts of the
+   record whose value the output writes (`seen`; a value it does not write is
+   the string audit's). Each is `:present` when the re-import states it in the
+   same field, `:reported` when a loss names that field and that value, else
+   `:unaccounted`:
+   the value is written, under the wrong role. A canonical fact of the
+   re-import whose value the record never states is `:invented`. Returns
+   `{:roles {…} :invented […]}`, or `{:roles {:unchecked reason}}` when the
+   output cannot be read back."
+  [to record output seen losses]
+  (let [back (when-not (str/blank? output)
+               (try (mapcat :assertions (:records (convert/to-wemi to (reimport-opts to) output)))
+                    (catch clojure.lang.ExceptionInfo e {:unchecked (ex-message e)})))]
+    (if (map? back)
+      {:roles back :invented []}
+      (let [got      (canonical-facts back)
+            stated   (into #{} (keep #(when (string? (:value %)) (norm (:value %)))) (:assertions record))
+            subjects (into #{(:id record)} (map :subject) (:assertions record))
+            checked  (sort (filter (fn [[_ v]] (contains? seen v))
+                                   (canonical-facts (remove model/out-of-force? (:assertions record)))))
+            klass    (group-by (fn [fact]
+                                 (cond (contains? got fact)                                                    :present
+                                       (fact-reported? losses subjects fact)                                    :reported
+                                       :else                                                                   :unaccounted))
+                               checked)
+            as-map   (fn [[f v]] {:predicate f :value v})]
+        {:roles    {:checked     (count checked)
+                    :present     (count (:present klass))
+                    :reported    (count (:reported klass))
+                    :unaccounted (mapv as-map (:unaccounted klass))}
+         :invented (vec (for [[_ v :as fact] (sort got) :when (not (contains? stated v))] (as-map fact)))}))))
+
 (defn audit-record
   "Audit one WEMI `record` exported to `to`, against the loss diagnostics it
    carries, the export's own losses and the extra `losses` (e.g. the import edge).
@@ -468,7 +544,8 @@
                 :reported    (count (:reported klass))
                 :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))}
          (relation-parsers to) (assoc :relations (relation-audit to record output all)
-                                      :invented (invention-audit to record output))))
+                                      :invented (invention-audit to record output))
+         (reimport-opts to)    (merge (reimport-audit to record output seen all))))
      {:target to :unchecked true})))
 
 (defn audit
@@ -491,9 +568,20 @@
                :present     (reduce + (map :present per))
                :reported    (reduce + (map :reported per))
                :unaccounted (vec (mapcat :unaccounted per))}
+        (or (relation-parsers to) (reimport-opts to))
+        (assoc :invented (vec (mapcat :invented per)))
+
+        (reimport-opts to)
+        (assoc :roles (let [rs (map :roles per) unchecked (keep :unchecked rs)]
+                        (cond-> {:checked     (reduce + (keep :checked rs))
+                                 :present     (reduce + (keep :present rs))
+                                 :reported    (reduce + (keep :reported rs))
+                                 :unaccounted (vec (mapcat :unaccounted rs))}
+                          (seq unchecked) (assoc :unchecked (vec (distinct unchecked))))))
+
         (relation-parsers to)
-        (assoc :invented (vec (mapcat :invented per))
-               :relations {:checked     (reduce + (map (comp :checked :relations) per))
-                           :present     (reduce + (map (comp :present :relations) per))
-                           :reported    (reduce + (map (comp :reported :relations) per))
-                           :unaccounted (vec (mapcat (comp :unaccounted :relations) per))})))))
+        (assoc
+         :relations {:checked     (reduce + (map (comp :checked :relations) per))
+                     :present     (reduce + (map (comp :present :relations) per))
+                     :reported    (reduce + (map (comp :reported :relations) per))
+                     :unaccounted (vec (mapcat (comp :unaccounted :relations) per))})))))

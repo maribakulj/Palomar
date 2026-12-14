@@ -7,7 +7,7 @@
 
    The pairs the audit cannot see yet are listed in `expected-red`, and pinned
    as undetected: a pair leaves the list when a later item (B2-B5) makes the
-   audit see it, and the list is empty when the audit is bidirectional (B6).
+   audit see it (the list is empty since B4).
    Nothing is skipped silently."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
@@ -101,11 +101,11 @@
    :marc21   marc-mutations})
 
 (def ^:private expected-red
-  "The pairs the audit does not see yet (B1). Each leaves this set in the item
-   that makes the audit see it; the set is empty at B6."
-  #{[:dc :swap-roles] [:dc :invented-value]
-    [:mods :swap-roles] [:mods :invented-value]
-    [:marc21 :swap-roles] [:marc21 :invented-value]})
+  "The pairs the audit does not see yet (B1). Each left this set in the item
+   that made the audit see it (B2 N-Triples family, B3 Turtle, TriG and
+   JSON-LD, B4 DC, MODS and MARC21); it is empty since B4. A new mutation the
+   audit cannot see goes here, never into a skip."
+  #{})
 
 ;; --- the audit, honest and mutated --------------------------------------------
 
@@ -115,7 +115,7 @@
   [to record]
   (let [a (fid/audit-record to record)]
     (not-empty (concat (:unaccounted a) (get-in a [:relations :unaccounted]) (:invented a)
-                       (get-in a [:relations :invented])))))
+                       (get-in a [:roles :unaccounted])))))
 
 (defn- with-mutation [to f thunk]
   (let [real (var-get #'convert/exporters)]
