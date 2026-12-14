@@ -108,7 +108,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raiso
 
 | # | Item | Définition de « fait » | Statut | Commit |
 |---|---|---|---|---|
-| D1 | Profil LIDO | Profil d'une notice LIDO (25 à 30 ms aujourd'hui) : premier poste identifié et documenté. Corrigé s'il est local. Mesure avant/après dans `scale.md`. | ⬜ | |
+| D1 | Profil LIDO | Profil d'une notice LIDO (25 à 30 ms aujourd'hui) : premier poste identifié et documenté. Corrigé s'il est local. Mesure avant/après dans `scale.md`. | ✅ | `cf4664d` |
 | D2 | Grands groupes d'autorité | Coût de `identity-check` avec k agents sur une même autorité (paires en k²) : mesuré. Les dates sont testées en O(k log k) par bornes (naissance max, mort min). Les événements sont bornés et le reste documenté. | ⬜ | |
 | D3 | Convention de docstrings | Section dans `CONTRIBUTING.md` : une docstring au présent, sans renvoi d'audit ni de lot (ceux-ci vont dans l'ADR ou le CHANGELOG). Appliquée aux fichiers touchés par ce plan. | ⬜ | |
 | D4 | Politique de promotion des modèles | `docs/eval/model-promotion.md` : critères pour qu'un moteur ou un modèle devienne le défaut (test externe pré-enregistré, intervalles par grappes, monde ouvert, revue). **Aucun défaut modifié.** | ⬜ | |
