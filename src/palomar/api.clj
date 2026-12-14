@@ -136,11 +136,24 @@
   (model/explain-record x))
 
 (defn audit
-  "Observe a conversion's output, value by value and relation by relation:
-   `{:from :to :source :opts}` → `{:checked :present :reported :unaccounted
-   :relations}`."
+  "Observe a conversion's output both ways (ADR 0065): what it lost, value by
+   value, relation by relation and role by role, and what it invented.
+   `{:from :to :source :opts}` → `{:target :from :records :checked :present
+   :reported :unaccounted :relations :roles :invented}` (`:relations` for the
+   RDF targets, `:roles` for DC, MODS, MARC21 and Linked Art, `:invented` for
+   both), or `{:target :unchecked true}` for a target the audit cannot read."
   [request]
   (fidelity/audit request))
+
+(defn audit-verdict
+  "`:faithful`, `:flagged` or `:unchecked`: the verdict of an `audit` result."
+  [result]
+  (fidelity/verdict result))
+
+(defn format-audit
+  "The human-readable rendering of an `audit` result, ending with its verdict."
+  [result]
+  (fidelity/format-audit result))
 
 (defn loss-report
   "The loss report of a set of loss diagnostics (`:by-edge`, `:by-aspect`, …)."

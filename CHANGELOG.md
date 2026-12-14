@@ -18,6 +18,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **`palomar audit`: the fidelity audit both ways, with a verdict**
+  (remediation 2026-12, B6, ADR 0065). `palomar audit <file> --from X --to Y
+  [--format text|edn|json]` reports what the output lost (values, relations,
+  roles) and what it invented, and exits 0 when it is faithful, 1 when
+  anything is flagged, 3 when the output or a part of the check could not be
+  read back. `palomar.api/audit-verdict` and `format-audit` give the verdict
+  and the text; `api/audit` documents `:roles` and `:invented`.
 - **Candidate lanes in the API and the CLI; pool statistics prepared once**
   (lot O6, ADR 0060 amendment). `palomar reconcile`, `reconcile explain`
   and `reconcile clusters` take `--lanes name,identifier`; the API takes

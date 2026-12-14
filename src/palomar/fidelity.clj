@@ -658,10 +658,11 @@
    read into the source, and which no rule declares (ADR 0055)."
   [{:keys [from to source opts] :or {opts {}}}]
   (if-not (decoders to)
-    {:target to :unchecked true}
+    {:target to :from from :unchecked true}
     (let [{:keys [records ingest]} (convert/to-wemi from opts source)
           per (map #(audit-record to % ingest) records)]
       (cond-> {:target      to
+               :from        from
                ;; what was stated without the source saying it in so many
                ;; words, and what no rule declares (post-audit 7, I3)
                :inferences  {:inferred (inferences/inferred records) :undeclared (inferences/undeclared records)}
@@ -687,3 +688,50 @@
                      :present     (reduce + (map (comp :present :relations) per))
                      :reported    (reduce + (map (comp :reported :relations) per))
                      :unaccounted (vec (mapcat (comp :unaccounted :relations) per))})))))
+
+;; --- the verdict and its rendering (B6, ADR 0065) ------------------------------
+
+(defn verdict
+  "The verdict of `audit`'s result: `:unchecked` when the target, or a part of
+   the check (a re-import), could not be read; `:flagged` when anything is
+   unaccounted (a value, a relation, a role) or invented; else `:faithful`. A
+   flag wins over an unchecked part: what was seen wrong is wrong."
+  [{:keys [unchecked unaccounted invented relations roles]}]
+  (cond
+    (or (seq unaccounted) (seq invented) (seq (:unaccounted relations)) (seq (:unaccounted roles))) :flagged
+    (or unchecked (:unchecked roles))                                                             :unchecked
+    :else                                                                                         :faithful))
+
+(defn- count-line [label {:keys [checked present reported unaccounted]}]
+  (str "\n  " label "checked " checked ", present " present ", reported " reported
+       ", unaccounted " (count unaccounted)))
+
+(defn- examples [label xs]
+  (apply str (for [x (take 5 xs)] (str "\n    " label ": " (pr-str x)))))
+
+(defn format-audit
+  "Human-readable rendering of `audit`'s result, both ways (ADR 0065): what the
+   output lost (values, relations, roles) and what it invented, with up to five
+   examples of each, then the verdict. Never prints."
+  [{:keys [target from records unchecked unaccounted invented relations roles] :as a}]
+  (let [head (str "Fidelity audit — " (if from (str (name from) " → ") "") (name target)
+                  (when records (str ", " records (if (= 1 records) " record" " records"))))
+        v    (verdict a)]
+    (if unchecked
+      (str head ": unchecked (no reader for this target's output)\nVerdict: unchecked")
+      (str head
+           (count-line "values:    " a)
+           (examples "unaccounted value" unaccounted)
+           (when relations (str (count-line "relations: " relations)
+                                (examples "unaccounted relation" (:unaccounted relations))))
+           (when roles (if (and (:unchecked roles) (not (:checked roles)))
+                         (str "\n  roles:     unchecked — " (str/join "; " (flatten [(:unchecked roles)])))
+                         (str (count-line "roles:     " roles)
+                              (examples "misplaced" (:unaccounted roles))
+                              (when (:unchecked roles)
+                                (str "\n    unchecked: " (str/join "; " (flatten [(:unchecked roles)])))))))
+           (when invented (str "\n  invented: " (count invented) (examples "invented" invented)))
+           "\nVerdict: " (case v
+                           :faithful  "faithful — every value written or reported, nothing invented"
+                           :flagged   "not faithful — a value lost or misplaced unreported, or a value invented"
+                           :unchecked "unchecked — a part of the output could not be read back")))))

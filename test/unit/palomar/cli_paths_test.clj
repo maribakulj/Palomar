@@ -29,6 +29,7 @@
    "convert"       {:reads #{"the input file"} :writes #{"--out" "--manifest"}}
    "validate"      {:reads #{"the input file"} :writes #{}}
    "report"        {:reads #{"the input file"} :writes #{}}
+   "audit"         {:reads #{"the input file"} :writes #{}}
    "inspect"       {:reads #{"the input file"} :writes #{}}
    "reconcile"     {:reads #{"the input file" "--authorities" "--model"} :writes #{"--manifest"}}
    "authorities"   {:reads #{"the dump"} :writes #{"--out"}}

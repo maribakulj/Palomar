@@ -8,6 +8,7 @@
      palomar convert       <input-file> --from <fmt> --to <fmt> [--record-id <id>] [--out <file>]
      palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]
      palomar report        <input-file> --from <fmt> --to <fmt> [--record-id <id>]
+     palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]
      palomar inspect       <input-file> --from <fmt> [--record-id <id>]
      palomar reconcile     <input-file> --from <fmt> [--authorities <file|index>] [--engine historical|probabilistic] [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
@@ -20,6 +21,9 @@
      palomar --help
 
    - `report`        — the X→Y loss report alone (the auditor's view), no document.
+   - `audit`         — the X→Y fidelity audit, both ways: what the output lost
+                       and what it invented (ADR 0065); exit 0 faithful, 1
+                       flagged, 3 not checkable.
    - `inspect`       — what the source parses to: the canonical floor + minted
                        WEMI/agent entities (the developer's view).
    - `reconcile`     — cross-record agent reconciliation by authority id (ADR 0018),
@@ -50,6 +54,7 @@
             [palomar.convert :as convert]
             [palomar.curate :as curate]
             [palomar.diagnostics :as dx]
+            [palomar.fidelity :as fidelity]
             [palomar.authority-index :as index]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
@@ -68,6 +73,7 @@
     "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
+    "  palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
     "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
     "                        [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
@@ -111,11 +117,14 @@
     "  --manifest    convert: write the run manifest (versions, digests, options, loss) as EDN;"
     "                reconcile: the same, naming each authority file or index matched against, the engine and its model"
     "  --format      report output: text (default), edn or json (the raw loss-report map, ADR 0015);"
+    "                audit: text (default), edn or json (the raw audit map, ADR 0065);"
     "                reconcile, explain, clusters: text (default) or edn (the result map palomar.api returns)"
     ""
     "convert writes the document to stdout, the loss report to stderr;"
     "validate writes the diagnostics report to stderr and exits non-zero on failure;"
     "report writes the X→Y loss report to stdout (no document; --format edn|json for the raw map);"
+    "audit writes the X→Y fidelity audit to stdout, both ways (lost, invented; ADR 0065):"
+    "  exit 0 faithful, 1 flagged, 3 when the output could not be read back (--format edn|json for the raw map);"
     "inspect writes what the source parses to (the canonical floor + minted entities) to stdout;"
     "reconcile writes the cross-record agent reconciliation (by authority id, then the engine's decisions) to stdout;"
     "reconcile explain writes why one mention was decided so; reconcile clusters, the mentions grouped into persons;"
@@ -616,6 +625,31 @@
                          "text" (str report "\n(" records " record" (when (not= 1 records) "s") ")"))
                  :err  ""})))))
 
+(defn- do-audit
+  "The fidelity audit of a conversion, both ways (ADR 0065): what the output
+   lost (values, relations, roles) and what it invented. `--format text`
+   (default), `edn` or `json` for the raw audit map. Exit 0 when the output is
+   faithful, 1 when anything is flagged, 3 when the output, or a part of the
+   check, could not be read back: an audit that could not look is not a pass."
+  [{:strs [from to record-id] :as flags} input]
+  (let [{:keys [err] :as r} (read-source from input record-id "audit")
+        fmt (or (get flags "format") "text")]
+    (cond
+      err      {:exit 2 :out "" :err err}
+      (not to) {:exit 2 :out "" :err (str "audit needs --to <fmt>\n\n" usage)}
+      (not (some #{(keyword to)} (convert/target-formats)))
+      {:exit 2 :out "" :err (str "unknown format: --to " to "; one of " (str/join " " (sort (map name (convert/target-formats)))))}
+      (not (#{"text" "edn" "json"} fmt))
+      {:exit 2 :out "" :err (str "audit --format must be 'text', 'edn' or 'json' (got " (pr-str fmt) ")")}
+      :else
+      (guard #(let [a (fidelity/audit (assoc r :to (keyword to)))]
+                {:exit (case (fidelity/verdict a) :faithful 0 :flagged 1 :unchecked 3)
+                 :out  (case fmt
+                         "edn"  (with-out-str (pprint/pprint a))
+                         "json" (str (json/write-str (jsonable a) :escape-slash false) "\n")
+                         "text" (str (fidelity/format-audit a) "\n"))
+                 :err  ""})))))
+
 (defn- canon-floor
   "The record's own `:canon/*` string assertions, grouped by predicate."
   [record]
@@ -908,6 +942,7 @@
                                (do-convert flags (first positional))))}
    "validate"      {:roles input-only :run (fn [flags positional] (do-validate flags (first positional)))}
    "report"        {:roles input-only :run (fn [flags positional] (do-report flags (first positional)))}
+   "audit"         {:roles input-only :run (fn [flags positional] (do-audit flags (first positional)))}
    "inspect"       {:roles input-only :run (fn [flags positional] (do-inspect flags (first positional)))}
    "reconcile"     {:roles (fn [{:strs [authorities model manifest]} positional]
                              (let [[sub input] (reconcile-args positional)]
