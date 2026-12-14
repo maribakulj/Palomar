@@ -91,7 +91,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raiso
 | B3 | Turtle, TriG, JSON-LD | Audit de la vue par la même logique que B2 (plus de « unchecked »). Jena en dépendance de **test** (`deps.edn` :test, :dev, :test/junit, :coverage). Propriété d'aller-retour : `parse-jena(render(T)) = T` pour les trois sérialiseurs, sur des notices générées et sur des fixtures. | ✅ | `a1831b2` — lecteurs Palomar + Jena comme oracle (voir précision de la décision 5) ; deux bogues de l'écrivain Turtle corrigés |
 | B4 | DC, MODS, MARC : ré-import | Sortie ré-importée, puis comparaison par famille de prédicat canonique (décision 6). R2 (auteur ↔ sujet en DC) est détecté. Mutations B1 détectées pour ces cibles. | ✅ | `12e565c` — `expected-red` vide ; intermarc-ng → MARC21 rapporté `:unchecked` (pas de 001 en sortie) |
 | B5 | Linked Art : extracteur structurel | Décision 7. Mutations B1 Linked Art détectées. Le benchmark YCBA ne régresse pas. | ✅ | `2cb6955` — 5 mutations Linked Art vues ; 6 fixtures LIDO honnêtes |
-| B6 | Rapport et contrat | `:invented` dans le rapport API/CLI et dans `format`. Garanties dans `guarantees.md`. ADR 0065 « fidelity is checked both ways ». Table `expected-red` vide. | ⬜ | |
+| B6 | Rapport et contrat | `:invented` dans le rapport API/CLI et dans `format`. Garanties dans `guarantees.md`. ADR 0065 « fidelity is checked both ways ». Table `expected-red` vide. | ✅ | `6c3b1d6` — verbe CLI `palomar audit` (exit 0/1/3), `api/audit-verdict`, `api/format-audit` |
 | B✓ | Porte de phase B | Suite complète verte | ⬜ | |
 
 ### Phase C — Contrats publiables
