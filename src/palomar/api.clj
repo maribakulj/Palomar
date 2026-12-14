@@ -25,6 +25,7 @@
             [palomar.manifest :as manifest]
             [palomar.model :as model]
             [palomar.reconciliation :as reconciliation]
+            [palomar.reimport :as reimport]
             [palomar.validate :as validate]))
 
 ;; --- formats -----------------------------------------------------------------
@@ -111,6 +112,14 @@
    `{:records [..] :transitions [..] :summary {..}}`."
   ([records decide] (curate/curate records decide))
   ([records decide context] (curate/curate records decide context)))
+
+(defn carry-decisions
+  "The curation decisions of `curated` (records) carried onto `reimported`,
+   a re-import of their sources (ADR 0067): each on the claim its
+   fingerprint finds once, else reported. Returns `{:records [..] :report
+   [..]}`."
+  [curated reimported]
+  (reimport/carry-records curated reimported))
 
 (defn supersede
   "Replace the in-force claim `old` of `record` by `new`, for `reason`.

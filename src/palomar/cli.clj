@@ -17,6 +17,7 @@
      palomar apply-repairs <input-file> --from <fmt> [--policy <p>] [--to <fmt>] [--by <curator>] [--record-id <id>]
      palomar conformance   <input-file> --from <fmt> --profile <p> [--policy <p>] [--record-id <id>]
      palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]
+     palomar carry-decisions <curated-ir-file> <reimported-ir-file>
      palomar formats
      palomar ir-schema
      palomar --help
@@ -40,6 +41,9 @@
                        accept / reject / flag-for-review the inferred WEMI proposals.
                        With `--to`, export the curated records (rejected claims are
                        never emitted) to stdout; the curation outcome goes to stderr.
+   - `carry-decisions` — carry a curated IR document's decisions onto its
+                       re-import, each on the claim its fingerprint finds once
+                       (ADR 0067); exit 1 when one is not applied.
    - `conformance`   — check the WEMI projection against an institutional profile
                        (WP-6); exits non-zero under the acceptance-threshold policy.
 
@@ -65,6 +69,7 @@
             [palomar.paths :as paths]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.reconciliation :as reconciliation]
+            [palomar.reimport :as reimport]
             [palomar.validate :as validate]))
 
 (def ^:private usage
@@ -79,6 +84,7 @@
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
     "  palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
     "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]"
+    "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
     "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
     "                        [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
@@ -137,6 +143,8 @@
     "ids-map writes the map of entity ids between schemes (ADR 0066) to stdout, as TSV: of one IR document's ids"
     "  onto scheme 1, or of an old (scheme 1) document's ids onto a re-import's; --same-as as owl:sameAs N-Triples,"
     "  --migrate as the old document moved onto the new ids, its curation decisions with it (exit 1 if any id is unmapped);"
+    "carry-decisions writes the re-imported IR document with the curated one's decisions to stdout, each on the claim"
+    "  its fingerprint finds once (ADR 0067); the counts to stderr; exit 1 if a decision is not applied;"
     "inspect writes what the source parses to (the canonical floor + minted entities) to stdout;"
     "reconcile writes the cross-record agent reconciliation (by authority id, then the engine's decisions) to stdout;"
     "reconcile explain writes why one mention was decided so; reconcile clusters, the mentions grouped into persons;"
@@ -713,6 +721,20 @@
                          :else    (ids/->tsv (:pairs m)))
                  :err  (str (ids/summary m) "\n")})))))
 
+(defn- do-carry-decisions
+  "A curated IR document's decisions carried onto its re-import (ADR 0067,
+   `palomar.reimport`): the re-imported document, each decision on the claim
+   its fingerprint finds once, to stdout; the counts to stderr. Exit 1 when
+   a decision is not applied (no claim, or several, answer it), after the
+   output; 2 on a usage error."
+  [_ [old new :as positional]]
+  (if (or (nil? new) (< 2 (count positional)))
+    {:exit 2 :out "" :err (str "carry-decisions needs the curated IR file and the re-imported one\n\n" usage)}
+    (guard #(let [{:keys [records report]} (reimport/carry-records (ir/read-records (slurp old)) (ir/read-records (slurp new)))]
+              {:exit (if (some (comp #{:orphaned} :outcome) report) 1 0)
+               :out  (ir/->edn records)
+               :err  (str (reimport/summary report) "\n")}))))
+
 (defn- canon-floor
   "The record's own `:canon/*` string assertions, grouped by predicate."
   [record]
@@ -1006,6 +1028,8 @@
    "validate"      {:roles input-only :run (fn [flags positional] (do-validate flags (first positional)))}
    "report"        {:roles input-only :run (fn [flags positional] (do-report flags (first positional)))}
    "audit"         {:roles input-only :run (fn [flags positional] (do-audit flags (first positional)))}
+   "carry-decisions" {:roles (fn [_ [old new]] {:reads [["the curated IR file" old] ["the re-imported IR file" new]] :writes []})
+                      :run   (fn [flags positional] (do-carry-decisions flags positional))}
    "ids-map"       {:roles (fn [_ [old new]] {:reads [["the IR file" old] ["the new IR file" new]] :writes []})
                     :run   (fn [flags positional] (do-ids-map flags positional))}
    "inspect"       {:roles input-only :run (fn [flags positional] (do-inspect flags (first positional)))}

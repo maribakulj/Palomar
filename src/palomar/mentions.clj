@@ -661,6 +661,17 @@
   [record]
   (into {} (keep (fn [o] (when-let [k (::key o)] [(:local o) k]))) (occurrences record)))
 
+(defn occurrence-contents
+  "`{local-agent-id content}`: what each local agent's occurrence states,
+   `[record-id name field relators dates-text name-parts]`, the key it would
+   be minted from with no ordinal (`local-key`). The same occurrence gives
+   the same content whatever else the record holds, which its local agent's
+   id does not (ADR 0067). A local agent several occurrences name has the
+   first's."
+  [record]
+  (reduce (fn [m o] (if (contains? m (:local o)) m (assoc m (:local o) (into [(:record o) (:name o)] (content-of o)))))
+          {} (occurrences record)))
+
 (defn mentions
   "The agent mentions of `record`, one per occurrence, in document order
    (see the ns doc). Subjects are left out unless `{:subjects? true}`,

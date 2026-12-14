@@ -18,6 +18,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **Curation decisions survive a re-import** (remediation 2026-12, E2; ADR
+  0067). A decision is about a claim by its id, and an edit of the source
+  record can change a local agent's id and so every claim's (ADR 0063,
+  scenario B). `palomar.reimport/carry` (`api/carry-decisions`, `palomar
+  carry-decisions <curated-ir> <reimported-ir>`) takes each decision of the
+  curated record onto the re-import: kept by its claim's id, else
+  re-anchored on the one claim with the same fingerprint (the record, the
+  content of the local agent's occurrence without its ordinal, the
+  predicate, the target), else kept about the old claim and reported by a
+  `:curation/orphan-decision` warning, never guessed. A re-anchored or kept
+  claim takes the decision's status; the CLI exits 1 when one is not
+  applied.
+
 - **O5 in an open world: protocol and harness** (remediation 2026-12, E1).
   `docs/eval/person-reconciliation-open-world.md` pre-registers a replay of
   the external test against O5's pool enlarged by a GND extract chosen by

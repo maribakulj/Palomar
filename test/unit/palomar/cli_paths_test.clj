@@ -31,6 +31,7 @@
    "report"        {:reads #{"the input file"} :writes #{}}
    "audit"         {:reads #{"the input file"} :writes #{}}
    "ids-map"       {:reads #{"the IR file" "the new IR file"} :writes #{}}
+   "carry-decisions" {:reads #{"the curated IR file" "the re-imported IR file"} :writes #{}}
    "inspect"       {:reads #{"the input file"} :writes #{}}
    "reconcile"     {:reads #{"the input file" "--authorities" "--model"} :writes #{"--manifest"}}
    "authorities"   {:reads #{"the dump"} :writes #{"--out"}}

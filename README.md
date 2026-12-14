@@ -252,7 +252,7 @@ superseded as the plan by [`docs/roadmap-2026-2027.md`](./docs/roadmap-2026-2027
   extensions, the LRMoo pivot + derived view, WEMI derivation (cross-record Work
   clustering by id-collision, plus uniform-title bridging), the loss-aware report,
   and the full CLI (`convert · validate · report · audit · inspect · reconcile ·
-  apply-repairs · conformance · ids-map · formats · ir-schema`), and `palomar.api`, the
+  apply-repairs · conformance · ids-map · carry-decisions · formats · ir-schema`), and `palomar.api`, the
   stable library surface (ADR 0034).
 - **WP-4 spokes** — ten importers (the MARC family + INTERMARC-NG + DC/MODS/IIIF
   + EAD/EAC-CPF, the archives in RiC-O, + LIDO, museum objects in CIDOC CRM),
