@@ -110,15 +110,15 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raiso
 |---|---|---|---|---|
 | D1 | Profil LIDO | Profil d'une notice LIDO (25 à 30 ms aujourd'hui) : premier poste identifié et documenté. Corrigé s'il est local. Mesure avant/après dans `scale.md`. | ✅ | `cf4664d` |
 | D2 | Grands groupes d'autorité | Coût de `identity-check` avec k agents sur une même autorité (paires en k²) : mesuré. Les dates sont testées en O(k log k) par bornes (naissance max, mort min). Les événements sont bornés et le reste documenté. | ✅ | `8cd9581` |
-| D3 | Convention de docstrings | Section dans `CONTRIBUTING.md` : une docstring au présent, sans renvoi d'audit ni de lot (ceux-ci vont dans l'ADR ou le CHANGELOG). Appliquée aux fichiers touchés par ce plan. | ⬜ | |
-| D4 | Politique de promotion des modèles | `docs/eval/model-promotion.md` : critères pour qu'un moteur ou un modèle devienne le défaut (test externe pré-enregistré, intervalles par grappes, monde ouvert, revue). **Aucun défaut modifié.** | ⬜ | |
+| D3 | Convention de docstrings | Section dans `CONTRIBUTING.md` : une docstring au présent, sans renvoi d'audit ni de lot (ceux-ci vont dans l'ADR ou le CHANGELOG). Appliquée aux fichiers touchés par ce plan. | ✅ | `c4ef31a` (+ `5c3a4a4`) : convention dans `CONTRIBUTING.md`, appliquée à tout `src/` (446 lignes), gardée par `palomar.docstring-convention-test` ; suite complète verte à `c4ef31a` : 1 432 tests, 33 617 assertions |
+| D4 | Politique de promotion des modèles | `docs/eval/model-promotion.md` : critères pour qu'un moteur ou un modèle devienne le défaut (test externe pré-enregistré, intervalles par grappes, monde ouvert, revue). **Aucun défaut modifié.** | ✅ | `00f3243` |
 | D✓ | Porte de phase D | Suite complète verte | ⬜ | |
 
 ### Phase E — Preuve scientifique (en partie hors boucle)
 
 | # | Item | Définition de « fait » | Statut | Commit |
 |---|---|---|---|---|
-| E1 | O5 en monde ouvert : protocole et harnais | Protocole pré-enregistré (pool élargi à un extrait massif d'autorités, distracteurs non choisis par le corpus). Harnais qui lit un index d'autorités local (`authority_index`). Test sur distracteurs synthétiques. **L'exécution sur données BnF est hors boucle** (🚫 si le réseau manque), avec la marche à suivre écrite. | ⬜ | |
+| E1 | O5 en monde ouvert : protocole et harnais | Protocole pré-enregistré (pool élargi à un extrait massif d'autorités, distracteurs non choisis par le corpus). Harnais qui lit un index d'autorités local (`authority_index`). Test sur distracteurs synthétiques. **L'exécution sur données BnF est hors boucle** (🚫 si le réseau manque), avec la marche à suivre écrite. | ✅ | `c7c26e3` : protocole gelé (`freeze.edn`) avant toute collecte, harnais testé sur distracteurs synthétiques, marche à suivre écrite. **Exécution hors boucle** : l'extrait GND se télécharge hors du conteneur (plusieurs Go) |
 | E2 | Persistance des décisions aux réimports | ADR 0067 (amende 0063). Une décision porte une empreinte de revendication indépendante de l'ordinal de l'agent local (notice, contenu de l'occurrence, prédicat, cible). Au réimport, une annotation orpheline est **ré-ancrée** si exactement une revendication correspond, sinon elle est rapportée. Tests : champ inséré avant le premier 7XX (scénario B d'ADR 0063), homonyme ajouté après curation, notice corrigée. | ⬜ | |
 | E3 | Corpus annoté indépendamment | Hors boucle : travail humain. Livrer le gabarit d'annotation et le guide de désaccords. | ⬜ | |
 | E✓ | Porte finale | Suite complète verte. Ce fichier passe en « terminé ». Rapport final. | ⬜ | |
