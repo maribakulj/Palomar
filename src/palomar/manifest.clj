@@ -46,7 +46,7 @@
    build writes (`{:version :commit}`), else `{:version \"dev\"}`."
   []
   (if-let [r (io/resource "palomar/build.edn")]
-    (read-string (slurp r))
+    (edn/read-string (slurp r))
     {:version "dev"}))
 
 (defn sources-digest

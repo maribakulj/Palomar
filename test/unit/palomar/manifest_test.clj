@@ -138,3 +138,15 @@
           (is (= 11 (count vs)) "listed from the anchor's root, the jar"))
         (finally (.delete f) (.delete (.getParentFile f)) (.delete (.getParentFile (.getParentFile f)))
                  (.delete (io/file over "palomar")) (.delete over) (.delete jar))))))
+
+(deftest the-build-info-is-read-as-data
+  ;; remediation 2026-12, A6: the build resource is EDN, read as data; a
+  ;; reader form that would evaluate code is refused, never run
+  (let [f (java.io.File/createTempFile "palomar-build" ".edn")]
+    (try
+      (spit f "{:version \"1.2.3\" :commit \"abc\"}")
+      (with-redefs [io/resource (fn [p] (when (= p "palomar/build.edn") (io/as-url f)))]
+        (is (= {:version "1.2.3" :commit "abc"} (manifest/build-info)))
+        (spit f "{:version #=(str \"evaluated\")}")
+        (is (thrown? Exception (manifest/build-info))))
+      (finally (.delete f)))))
