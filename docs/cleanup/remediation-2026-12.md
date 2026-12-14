@@ -92,14 +92,14 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raiso
 | B4 | DC, MODS, MARC : ré-import | Sortie ré-importée, puis comparaison par famille de prédicat canonique (décision 6). R2 (auteur ↔ sujet en DC) est détecté. Mutations B1 détectées pour ces cibles. | ✅ | `12e565c` — `expected-red` vide ; intermarc-ng → MARC21 rapporté `:unchecked` (pas de 001 en sortie) |
 | B5 | Linked Art : extracteur structurel | Décision 7. Mutations B1 Linked Art détectées. Le benchmark YCBA ne régresse pas. | ✅ | `2cb6955` — 5 mutations Linked Art vues ; 6 fixtures LIDO honnêtes |
 | B6 | Rapport et contrat | `:invented` dans le rapport API/CLI et dans `format`. Garanties dans `guarantees.md`. ADR 0065 « fidelity is checked both ways ». Table `expected-red` vide. | ✅ | `6c3b1d6` — verbe CLI `palomar audit` (exit 0/1/3), `api/audit-verdict`, `api/format-audit` |
-| B✓ | Porte de phase B | Suite complète verte | ⬜ | |
+| B✓ | Porte de phase B | Suite complète verte | ✅ | `c802608` : 1 404 tests, 22 977 assertions, 0 échec |
 
 ### Phase C — Contrats publiables
 
 | # | Item | Définition de « fait » | Statut | Commit |
 |---|---|---|---|---|
 | C1 | `PublishableAssertion` | Schéma Malli. Diagnostic `:export/unsourced-fact` sur les cibles qui énoncent des faits. Option API `:require-provenance?` et CLI `--require-provenance` (refus, rien d'écrit). Tests : un plugin factice sans provenance → diagnostic, puis refus ; les fixtures réelles passent. | ✅ | `ba587e8` — provenance exigée = `:provenance` nommant sa `:pass` ; la preuve documentaire (`:evidence`) n'est pas exigée (absente des leaders MARC et d'INTERMARC-NG) |
-| C2 | Base IRI institutionnelle | `:base-iri` / `--base-iri` appliqué aux entités mintées dans tous les écrivains RDF et en Linked Art. IRI validée. Défaut inchangé. Tests sur chaque cible. | ⬜ | |
+| C2 | Base IRI institutionnelle | `:base-iri` / `--base-iri` appliqué aux entités mintées dans tous les écrivains RDF et en Linked Art. IRI validée. Défaut inchangé. Tests sur chaque cible. | ✅ | `14e68de` |
 | C3 | Identifiants d'entités v2 | ADR 0066. Entités en 128 bits. `:key` conservée sur l'entité. Version du schéma dans le manifeste. Ancien schéma calculable (`mint-entity-id` v1). Commande `ids-map` sur deux IR ou sur une IR (v1 → v2), qui sort un TSV, et option pour des triplets `owl:sameAs`. Version de l'IR incrémentée si nécessaire, avec lecture de l'ancienne. Tests de migration : une décision de curation survit au changement de schéma. | ⬜ | |
 | C4 | Artefact installable | Alias `:build` (tools.build) → uberjar versionné, `palomar/build.edn` écrit, SHA-256 et SBOM minimal (dépendances résolues, en JSON CycloneDX). Job CI qui construit le jar et lance `java -jar` hors du checkout sur une fixture. Release : jar, checksums et SBOM attachés. Versions des outils figées en CI (clj-kondo 2024.11.14, cljfmt 0.13.0, CLI Clojure). | ⬜ | |
 | C✓ | Porte de phase C | Suite complète verte | ⬜ | |
