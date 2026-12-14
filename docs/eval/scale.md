@@ -11,9 +11,26 @@ because clustering is **id-collision**, not a pairwise join: a Work's id is a pu
 content hash of `agent + uniform/transcribed title` (ADR 0008). Two records of the
 same Work mint the *same* id **without being compared** — convergence is a property
 of the ids, realised when the emitted triples are aggregated by a downstream store
-(roadmap §10, "converter → store"). So per-record conversion has **no cross-record
-state**, and the converter can stream its triples in constant memory; the store (or
-any `sort -u`) deduplicates by id. Palomar need never hold the corpus to "cluster".
+(roadmap §10, "converter → store"). So the **Work** convergence needs no
+cross-record state, and the converter can stream its triples in constant memory;
+the store (or any `sort -u`) deduplicates by id.
+
+**What streaming does not do (corrected 2026-12, remediation A4/A5).** Two
+checks *are* cross-record and run in batch only:
+
+- the **identity check** an RDF or Linked Art export runs over the records it
+  writes (`identity-check`, ADR 0061: two agents of one authority whose lives
+  cannot be one, one agent with two authorities). A stream sees one record at a
+  time and could not find such a conflict, so `convert-stream` **refuses** a
+  record that carries an in-force identity claim (none of the streamable sources,
+  MARC and LIDO, does: identity claims come from `reconcile`, over the IR, which
+  converts in batch);
+- the **duplicate `lidoRecID`** check, which a LIDO stream does keep, as a set of
+  digests (below).
+
+The streamed output and loss report equal the batch ones for the streamable
+sources under that condition (`streamed-conversion-equals-batch`), minus the one
+genuinely O(N) figure, `:distinct-losses`.
 
 ## The mechanism
 
@@ -21,10 +38,11 @@ any `sort -u`) deduplicates by id. Palomar need never hold the corpus to "cluste
 rendering each to the target and **folding** a loss accumulator (`loss-report/
 accumulate`) whose footprint is bounded by the distinct fields/categories/edges, never
 by the record count. Batch `convert`, by contrast, `mapv`s the whole corpus into a
-vector and collects every loss diagnostic (O(N)). The streamed output and loss report
-are **identical** to batch (`streamed-conversion-equals-batch`), minus the one
-genuinely O(N) figure, `:distinct-losses` (the cross-corpus `[subject field]` dedup),
-which stays batch-only.
+vector and collects every loss diagnostic (O(N)). For the streamable sources the
+streamed output and loss report are **identical** to batch
+(`streamed-conversion-equals-batch`), minus the one genuinely O(N) figure,
+`:distinct-losses` (the cross-corpus `[subject field]` dedup), which stays
+batch-only; a record carrying an identity claim is refused (above).
 
 ## Measured budget
 
@@ -150,7 +168,8 @@ authority with many agents (every pair is compared): see the remediation plan, D
 
 ## Bilan
 
-- **Done.** Per-record conversion is stateless and streams in constant working set
+- **Done.** Per-record conversion of the streamable sources (no identity claim) is
+  stateless and streams in constant working set
   (100 000 records folded in a 512 MB heap), and the **input** now streams too for the
   MARC family: a 97 MB flat dump converts in ~33 MB via the CLI where the eager path
   OOMs. The id-collision design is what makes the whole pipeline stream — the converter

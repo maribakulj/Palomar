@@ -486,6 +486,17 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The IR refuses an inconsistent record** (remediation 2026-12, A3):
+  reading or writing a record whose claim or diagnostic names a subject it
+  does not carry now throws, with the offending claims.
+- **A stream refuses an identity claim it cannot check** (remediation
+  2026-12, A4): `convert-stream` throws on a record holding an in-force
+  identity claim, which only a batch export can check against the other
+  records. No streamable source states one; the documentation that called
+  per-record conversion free of cross-record state is corrected
+  (`docs/eval/scale.md`, A5), and so is the BIB-R claim that its limit is
+  the data's, not the model's.
+
 - **The status of a merged fact no longer depends on arrival order**
   (remediation 2026-12, A2, ADR 0064). An acceptance and a rejection of
   one fact merged to whichever came first; a duplicate proposal demoted a
