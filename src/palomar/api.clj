@@ -61,9 +61,9 @@
    default a target that states facts gets facts only (ADR 0042).
    `:require-provenance? true` refuses (throws) when a stated fact carries no
    provenance; without it `:loss` holds an `:export/unsourced-fact` warning
-   per such record (remediation C1). `:base-iri` names the minted nodes under
+   per such record. `:base-iri` names the minted nodes under
    an institution's IRI prefix (ending in `/` or `#`) instead of
-   `urn:palomar:` (remediation C2)."
+   `urn:palomar:`."
   ([to records] (convert/export-records to records))
   ([to records opts] (convert/export-records to records opts)))
 
@@ -171,7 +171,7 @@
   [run]
   (manifest/manifest run))
 
-;; --- reconciliation (lot N2, ADR 0058 amendment) ---------------------------
+;; --- reconciliation (ADR 0058 amendment) ---------------------------
 
 (defn read-authorities
   "The authority pool of file `path`, `{:entries :block :manifest}`: an
@@ -194,7 +194,7 @@
    as before) or `:probabilistic` (every mention of the batch, read from
    the source by `palomar.mentions`, scored by a Fellegi-Sunter model and
    decided at its thresholds); `:model`, a `reconciliation-model` result
-   (default the shipped one); `:lanes` (lot O6), the probabilistic
+   (default the shipped one); `:lanes`, the probabilistic
    engine's candidate lanes (`[:name]`, the default, `[:identifier]` or
    both; the historical engine refuses any but `[:name]`). Returns `{:engine :model :pool? :agents
    :decisions [..]}`; a probabilistic decision is one per mention, and

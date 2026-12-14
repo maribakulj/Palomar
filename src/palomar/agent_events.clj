@@ -1,5 +1,5 @@
 (ns palomar.agent-events
-  "Typed events as contrary evidence on a person's identity (lot M7, ADR 0018
+  "Typed events as contrary evidence on a person's identity (ADR 0018
    amendment M7): what a record says a person did, and when, typed by what
    the source says it was, and whether it can be the life of an authority.
 
@@ -11,7 +11,7 @@
    **Where the kinds come from.** Palomar already types both sources' events;
    this namespace reads those types, it does not decide them again:
    - **LIDO** (`lido-kind`, `lido-date`, read for each actor by
-     `palomar.mentions`, lot N1): the importer's `:lido/event` (its `:kind`,
+     `palomar.mentions`): the importer's `:lido/event` (its `:kind`,
      `palomar.plugins.lido/event-kinds`) and `:lido/actor` (its
      `:responsibility`, creator or participant, by `creator?` and the
      attribution qualifier, ADR 0054, K2). A production or a design an actor
@@ -78,7 +78,7 @@
 
 (def birth-margin
   "Years a creation may end before the birth of who it names and still be
-   no evidence (lot M7, review): a creation dated by the source before its
+   no evidence: a creation dated by the source before its
    maker's birth is rarely the maker's, but a date read from a model, a
    plate or a design may precede a namesake's birth by a few years; 10, not
    the 2 years of `agent-dates/tolerance`."
@@ -117,7 +117,7 @@
 (def ^:private undated
   "A display date that says there is none: its earliest and latest, when
    given, are the museum's derivation (from the artist's life), circular
-   as evidence on who the artist is (lot M7, review)."
+   as evidence on who the artist is."
   #"(?i)^\W*(?:undated|undatiert|n\.\s?d\.?|o\.\s?j\.?|s\.\s?d\.?|ohne jahr|sans date|no date)\W*$")
 
 (defn- two-dates?
@@ -305,7 +305,7 @@
   "The `events` that do not contradict the mention's own stated life `own`
    (a profile, nil when it states none): a record that dates its actor's
    creation long before the birth it states for them contradicts itself,
-   and its event is no evidence on anyone (lot M7, review)."
+   and its event is no evidence on anyone."
   [events own]
   (if (dates/dated? own)
     (vec (remove #(= :incompatible (:verdict (compatibility [%] own))) events))

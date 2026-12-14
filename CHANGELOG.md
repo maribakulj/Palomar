@@ -710,6 +710,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Changed
 
+- **Docstrings and comments describe the code, not its history**
+  (remediation 2026-12, D3). `CONTRIBUTING.md` states the convention: a
+  docstring in the present tense, with no reference to an audit, a
+  remediation item or a work lot; those belong to the ADRs and this file.
+  The references in `src/` (about 450 lines: `post-audit N, Kx`, `lot M7`,
+  `remediation C1`, `audit S08`) are removed or replaced by the ADR they
+  stood for; `palomar.docstring-convention-test` keeps them out. One
+  diagnostic message changes with them: the LIDO natural-object warning no
+  longer ends with `(post-audit 6, H2)`.
+
 - **Entity ids are 128 bits (scheme 2) and the IR is version 2**
   (remediation 2026-12, C3; ADR 0066). `mint-entity-id` keeps 32 hex digits
   of the digest instead of 16, so two entities of one kind collide with a

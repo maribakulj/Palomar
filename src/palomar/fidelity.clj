@@ -1,5 +1,5 @@
 (ns palomar.fidelity
-  "Occurrence-level fidelity audit of a conversion (audit S11/S12, test 15).
+  "Occurrence-level fidelity audit of a conversion.
 
    The loss report (`palomar.loss-report`) aggregates what each component
    *declares* it lost. That is not evidence of preservation: an exporter that
@@ -33,10 +33,10 @@
    field it was written: an author written as a subject keeps its string. For
    these targets (`reimport-targets`) the output is read back by Palomar's own
    reader for the format and its canonical facts compared, field by field,
-   under `:roles` (remediation B4); what the re-import states that the record
+   under `:roles`; what the re-import states that the record
    never did is `:invented`. A Linked Art output is not rendered from the
-   RDF view and its context is remote, so it is read by its structure
-   (remediation B5): the roles of its museum object (production actors and
+   RDF view and its context is remote, so it is read by its structure:
+   the roles of its museum object (production actors and
    techniques, materials, types, keeper, owner, what its visual content
    represents and is about) are compared with the CIDOC-CRM paths the record
    states, under `:roles` and `:invented` too."
@@ -128,9 +128,9 @@
    — or, for a qualifier coord, names a field it qualifies (a dropped title takes
    its language with it, `export-coverage/coord-bases`). A part of a
    structured value (`field` of `whole`) is reported only by a loss that names
-   that field or that value, or names neither (post-audit 4, F5 review): one
+   that field or that value, or names neither: one
    field lost does not account for the others; a loss naming one string
-   value accounts for that value only (post-audit 5, G1).
+   value accounts for that value only.
 
    A native value is also reached through the canonical fields a spoke mapping
    lifts it to (`export-coverage/native-targets`), but only by a loss naming
@@ -384,7 +384,7 @@
                    :when (and l v)]
                [s [(norm l) (norm v)]]))))
 
-;; --- re-import: DC, MODS, MARC21 (B4, decision 6) ------------------------------
+;; --- re-import: DC, MODS, MARC21 ------------------------------
 
 (def ^:private reimport-opts
   "The XML targets whose output the audit re-imports with Palomar's own reader
@@ -453,7 +453,7 @@
                     :unaccounted (mapv as-map (:unaccounted klass))}
          :invented (vec (for [[_ v :as fact] (sort got) :when (not (contains? stated v))] (as-map fact)))}))))
 
-;; --- Linked Art: roles read from the structure (B5, decision 7) ----------------
+;; --- Linked Art: roles read from the structure ----------------
 
 (defn- la-labels
   "The `_label`s of a Linked Art reference or array of references."
@@ -581,14 +581,14 @@
            rdf?    (contains? relation-parsers to)
            seen    (if (str/blank? output) #{} (into #{} (map norm) (decode output)))
            ;; an RDF output is checked node by node: a value counts as present
-           ;; only on its own subject (post-audit: the right text on the wrong
+           ;; only on its own subject (the right text on the wrong
            ;; resource is a loss); and the strings the view derives (a WEMI
            ;; title) are checked too, since an exporter can misplace them
            idx     (into {} (keep (fn [e] (when-let [i (:iri e)] [(:id e) i]))) (:entities record))
            on      (when (and rdf? (not (str/blank? output))) (literals-by-subject to output))
            ;; a value of the RDF view is present only as its own triple: its
            ;; subject, its predicate (or one it may be written as), its value
-           ;; (B2); a value outside the view (a native kept by a loss-free
+           ;; a value outside the view (a native kept by a loss-free
            ;; target) only on its own node, as before
            facts   (when (and rdf? (not (str/blank? output)))
                      (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) ((relation-parsers to) output)))
@@ -600,10 +600,10 @@
            all     (concat loss losses)
            ;; a value of an event is looked for where the export wrote that
            ;; event, when it says where (`convert/scopes-of`): the production's
-           ;; actor in the production, not on the object (post-audit 5, G5)
+           ;; actor in the production, not on the object
            scopes  (when-let [f (convert/scopes-of to)] (f record output))
            ;; a structured native's source values are checked as its predicate's
-           ;; values, as a string native's are (post-audit 4, F5)
+           ;; values, as a string native's are
            checked (distinct
                     (for [a (:assertions record)
                           :when (and (or (convert/keeps-history? to) (not (model/out-of-force? a)))
@@ -664,7 +664,7 @@
       (cond-> {:target      to
                :from        from
                ;; what was stated without the source saying it in so many
-               ;; words, and what no rule declares (post-audit 7, I3)
+               ;; words, and what no rule declares
                :inferences  {:inferred (inferences/inferred records) :undeclared (inferences/undeclared records)}
                :records     (count records)
                :checked     (reduce + (map :checked per))
@@ -689,7 +689,7 @@
                      :reported    (reduce + (map (comp :reported :relations) per))
                      :unaccounted (vec (mapcat (comp :unaccounted :relations) per))})))))
 
-;; --- the verdict and its rendering (B6, ADR 0065) ------------------------------
+;; --- the verdict and its rendering (ADR 0065) ------------------------------
 
 (defn verdict
   "The verdict of `audit`'s result: `:unchecked` when the target, or a part of

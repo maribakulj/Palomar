@@ -2,7 +2,7 @@
   "Readers for the RDF syntaxes Palomar writes besides N-Triples and N-Quads:
    Turtle (https://www.w3.org/TR/turtle/), TriG (https://www.w3.org/TR/trig/)
    and compacted JSON-LD with an inline context (https://www.w3.org/TR/json-ld11/).
-   The fidelity audit decodes these outputs with them (remediation B3), so a
+   The fidelity audit decodes these outputs with them, so a
    Turtle, TriG or JSON-LD export is checked triple by triple, as N-Triples is.
 
    Each reader covers a stated subset of its syntax, and refuses the rest:

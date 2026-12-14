@@ -76,8 +76,8 @@
   (is (nil? (nt/term-key {:lit "x"}))))
 
 (defn- reference-iri-problem
-  "`iri-problem` as it was written before it was made a single pass
-   (remediation 2026-12, D1): the definition the fast one must agree with."
+  "`iri-problem` as it was written before it was made a single pass:
+   the definition the fast one must agree with."
   [iri]
   (let [bad? (fn [c] (or (<= (int c) 0x20) (#{\< \> \" \{ \} \| \^ \` \\} c)))]
     (cond

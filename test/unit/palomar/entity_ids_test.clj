@@ -1,5 +1,5 @@
 (ns palomar.entity-ids-test
-  "Entity ids, scheme 2 (ADR 0066; remediation 2026-12, C3): 128-bit ids,
+  "Entity ids, scheme 2 (ADR 0066): 128-bit ids,
    the key kept on every minted entity, the IR at version 2 reading version 1,
    the map from scheme 1 ids to scheme 2 ids, and a curation decision that
    survives the change of scheme."

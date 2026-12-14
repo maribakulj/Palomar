@@ -10,7 +10,7 @@
 
    This slice ships the **WEMI core** only — Work / Expression / Manifestation
    / Item and the three object properties that chain them — grown by
-   justification (D2). The CRM object core (for the museum spokes), attribute
+   justification. The CRM object core (for the museum spokes), attribute
    properties, the projection rules that *derive* the typed view, and the RDF
    exporter are later WP-2 slices.
 
@@ -25,7 +25,7 @@
    LRMoo 1.1.1 (October 2025, CIDOC CRM 7.1.3) keeps the namespace IRI, and the
    terms Palomar uses — F1, F2, F3, F5, F12, R3, R4, R7, R33 — have the same
    super-classes, domains, ranges and super-properties in its OWL as in the
-   vendored v1.0 OWL (audit S32). No mapping change follows from the upgrade;
+   vendored v1.0 OWL. No mapping change follows from the upgrade;
    any extension of the mappings should be read against 1.1.1.
 
    ## R33 in the IR is a shorthand

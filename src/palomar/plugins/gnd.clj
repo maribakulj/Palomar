@@ -1,5 +1,5 @@
 (ns palomar.plugins.gnd
-  "GND authority records as reconciliation pool entries (lot M6, ADR 0038
+  "GND authority records as reconciliation pool entries (ADR 0038
    amendment): the lobid GND JSON-LD *lines* format — one complete, compacted
    JSON-LD record per line, as lobid's search API serves it
    (`https://lobid.org/gnd/search?q=…&format=jsonl`, every hit of the query).
@@ -30,7 +30,7 @@
      Wikidata, the Library of Congress and the BnF — **data, never a
      feature**: `palomar.agent-match` compares names and dates only;
    - `:pseudonym` and `:real-identity`, the sorted GND IRIs of its
-     `pseudonym` and `realIdentity` links (lot N6, ADR 0059): records the
+     `pseudonym` and `realIdentity` links (ADR 0059): records the
      GND states are this one's pseudonyms, or its real identity — data,
      read by `palomar.agent-equivalence` only.
    A record of another kind (a subject heading, a place, a work) is no entry,

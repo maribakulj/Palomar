@@ -1,5 +1,5 @@
 (ns palomar.rdf-read-test
-  "The Turtle, TriG and JSON-LD readers (remediation B3), checked two ways
+  "The Turtle, TriG and JSON-LD readers, checked two ways
    against Apache Jena, the reference parser (a test-only dependency):
 
    - on every record of the fidelity fixtures, each writer's output read back

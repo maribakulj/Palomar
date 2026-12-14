@@ -1,6 +1,6 @@
 (ns palomar.digest-set
   "A set of ids kept as 64-bit digests, for a stream that must tell an id it
-   has seen from one it has not without holding the ids (post-audit 7, I3).
+   has seen from one it has not without holding the ids.
 
    Each id is the first 64 bits of its SHA-256, in an open-addressing table
    of longs at most half full: about 16 bytes an id, whatever its length,

@@ -1,6 +1,6 @@
 (ns palomar.paths
-  "Whether two paths name one file, and what file a path names now (lots L1
-   and O1, ADR 0030). The CLI's guard and the dev tools that write files
+  "Whether two paths name one file, and what file a path names now (ADR 0030).
+   The CLI's guard and the dev tools that write files
    compare their paths with `same-file?` before they read or write;
    `file-identity` is taken of each read file at that check and taken again
    of each written path just before it is published, so that a path that
@@ -33,7 +33,7 @@
    exist (a symbolic link, a hard link), else by their canonical paths
    (the links of their directories followed; a dangling link names itself,
    where it would be replaced), compared in NFC and, where the directory
-   folds case, in any case (review of 2026-11-09, L1; lot O1)."
+   folds case, in any case (review of 2026-11-09, L1)."
   [a b]
   (let [fa (.getAbsoluteFile (io/file a))
         fb (.getAbsoluteFile (io/file b))]

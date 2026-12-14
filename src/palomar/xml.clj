@@ -20,7 +20,7 @@
    makes the parser ignore a `<!DOCTYPE …>`: its entities are never declared,
    so a document that uses one fails (\"referenced, but not declared\") and
    none is ever expanded; a DTD nothing references is passed over (corrected,
-   post-audit 5, G7 review: the parser does not throw on the DOCTYPE itself,
+   the parser does not throw on the DOCTYPE itself,
    `palomar.xml-test/an-unused-dtd-is-ignored-not-honoured`). Palomar has no fixture or
    supported format that legitimately needs a DTD (verified WP-9 across every
    committed fixture), so the policy is total rather than per-format.

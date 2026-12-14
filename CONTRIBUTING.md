@@ -119,6 +119,26 @@ Soft requirements (a reviewer will catch them):
   any invariant that should hold over a class of inputs, not just the
   hand-picked ones.
 
+### Docstrings and comments
+
+A docstring says what the code does now, in the present tense: its
+contract, its inputs and outputs, the case it refuses. A comment says why
+the code is as it is. Neither tells the code's history:
+
+- no reference to an audit finding, a remediation item or a work lot
+  (`post-audit 5, G7`, `remediation C1`, `lot M7`, `audit S08`). Which
+  change brought a behaviour, and why, is recorded where it is decided
+  and dated: the ADR (`docs/adr/`) and the `CHANGELOG.md` entry;
+- no "now", "before this change", "was": describe the behaviour, not the
+  path to it. A former behaviour is worth naming only where the code
+  still reads it (an old IR version, a record written before a relation
+  existed);
+- an ADR is cited by number (`ADR 0061`) when it holds the reasoning the
+  docstring cannot.
+
+`palomar.docstring-convention-test` fails on a reference to an audit, a
+remediation item or a lot anywhere under `src/`.
+
 ### Predicate stdlib growth discipline
 
 The rule DSL ships a closed predicate stdlib (ADR 0002). Growth there

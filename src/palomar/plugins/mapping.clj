@@ -417,7 +417,6 @@
                 ;; onto what the mapping derives from it
                 ;; built on the first match only: most rules match nothing on
                 ;; a record, and each would index all its assertions
-                ;; (remediation 2026-12, D1)
                 ev-idx  (delay (reduce (fn [m a]
                                          (if-let [ev (seq (get-in a [:provenance :evidence]))]
                                            (update m [(:subject a) (:predicate a) (:value a)] (fnil into []) ev)

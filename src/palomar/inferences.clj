@@ -7,7 +7,7 @@
    not say them, a rule of this projection reads them so, and that rule is
    a choice worth knowing. A relation the source does not support at all is
    no fact: it is a proposal (ADR 0042), as is a design's use by a
-   production (post-audit 7, I1).
+   production.
 
    `declared` lists, for each rule, the relations it transcribes and those it
    infers, each with the reason it may state it. `undeclared` finds, in
@@ -60,7 +60,7 @@
 (def declared
   "Rule → `{:transcribes #{predicate…} :infers {predicate reason}}`: the
    rules written as code, declared by hand, and the rules written as data,
-   whose declarations are derived from them (post-audit 8, K5)."
+   whose declarations are derived from them."
   (merge by-code (lido-rules/declared)))
 
 (defn- relation? [a]

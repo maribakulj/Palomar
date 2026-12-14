@@ -56,7 +56,7 @@
    `p` the predicate IRI, `o` = `{:iri _}` | `{:bnode _}` | `{:lit _ :lang :datatype}`)
    with the RDF 1.1 reader (`palomar.plugins.lrmoo.ntriples`): escapes, language
    tags, datatypes, blank nodes and comments are handled, and a syntax error
-   throws with its line and column (audit S16)."
+   throws with its line and column."
   [nt]
   (for [[subj pred obj] (nt/parse nt)]
     [(nt/term-key subj) (:iri pred) obj]))
@@ -122,7 +122,7 @@
    in the two forms earlier exports used: through an F12 Nomen with R33, and a
    direct entity —R33→ \"s\" (with its `P3_has_note` twin). Another rdf:type
    on a typed node (`schema:Book`) is not recovered, and is reported. Everything
-   else is `:unrecovered` and reported by `->record` (audit S17)."
+   else is `:unrecovered` and reported by `->record`."
   [nt]
   (let [triples   (parse-ntriples nt)
         types     (group-by first (filter (fn [[_ p o]] (and (= p export/rdf-type) (:iri o))) triples))

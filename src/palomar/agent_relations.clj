@@ -1,5 +1,5 @@
 (ns palomar.agent-relations
-  "Collective reconciliation (lot M8, ADR 0018 amendment M8): a mention's
+  "Collective reconciliation (ADR 0018 amendment M8): a mention's
    relational neighbourhood as evidence for or against a candidate
    authority, read from **validated links only**, never from the link being
    judged nor from a link whose own validation used it.

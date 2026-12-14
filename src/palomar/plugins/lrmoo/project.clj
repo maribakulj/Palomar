@@ -84,7 +84,7 @@
   {:kind :entity :value (model/entity {:id id :kind kind :key key :provenance prov})})
 
 (defn- assert-prod
-  "An `:assertion` production. `status` is the commit decision (D7): `:asserted`
+  "An `:assertion` production. `status` is the commit decision: `:asserted`
    for transcription (the record's own title), `:proposed` for the string-key
    WEMI inference. Defaults to `:proposed` — the floor has no determinate id."
   ([subject predicate value prov] (assert-prod subject predicate value prov :proposed))
@@ -125,11 +125,11 @@
         title      (title-of record)
         work-title (work-title-of record)
         ;; only a creator keys the Work: an edition credited only to its
-        ;; publisher or a contributor has no derivable Work (audit S02–S04)
+        ;; publisher or a contributor has no derivable Work
         agent      (first (agents/creators record))]
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov)]
       ;; the Manifestation's own *transcribed* title is transcription -> certified
-      ;; (D7); the Work/Expression below are string-key inference -> :proposed, and
+      ;; the Work/Expression below are string-key inference -> :proposed, and
       ;; key on the uniform title when present.
       title      (conj (assert-prod manif :lrmoo/R33_has_string title (with-evidence-of prov record title) :asserted))
       ;; with no creator, nothing but the title keys the Expression, and a title
@@ -138,7 +138,7 @@
       work-title (into (let [wkey (if agent [agent (text/norm work-title)] [:record rid (text/norm work-title)])
                              ;; a single stated language belongs to the Expression's
                              ;; identity, not the Work's: an original and its
-                             ;; translation are one Work, two Expressions (audit S19)
+                             ;; translation are one Work, two Expressions
                              lang (let [ls (distinct-langs record)] (when (= 1 (count ls)) (first ls)))
                              ekey (cond-> wkey lang (conj lang))
                              expr (model/mint-entity-id :lrmoo/F2_Expression ekey)

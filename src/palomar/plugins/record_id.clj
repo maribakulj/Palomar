@@ -1,7 +1,6 @@
 (ns palomar.plugins.record-id
   "Record ids derived from a source identifier (a MARC 001, a MODS
-   recordIdentifier, a IIIF manifest URI), kept readable *and* injective
-   (audit S20).
+   recordIdentifier, a IIIF manifest URI), kept readable *and* injective.
 
    A spoke wants a short keyword it can show in a report, but slugging an
    identifier to `[A-Za-z0-9-]` is many-to-one: `ocm 123` and `ocm-123`, or
@@ -46,7 +45,7 @@
   "The identifier `record`'s source gave it, as text for a control field (a
    MARC `001`, a MODS `recordIdentifier`): its `:source` when that is a string,
    the name of a keyword source, else nil. A structure is never printed into a
-   control field (post-audit 3, E1)."
+   control field."
   [record]
   (let [s (:source record)]
     (cond (and (string? s) (not (str/blank? s))) s

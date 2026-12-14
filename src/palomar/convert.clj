@@ -165,8 +165,7 @@
 (defn- check-accepts!
   "Throw when target `to` cannot describe one of `records`' resource types: a
    field-by-field projection of an archival unit or an authority onto a
-   bibliographic format would give its fields a meaning they do not have
-   (post-audit 3, E2)."
+   bibliographic format would give its fields a meaning they do not have."
   [to records]
   (when-let [bad (seq (distinct (remove #(accepts? to %) (map resource-type records))))]
     (throw (ex-info (str (name to) " cannot describe " (str/join ", " (map resource-names bad))
@@ -180,7 +179,7 @@
   "`[open close]`, the element that makes several of target `to`'s XML
    documents one document (MARCXML `<collection>`, `<modsCollection>`), or nil
    for a target whose records are lines (N-Triples, JSON lines) or none
-   (post-audit 3, E1: concatenated XML roots are no XML document)."
+   (concatenated XML roots are no XML document)."
   [to]
   (get-in exporters [to :collection]))
 
@@ -216,7 +215,7 @@
 
 (defn streamable-sources
   "Source spokes whose importer can stream from a Reader (WP-7) — the MARC family
-   and LIDO (post-audit 5, G7)."
+   and LIDO."
   []
   (into (sorted-set) (filter streamable?) (source-formats)))
 
@@ -261,7 +260,7 @@
   "The SHA-256 a batch conversion gives the document at `path` (the digest
    of its text's UTF-8 bytes, as `slurp` reads it), read in constant memory:
    what a stream passes as `:source-sha256` so that its provenance names the
-   same document as the batch's (post-audit 7, I2)."
+   same document as the batch's."
   [path]
   (let [md (java.security.MessageDigest/getInstance "SHA-256")]
     (with-open [r (io/reader (io/file path))
@@ -327,7 +326,7 @@
 
 (def unsourced-code
   "The code of the diagnostic a fact export gives a record whose facts carry
-   no provenance (`model/sourced?`, remediation C1): a warning, no loss."
+   no provenance (`model/sourced?`): a warning, no loss."
   :export/unsourced-fact)
 
 (defn- unsourced-facts
@@ -359,8 +358,7 @@
 
 (defn scopes-of
   "The `:scopes` function of exporter `to` (`(fn [record output] …)`: where,
-   in its output, each event of a record is written), or nil (post-audit 5,
-   G5)."
+   in its output, each event of a record is written), or nil."
   [to]
   (get-in exporters [to :scopes]))
 
@@ -381,7 +379,7 @@
    returned with the export's diagnostics under `:loss`. The records given
    are not changed.
 
-   The status policy is applied here, once, for every target (audit S08). An
+   The status policy is applied here, once, for every target. An
    out-of-force assertion (`:rejected`, `:superseded`, `:retracted`) is never
    emitted. A target that states facts emits only facts by default (ADR 0042):
    `:asserted`/`:accepted` (or status-less) assertions. A pending claim
@@ -399,12 +397,12 @@
    A fact stated with no provenance (`model/sourced?`) is diagnosed, one
    `unsourced-code` warning per record under `:loss`; with
    `:require-provenance? true` it refuses the export: it throws, and nothing
-   is rendered (remediation C1).
+   is rendered.
 
    `:base-iri` names the nodes Palomar mints (entities, records, their
    appellations) under an institution's IRI prefix instead of `urn:palomar:`,
-   in every RDF writer and in Linked Art (`export/*base-iri*`, remediation
-   C2); one that is no IRI prefix ending in `/` or `#` is refused."
+   in every RDF writer and in Linked Art (`export/*base-iri*`);
+   one that is no IRI prefix ending in `/` or `#` is refused."
   ([to records] (export-records to records {}))
   ([to records {:keys [with-proposals? bare? require-provenance? base-iri]}]
    (when-not (contains? exporters to)
@@ -462,7 +460,7 @@
    claim (`identity/relation?`). Whether such a claim may be `owl:sameAs` is
    checked across the records an export writes (`identity-check`, ADR 0061);
    a stream sees one at a time and could find no conflict, so it refuses the
-   record rather than write the claim unchecked (remediation 2026-12, A4). No
+   record rather than write the claim unchecked. No
    streamable source states one: identity claims come from reconciliation,
    over the IR, which converts in batch."
   [record at]
@@ -483,12 +481,12 @@
    keeps them, each status in its graph. Throws with the supported sets on an
    unknown `from`/`to`.
 
-   Validity is told apart from loss (post-audit 6, H3): `:invalid` says how
+   Validity is told apart from loss: `:invalid` says how
    many records carry an `:error` diagnostic (a LIDO record not valid against
    its schema), with the first errors. With `:fail-on-invalid? true` such a
    record refuses the whole conversion: it throws, and writes nothing. So
    does a fact with no provenance under `:require-provenance? true`; without
-   it, the report's `:unsourced-facts` counts them (remediation C1)."
+   it, the report's `:unsourced-facts` counts them."
   [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri] :or {opts {}}}]
   (when-not (contains? (source-formats) from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
@@ -505,7 +503,7 @@
         unsourced       (filter #(= unsourced-code (:code %)) export-loss)]
     {:output  output
      :records (count records)
-     ;; an OAI response's deleted records (post-audit test 07): a synchroniser
+     ;; an OAI response's deleted records: a synchroniser
      ;; must remove them, so they are part of the result, not dropped
      :deleted (vec deleted)
      :invalid (invalid-report bad)
@@ -514,7 +512,7 @@
                              :withheld-proposals withheld)
                 ;; identity claims the export found in conflict: no owl:sameAs (ADR 0061)
                 (seq found) (assoc :identity-conflicts (vec found))
-                ;; facts stated with no provenance (C1): said, not lost
+                ;; facts stated with no provenance: said, not lost
                 (seq unsourced) (assoc :unsourced-facts {:records (count unsourced)
                                                          :facts   (reduce + (map (comp :count :detail) unsourced))}))}))
 
@@ -544,7 +542,7 @@
    source states one.
 
    Each document is emitted bare: for an XML target with a collection element,
-   the caller writes `(collection to)` around the stream, once (post-audit 3, E1).
+   the caller writes `(collection to)` around the stream, once.
 
    Edge scope: folds the per-record **projection** and **export** edges. Import-edge
    (report-at-ingest) loss is the importer's separate output, which a record stream
@@ -559,7 +557,7 @@
 
    `:source-sha256` is the digest of the document streamed (`source-digest`):
    each record carries it as batch does, so the provenance names the same
-   document (post-audit 7, I2). Without it no record names its document."
+   document. Without it no record names its document."
   [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256]} emit]
   (when-not (contains? spokes/plugins from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
@@ -571,7 +569,7 @@
                   (fn [{:keys [n acc withheld invalid errors] [ur uf] :unsourced} raw]
                     ;; validity is read after normalisation, as in batch; an
                     ;; invalid record stops the stream before it is written
-                    ;; when asked to (post-audit 6, H3); else it is counted
+                    ;; when asked to; else it is counted
                     (let [norm (:record (runtime/run-phase (with-digest raw source-sha256) compiled :normalize))
                           bad  (invalid-records [norm])
                           _    (when fail-on-invalid? (refuse-invalid! bad (inc n)))

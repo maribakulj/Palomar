@@ -51,27 +51,27 @@
 (def ^:private two-dimensional
   "Types of a two-dimensional graphic: Leader/06 `k`. A print, a drawing or a
    photograph stays one whatever book or manuscript it shows or illustrates;
-   a printed book is no print (post-audit 6, H3 review)."
+   a printed book is no print."
   #"(?i)(?<!\p{L})(?:paint|drawing|print(?!ed)|photograph(?!ed)|watercolou?r|pastel|gouache|engraving|etching|lithograph|woodcut|mezzotint|aquatint|poster|collage|peinture|dessin|estampe|gravure|tableau|affiche|bookplate|ex-?libris|illustration|illumination|enluminure)|(?:gemälde|malerei|zeichnung|aquarell|grafik|graphik|(?<!ge)druck(?!schrift)|stich|radierung|holzschnitt|lithographie|lithografie|fotografie|photographie|plakat|skizze|illustration|exlibris)")
 
 (def ^:private three-dimensional
   "Types of a three-dimensional artefact, or a naturally occurring object:
-   Leader/06 `r` (post-audit 5, G4)."
+   Leader/06 `r`."
   #"(?i)(?<!\p{L})(?:sculpt|statue|bust|relief|vessel|vase|bowl|jug|furniture|chair|cabinet|textile|tapestry|carpet|costume|garment|coin|medal|jewel|ceramic|pottery|porcelain|faience|glass|tool|weapon|armou?r|clock|instrument|model|installation|object|objet|meuble|céramique|monnaie)|(?:skulptur|plastik|büste|gefäß|keramik|porzellan|möbel|textil|teppich|gewand|kostüm|münze|medaille|schmuck|werkzeug|waffe|uhr|modell|objekt)")
 
 (def ^:private book-fitting
   "A book's binding, cover or furniture, or a box for manuscripts: an
-   artefact, Leader/06 `r`, not the book (post-audit 6, H3 review)."
+   artefact, Leader/06 `r`, not the book."
   #"(?i)(?<!\p{L})(?:book ?(?:covers?|cases?|ends?|bindings?)|bindings?|reliures?)(?!\p{L})|einb(?:and|ände)|buchdeckel|buchschließe|buchstütze|handschriftenkasten")
 
 (def ^:private manuscript
   "Types of a manuscript, a book of hours included: Leader/06 `t`,
-   manuscript language material (post-audit 6, H3)."
+   manuscript language material."
   #"(?i)(?<!\p{L})(?:manuscripts?|manuscrits?|codex|codices|book of hours|livres? d'heures|\p{L}*handschrift(?:en)?|stundenb(?:uch|ücher))(?!\p{L})")
 
 (def ^:private printed-book
   "Types of a printed book, a German compound in -buch included: Leader/06
-   `a`, language material (post-audit 6, H3)."
+   `a`, language material."
   #"(?i)(?<!\p{L})(?:books?|livres?|incunab\p{L}*|inkunabel\p{L}*|druckschrift(?:en)?|\p{L}*buch|\p{L}*bücher)(?!\p{L})")
 
 (def ^:private music
@@ -83,8 +83,8 @@
   #"(?i)(?<!\p{L})(?:maps?|cartes?|karten?|landkarten?|atlas|atlanten)(?!\p{L})")
 
 (defn- graphic
-  "Leader/06 of `record`, by its work types and classifications (post-audit
-   6, H3 and its review): `r` for a natural object; `k` when a type names a
+  "Leader/06 of `record`, by its work types and classifications:
+   `r` for a natural object; `k` when a type names a
    two-dimensional graphic, whatever book it illustrates; `r` for a book's
    fitting; `t` for a manuscript, `a` for a printed book (`d` and `c` for
    music, `f` and `e` for a map), the language material MARC types them as;
@@ -139,7 +139,7 @@
    the countries that use it: a two-letter country prefix, a hyphen, at least
    three characters, sixteen in all), or the ISIL a ZDB organisation URI ends
    with; else nil. Any other URI, a bare MARC code (\"DLC\") included, is no
-   code this profile vouches for (post-audit 5, G3)."
+   code this profile vouches for."
   [src]
   (let [s (str/trim (str src))]
     (some #(when (and % (<= (count %) 16) (re-matches #"[A-Z]{2}-[A-Za-z0-9:/\-]{3,}" %)) %)
@@ -158,7 +158,7 @@
   (let [events  (sort-by (comp lido/event-order :index) (fields record :lido/event))
         prod    (first (filter #(= "production" (:kind %)) events))
         ;; the actors of every production, the first production's first: a
-        ;; portfolio's other sheets have creators too (post-audit 5, G6)
+        ;; portfolio's other sheets have creators too
         ;; and of every design, whose creators are the object's too (H2)
         pkeys   (into (lido/production-keys events) (lido/design-keys events))
         in-prod (sort-by #(if (= (:index prod) (:event %)) 0 1) (filter #(pkeys (:event %)) (fields record :lido/actor)))
@@ -195,12 +195,11 @@
                        ;; a printed book, music or map was manufactured in a
                        ;; published form (#3), which says no publication the
                        ;; record does not; anything else was produced (#0)
-                       ;; (post-audit 7, I2)
                        [(datafield "264" " " (if (#{"a" "c" "e"} (graphic record)) "3" "0")
                                    (concat (for [pl places] ["a" pl]) [["c" (:date prod)]]))])))
                  (for [v (strings record :lido/measurements)] (datafield "300" " " " " [["c" v]]))
                  ;; the production's materials, or those of no event: never a
-                 ;; restoration's (post-audit 5, G1)
+                 ;; restoration's
                  (for [a (in-force record :lido/materials)
                        :when (and (string? (:value a)) (lido/of-production? (lido/material-keys record) (lido/event-key a)))]
                    (datafield "340" " " " " [["a" (:value a)]]))
@@ -228,7 +227,7 @@
                    (datafield "651" " " ind2 [["a" name] ["0" uri] ["2" code]]))
                  (map #(concept "655" %) (concat (fields record :lido/work-type-concept) (fields record :lido/classification-concept)))
                  ;; 852 is where the object is: a former repository is
-                 ;; none, written as provenance (post-audit 7, I3 review)
+                 ;; none, written as provenance
                  (let [former (set (keep #(when (:former %) (:name %)) (fields record :lido/keeper)))]
                    (concat (for [v (strings record :lido/repository) :when (not (former v))] (datafield "852" " " " " [["a" v]]))
                            (for [v (sort former)] (datafield "561" " " " " [["a" v]]))))
@@ -239,7 +238,7 @@
     (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\">\n"
          "  <leader>" (leader record) "</leader>\n"
          (when ctrl (str "  <controlfield tag=\"001\">" (xml-escape ctrl) "</controlfield>\n"))
-         ;; whose 001 it is (post-audit 5, G3)
+         ;; whose 001 it is
          (when (and ctrl org) (str "  <controlfield tag=\"003\">" (xml-escape org) "</controlfield>\n"))
          ;; in tag order, as MARC has its fields
          (str/join "\n" (sort-by #(re-find #"tag=\"\d+\"" %) fields*))
@@ -258,7 +257,7 @@
        (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :lido/keeper :aspect :qualifier :value k
                  :message (str "former repository " (pr-str (:name k)) " is written in 561, custodial history, with nothing saying it was a repository")}))
      ;; whose id the 001 is: an ISIL is written as such, a URI's ISIL only
-     ;; as a code, any other source not at all (post-audit 5, G3)
+     ;; as a code, any other source not at all
      (for [s srcs :let [c (org-code s)] :when (not= c s)]
        (dx/loss {:category (if c :under-specified :dropped) :subject (:id record) :edge :export :source-field :lido/rec-id-source :value s
                  :message (if c
@@ -296,7 +295,7 @@
        (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/event :value ev :fields [:date :earliest :latest]
                  :message (str "the date of the " (:kind ev) " event, other than the production, has no field in the MARC21 object profile")}))
      ;; the canonical date of a production other than the first: 264 $c has
-     ;; the first's alone (post-audit 5, G6)
+     ;; the first's alone
      (for [ev (fields record :lido/event) :when (and (= "production" (:kind ev)) (not= (:index prod) (:index ev)) (:date ev))]
        (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/date :value (:date ev)
                  :message (str "the date " (pr-str (:date ev)) " of another production than the first has no field in the MARC21 object profile")}))

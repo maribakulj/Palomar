@@ -1,5 +1,5 @@
 (ns palomar.plugins.lido-schema
-  "LIDO records against the LIDO schema (post-audit 5, G6): the official XSDs
+  "LIDO records against the LIDO schema: the official XSDs
    of LIDO 1.0 and 1.1, and the schemas they import (XML, GML 3.1.1, XLink),
    are vendored under `resources/palomar/schemas/`, each at the path of its
    URL, and resolved from there: validating never touches the network.

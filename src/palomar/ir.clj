@@ -118,7 +118,7 @@
           :else
           (let [r (identity/upgrade (:record form))]
             ;; a claim about a subject the record does not carry matches no
-            ;; rule and says nothing: refused at the IR's border (A3)
+            ;; rule and says nothing: refused at the IR's border
             (when-let [bad (model/explain-consistency r)]
               (throw (ex-info "ir: record not consistent: a claim or a diagnostic names no node of it"
                               (assoc bad :id (:id r)))))

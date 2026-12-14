@@ -1,6 +1,6 @@
 (ns palomar.status-merge-property-test
   "The status a merged fact keeps does not depend on the order its claims
-   arrive in (remediation 2026-12, A2; ADR 0064): merging statuses is a
+   arrive in (ADR 0064): merging statuses is a
    join — commutative, associative, idempotent — and two decisions that
    disagree make a conflict, never a winner by arrival."
   (:require [clojure.test :refer [deftest is testing]]

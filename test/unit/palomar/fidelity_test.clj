@@ -1,5 +1,5 @@
 (ns palomar.fidelity-test
-  "The occurrence-level fidelity audit (audit S11/S12, test 15): every value a
+  "The occurrence-level fidelity audit: every value a
    conversion does not write must be reported, and a silent omission is caught."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
@@ -37,7 +37,7 @@
         (is (<= present checked))))))
 
 (deftest no-honest-rdf-export-invents
-  (testing "every triple an RDF export of a fixture writes is explained by an assertion of its record (B2)"
+  (testing "every triple an RDF export of a fixture writes is explained by an assertion of its record"
     (doseq [from (keys fixtures)
             to   (sort (fidelity/relation-targets))
             :when (convert/accepts? to (convert/source-resource-type from))]
@@ -246,7 +246,7 @@
     (is (empty? unaccounted))))
 
 (deftest the-right-text-on-the-wrong-node-is-caught
-  (testing "an exporter that writes a Work's title on the Manifestation's node fails the RDF audit (post-audit)"
+  (testing "an exporter that writes a Work's title on the Manifestation's node fails the RDF audit"
     (let [real   @#'convert/exporters
           moved  (fn [r] (let [doc   ((get-in real [:ntriples :render]) r)
                                work  (some #(when (= :lrmoo/F1_Work (:kind %)) (export/entity-iri (:id %))) (:entities r))
@@ -260,7 +260,7 @@
       (is (every? #(= :lrmoo/R33_has_string (:predicate %)) unaccounted)))))
 
 (deftest a-silent-loss-inside-a-structured-value-is-caught
-  (testing "an exporter that writes an actor's name but not its life dates, and says nothing, fails the audit (post-audit 4, F5)"
+  (testing "an exporter that writes an actor's name but not its life dates, and says nothing, fails the audit"
     (let [src (slurp (fixtures :lido))
           ok  (fidelity/audit {:from :lido :to :linked-art :source src})
           bad (with-redefs [cov/unwritten-fields (constantly [])]
@@ -317,7 +317,7 @@
           "a birth year dropped from 100 $d is not found inside the inventory number 16345"))))
 
 (deftest a-value-on-the-wrong-event-is-caught
-  (testing "an actor's name moved off its own node, onto the object's, is not present (post-audit 5, G5)"
+  (testing "an actor's name moved off its own node, onto the object's, is not present"
     (let [xml    (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>M-5</lido:lidoRecID><lido:descriptiveMetadata>"
                       "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
                       "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
@@ -338,7 +338,7 @@
       (is (empty? (:unaccounted ok)))
       (is (some #(= "Zyx Painter" (:value %)) (:unaccounted name-m)) "the name is not on its actor")
       (is (some #(= "1650" (:value %)) (:unaccounted date-m)) "the date is not on its event's time-span")))
-  (testing "in Linked Art, an actor or a date of the production is looked for in the production, not anywhere (post-audit 5, G5)"
+  (testing "in Linked Art, an actor or a date of the production is looked for in the production, not anywhere"
     (let [xml    (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>M-6</lido:lidoRecID><lido:descriptiveMetadata>"
                       "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
                       "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"

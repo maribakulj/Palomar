@@ -105,7 +105,7 @@
    (e.g. for hand-constructed test data). `:bindings` is the rule match that
    produced the item (variable → value). `:also` lists the other provenances
    that derived the same fact: the runtime keeps one assertion per fact
-   (ADR 0008) but every path of proof (audit S09). `:evidence` lists where the
+   (ADR 0008) but every path of proof. `:evidence` lists where the
    value is attested in its sources (ADR 0031) — the documentary provenance, as
    opposed to the transformation one the other keys describe."
   [:map
@@ -348,7 +348,7 @@
 (defn tuple-key
   "An unambiguous string for the tuple `parts` (strings, keywords, numbers): its
    printed EDN vector, so `[\"a|b\" \"c\"]` and `[\"a\" \"b|c\"]` stay apart, as
-   `\"1\"` and `1` do (C1, the post-audit plan). Joining parts with a separator,
+   `\"1\"` and `1` do. Joining parts with a separator,
    as keys once did, made distinct tuples one key. It always starts with `[`."
   [parts]
   (binding [*print-namespace-maps* false *print-length* nil *print-level* nil]
@@ -399,7 +399,7 @@
 
    `kind` must be a keyword; `key` a non-empty string or a non-empty vector.
 
-   Collision policy (audit S36, ADR 0066). The hash is the first 128 bits of
+   Collision policy (ADR 0066). The hash is the first 128 bits of
    SHA-256, and the kind is part of both the hashed input and the id, so ids
    collide only between two keys of one kind. For n entities of a kind the
    chance of any collision is about n²/2¹²⁹: ~10⁻²⁰ for 10⁹. Scheme 1 (64 bits,
@@ -611,7 +611,7 @@
   (some? (get-in a [:provenance :pass])))
 
 (def PublishableAssertion
-  "An assertion a target may state as a fact (remediation C1): an `Assertion`
+  "An assertion a target may state as a fact: an `Assertion`
    that is `sourced?`. The IR keeps provenance optional, for hand-made and test
    data; a fact export checks this profile (`:export/unsourced-fact`), and
    refuses a fact outside it under `:require-provenance?`."

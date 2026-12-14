@@ -107,7 +107,7 @@
     (is (= :rule/a (get-in (first (:assertions out)) [:provenance :rule]))
         "the first occurrence wins; provenance is preserved")
     (is (= [{:rule :rule/b}] (get-in (first (:assertions out)) [:provenance :also]))
-        "the second derivation is kept as an alternative justification (audit S09)")))
+        "the second derivation is kept as an alternative justification")))
 
 (deftest alternative-justifications-are-recorded-once
   (let [a  (fn [rule] (model/assertion {:subject :r/d :predicate :canon/p :value 1
@@ -326,7 +326,7 @@
         (is (= 55 (count fired-rules)))))))
 
 (deftest one-entity-id-with-two-iris-is-a-collision-not-a-merge
-  (testing "audit S36: the first entity is kept and an :entity-id-collision error recorded"
+  (testing "the first entity is kept and an :entity-id-collision error recorded"
     (let [e1  (model/entity {:id :ent/F1_Work.0000000000000000 :kind :lrmoo/F1_Work :iri "http://a/w"})
           e2  (model/entity {:id :ent/F1_Work.0000000000000000 :kind :lrmoo/F1_Work :iri "http://b/w"})
           out (rt/merge-productions (book :r/e) [{:kind :entity :value e1} {:kind :entity :value e2}])]

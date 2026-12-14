@@ -34,11 +34,11 @@
    passes the ISNI check as `:isni` (a vector, in the record's order; a
    cancelled `$z` is not read), its `$2` kept as where it came from
    (`:isni-sources [{:isni :source}]`: the BnF writes \"VIAF\" or \"ISNI
-   chargé à partir de VIAF\" there, never another scheme; lot N5 review),
+   chargé à partir de VIAF\" there, never another scheme),
    and the leader's position 9 as its kind (`p`: a person).
    The tags it does not read are listed under `:unread`.
 
-   **Profiles** (lot M3, ADR 0038 amendment): an entry carries `:dates`, a
+   **Profiles** (ADR 0038 amendment): an entry carries `:dates`, a
    `palomar.agent-dates` life-dates profile, when its source states dates —
    EAC-CPF `existDates`, MADS `birthDate`/`deathDate` (on the authority or the
    real-world object it `identifiesRWO`), INTERMARC `100 $d`; SKOS has none —
@@ -105,7 +105,7 @@
 
 (def ^:private same-as-p
   "The predicates by which an authority record says another id names its
-   entity (lot N6, ADR 0059): `owl:sameAs`, `skos:exactMatch` and a MADS
+   entity (ADR 0059): `owl:sameAs`, `skos:exactMatch` and a MADS
    exact external authority. A close match, a MADS close external
    authority, says alike, not the same: it is not read."
   (into #{"http://www.w3.org/2002/07/owl#sameAs" (str skos "exactMatch")} (mads "hasExactExternalAuthority")))
@@ -142,12 +142,12 @@
                                                                (lits idx s variant-p)
                                                                (mapcat #(lits idx (nt/term-key %) (mads "variantLabel"))
                                                                        (objs idx s via-p))))))}
-               ;; the MADS name class says what kind of agent it is (C7)
+               ;; the MADS name class says what kind of agent it is
                (typed? idx s (into (mads "CorporateName") (mads "ConferenceName"))) (assoc :entity-type "corporateBody")
                (typed? idx s (mads "FamilyName"))                                  (assoc :entity-type "family")
                (typed? idx s (mads "PersonalName"))                                (assoc :entity-type "person")
                (mads-dates idx s)                                                  (assoc :dates (mads-dates idx s))
-               ;; what the record states of its entity (lot N6, ADR 0059)
+               ;; what the record states of its entity (ADR 0059)
                (seq (same-as idx s))                                               (assoc :same-as (same-as idx s)))))
       :deprecated
       (vec (for [s iri-subj
@@ -259,7 +259,7 @@
 
 (defn intermarc-relation-kind
   "The kind of relation an INTERMARC authority field states to another
-   authority record (lot M8): `:pseudonym` for a 331 (another identity of
+   authority record: `:pseudonym` for a 331 (another identity of
    the same person), `:work` for a 321 (a work), `:agent` for a 320 or a 5xx
    (a related person, family or body); nil for any other tag."
   [tag]
@@ -273,7 +273,7 @@
    a record by `$3`; a 320 only with its `$0` relation code, a relation
    between two agents (a 320 without one, such as a museum holding the
    person's manuscripts, says where, not who). A 331 says by its second
-   indicator what the linked record is (lot N6): `:target :pseudonym` (1, a
+   indicator what the linked record is: `:target :pseudonym` (1, a
    pseudonym of this record's person) or `:target :real-identity` (2, the
    real identity whose pseudonym this record is)."
   [f]
@@ -301,7 +301,7 @@
   "The reconciliation pool of BnF INTERMARC authority records `xml` (see the ns
    doc): `{:entries [{:id :record-number :label :variants :dates :entity-type
    :isni :relations}] :unread [tag…]}`. A record without a `100` is no
-   entry. `:relations` (lot M8), when the record states any, are the other
+   entry. `:relations`, when the record states any, are the other
    authority records its 320, 321, 331 and 5xx fields link by `$3`
    (`intermarc-relation`). A relation field that states none (no `$3`, a
    320 with no relation code) stays listed as unread."

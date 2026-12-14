@@ -1,5 +1,5 @@
 (ns palomar.agent-equivalence
-  "Record identity is not entity identity (lot N6, ADR 0059). An authority
+  "Record identity is not entity identity (ADR 0059). An authority
    record has an id in its file (a BnF ARK, a GND id); the person it
    describes is another thing. Two records — in two files, or duplicates in
    one — describe one person only when **the records state it**:
@@ -143,7 +143,7 @@
 
 (defn authority-keys
   "Every id authority entry `e` is known by or states, in `identifier-key`
-   form, sorted (lot N5, the identifier lane of `palomar.candidates`): its
+   form, sorted (the identifier lane of `palomar.candidates`): its
    own (`:iri`, else `:id`; a BnF ARK also as `bnf-record:N`), its valid
    ISNIs (`:isni`) and its `:same-as` ids. An invalid ISNI is no id."
   [e]

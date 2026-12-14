@@ -1,5 +1,5 @@
 (ns palomar.publishable-test
-  "A fact a target states must carry its provenance (remediation C1): the
+  "A fact a target states must carry its provenance: the
    `PublishableAssertion` profile, the `:export/unsourced-fact` diagnostic, and
    the refusal `:require-provenance?` / `--require-provenance` asks for."
   (:require [clojure.java.io :as io]

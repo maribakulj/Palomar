@@ -63,7 +63,7 @@
 
 (defn- repeat-relators
   "The subfields a 7XX that repeats the main entry's name `nm` carries after
-   its `$a`, so the two fields say which is which (review of lot O3): from a
+   its `$a`, so the two fields say which is which: from a
    MARC21 source, the `$e` and `$4` of the occurrence it is (`palomar.mentions`,
    the first agent occurrence of that name and `role` past the main entry);
    from any other, `$e` the floor's role (`contributor`), the source's codes
@@ -82,7 +82,7 @@
    (stated, else role-less, see `agents/creators`) is the 100 main entry; a
    publisher is 260 $b; every other agent is a 700 added entry. One field per
    tag and name: a creator who is also the publisher is 100 and 260 $b. The
-   main entry is one occurrence (lot O3): another agent of its name, a
+   main entry is one occurrence: another agent of its name, a
    contributor, is a 700, not dropped as the main entry's double, with its
    relator (`repeat-relators`), so that the two fields say which is which."
   [record]

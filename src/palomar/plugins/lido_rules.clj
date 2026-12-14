@@ -1,14 +1,14 @@
 (ns palomar.plugins.lido-rules
   "Part of the CIDOC CRM projection of a LIDO record written as rules: data a
-   museum can read and change, not code (post-audit 8, rules study; ADR 0035).
+   museum can read and change, not code (ADR 0035).
 
    Two parts:
    - **who did what in an event**: each actor of an event, carried out
      (`P14`), took part (`P11`), or, in an acquisition, gave up or received
      the title (`P23`, `P22`, proposed: a role's words do not establish who
      held the title, and both imply `P14`);
-   - **what a made object shows**, a concept, a person, a group or a place
-     (lot N7): a subject typed as a description or an
+   - **what a made object shows**, a concept, a person, a group or a place:
+     a subject typed as a description or an
      identification, or of no type but named by a vocabulary of images
      (Iconclass), is what it depicts (`P62`); any other, an interpretation or
      a subject of no type in another vocabulary, is what the visual item it
@@ -37,7 +37,7 @@
 
 (def ^:private activity
   "An event of no fixed kind is an activity by its type URI or code, its
-   term, a technique it used, or what it precedes (post-audit 8, K4: one
+   term, a technique it used, or what it precedes (one
    disjunction)."
   '(any [(field ?ev :type ?type) (vocab-some? :lido/event-types ?type :event/activity)]
         [(field ?ev :label ?label) (vocab-some? :lido/event-types ?label :event/activity)]
@@ -65,8 +65,8 @@
 (def ^:private in-acq  '(= ?kind "acquisition"))
 
 (def ^:private attributed
-  "What an attribution qualifier says an actor of a making did (post-audit 8,
-   K2): influenced it, was formerly held to have made it, may have made it,
+  "What an attribution qualifier says an actor of a making did:
+   influenced it, was formerly held to have made it, may have made it,
    took part, or made it."
   [["after"     "influence"  [[:crm/P15_was_influenced_by :asserted]]]
    ["follower"  "related"    [[:crm/P15_was_influenced_by :asserted]]]
@@ -97,7 +97,7 @@
 
 (def actor-rules
   "One rule per event branch and doing; who the actor is, its class and its
-   identity, are terms (post-audit 8, K4): an authority's URI, else its
+   identity, are terms: an authority's URI, else its
    occurrence, the record, the event and its position there."
   (vec
    (for [[elabel eclass activity? ematch] event-branches
@@ -163,7 +163,7 @@
    ["meant"        [(list* 'not marked-about) '(field ?c :subject-type ?st) (list* 'not ofness)]]])
 
 (def ^:private subject-kinds
-  "What a work may show or mean, each read like a concept (lot N7): `[label
+  "What a work may show or mean, each read like a concept: `[label
    predicate ids decisions]`, the native it is read from, how its node is
    named and classed (an authority's URI, else a node of the record, by its
    name, never one of another record; a person's or a group's class by its
@@ -187,7 +187,7 @@
 
 (def subject-rules
   "What a made object shows, its concepts, and the persons and places it
-   represents (lot N7): one rule per kind, identity, decision and test of
+   represents: one rule per kind, identity, decision and test of
    making. Depicted (`P62`), or what the visual item is about (`P65` → `E36`
    → `P129`), by `concept-decisions` and `named-decisions`. A person is never
    depicted by code."
@@ -223,7 +223,7 @@
   "The node the rules make of an actor of record `rid`: its authority URI's,
    else its occurrence's (the record, the event, its position there), of the
    class its type names. What Linked Art references it by, so that both
-   views name one node (post-audit 8, K5)."
+   views name one node."
   [rid {:keys [type] :as actor}]
   (model/mint-entity-id (rules/lookup-value :lido/actor-classes (or type ""))
                         (agent-key rid actor)))
@@ -236,7 +236,7 @@
 (defn subject-class
   "The class of the node the rules make of a subject `fields` read as native
    `p`: a concept's `E55_Type`, a person's or a group's by its actor type, a
-   place's `E53_Place` (lot N7)."
+   place's `E53_Place`."
   [p fields]
   (case p
     :lido/subject-person (rules/lookup-value :lido/actor-classes (or (:type fields) ""))
@@ -246,7 +246,7 @@
 (defn subject-node
   "The node the rules make of a subject `fields` of record `rid`, read as
    native `p` (a concept, a person, a place): its authority's, else the
-   record's own, by its name (lot N7)."
+   record's own, by its name."
   [rid p {:keys [uri label name] :as fields}]
   (let [k (subject-class p fields)]
     (if uri (model/mint-entity-id k [uri]) (model/mint-entity-id k [(str rid) (or name label)]))))
@@ -255,7 +255,7 @@
   "What each rule states, as `palomar.inferences` reads it (ADR 0055): the
    rule's own predicates, each an inference whose reason is the rule's
    `:doc`, but for a name it writes (`P190`), a transcription. Derived from
-   the rules, so the registry cannot drift from them (post-audit 8, K5)."
+   the rules, so the registry cannot drift from them."
   []
   (into {} (for [{:keys [id doc produce]} all-rules
                  :let [ps (set (for [t (:construct produce) :when (vector? t)] (second t)))]]

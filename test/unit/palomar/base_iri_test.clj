@@ -1,5 +1,5 @@
 (ns palomar.base-iri-test
-  "An institution's base IRI for the nodes Palomar mints (remediation C2):
+  "An institution's base IRI for the nodes Palomar mints:
    `:base-iri` / `--base-iri` names every minted node under it, in every RDF
    writer and in Linked Art; the default is unchanged; a base that is no IRI
    prefix is refused."

@@ -14,7 +14,7 @@
    (ADR 0008) — lookup-based clustering, no batch state. The Work level (R3,
    from author + uniform title) and the fuzzy fallback for records without
    `f145` are a later slice (the spike showed the fallback needs bridging).
-   Commit policy (D7, ADR 0014/0016): claims resting on a determinate identifier
+   Commit policy (ADR 0014/0016): claims resting on a determinate identifier
    (the ARK, the `145 $3` link) are `:asserted` (certified); the Work whose
    creator is only a name string stays `:proposed`. The string-key floor
    projection (`lrmoo.project`) proposes everything.
@@ -52,7 +52,7 @@
       (str "http://data.bnf.fr/" s))))
 
 (defn- assert-prod
-  "An `:assertion` production. `status` is the commit decision (D7): `:asserted`
+  "An `:assertion` production. `status` is the commit decision: `:asserted`
    for claims resting on a determinate identifier (the ARK, the `145 $3` link),
    `:proposed` for inferred-but-unproven claims. Defaults to `:proposed`."
   ([subject predicate value prov] (assert-prod subject predicate value prov :proposed))
@@ -65,7 +65,7 @@
   "WEMI entity and link productions for one INTERMARC record (see ns doc).
    Manifestation always; Expression + Work when the embedded link is present.
 
-   Commit policy (D7, ADR 0014/0016): everything here rests on a determinate
+   Commit policy (ADR 0014/0016): everything here rests on a determinate
    identifier — the Manifestation is the record itself (ARK), the Expression and
    R4 come from the `145 $3` authority link — so it is `:asserted` (certified).
    The one exception is the Work whose creator is only a name string (`100 $a`,
@@ -157,7 +157,7 @@
   "Mint a first-class, authority-identified agent when the INTERMARC main entry
    carries an ISNI (100 $1): a `:crm/E21_Person` entity whose `:iri` is the ISNI
    URI. Because that IRI is a *determinate* identifier the agent identity is
-   certified (D7) — the gold for agent reconciliation, which the string-only
+   certified — the gold for agent reconciliation, which the string-only
    canonical floor (ADR 0003) cannot hold. The Person's name is the controlled
    `:canon/agent` already on the record; the Linked Art export surfaces the
    identified Person.

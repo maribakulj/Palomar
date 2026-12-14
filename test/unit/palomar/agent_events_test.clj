@@ -1,5 +1,5 @@
 (ns palomar.agent-events-test
-  "Typed events as contrary evidence on a person's identity (lot M7, ADR 0018
+  "Typed events as contrary evidence on a person's identity (ADR 0018
    amendment M7): each source's events typed, each constraint, posthumous
    events allowed, an edition never a creation, missing or untyped events no
    evidence, and the readings that would block wrongly."

@@ -30,12 +30,12 @@
    - `reconcile`     — cross-record agent reconciliation by authority id (ADR 0018),
                        and against an authority pool by `--engine`: `historical`
                        (the default, the floor's names) or `probabilistic` (every
-                       mention, a Fellegi-Sunter score, lot N2); `reconcile explain`
+                       mention, a Fellegi-Sunter score); `reconcile explain`
                        says why one mention was decided so, `reconcile clusters`
                        groups the mentions into persons.
    - `authorities index` — prepare an authority dump (lobid GND JSON lines) once
                        into a local index that `reconcile --authorities` reads
-                       offline (lot M6, ADR 0038).
+                       offline (ADR 0038).
    - `apply-repairs` — curate the `:proposed` claims a pipeline run emits (ADR 0005):
                        accept / reject / flag-for-review the inferred WEMI proposals.
                        With `--to`, export the curated records (rejected claims are
@@ -116,9 +116,9 @@
     "  --out         write the output to a file instead of stdout (convert)"
     "  --stream      convert in bounded memory, streaming a large MARC dump or LIDO lidoWrap to --out (WP-7)"
     "  --base-iri    convert: the IRI prefix (ending in / or #) the minted nodes are named under, instead of"
-    "                urn:palomar: (remediation C2), in every RDF target and in Linked Art"
+    "                urn:palomar:, in every RDF target and in Linked Art"
     "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
-    "                provenance (remediation C1); without it, the loss report counts such facts"
+    "                provenance; without it, the loss report counts such facts"
     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
     "                    (one that carries an error: today a LIDO record its XSD rejects; the wrap is not checked)"
     "  --with-proposals  convert: also state the proposed claims (uncurated inferences) as facts; by default a"
@@ -203,7 +203,7 @@
 
 (defn- manifest-edn
   "The run manifest of a `convert` (ADR 0030), as EDN. An input that is no
-   regular file (a pipe) is not read again (post-audit 8, K6 review)."
+   regular file (a pipe) is not read again."
   [{:keys [from to input out result opts started-at]}]
   (manifest/->edn
    (manifest/manifest {:from        from
@@ -216,7 +216,7 @@
                        :finished-at (java.util.Date.)})))
 
 (defn- invalid-note
-  "The report's line on the records that are not valid, or nil (post-audit 6, H3)."
+  "The report's line on the records that are not valid, or nil."
   [{n :records es :errors}]
   (when (pos? (or n 0))
     (str "\n(" n " record" (when (not= 1 n) "s") " not valid: " (:message (first es))
@@ -249,7 +249,7 @@
 
 (defn- path-collision
   "The refusal of a run of `command` one of whose written paths names the
-   same file as another of its paths, read or written, or nil (lot O1).
+   same file as another of its paths, read or written, or nil.
    `roles` is what the command declares: `{:reads [[label path] ..] :writes
    [[label path] ..]}`, a role absent (stdin, stdout) having no path. Two
    paths are one file by `paths/same-file?`: the file system's identity
@@ -274,7 +274,7 @@
                          "); choose another path")}))))
 
 (def ^:dynamic *checked*
-  "What `run` found of a command's paths when it checked them (lot O1):
+  "What `run` found of a command's paths when it checked them:
    `{:reads [{:label :identity}] :absent #{path}}`, the identity of each
    read file and the absolute written paths at which nothing was there.
    Each written path is checked against it again just before it is
@@ -555,7 +555,7 @@
                                " (streamable: " (str/join " " (map name (convert/streamable-sources))) ")")}
 
     ;; the stream is read while --out is written: the same file would be replaced
-    ;; by the output at the end, losing the source (audit S40); nor may the
+    ;; by the output at the end, losing the source; nor may the
     ;; manifest name either (L1). `run` refuses such paths before this (O1).
     :else
     ;; Stream to a sibling temp file and atomically rename on success, so a
@@ -583,7 +583,7 @@
                                 :require-provenance? (boolean (get flags "require-provenance"))
                                 :base-iri (get flags "base-iri")
                                 ;; one more read, in constant memory: the same
-                                ;; document digest as batch (post-audit 7, I2);
+                                ;; document digest as batch;
                                 ;; a pipe can be read but once (I2 review)
                                 :source-sha256 sha
                                 :records (convert/stream-source fromk opts r)}
@@ -591,7 +591,7 @@
                       (when close (.write w close) (.write w "\n"))
                       res))]
           ;; the run manifest, as batch writes it: the output is the file
-          ;; written, fingerprinted as it is read (post-audit 8, K6). It is
+          ;; written, fingerprinted as it is read. It is
           ;; written beside its path first, so a manifest that cannot be
           ;; written leaves --out as it was (K6 review)
           (when-let [mpath (get flags "manifest")]
@@ -817,11 +817,11 @@
 (defn- do-reconcile
   "Cross-record agent reconciliation (ADR 0018) to stdout. By authority id
    (ISNI) always; with `--authorities`, the agents are matched against an
-   authority file or index (lot M6: an index is looked up by its blocking
+   authority file or index (an index is looked up by its blocking
    keys, offline) by `--engine`: `historical` (the default, the canonical
    floor's names by token-set similarity, its output unchanged) or
-   `probabilistic` (every mention, scored by a Fellegi-Sunter model, lot
-   N2). `--lanes` (lot O6) names the probabilistic engine's candidate
+   `probabilistic` (every mention, scored by a Fellegi-Sunter model).
+   `--lanes` names the probabilistic engine's candidate
    lanes (`palomar.candidates`); the historical engine refuses any but
    `name`. `reconcile explain --mention <id>` says why one mention was decided
    as it was, `reconcile clusters` groups the mentions into persons; both
@@ -882,7 +882,7 @@
 
 (defn- do-authorities
   "`authorities index <dump> --out <index> [--built YYYY-MM-DD]`: build the
-   authority index of a dump (lot M6, `palomar.authority-index/build!`), once,
+   authority index of a dump (`palomar.authority-index/build!`), once,
    before any reconciliation reads it. The build date defaults to today
    (UTC); the index is otherwise a function of the dump alone."
   [{:strs [out built]} [sub dump]]
@@ -985,7 +985,7 @@
   "The commands of the CLI, by name: `:run`, called with the flags and the
    positionals, and `:roles`, what files it reads and writes, as `(roles
    flags positional)` → `{:label :reads [[label path] ..] :writes [[label
-   path] ..]}` (lot O1), `:label` naming the command as typed in a
+   path] ..]}`, `:label` naming the command as typed in a
    refusal. `run` checks the roles of every command before it runs
    it, so no command reads or writes before its paths are known to be
    distinct, and a command that declares no roles is not run. A command
@@ -1027,7 +1027,7 @@
   "Pure CLI core: parse `args`, run the command, return `{:exit :out :err}`.
    Never prints, never exits. Before the command reads or writes a file,
    its declared roles are checked: a written path that names the same file
-   as another of its paths is refused, exit 2 (lot O1)."
+   as another of its paths is refused, exit 2."
   [args]
   (let [{:keys [command help? flags positional]} (parse-args args)
         {:keys [roles] :as cmd} (get commands command)]

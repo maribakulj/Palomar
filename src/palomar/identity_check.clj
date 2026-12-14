@@ -1,6 +1,6 @@
 (ns palomar.identity-check
   "The identity conflicts an export finds itself, over the records it
-   writes together (lot O2 review, ADR 0061 §3).
+   writes together (ADR 0061 §3).
 
    The export rule writes `owl:sameAs` (or Linked Art's `equivalent`) only
    for an identity claim in no conflict. The conflicts the last clustering
@@ -19,7 +19,7 @@
    - **two agents kept apart, one authority**: two local agents the
      clustering is given as a cannot-link (a rejected `palomar:sameAgentAs`,
      `agent-cluster/clustering-input`), each with an in-force claim to one
-     authority IRI (`:rejected-same-agent`, review of lot O3);
+     authority IRI (`:rejected-same-agent`);
    - **one agent, two authorities**: one local agent with in-force claims
      to two authority IRIs (`:two-authorities`). Whether two authority
      records are one entity (ADR 0059) is the clustering's to say; the
@@ -170,7 +170,7 @@
                      :when why]
                  [(:id c) {:reason why :with (:iri c)}])
         ;; two local agents the clustering keeps apart (a rejected
-        ;; `sameAgentAs`, review of lot O3), each with an in-force claim to
+        ;; `sameAgentAs`), each with an in-force claim to
         ;; one authority: both claims are in conflict
         apart  (into {} (for [{:keys [a b reason]} (:cannot-link (ac/clustering-input records)) :when (not= a b)]
                           [#{a b} reason]))

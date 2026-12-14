@@ -1,6 +1,6 @@
 (ns palomar.plugins.lrmoo.ntriples
   "An RDF 1.1 N-Triples reader (https://www.w3.org/TR/n-triples/), for RDF that
-   Palomar did not write itself (audit S16).
+   Palomar did not write itself.
 
    It follows the W3C grammar rather than a regular expression over Palomar's own
    output: IRIs (`<…>`, with `\\u`/`\\U` escapes), blank nodes (`_:label`),
@@ -45,7 +45,7 @@
    a caller never corrupts their output."
   [iri]
   ;; one pass over the chars, no regex, no seq: every IRI of every triple a
-  ;; writer emits comes through here (remediation 2026-12, D1: it was 7% of a
+  ;; writer emits comes through here (it was 7% of a
   ;; LIDO record's conversion)
   (if-not (string? iri)
     "not a string"

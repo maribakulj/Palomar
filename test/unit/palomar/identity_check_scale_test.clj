@@ -1,6 +1,6 @@
 (ns palomar.identity-check-scale-test
   "The identity check an RDF export runs over the records it writes is
-   linear in their number (remediation 2026-12, A1): a batch of curated
+   linear in their number: a batch of curated
    claims, none in conflict, is checked in a time that grows with the
    batch, not with its square."
   (:require [clojure.test :refer [deftest is testing]]

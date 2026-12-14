@@ -17,7 +17,7 @@
 
    This report aggregates what the components *declare*; it is not by itself
    evidence that nothing else was lost. `palomar.fidelity` checks that claim
-   occurrence by occurrence against the rendered output (audit S11/S12)."
+   occurrence by occurrence against the rendered output."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]))
 
@@ -132,7 +132,7 @@
    event total, then the clean per-edge breakdown (audit R3 — no merged,
    double-counting field line), and the proposed claims a fact export withheld
    (`:withheld-proposals`, ADR 0042), and the facts stated with no provenance
-   (`:unsourced-facts`, remediation C1). Never prints; returns the empty-loss
+   (`:unsourced-facts`). Never prints; returns the empty-loss
    line when clean."
   [{:keys [total distinct-losses by-category by-edge by-aspect records source-fields withheld-proposals unsourced-facts] :as _report}]
   (str
@@ -164,7 +164,7 @@
           " not stated as facts — curate them (apply-repairs), or export them with"
           " --with-proposals, or with their status by --to trig / nquads / prov"))
    ;; facts stated with no provenance are not lost, but they are not
-   ;; publishable either (remediation C1)
+   ;; publishable either
    (when-let [{r :records f :facts} unsourced-facts]
      (str "\n  unsourced: " f (if (= 1 f) " fact" " facts") " in " r (if (= 1 r) " record" " records")
           " stated with no provenance — --require-provenance refuses such an export"))))

@@ -1,6 +1,6 @@
 (ns palomar.fidelity-mutation-test
-  "Does the fidelity audit see an exporter that gets it wrong? (remediation
-   2026-12, B1). Each target's exporter is wrapped with a mutation of its
+  "Does the fidelity audit see an exporter that gets it wrong?.
+   Each target's exporter is wrapped with a mutation of its
    output — a value dropped, a value or relation moved to another predicate,
    roles swapped, a fact invented — and the audit must flag the mutated
    output where it passed the honest one.
@@ -32,7 +32,7 @@
 
 (def ^:private painting
   "A museum object (LIDO, the Städel's portrait by Nicolaes Maes): the record
-   the Linked Art mutations are made on (B5)."
+   the Linked Art mutations are made on."
   (delay (first (:records (convert/to-wemi :lido {} (slurp "test/fixtures/documentary/lido/staedel-lido-wrap.xml"))))))
 
 ;; --- the mutations -----------------------------------------------------------
@@ -142,10 +142,9 @@
   (if (= :linked-art to) @painting @book))
 
 (def ^:private expected-red
-  "The pairs the audit does not see yet (B1). Each left this set in the item
-   that made the audit see it (B2 N-Triples family, B3 Turtle, TriG and
-   JSON-LD, B4 DC, MODS and MARC21); it is empty since B4. A new mutation the
-   audit cannot see goes here, never into a skip."
+  "The pairs the audit does not see. It is empty: the audit sees every
+   mutation on every target. A new mutation the audit cannot see goes here,
+   never into a skip."
   #{})
 
 ;; --- the audit, honest and mutated --------------------------------------------

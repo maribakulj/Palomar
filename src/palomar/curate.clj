@@ -31,7 +31,7 @@
    addition. It is an explicit step instead, `supersede`, which marks the old
    assertion `:superseded`, adds its replacement and logs both with a reason.
    A decision function may likewise return `[verdict reason]` so the log keeps
-   why each claim was accepted, rejected or flagged (audit S28)."
+   why each claim was accepted, rejected or flagged."
   (:require [clojure.string :as str]
             [palomar.model :as model]))
 
@@ -78,7 +78,7 @@
 (defn- curate-assertion
   "Resolve one assertion. If `a` is pending, apply `decide` and transition its
    status; otherwise leave it untouched. `decide` returns a verdict, or
-   `[verdict reason]` to record why (audit S28). Returns `[a' transition-or-nil]`."
+   `[verdict reason]` to record why. Returns `[a' transition-or-nil]`."
   [decide a]
   (if (model/pending? a)
     (let [decision         (decide a)

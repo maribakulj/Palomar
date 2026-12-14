@@ -58,11 +58,11 @@
   (is (string? (:version (manifest/build-info)))))
 
 (deftest the-manifest-names-the-code-that-ran
-  (testing "the source of every Palomar file is digested (post-audit test 09)"
+  (testing "the source of every Palomar file is digested"
     (let [{:keys [sha256 files]} (get-in (manifest/manifest {:from :dc :to :ntriples}) [:palomar :code])]
       (is (re-matches #"[0-9a-f]{64}" sha256))
       (is (< 20 files))))
-  (testing "whatever is loaded: the digest is of the engine's source tree, not of the namespaces loaded so far (post-audit 2, D6)"
+  (testing "whatever is loaded: the digest is of the engine's source tree, not of the namespaces loaded so far"
     (let [tree (for [f (file-seq (java.io.File. "src"))
                      :when (and (.isFile f) (re-find #"\.(clj|cljc|edn)$" (.getName f)))]
                  [(subs (str/replace (.getPath f) java.io.File/separator "/") 4) (slurp f)])]
@@ -79,7 +79,7 @@
           "path and content are delimited"))))
 
 (deftest the-manifest-names-the-runtime-and-the-dependencies
-  (testing "the JVM, Clojure and the resolved libraries are named (post-audit 2, D6)"
+  (testing "the JVM, Clojure and the resolved libraries are named"
     (let [{:keys [runtime dependencies]} (:palomar (manifest/manifest {:from :dc :to :ntriples}))]
       (is (= (System/getProperty "java.version") (:java runtime)))
       (is (= (clojure-version) (:clojure runtime)))
@@ -87,7 +87,7 @@
       (is (every? #(or (:mvn/version %) (:git/sha %) (:local/root %)) (vals dependencies))))))
 
 (deftest an-input-that-is-no-file-is-named-not-fingerprinted
-  (testing "a pipe is read once: the manifest names it and reads it no more (post-audit 8, K6 review)"
+  (testing "a pipe is read once: the manifest names it and reads it no more"
     (is (= {:path "-" :fingerprinted? false}
            (first (:inputs (manifest/manifest {:from :dc :to :ntriples :inputs [{:path "-" :content nil}]})))))))
 
@@ -140,7 +140,7 @@
                  (.delete (io/file over "palomar")) (.delete over) (.delete jar))))))
 
 (deftest the-build-info-is-read-as-data
-  ;; remediation 2026-12, A6: the build resource is EDN, read as data; a
+  ;; the build resource is EDN, read as data; a
   ;; reader form that would evaluate code is refused, never run
   (let [f (java.io.File/createTempFile "palomar-build" ".edn")]
     (try
@@ -152,7 +152,7 @@
       (finally (.delete f)))))
 
 (deftest a-jar-names-its-libraries-from-its-build-info
-  ;; remediation 2026-12, C4: an uberjar has no Clojure CLI basis; the
+  ;; an uberjar has no Clojure CLI basis; the
   ;; palomar/build.edn the build writes names the libraries it holds
   (let [f    (java.io.File/createTempFile "palomar-build" ".edn")
         deps {'org.clojure/clojure {:mvn/version "1.12.0"}}

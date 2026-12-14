@@ -14,7 +14,7 @@
    A Manifestation is an edition — an abstract publication — not a physical
    object: in Linked Art the text is a LinguisticObject, which the physical
    copies (HumanMadeObjects) `carry`. Only an F5 Item is a HumanMadeObject
-   (audit S01; before 2026-10-25 the Manifestation was wrongly rooted as one).
+   (before 2026-10-25 the Manifestation was wrongly rooted as one).
    Linked Art deliberately has no edition level between the text and the
    abstract work, so each Expression folds into its Manifestation's
    LinguisticObject, reported as `:under-specified`. One document is emitted per
@@ -89,7 +89,7 @@
                            "content" content})
 (def ^:private aat-languages
   "The AAT terms of the languages museum records are written in, by their
-   ISO 639-1 code (post-audit 4, F7)."
+   ISO 639-1 code."
   {"en" ["http://vocab.getty.edu/aat/300388277" "English"]
    "de" ["http://vocab.getty.edu/aat/300388344" "German"]
    "fr" ["http://vocab.getty.edu/aat/300388306" "French"]
@@ -134,11 +134,11 @@
    creator occurrence is one Person: the authority id of the agent the
    source identifies by that name (`agents/identified`, `:via :source`), or
    the node of its local agent when an accepted identity claim identifies
-   it (`:via :claim`, lot O3: the actor is the local agent, and the
+   it (`:via :claim`, the actor is the local agent, and the
    authority, when the export rule allows it, its `equivalent`), else a
-   bare label; two identified creators keep two ids (post-audit 2, D1). A
+   bare label; two identified creators keep two ids. A
    name given by two creator occurrences or more is one Person per
-   occurrence, each its own local agent's node (lot O3): one name is no
+   occurrence, each its own local agent's node: one name is no
    identity."
   [record names]
   (let [ids     (agents/identified record)
@@ -358,7 +358,7 @@
 (defn- manifest? [record] (= :iiif/manifest (:kind record)))
 
 (defn- manifest-doc
-  "The Linked Art `DigitalObject` for a IIIF manifest (post-audit 3, E2): the
+  "The Linked Art `DigitalObject` for a IIIF manifest: the
    manifest is a digital presentation, which conforms to the IIIF Presentation
    API and is retrieved at its own URL. What it presents — a book, a painting,
    a sculpture — the manifest does not say, so no `LinguisticObject` or
@@ -432,7 +432,7 @@
 
 (defn- production-strings
   "The `p` strings of `record` read in a production or in no event: what is
-   said of the object itself (post-audit 5, G1)."
+   said of the object itself."
   [record p]
   (let [ks (lido/material-keys record)]
     (keep #(when (and (= p (:predicate %)) (string? (:value %)) (lido/of-production? ks (lido/event-key %))) (:value %))
@@ -486,7 +486,7 @@
 
 (defn- stated-doings
   "`[event-node agent-node]` → what `record` states the agent did in that
-   event (asserted only): `#{predicate…}` (post-audit 8, K5). By event: an
+   event (asserted only): `#{predicate…}`. By event: an
    authority's actor of two events did in each what that event says."
   [record]
   (reduce (fn [m a] (if (and (= :asserted (:status a)) (model/reference-value? (:value a))
@@ -523,7 +523,7 @@
         prod     (first (filter #(= "production" (:kind %)) events))
         ;; the object's other productions are parts of its production; a
         ;; design is none, which LIDO does not say which production used: it
-        ;; is reported, not written (post-audit 7, I1 and its review)
+        ;; is reported, not written
         more-prods (rest (filter #(= "production" (:kind %)) events))
         pkeys    (lido/material-keys record)
         acqs     (filter #(= "acquisition" (:kind %)) events)
@@ -534,7 +534,7 @@
                    (let [group? (lido/group-types type)
                          kind   (if group? :crm/E74_Group :crm/E21_Person)]
                      ;; an event's actor is the node the CRM view's rules make
-                     ;; of it, its occurrence (post-audit 8, K5)
+                     ;; of it, its occurrence
                      {"id"     (or uri (export/entity-iri (if position
                                                             (lido-rules/agent-node (:id record) a)
                                                             (model/mint-entity-id kind [(str (:id record)) name]))))
@@ -561,7 +561,7 @@
                              "type"   (case k :crm/E74_Group "Group" :crm/E53_Place "Place" "Person")
                              "_label" (:name f)}}))
         rights   (flds :lido/rights-work-type)
-        ;; a former repository is no current custodian (post-audit 7, I3)
+        ;; a former repository is no current custodian
         keepers  (remove :former (flds :lido/keeper))
         notes    (concat (map #(statement % aat-materials "Material Statement") (production-strings record :lido/materials))
                          (map #(statement % aat-dimensions "Dimension Statement") (strs :lido/measurements))
@@ -583,7 +583,7 @@
           (let [n  (:index ev)
                 as (in-event n actors)
                 ;; what the CRM view's rules state each actor did, read, not
-                ;; decided again (post-audit 8, K5): carried it out (P14),
+                ;; decided again: carried it out (P14),
                 ;; influenced it (P15); who only took part (a commissioner, a
                 ;; publisher) or is only proposed or superseded is reported
                 did  #(get stated [(production-node (:id record) n) (lido-rules/agent-node (:id record) %)])
@@ -622,7 +622,7 @@
                    (seq (keep #(dimension-obj (:id record) %) (flds :lido/dimension)))
                    (assoc "dimension" (vec (keep #(dimension-obj (:id record) %) (flds :lido/dimension))))
                    (seq (filter #(and (:uri %) (not= "technique" (:role %)) (pkeys (:event %))) mats))
-                   ;; what it is made of is what its production used (post-audit 5, G1)
+                   ;; what it is made of is what its production used
                    (assoc "made_of" (vec (for [m mats :when (and (:uri m) (not= "technique" (:role m)) (pkeys (:event m)))]
                                            (type-ref m "Material"))))
                    prod
@@ -716,7 +716,7 @@
 (defn- with-equivalents
   "`doc` with each Linked Art `Person` or `Group` that stands for a local
    agent of an accepted identity claim given the authority as its
-   `equivalent` (lot O2, ADR 0061: Linked Art's own pattern for an external
+   `equivalent` (ADR 0061: Linked Art's own pattern for an external
    IRI of the same entity, which, unlike `exact_match`, makes no
    `skos:Concept` of the actor). An actor is the agent's when its type is
    the claim's (a Person for a person agent, a Group for a group) and it
@@ -748,7 +748,7 @@
   (cond
     (manifest? record) [(manifest-doc record)]
     ;; Linked Art has no class but HumanMadeObject: an object its record names
-    ;; a natural one (a fossil, a mineral) is not called one (post-audit 5, G4)
+    ;; a natural one (a fossil, a mineral) is not called one
     (object? record)   (if (and (lido/natural? record) (not (lido/human-made? record))) [] (object-docs record))
     :else
     (let [ts (texts record)]
@@ -810,7 +810,7 @@
    events is written: `{:predicates #{…} :strings {event-key #{string…}}}`,
    the strings of the production's `produced_by` and of each acquisition's
    `changed_ownership_through`. The fidelity audit looks for an event's
-   actors and dates there, not anywhere in the document (post-audit 5, G5).
+   actors and dates there, not anywhere in the document.
    Nil for any other record."
   [record output]
   (when (and (object? record) (not (str/blank? output)))
@@ -964,7 +964,7 @@
                     :message (str "the " (:attribution a) " attribution of the making to " (pr-str (:name a)) " (" (pr-str (:qualifier a)) ") is no fact: the Linked Art object profile states it nowhere")}))
         ;; a designer is the object's creator, a canonical agent too: a design
         ;; is no part of a production LIDO does not say used it, so it is
-        ;; written nowhere (H2 review; post-audit 7, I1 review)
+        ;; written nowhere
         (for [a (native-fields record :lido/actor) :when (and (= "creator" (:responsibility a)) (contains? (lido/design-keys evs) (:event a)))]
           (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/agent :value (:name a)
                     :message (str "the designer " (pr-str (:name a)) ", a creator, is written nowhere: LIDO does not say which production used the design, and Linked Art has no place for it but a production")}))
@@ -1016,7 +1016,7 @@
          (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/materials :value (:value a)
                    :message (str "materials " (pr-str (:value a)) " of another event than the production are not the object's: not written")})))
      ;; a resource that is no image (a IIIF manifest, a web page) is no
-     ;; representation of the object (post-audit 8, K1)
+     ;; representation of the object
      (for [r (native-fields record :lido/resource) :when (not (re-find #"(?i)image" (str (:format r))))
            [p v] [[:lido/resource r] [:canon/digital-object (:url r)]]]
        ;; its url: its format and type are reported with every resource's

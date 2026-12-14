@@ -103,7 +103,7 @@
    `merge-status` picks, and `a`'s provenance, when it is a justification not yet
    recorded, joins the first's `[:provenance :also]`; `a`'s confidence, when the
    first has none, becomes its. Two rules deriving one fact
-   give one assertion with both paths of proof (audit S09)."
+   give one assertion with both paths of proof."
   ([record a] (merge-assertion record a nil))
   ([record a index]
    (let [as  (vec (:assertions record))
@@ -139,7 +139,7 @@
    the two carry different `:iri`s, or were minted from different `:key`s, the
    same id names two things — a hash collision or a modelling defect — so the
    first is kept and an `:entity-id-collision` error is recorded instead of
-   merging silently (audit S36, ADR 0066). A re-mint carrying an `:iri` or a
+   merging silently (ADR 0066). A re-mint carrying an `:iri` or a
    `:key` the first lacked adds it."
   [record e]
   (if-let [prev (some #(when (= (:id e) (:id %)) %) (:entities record))]
@@ -182,7 +182,7 @@
    the record. Returns the enriched record."
   [record productions]
   ;; the record's assertions and entities indexed once, not scanned for each
-  ;; production (post-audit 8, K4): a rule slice of hundreds of productions
+  ;; production: a rule slice of hundreds of productions
   ;; merged into a record of hundreds of assertions was most of a phase's time
   (let [record (cond-> record (:assertions record) (update :assertions vec))
         index  (volatile! (reduce (fn [m [i a]] (let [k (assertion-identity a)] (if (contains? m k) m (assoc m k i))))

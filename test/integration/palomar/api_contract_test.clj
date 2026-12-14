@@ -89,7 +89,7 @@
                           (api/read-edn (pr-str {:palomar/ir 1 :record (dissoc r :id)}))))))
 
 (deftest the-ir-refuses-a-record-whose-claims-name-no-node-of-it
-  ;; remediation 2026-12, A3: a claim about a subject the record does not
+  ;; a claim about a subject the record does not
   ;; carry matches no rule and says nothing (`model/record-consistent?`)
   (let [r   (model/record {:id :rec/one :kind :test
                            :assertions [(model/assertion {:subject :rec/nobody :predicate :x/y :value "v"})]})
@@ -136,7 +136,7 @@
        (catch Exception _ false)))
 
 (deftest every-xml-output-is-one-xml-document
-  (testing "whatever the source and the number of records, an XML target writes one well-formed document (post-audit 3, E1)"
+  (testing "whatever the source and the number of records, an XML target writes one well-formed document"
     (doseq [from (keys fixtures)
             to   [:marc21 :mods :dc]
             :when (convert/accepts? to (convert/source-resource-type from))

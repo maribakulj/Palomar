@@ -1,5 +1,5 @@
 (ns palomar.plugins.lrmoo.prov
-  "PROV-O export of a record's computational provenance (audit S35): which
+  "PROV-O export of a record's computational provenance: which
    activity produced each assertion, from what, with which status.
 
    Every assertion of the record (source, canonical, WEMI) is written as a
@@ -22,7 +22,7 @@
    document, named by its SHA-256, which `prov:wasDerivedFrom` the harvested
    OAI record (its identifier and datestamp), itself derived from the response
    that carried it: the chain response → OAI record → metadata → XPath →
-   statement (post-audit 2, D2).
+   statement.
 
    Reification keeps the output plain N-Triples (RDF-star is not in RDF 1.1).
    A statement IRI is the assertion's `model/assertion-id` (ADR 0027), so the
@@ -188,7 +188,7 @@
 (def ^:private dcterms "http://purl.org/dc/terms/")
 
 (defn- oai-triples
-  "The chain an OAI-PMH record was read through (ADR 0037, post-audit 2 D2):
+  "The chain an OAI-PMH record was read through (ADR 0037):
    the record `rec` —wasDerivedFrom→ its metadata document (by its SHA-256,
    the source its values' selectors point into) —wasDerivedFrom→ the harvested
    OAI record (its identifier, datestamp and sets) —wasDerivedFrom→ the
@@ -247,7 +247,7 @@
              [st (str rdf "object") (object idx (:value a))]]
             (when (:status a) [[st (str pal "status") {:lit (name (:status a))}]])
             ;; sorted by variable: a map's order is no fact, and an EDN round trip
-            ;; changes it (post-audit 8, K5)
+            ;; changes it
             (when (:bindings p) [[st (str pal "bindings") {:lit (pr-str (into (sorted-map-by #(compare (str %1) (str %2))) (:bindings p)))}]])
             (mapcat (fn [d] [[st (str prov "wasDerivedFrom") {:iri (node-iri idx d)}]
                              [(node-iri idx d) (str rdf "type") {:iri (str prov "Entity")}]])

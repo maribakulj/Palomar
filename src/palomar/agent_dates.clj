@@ -1,7 +1,7 @@
 (ns palomar.agent-dates
   "An agent's dates — birth, death, activity — as intervals of years that keep
-   their uncertainty, and whether two agents' dates can be one person's (lot M3,
-   ADR 0018 amendment). Pure functions of strings and maps: no clock, no locale.
+   their uncertainty, and whether two agents' dates can be one person's (ADR 0018 amendment).
+   Pure functions of strings and maps: no clock, no locale.
 
    The policy errs towards no evidence: a date this grammar does not read, or
    reads only in part, is kept as text and blocks nothing. A false rejection
@@ -11,7 +11,7 @@
    open:
    - `1802`, an ISO date `1802-07-24`, a month `1802-07` → 1802–1802; a
      three-digit year `804`; `1880-85`, two digits after the year's last
-     two and no month, → 1880–1885 (lot M7: no narrower than the source);
+     two and no month, → 1880–1885 (no narrower than the source);
    - a century or decade with explicit unknown digits, `18..` / `18XX` →
      1800–1899, `182X` → 1820–1829; `1820s` → 1820–1829, `1800s` → 1800–1899;
      `182.` is ambiguous (a decade, or a year 182 and an ISBD period) and is
@@ -75,8 +75,8 @@
 
 (defn before-common-era?
   "Whether `s` carries an era marker of a date before the common era (see
-   the ns doc): a string that does is never read as a year (lot M7 reads an
-   event's display date with it, whatever its earliest and latest say)."
+   the ns doc): a string that does is never read as a year (`agent-events`
+   reads an event's display date with it, whatever its earliest and latest say)."
   [s]
   (boolean (and s (era? s))))
 
@@ -92,7 +92,7 @@
   [s]
   (or (when-let [[_ y] (re-matches #"(\d{3,4})(?:-\d{2}-\d{2})?" s)] (let [y (parse-long y)] [y y]))
       ;; `1965-04` is an ISO month; `1880-85`, two digits that are no month
-      ;; and come after the year's last two, a span 1880-1885 (lot M7: read
+      ;; and come after the year's last two, a span 1880-1885 (read
       ;; no narrower than the source)
       (when-let [[_ y n] (re-matches #"(\d{4})-(\d{2})" s)]
         (let [y (parse-long y) n (parse-long n)]

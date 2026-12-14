@@ -86,7 +86,7 @@
 
 (defn- duplicate
   "`record` flagged as one whose id a record already read in this harvest
-   has: the two would merge into one (post-audit 8, K6)."
+   has: the two would merge into one."
   [record]
   (update record :diagnostics (fnil conj [])
           (model/diagnostic {:severity :warning :code :oai/duplicate-id :subject (:id record)
@@ -131,8 +131,8 @@
 (defn import-harvest
   "Import each page (OAI-PMH response xml) of `pages`, a harvest in format
    `prefix`, lazily: the pages' `import-response`s, sharing the ids seen, so
-   that a record two pages carry is reported in the second (post-audit 8,
-   K6). The ids are kept as 64-bit digests (`digest-set`)."
+   that a record two pages carry is reported in the second.
+   The ids are kept as 64-bit digests (`digest-set`)."
   [prefix pages]
   (let [seen (digest-set/create)]
     (map #(import-response prefix % seen) pages)))

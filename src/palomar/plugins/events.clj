@@ -78,7 +78,7 @@
        :spec      (get-in field-events [ns tag])
        :locator   (locs fid)
        ;; every occurrence of a code, in order: a 260 may name two places and
-       ;; two publishers, and each is part of the event (post-audit test 06)
+       ;; two publishers, and each is part of the event
        :subfields (reduce (fn [m {:keys [code value ev]}] (update m code (fnil conj []) [value ev]))
                           {} hs)})))
 

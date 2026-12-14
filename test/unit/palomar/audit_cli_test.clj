@@ -1,5 +1,5 @@
 (ns palomar.audit-cli-test
-  "The `audit` verb (remediation B6): the fidelity audit of a conversion, both
+  "The `audit` verb: the fidelity audit of a conversion, both
    ways (what the output lost, what it invented), as text, EDN or JSON, with
    an exit code a CI can act on: 0 faithful, 1 flagged, 3 not checkable."
   (:require [clojure.data.json :as json]

@@ -1,6 +1,6 @@
 (ns palomar.mentions
-  "Agent mentions, one per occurrence, whatever the source format (lot N1,
-   ADR 0058): what a record says of each agent it names, read from that
+  "Agent mentions, one per occurrence, whatever the source format (ADR 0058):
+   what a record says of each agent it names, read from that
    occurrence alone — never from another field, another event, or the
    record's canonical floor.
 
@@ -21,7 +21,7 @@
                 | :label | :participant
       :dates    profile             ; `agent-dates/parse-life-dates` of the text given
       :events   [typed event ..]    ; `palomar.agent-events`, typed for this occurrence
-      :ids      [\"…\" ..]           ; the ids the occurrence states (lot N5, `field-ids`)
+      :ids      [\"…\" ..]           ; the ids the occurrence states (`field-ids`)
       :unread-ids [\"…\" ..]         ; the values of id subfields no id form reads
       :authority-record \"…\"        ; the authority the cataloguer linked (`$3`), apart
       :source   {:format :field :occurrence :evidence ..}}
@@ -37,8 +37,8 @@
    `:role`).
 
    **The local node** is `local-agent`'s, the one rule
-   `reconcile/align-agents` uses too: one local agent per occurrence (lot
-   O3, ADR 0063); for a MARC field, DC or MODS, the first occurrence of a
+   `reconcile/align-agents` uses too: one local agent per occurrence (ADR 0063);
+   for a MARC field, DC or MODS, the first occurrence of a
    name keeps the record and the name (ADR 0041), a later one its
    occurrence id (`local-key`), of the class the mention's kind states,
    else the authority's entity type, else a Person; for a LIDO actor, the
@@ -49,7 +49,7 @@
    Group node instead. `align-agents` reaches a record's agents only through
    the canonical floor's names: an INTERMARC 7XX, 110 or 710 heading, a
    UNIMARC `$a, $b` heading, none of which the floor carries, gets no
-   alignment. The probabilistic engine (`palomar.reconciliation`, lot N2)
+   alignment. The probabilistic engine (`palomar.reconciliation`)
    reads the mentions, so it reaches them; `align-agents` does not yet.
 
    **Per occurrence, never mixed.** A MARC-family mention reads the field
@@ -91,9 +91,9 @@
    whose first function code is a copy's (4010–4990), UNIMARC 703/713/723 —
    is typed `:provenance` (`{:provenance? true}`). Neither carries an event:
    an edition is not its subject's act, nor its owner's. LIDO's
-   `subjectActor` is not read at all in this lot.
+   `subjectActor` is not read.
 
-   **Events** (lot M7): a MARC-family `:agent` mention carries its record's
+   **Events**: a MARC-family `:agent` mention carries its record's
    edition events, typed for its role (`agent-events/edition-events`); a
    LIDO actor the one event it is named in (`agent-events/lido-kind`,
    `lido-date`); every other mention none.
@@ -153,7 +153,7 @@
   "The local agent node of the name `nm` on `record`, as `{:id :kind}`: the
    one rule `palomar.mentions` (`:local`) and `reconcile/align-agents` share.
    A local agent is a hypothetical person or group, one per occurrence
-   (lot O3, ADR 0063): two occurrences of one name are two local agents,
+   (ADR 0063): two occurrences of one name are two local agents,
    never one on the strength of the name.
    - a LIDO record: the node the rules and Linked Art make of the actor of
      that name (`lido-rules/agent-node`: its authority URI's, else its
@@ -193,7 +193,7 @@
    as an agent twice or more, and no valid occurrence id says which) and
    `:no-name`. A given occurrence id (`:mention`) is taken only when that
    occurrence's name is `nm`, trimmed, and it is an agent's or the
-   described entity's (review of lot O3): an id an earlier version of the
+   described entity's: an id an earlier version of the
    record gave may name another field now. Otherwise the name decides."
   [record nm {:keys [kind entity-type mention]}]
   (let [k      (node-class kind entity-type)
@@ -230,7 +230,7 @@
    the first of each, joined by \", \"), the life-dates subfield (`:dates`),
    the role subfields (`:role`, the first code present gives `:role` and
    `:roles`), the relator subfield (`:relator`, `:relators`), the name
-   parts kept apart (`:parts`), the id subfields (`:ids`, lot N5, read by
+   parts kept apart (`:parts`), the id subfields (`:ids`, read by
    `field-ids`) and the authority-control subfield (`:control`, the record
    number of the authority the cataloguer linked: `authority-record`).
 
@@ -339,7 +339,7 @@
 
 (defn field-ids
   "The ids a MARC-family field's `sfs` state in the subfields `codes`, in
-   source order (lot N5): `{:ids [..] :unread [..]}`. A MARC21 `(code)value`
+   source order: `{:ids [..] :unread [..]}`. A MARC21 `(code)value`
    is read by its code (`marc-sources`); any other value as given, when it
    is an id by itself (an IRI, an ISNI, an `ISNI…` string). An ISNI whose
    check character is wrong is an id still, so that the identifier lane
@@ -368,7 +368,7 @@
                  (:fragments record))))
 
 (defn authority-record
-  "The authority record a field's control subfield links (lot N5 review):
+  "The authority record a field's control subfield links:
    INTERMARC `$3`, and UNIMARC `$3` in a BnF record (`bnf-record?`), the
    BnF record number, as that record's ARK (`agent-equivalence/bnf-ark`).
    It is the link the cataloguer already made, not an id to reconcile:
@@ -623,7 +623,7 @@
 
 (defn local-key
   "The key the local agent of each of `ms` (one record's occurrences, in
-   document order) is minted from (lot O3, and its review). A name and
+   document order) is minted from. A name and
    class (`node-class` of its kind) the record gives once keeps `[record-id
    name]` (ADR 0041), the id it always had. A name and class it gives more
    than once, subjects and provenance included: each occurrence is keyed by
@@ -687,7 +687,7 @@
   (some-> (get-in m [:dates :text]) (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
 
 (defn- dates-verdict
-  "Whether two occurrences' life dates can be one life (review of lot O3):
+  "Whether two occurrences' life dates can be one life:
    their parsed profiles compared by `agent-dates/compatibility`.
    `:incompatible` only when they cannot overlap (two births years apart:
    two persons); `:compatible` when they can (\"1802-1870\", \"1802 -
@@ -767,8 +767,8 @@
       :compatible)))
 
 (defn same-agent-proposals
-  "The proposals that two occurrences of `record` are one agent (lot O3,
-   ADR 0058 amendment): every pair of its agent occurrences (`:type
+  "The proposals that two occurrences of `record` are one agent (ADR 0058 amendment):
+   every pair of its agent occurrences (`:type
    :agent`) with the same name, exactly, two local agents of one class,
    whose roles and dates are compatible (`roles-verdict`, `dates-verdict`):
    life dates that can overlap, no two values of one name part, and, in one

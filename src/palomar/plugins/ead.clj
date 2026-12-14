@@ -167,7 +167,7 @@
                         (keep-indexed (fn [i n] (when-let [t (text n)] (nat :ead/scopecontent t (step "scopecontent" i))))
                                       (children el "scopecontent"))
                         (map (fn [[h x]] (nat :ead/dao h (str did-x x))) (first-at first (dao-hrefs did)))
-                        ;; notes on the unit, without their heading (post-audit 3, E3)
+                        ;; notes on the unit, without their heading
                         (for [nm ["bioghist" "accessrestrict"]
                               [i n] (map-indexed vector (children el nm))
                               :let [t (some->> (remove #(= "head" (local (:tag %))) (children n)) (keep text) seq (str/join " "))]
@@ -197,7 +197,7 @@
 (defn- unit-id
   "A unit's record id (ADR 0044, ADR 0047): the finding aid's identity and the
    unit's `unitid` — never a digest of the document, so editing a note changes
-   no id (post-audit test 10). A `unitid` the document gives `rank` (1-based,
+   no id. A `unitid` the document gives `rank` (1-based,
    in document order) units carries that rank from the second on, so the
    first keeps the id it had before a duplicate was added. A unit with no
    `unitid` is named by its position. Each part is `model/encode-name`d and
@@ -212,7 +212,7 @@
   "An `:under-specified` loss for each unit whose id is not durable (ADR 0047):
    one with no `unitid`, named by its position, and every unit of a `unitid`
    several share, the first included: its id holds only while no unit with the
-   same `unitid` is inserted before it (post-audit 4, F6)."
+   same `unitid` is inserted before it."
   [units]
   (let [shared (set (keep #(when (< 1 (:rank %)) (:uid %)) units))]
     (for [{:keys [id uid rank]} units

@@ -49,10 +49,9 @@
    (MODS abstract, MARC 520, UNIMARC 330), `:contents` (MARC 505, UNIMARC 327),
    `:credits` (MARC 511) or `:attribution` (a IIIF `requiredStatement`, written
    \"label: value\"; added 2026-11-09). A general note has none. It lets the
-   MARC, MODS and IIIF exports write each note back to its own field (audit
-   S21/S22).
+   MARC, MODS and IIIF exports write each note back to its own field.
 
-   Rights (added 2026-11-09, lot M1). `:canon/rights` is documentary: a rights
+   Rights (added 2026-11-09). `:canon/rights` is documentary: a rights
    statement — a URI (Creative Commons, RightsStatements.org) or a text (DC
    `dc:rights`, IIIF `rights`, MODS `accessCondition`, MARC 540). A rights
    statement with no `:canon/rights-scope` is the described resource's own;
@@ -104,7 +103,7 @@
    (`docs/eval/bibr-work-clustering.md`). It describes *what the work is*, distinct
    from `:canon/title` (the manifestation's transcribed title).
 
-   `:canon/rights` is the tenth, added 2026-11-09 (lot M1): every floor spoke
+   `:canon/rights` is the tenth, added 2026-11-09: every floor spoke
    but one has a field for the rights a resource is under (DC `dc:rights`, MODS
    `accessCondition`, MARC 540, IIIF `rights`), and a IIIF manifest's rights
    were reported as import loss for want of a home."
@@ -243,7 +242,7 @@
   "The canonical validation rule set, exercised end-to-end by
    `palomar.canonical-integration-test`: a title is present, an agent role and a
    note kind are from their vocabularies, no documentary value is blank, a date has a year
-   (audit S26: validation was the title rule alone, so VALID meant little).
+   (validation was the title rule alone, so VALID meant little).
    Each rule checks a predicate a spoke actually produces (growth discipline,
    ADR 0003 §Consequences). None is an error: they report incompleteness or
    likely defects, and the caller's policy decides what fails."

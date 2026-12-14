@@ -40,7 +40,7 @@
                  (apply str (map #(format "%%%02X" (bit-and % 0xff)) (.getBytes (str ch) "UTF-8")))))))
 
 (def ^:dynamic *base-iri*
-  "The IRI prefix the nodes Palomar mints are named under (remediation C2), or
+  "The IRI prefix the nodes Palomar mints are named under, or
    nil for the default `urn:palomar:` names. Bound by `convert/export-records`
    from its `:base-iri` option, which `base-iri-problem` checks first."
   nil)
@@ -195,7 +195,7 @@
   "String → language tag for the record's language-qualified canonical titles: a
    `:canon/title` or `:canon/uniform-title` fragment carrying a well-formed
    `:canon/lang` (`language-tag`). An entity string equal to such a title takes
-   its language (audit S31); a string with two different languages takes none."
+   its language; a string with two different languages takes none."
   [record]
   (let [hits (for [p     [:canon/title :canon/uniform-title]
                    {:keys [value coord]} (qualified/values record p :canon/lang)
@@ -218,7 +218,7 @@
    `identity/rdf-predicate` says (`owl:sameAs`, its own relation, or not at
    all), never as a SKOS mapping (ADR 0061).
 
-   With `{:certified-only? true}` (D7), only `:asserted` assertions are emitted —
+   With `{:certified-only? true}`, only `:asserted` assertions are emitted —
    the proof-backed subgraph an institution can ship with no fabricated identity —
    and only the entities those certified claims reference are typed."
   ([record] (triples record {}))
@@ -295,7 +295,7 @@
 
 (defn ->ntriples
   "Render `record`'s LRMoo triples as N-Triples. Returns \"\" for a record with no
-   LRMoo content. `opts` may carry `:certified-only?` (D7) to emit only the
+   LRMoo content. `opts` may carry `:certified-only?` to emit only the
    proof-backed (`:asserted`) subgraph."
   ([record] (->ntriples record {}))
   ([record opts] (render-ntriples (triples record opts))))
@@ -425,13 +425,13 @@
 
 (defn ->turtle
   "Render `record`'s LRMoo triples as Turtle (\"\" when empty). `opts` may carry
-   `:certified-only?` (D7)."
+   `:certified-only?`."
   ([record] (->turtle record {}))
   ([record opts] (or (render-turtle (triples record opts)) "")))
 
 (defn ->jsonld
   "Render `record`'s LRMoo triples as compacted JSON-LD (\"\" when empty). `opts`
-   may carry `:certified-only?` (D7)."
+   may carry `:certified-only?`."
   ([record] (->jsonld record {}))
   ([record opts] (or (render-jsonld (triples record opts)) "")))
 
@@ -456,7 +456,7 @@
 (defn exporter
   "ADR 0007 exporter: render the LRMoo view of `records` as one N-Triples
    document, and report what the target cannot express as export-edge loss
-   (ADR 0015). `opts` may carry `:certified-only?` (D7) to ship only the
+   (ADR 0015). `opts` may carry `:certified-only?` to ship only the
    proof-backed subgraph. `(fn [opts records] -> {:output String :diagnostics [...]})`."
   [opts records]
   {:output      (->> records
