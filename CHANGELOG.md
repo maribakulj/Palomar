@@ -535,6 +535,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A LIDO record converts about 17 % faster to N-Triples** (remediation
+  2026-12, D1). A profile of a streamed LIDO record (`docs/eval/scale.md`)
+  puts the rule phases first (36 %, no single hot spot), then building the
+  record (20 %) and the export (19 %). The IRI check of every triple written
+  was 37 % of the export; it is now one pass over the string (19.8 → 16.5 ms
+  a record). A mapping rule no longer indexes a record's attestations when
+  nothing matches it.
+
 - **The CLI writes UTF-8 whatever the locale** (remediation 2026-12, C4).
   Under a POSIX locale the JVM's stdout encoding is ASCII, and the CLI wrote
   every non-ASCII character of a document, or of its loss report, as `?`.

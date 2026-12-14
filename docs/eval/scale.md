@@ -166,6 +166,60 @@ batches, one accepted claim per record and no conflict, `-Xmx3g`:
 times the records under eight times the time. What remains quadratic is a single
 authority with many agents (every pair is compared): see the remediation plan, D2.
 
+## Where a LIDO record's time goes (remediation 2026-12, D1)
+
+A streamed LIDO record took 25 to 30 ms, a MARC record well under one, and the
+projection and the export were not profiled (above). Profiled on a generated
+`lidoWrap` of the Städel fixture's two records repeated 200 times (400
+records, each about 36 KB of LIDO), `convert-stream` to N-Triples, schema
+validation on, after warm-up. Two instruments: a sampler of the converting
+thread's stack every 2 ms (time by Palomar function, inclusive and
+innermost), and a timer wrapped around the steps below.
+
+| step | ms a record | share |
+|---|---:|---:|
+| the rule phases (`runtime/run-phase`: the mappings to the floor, the CIDOC CRM projection, the subject and actor rules) | 7.8 | 36 % |
+| building the record from its XML (`lido/import-node`, the tree realised lazily inside) | 4.4 | 20 % |
+| the export (`convert/export-records`) | 4.2 | 19 % |
+| printing the record back to XML to validate it (`data.xml/emit-str`) | 2.7 | 12 % |
+| the schema validation itself (`lido-schema/errors`) | 1.3 | 6 % |
+| reading the events and cutting the record out | ≈ 2 | ≈ 9 % |
+
+The first item is the rule engine, and it has no single hot spot: the
+sampler spreads it over rule matching (`match-rows`, `match-clauses`), the
+`:construct` productions (`run-construct`, `mint-id`) and the merge of
+productions, each a few per cent. It is the cost of a LIDO record's size:
+hundreds of assertions, each rule joined against them. It is not local, and
+it is left as it is: a faster rule engine is a project of its own, not a fix.
+
+Two items were local:
+
+- **The IRI check of every triple written** (`ntriples/iri-problem`) took
+  1.6 ms a record: 37 % of the export. It ran a regular expression and
+  walked each IRI as a sequence of boxed characters against a set. It is now
+  one pass over the string's characters. A test checks it against the former
+  definition on 7 000 generated strings
+  (`ntriples-test/iri-problem-agrees-with-its-definition`). Measured: 0.3 ms.
+- **The mapping rules** each indexed all the record's attestations, even the
+  rules that match nothing on it; the index is now built on the first
+  match. The gain is small (7.9 → 7.8 ms for the rule phases).
+
+End to end, the minimum of five runs, without instruments:
+
+| target | before | after |
+|---|---:|---:|
+| N-Triples | 19.8 ms a record | 16.5 ms a record |
+| Linked Art | 19.1 ms a record | 17.8 ms a record |
+
+(This machine runs the stream faster than the one of the 25 to 30 ms above;
+the ratio is what carries over.)
+
+Not done, and the next step if a LIDO stream must go faster: validation
+prints each record back to XML (2.7 ms) to hand it to the schema validator.
+Validating the record's own bytes, cut out of the document as it streams,
+would save that printing; it needs the reader to keep the record's text, which
+the event reader does not.
+
 ## Bilan
 
 - **Done.** Per-record conversion of the streamable sources (no identity claim) is

@@ -415,12 +415,15 @@
                 rid     (:id record)
                 ;; the attestations of each native value (ADR 0031), carried
                 ;; onto what the mapping derives from it
-                ev-idx  (reduce (fn [m a]
-                                  (if-let [ev (seq (get-in a [:provenance :evidence]))]
-                                    (update m [(:subject a) (:predicate a) (:value a)] (fnil into []) ev)
-                                    m))
-                                {} (:assertions record))
-                ev-of   #(get ev-idx (vec (take 3 %)))
+                ;; built on the first match only: most rules match nothing on
+                ;; a record, and each would index all its assertions
+                ;; (remediation 2026-12, D1)
+                ev-idx  (delay (reduce (fn [m a]
+                                         (if-let [ev (seq (get-in a [:provenance :evidence]))]
+                                           (update m [(:subject a) (:predicate a) (:value a)] (fnil into []) ev)
+                                           m))
+                                       {} (:assertions record)))
+                ev-of   #(get @ev-idx (vec (take 3 %)))
                 ;; `:mapping/where` (ADR 0036): a source value counts only when
                 ;; the fragment it was read in has, at each named locator key, one
                 ;; of the listed values (a MARC field's indicators)
