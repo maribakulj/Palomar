@@ -399,10 +399,8 @@
    the thresholds, or one of several candidates above `:review`:
    `:review-reason :competing`; with a gap G in the model's thresholds,
    only those less than G bits below the top one compete, and another
-   candidate above propose is `:review-reason :outranked`),
-   and its
-   `:evidence` adds the `:comparison`
-   levels and the `:weights`. A candidate below the `:review` threshold is not
+   candidate above propose is `:review-reason :outranked`), and its
+   `:evidence` adds the `:comparison` levels and the `:weights`. A candidate below the `:review` threshold is not
    proposed: it is listed under `:abstained`, with its evidence. The proposal
    carries `:confidence` (and its `:calibration-proof`) only when the model's
    calibration was measured on this pool and meets its bar for that decision
