@@ -77,7 +77,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raiso
 | A3 | IR : cohérence exigée | `ir/read-records` et `ir/->edn-line` refusent une notice incohérente, avec un `explain-consistency` dans `ex-data`. Tests : lecture et écriture refusées pour un sujet pendant ; non-régression sur toutes les fixtures IR. | ✅ | `64fd0b0` |
 | A4 | Streaming : refus des revendications d'identité | `convert-stream` lève une exception sur une notice WEMI qui porte une revendication d'identité en vigueur (décision 4). Test avec une notice fabriquée. | ✅ | `7976cc5` |
 | A5 | Textes périmés | `scale.md` (« no cross-record state », équivalence batch/stream), le docstring de `convert-stream`, `bibr-work-clustering.md` l. 93 (« bounded by the data, not by the model ») et la ligne 178 de `guarantees.md` disent la vérité, avec la portée exacte de l'équivalence. | ✅ | `08a6a5d` |
-| A6 | Petits correctifs | `manifest/build-info` lit avec `edn/read-string`. | ⬜ | |
+| A6 | Petits correctifs | `manifest/build-info` lit avec `edn/read-string`. | ✅ | `86814b9` |
 | A✓ | Porte de phase A | Suite complète verte, lint et format propres | ⬜ | |
 
 ### Phase B — Fidélité bidirectionnelle (le vrai P0)
