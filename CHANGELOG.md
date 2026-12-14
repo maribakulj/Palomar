@@ -18,6 +18,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A written policy for promoting an engine or a model to a default**
+  (remediation 2026-12, D4). `docs/eval/model-promotion.md` states what a
+  candidate must show: a pre-registered external test, enough persons and
+  mentions, person-cluster intervals for safety, gain and robustness, an
+  open-world pool, the curation cost, and a recorded review. It places the
+  shipped candidates against it: the N3 model is the nearest, held back by
+  the closed world of O5 and the missing review. No default changes.
+
 - **An installable jar** (remediation 2026-12, C4). `clojure -T:build uber`
   (tools.build) writes `target/palomar-<version>-standalone.jar`, which runs
   the CLI with `java -jar`, its `.sha256` and a minimal SBOM of the resolved
