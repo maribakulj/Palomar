@@ -81,6 +81,14 @@
                  org.clojure/tools.namespace    {:mvn/version "1.5.0"}}
    :main-opts   ["-m" "palomar.junit-runner"]}
 
+  ;; The installable artefact (remediation 2026-12, C4): build.clj, run as a
+  ;; tool. clojure -T:build uber writes target/palomar-<v>-standalone.jar, its
+  ;; .sha256 and a CycloneDX SBOM (in the sandbox: :aliases '[:sandbox]).
+  :build
+  {:deps       {io.github.clojure/tools.build {:git/tag "v0.10.14" :git/sha "1176afd38dc39cb1880bd990d85718d4a61e194d"}
+                org.clojure/data.json         {:mvn/version "2.5.1"}}
+   :ns-default build}
+
   :lint
   {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2024.11.14"}}
    :main-opts    ["-m" "clj-kondo.main" "--lint" "src" "test"]}

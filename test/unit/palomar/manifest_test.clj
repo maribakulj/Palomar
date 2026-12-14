@@ -150,3 +150,17 @@
         (spit f "{:version #=(str \"evaluated\")}")
         (is (thrown? Exception (manifest/build-info))))
       (finally (.delete f)))))
+
+(deftest a-jar-names-its-libraries-from-its-build-info
+  ;; remediation 2026-12, C4: an uberjar has no Clojure CLI basis; the
+  ;; palomar/build.edn the build writes names the libraries it holds
+  (let [f    (java.io.File/createTempFile "palomar-build" ".edn")
+        deps {'org.clojure/clojure {:mvn/version "1.12.0"}}
+        real io/resource]
+    (try
+      (spit f (pr-str {:version "1.2.3" :commit "abc" :dependencies deps}))
+      (with-redefs [io/resource (fn [p] (if (= p "palomar/build.edn") (io/as-url f) (real p)))
+                    manifest/dependencies (constantly nil)]
+        (let [p (:palomar (manifest/manifest {:from :marc21 :to :ntriples}))]
+          (is (= ["1.2.3" "abc" deps] [(:version p) (:commit p) (:dependencies p)]))))
+      (finally (.delete f)))))

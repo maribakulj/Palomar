@@ -18,6 +18,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **An installable jar** (remediation 2026-12, C4). `clojure -T:build uber`
+  (tools.build) writes `target/palomar-<version>-standalone.jar`, which runs
+  the CLI with `java -jar`, its `.sha256` and a minimal SBOM of the resolved
+  libraries in CycloneDX JSON. The jar carries `palomar/build.edn` (version,
+  commit, libraries), so a run manifest names them without a Clojure CLI
+  basis. A CI job builds the jar and runs it outside the checkout under a
+  POSIX locale (`dev/release/jar-smoke.sh`); a release tag builds it under
+  the tag's version and attaches the jar, its checksum and its SBOM. The CI
+  pins its tools: Clojure CLI 1.12.8.1686, clj-kondo 2024.11.14, cljfmt
+  0.13.0.
 - **A map between entity id schemes, and a migration that keeps the
   curation** (remediation 2026-12, C3; ADR 0066). `palomar ids-map <ir>
   [<new-ir>]` writes, as TSV, each entity id of one document with its id
@@ -524,6 +534,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   `:sandbox` rewiring (ADR 0006).
 
 ### Fixed
+
+- **The CLI writes UTF-8 whatever the locale** (remediation 2026-12, C4).
+  Under a POSIX locale the JVM's stdout encoding is ASCII, and the CLI wrote
+  every non-ASCII character of a document, or of its loss report, as `?`.
+  `cli/emit!` now writes both streams as UTF-8 bytes. The jar smoke test
+  found it.
 
 - **The fidelity audit checks predicates, and inventions** (remediation
   2026-12, B1-B2). A harness wraps each exporter in a mutation and asks

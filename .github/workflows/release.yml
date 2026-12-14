@@ -32,9 +32,9 @@ jobs:
       - name: Setup Clojure
         uses: DeLaGuardo/setup-clojure@13.5
         with:
-          cli: "latest"
-          clj-kondo: "latest"
-          cljfmt: "latest"
+          cli: "1.12.8.1686"
+          clj-kondo: "2024.11.14"
+          cljfmt: "0.13.0"
 
       - name: Cache Clojure deps
         uses: actions/cache@v6
@@ -68,9 +68,31 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Clojure
+        uses: DeLaGuardo/setup-clojure@13.5
+        with:
+          cli: "1.12.8.1686"
+
+      # The installable artefact (remediation 2026-12, C4): the uberjar named
+      # by the tag, its SHA-256 and its CycloneDX SBOM, checked by running it
+      # outside the checkout before it is attached.
+      - name: Build the uberjar, its checksum and SBOM
+        env:
+          PALOMAR_VERSION: ${{ github.ref_name }}
+        run: clojure -T:build uber
+
+      - name: Run the jar outside the checkout
+        run: dev/release/jar-smoke.sh target/palomar-*-standalone.jar
+
       # Auto-generated release notes from commit history between the previous
       # tag and the current one. Edit and publish manually after review.
-      - name: Create draft release
+      - name: Create draft release with the jar, its checksum and SBOM
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
@@ -78,4 +100,7 @@ jobs:
           gh release create "$TAG" \
             --draft \
             --generate-notes \
-            --title "$TAG"
+            --title "$TAG" \
+            target/palomar-*-standalone.jar \
+            target/palomar-*-standalone.jar.sha256 \
+            target/palomar-*.cdx.json

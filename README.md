@@ -292,6 +292,23 @@ pins it.
 
 ---
 
+## Installation
+
+A release attaches `palomar-<version>-standalone.jar`, its `.sha256` and its
+SBOM (`palomar-<version>.cdx.json`, CycloneDX: the libraries the jar holds).
+It needs only Java 21+:
+
+```bash
+sha256sum -c palomar-<version>-standalone.jar.sha256
+java -jar palomar-<version>-standalone.jar convert record.xml --from marc21 --to ntriples
+```
+
+Every verb of the CLI below runs the same way. Its output is UTF-8 whatever
+the locale. A run manifest (`--manifest`) names the jar's version, commit and
+libraries. To build the jar from a checkout: `clojure -T:build uber` (in a
+sandbox that cannot reach Clojars: `clojure -T:build uber :aliases
+'[:sandbox]'`); `dev/release/jar-smoke.sh` checks it as CI does.
+
 ## Development
 
 ### Requirements

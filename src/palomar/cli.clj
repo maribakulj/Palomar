@@ -46,6 +46,7 @@
    `run` is pure — it parses args, does the work and returns `{:exit :out :err}`
    without printing or exiting — so tests drive it directly; `-main` is the thin
    shell that prints the streams and calls `System/exit`."
+  (:gen-class)
   (:require [clojure.data.json :as json]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -1042,8 +1043,18 @@
         (or refusal
             (binding [*checked* checked] ((:run cmd) flags positional)))))))
 
+(defn emit!
+  "Write a run's `out` to stdout and its `err` to stderr, both in UTF-8: the
+   documents Palomar writes are UTF-8 by their formats, whatever the locale
+   (under a POSIX locale the JVM's own stdout encoding is ASCII, and every
+   non-ASCII character would be written `?`)."
+  [{:keys [out err]}]
+  (doseq [[^String s ^java.io.PrintStream stream] [[out System/out] [err System/err]]
+          :when (seq s)]
+    (.write stream (.getBytes s "UTF-8"))
+    (.flush stream)))
+
 (defn -main [& args]
-  (let [{:keys [exit out err]} (run (vec args))]
-    (when (seq out) (print out) (flush))
-    (when (seq err) (binding [*out* *err*] (print err) (flush)))
+  (let [{:keys [exit] :as r} (run (vec args))]
+    (emit! r)
     (System/exit exit)))

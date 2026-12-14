@@ -574,3 +574,18 @@
           (is (= 0 (:exit (run fifo))))
           (is (str/includes? (deref got 60000 "") "<") "the reader of the pipe has the output")
           (is (not (java.nio.file.Files/isRegularFile (.toPath (java.io.File. fifo)) (make-array java.nio.file.LinkOption 0))) "the pipe is a pipe still"))))))
+
+(deftest the-cli-writes-utf-8-whatever-the-locale
+  ;; remediation 2026-12, C4: under a POSIX locale the JVM's stdout encoding
+  ;; is ASCII, and a document's every non-ASCII character became `?`
+  (let [ascii (fn [^java.io.ByteArrayOutputStream b] (java.io.PrintStream. b true "US-ASCII"))
+        out   (java.io.ByteArrayOutputStream.)
+        err   (java.io.ByteArrayOutputStream.)
+        [o e] [System/out System/err]]
+    (try
+      (System/setOut (ascii out))
+      (System/setErr (ascii err))
+      (cli/emit! {:out "Éléonore — «titre»\n" :err "perte — champ\n"})
+      (finally (System/setOut o) (System/setErr e)))
+    (is (= "Éléonore — «titre»\n" (String. (.toByteArray out) "UTF-8")))
+    (is (= "perte — champ\n" (String. (.toByteArray err) "UTF-8")))))
