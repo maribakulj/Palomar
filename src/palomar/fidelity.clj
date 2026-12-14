@@ -34,7 +34,12 @@
    these targets (`reimport-targets`) the output is read back by Palomar's own
    reader for the format and its canonical facts compared, field by field,
    under `:roles` (remediation B4); what the re-import states that the record
-   never did is `:invented`."
+   never did is `:invented`. A Linked Art output is not rendered from the
+   RDF view and its context is remote, so it is read by its structure
+   (remediation B5): the roles of its museum object (production actors and
+   techniques, materials, types, keeper, owner, what its visual content
+   represents and is about) are compared with the CIDOC-CRM paths the record
+   states, under `:roles` and `:invented` too."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
             [palomar.convert :as convert]
@@ -448,6 +453,102 @@
                     :unaccounted (mapv as-map (:unaccounted klass))}
          :invented (vec (for [[_ v :as fact] (sort got) :when (not (contains? stated v))] (as-map fact)))}))))
 
+;; --- Linked Art: roles read from the structure (B5, decision 7) ----------------
+
+(defn- la-labels
+  "The `_label`s of a Linked Art reference or array of references."
+  [x]
+  (keep #(when (map? %) (get % "_label")) (if (map? x) [x] x)))
+
+(defn- linked-art-roles
+  "What a Linked Art `output` (one JSON document per line) says of its museum
+   object, role by role, read from the structure alone: `{role #{label …}}`,
+   labels normalised. Each role is a path of the Linked Art model, not a
+   rule of the exporter: the production's actors and techniques (its parts'
+   too), the object's materials, types, keeper and owner, and what its visual
+   content represents and is about. Empty for an output with no object."
+  [output]
+  (let [docs  (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))
+        hmo   (some #(when (= "HumanMadeObject" (get % "type")) %) docs)
+        vis   (filter #(= "VisualItem" (get % "type")) docs)
+        prods (when-let [pb (get hmo "produced_by")] (cons pb (get pb "part")))
+        roles {:carried-out-by (mapcat #(la-labels (get % "carried_out_by")) prods)
+               :technique      (mapcat #(la-labels (get % "technique")) prods)
+               :made-of        (la-labels (get hmo "made_of"))
+               :classified-as  (la-labels (get hmo "classified_as"))
+               :custodian      (la-labels (get hmo "current_custodian"))
+               :owner          (la-labels (get hmo "current_owner"))
+               :represents     (mapcat #(la-labels (get % "represents")) vis)
+               :about          (mapcat #(la-labels (get % "about")) vis)}]
+    (if hmo (update-vals roles #(into #{} (map norm) %)) {})))
+
+(def ^:private la-role-paths
+  "Each Linked Art role as a path of CIDOC-CRM properties from the object to a
+   node whose `P190` is the label: the same facts, as the record states them."
+  {:carried-out-by [:crm/P108i_was_produced_by :crm/P14_carried_out_by]
+   :technique      [:crm/P108i_was_produced_by :crm/P32_used_general_technique]
+   :made-of        [:crm/P45_consists_of]
+   :classified-as  [:crm/P2_has_type]
+   :custodian      [:crm/P50_has_current_keeper]
+   :owner          [:crm/P52_has_current_owner]
+   :represents     [:crm/P62_depicts]
+   :about          [:crm/P65_shows_visual_item :crm/P129_is_about]})
+
+(defn- record-roles
+  "The labels `record` gives its museum object, role by role (`la-role-paths`),
+   from its in-force and pending assertions: `{role #{label …}}`. The object is
+   the subject a production or a material is stated of."
+  [record]
+  (let [as      (remove model/out-of-force? (:assertions record))
+        out     (group-by (juxt :subject :predicate) as)
+        targets (fn [s p] (keep #(when (model/reference-value? (:value %)) (:value/target (:value %))) (out [s p])))
+        label   (fn [s] (keep #(when (string? (:value %)) (norm (:value %))) (out [s :crm/P190_has_symbolic_content])))
+        objects (into #{} (keep #(when (#{:crm/P108i_was_produced_by :crm/P45_consists_of :crm/P62_depicts
+                                          :crm/P65_shows_visual_item :crm/P50_has_current_keeper}
+                                        (:predicate %))
+                                   (:subject %)))
+                      as)]
+    (into {}
+          (for [[role path] la-role-paths]
+            [role (into #{} (mapcat label)
+                        (reduce (fn [nodes p] (mapcat #(targets % p) nodes)) objects path))]))))
+
+(defn- label-reported?
+  "True when a loss in `losses`, about one of `subjects`, names `label`: as
+   its string value, or as the label, name or content of its structured value
+   (a LIDO material or subject the export could not name by a URI). The loss
+   names the very value; which native field it came from does not matter."
+  [losses subjects label]
+  (some #(and (contains? subjects (:subject %))
+              (let [v (get-in % [:detail :loss/value])
+                    s (if (map? v) (or (:label v) (:name v) (:content v)) v)]
+                (and (string? s) (= label (norm s)))))
+        losses))
+
+(defn- linked-art-audit
+  "Compare the roles of a museum object's Linked Art `output` with those its
+   `record` states (decision 7): a label the output writes must be written in
+   its own role (`:roles`, as `reimport-audit`), and no role may hold a label
+   the record never states (`:invented`). Labels the output does not write at
+   all are the string audit's."
+  [record output seen losses]
+  (let [got      (linked-art-roles output)
+        want     (record-roles record)
+        stated   (into #{} (keep #(when (string? (:value %)) (norm (:value %)))) (:assertions record))
+        subjects (into #{(:id record)} (map :subject) (:assertions record))
+        checked  (for [[role vs] (sort want) v (sort vs) :when (contains? seen v)] [role v])
+        klass    (group-by (fn [[role v]]
+                             (cond (contains? (get got role) v)                                     :present
+                                   (label-reported? losses subjects v)                                :reported
+                                   :else                                                           :unaccounted))
+                           checked)
+        as-map   (fn [[role v]] {:role role :value v})]
+    {:roles    {:checked     (count checked)
+                :present     (count (:present klass))
+                :reported    (count (:reported klass))
+                :unaccounted (mapv as-map (:unaccounted klass))}
+     :invented (vec (for [[role vs] (sort got) v (sort vs) :when (not (contains? stated v))] (as-map [role v])))}))
+
 (defn audit-record
   "Audit one WEMI `record` exported to `to`, against the loss diagnostics it
    carries, the export's own losses and the extra `losses` (e.g. the import edge).
@@ -545,7 +646,8 @@
                 :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))}
          (relation-parsers to) (assoc :relations (relation-audit to record output all)
                                       :invented (invention-audit to record output))
-         (reimport-opts to)    (merge (reimport-audit to record output seen all))))
+         (reimport-opts to)    (merge (reimport-audit to record output seen all))
+         (= :linked-art to)    (merge (linked-art-audit record output seen all))))
      {:target to :unchecked true})))
 
 (defn audit
@@ -568,10 +670,10 @@
                :present     (reduce + (map :present per))
                :reported    (reduce + (map :reported per))
                :unaccounted (vec (mapcat :unaccounted per))}
-        (or (relation-parsers to) (reimport-opts to))
+        (or (relation-parsers to) (reimport-opts to) (= :linked-art to))
         (assoc :invented (vec (mapcat :invented per)))
 
-        (reimport-opts to)
+        (or (reimport-opts to) (= :linked-art to))
         (assoc :roles (let [rs (map :roles per) unchecked (keep :unchecked rs)]
                         (cond-> {:checked     (reduce + (keep :checked rs))
                                  :present     (reduce + (keep :present rs))

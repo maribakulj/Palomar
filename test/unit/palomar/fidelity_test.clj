@@ -59,6 +59,21 @@
               (is (empty? (:unaccounted roles)) (str from " -> " to ": misplaced " (pr-str (take 3 (:unaccounted roles)))))
               (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))))
 
+(deftest an-honest-linked-art-export-keeps-every-role
+  (testing "B5: on every LIDO fixture (YCBA included), each label the Linked Art
+            output writes is in its own role, read from the structure, or a loss
+            names it; no role holds a label the record never states"
+    (doseq [[from f] [[:lido "staedel-lido-wrap.xml"] [:oai "museum-digital-hessen-lido.xml"]
+                      [:oai "museum-digital-westfalen-lido.xml"] [:oai "staedel-oai-lido-graphics.xml"]
+                      [:oai "staedel-oai-lido-sample.xml"] [:oai "ycba-oai-lido.xml"]]]
+      (let [{:keys [roles invented unaccounted]}
+            (fidelity/audit {:from from :to :linked-art :source (slurp (str "test/fixtures/documentary/lido/" f))
+                             :opts (if (= :oai from) {:metadata-prefix "lido"} {})})]
+        (is (pos? (:checked roles)) f)
+        (is (= (:checked roles) (+ (:present roles) (:reported roles))) (str f " " (pr-str (take 3 (:unaccounted roles)))))
+        (is (empty? invented) (str f " " (pr-str (take 3 invented))))
+        (is (empty? unaccounted) f)))))
+
 (defn- iiif-variant
   "A one-canvas manifest with `extra` top-level keys, `canvas-extra` Canvas
    keys and `body-extra` Image body keys."

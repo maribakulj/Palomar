@@ -493,6 +493,17 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   explained by an assertion of the record (`:invented`), a dataset's graphs
   each by the assertions of its status. Before, a value moved to another
   predicate on its node, or a fact the exporter invented, went unseen.
+- **Linked Art is audited by its structure** (remediation 2026-12, B5). The
+  fidelity audit reads a museum object's roles from the Linked Art model's
+  paths (`produced_by/carried_out_by`, `technique`, `made_of`,
+  `classified_as`, `current_custodian`, `current_owner`, a VisualItem's
+  `represents` and `about`) and compares them with the CIDOC-CRM paths the
+  record states, under `:roles` and `:invented`. A material written as a
+  technique, a type moved to what the object represents, or an invented
+  actor passed before, the strings being there. A label the exporter could
+  not write in its role (no URI) is accounted for by the loss that names it.
+  On the six LIDO fixtures (YCBA included), every label is in its role or
+  reported, and none is invented.
 - **DC, MODS and MARC21 outputs are read back to check each value's role**
   (remediation 2026-12, B4). The fidelity audit re-imports these outputs
   with Palomar's own readers and compares canonical facts (an agent's name,
