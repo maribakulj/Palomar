@@ -486,6 +486,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The status of a merged fact no longer depends on arrival order**
+  (remediation 2026-12, A2, ADR 0064). An acceptance and a rejection of
+  one fact merged to whichever came first; a duplicate proposal demoted a
+  status-less fact. Merging statuses is now a join, and two decisions that
+  disagree make a new pending status, `:conflicted`, which a curator
+  resolves. An assertion with no status is asserted everywhere.
+
 - **The export's identity check is linear in the batch** (remediation
   2026-12, A1). A batch conversion to an RDF target or Linked Art checked
   its records' identity claims with a scan of the batch per record and a

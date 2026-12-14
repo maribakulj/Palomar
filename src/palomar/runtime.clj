@@ -60,20 +60,16 @@
    by `=` here, which is what the digest stands for, without hashing on every
    merge. Status, provenance and confidence are excluded: they say who claims a
    fact, how and how firmly, not which fact. The same fact derived twice is one
-   assertion, whatever status each derivation gave it (`merge-status` picks the
-   one it keeps)."
+   assertion, whatever status each derivation gave it (`merge-status` joins
+   them, ADR 0064)."
   [a]
   [(:subject a) (:predicate a) (:value a)])
 
-(def ^:private status-rank
-  "Which status a merged fact keeps (ADR 0027): a decision — a curator's verdict,
-   or a supersession or retraction — outranks any machine status, so re-deriving
-   a rejected claim does not bring it back; among machine statuses `:asserted`
-   outranks `:proposed`. Higher wins; a tie keeps the existing one."
-  {:accepted 3 :rejected 3 :superseded 3 :retracted 3 :needs-review 2 :asserted 1 :proposed 0})
-
-(defn- merge-status [existing incoming]
-  (if (> (status-rank incoming -1) (status-rank existing -1)) incoming existing))
+(defn- merge-status
+  "The status a merged fact keeps: the join of its claims' statuses
+   (`model/status-join`, ADR 0064), so it does not depend on their order."
+  [existing incoming]
+  (model/status-join existing incoming))
 
 (defn diagnostic-identity
   "Identity key for diagnostic deduplication: subject + code + severity

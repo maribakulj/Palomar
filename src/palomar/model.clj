@@ -43,8 +43,10 @@
 ;; ---------------------------------------------------------------------------
 
 (def machine-statuses  #{:asserted :proposed :retracted :superseded})
-(def workflow-statuses #{:accepted :rejected :needs-review})
+(def workflow-statuses #{:accepted :rejected :needs-review :conflicted})
 (def statuses          (into machine-statuses workflow-statuses))
+
+(def ^:private out-of-force-status? #{:rejected :superseded :retracted})
 
 (defn machine-status? [s] (contains? machine-statuses s))
 (defn workflow-status? [s] (contains? workflow-statuses s))
@@ -688,19 +690,51 @@
 (def accepted?     (status= :accepted))
 (def rejected?     (status= :rejected))
 (def needs-review? (status= :needs-review))
+(def conflicted?   (status= :conflicted))
 
 (defn in-force?
-  "Assertions the pipeline treats as currently true: :asserted or :accepted."
+  "Assertions the pipeline treats as currently true: :asserted or :accepted.
+   An assertion with no status is asserted (ADR 0064): the one reading an
+   export, an inference and a merge share."
   [x]
   (let [s (:status x)]
-    (or (= :asserted s) (= :accepted s))))
+    (or (nil? s) (= :asserted s) (= :accepted s))))
 
 (defn pending?
   "Assertions that represent unresolved proposals awaiting human action
-   or further machine processing."
+   or further machine processing: proposed, flagged for review, or in
+   conflict between two decisions (ADR 0064)."
   [x]
   (let [s (:status x)]
-    (or (= :proposed s) (= :needs-review s))))
+    (or (= :proposed s) (= :needs-review s) (= :conflicted s))))
+
+(def ^:private status-rank
+  "Where a status stands in the order merging reads (ADR 0064): a machine
+   proposal, then a fact, then a claim flagged for review, then a decision.
+   The decisions that take a claim out of force agree with each other and
+   are ordered (a curator's rejection over a retraction over a
+   supersession); an acceptance is ordered against none of them. A conflict
+   is above everything."
+  {:proposed 0 :asserted 1 :needs-review 2 :superseded 3 :retracted 4 :rejected 5 :accepted 5 :conflicted 6})
+
+(defn status-join
+  "The status of one fact claimed with statuses `a` and `b` (ADR 0064): the
+   higher of the two, an absent status read as `:asserted`; an acceptance
+   and a decision that takes the claim out of force are `:conflicted`. A
+   join: commutative, associative and idempotent, so the status a merged
+   fact keeps does not depend on the order its claims arrive in."
+  [a b]
+  (let [a  (or a :asserted)
+        b  (or b :asserted)
+        ra (status-rank a -1)
+        rb (status-rank b -1)]
+    (cond
+      (= a b)                                   a
+      (= 5 ra rb)                               :conflicted
+      (and (= :accepted a) (out-of-force-status? b)) :conflicted
+      (and (= :accepted b) (out-of-force-status? a)) :conflicted
+      (> rb ra)                                 b
+      :else                                     a)))
 
 (def out-of-force-statuses
   "Statuses of assertions that no longer hold (ADR 0005): a curator rejected the

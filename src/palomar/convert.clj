@@ -307,7 +307,7 @@
     (to-wemi* from opts source)))
 
 (defn- in-force-or-unstated? [a]
-  (or (nil? (:status a)) (model/in-force? a)))
+  (model/in-force? a))
 
 (defn- provenance-losses
   "The provenance a stating target does not carry (ADR 0033): where a record's

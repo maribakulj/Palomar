@@ -112,6 +112,7 @@
       :accepted
       :proposed
       :superseded
+      :conflicted
       :retracted
       :asserted
       :needs-review]]]]]
