@@ -88,6 +88,24 @@
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not a valid record"
                           (api/read-edn (pr-str {:palomar/ir 1 :record (dissoc r :id)}))))))
 
+(deftest the-ir-refuses-a-record-whose-claims-name-no-node-of-it
+  ;; remediation 2026-12, A3: a claim about a subject the record does not
+  ;; carry matches no rule and says nothing (`model/record-consistent?`)
+  (let [r   (model/record {:id :rec/one :kind :test
+                           :assertions [(model/assertion {:subject :rec/nobody :predicate :x/y :value "v"})]})
+        env (pr-str {:palomar/ir 1 :record r})]
+    (is (not (model/record-consistent? r)))
+    (testing "reading refuses it, and names the claims"
+      (let [e (try (api/read-edn env) nil (catch clojure.lang.ExceptionInfo e e))]
+        (is (some? e))
+        (is (re-find #"not consistent" (ex-message e)))
+        (is (= [:rec/nobody] (map :subject (:bad-assertions (ex-data e)))))))
+    (testing "writing refuses it"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not consistent" (api/->edn [r]))))
+    (testing "a diagnostic about a subject the record does not carry is refused too"
+      (let [d (assoc r :assertions [] :diagnostics [(model/diagnostic {:severity :info :code :x/z :subject :rec/nobody})])]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not consistent" (api/->edn [d])))))))
+
 (deftest writing-refuses-what-it-could-not-read-back
   (let [r (model/record {:id :rec/one :kind :test
                          :assertions [(model/assertion {:subject :rec/one :predicate :x/y

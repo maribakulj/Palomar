@@ -60,6 +60,9 @@
   [record]
   (when-not (model/valid-record? record)
     (throw (ex-info "ir: not a valid record" {:id (:id record) :explain (model/explain-record record)})))
+  (when-let [bad (model/explain-consistency record)]
+    (throw (ex-info "ir: record not consistent: a claim or a diagnostic names no node of it"
+                    (assoc bad :id (:id record)))))
   (when-let [k (unreadable record)]
     (throw (ex-info (str "ir: " (pr-str k) " cannot be written as EDN and read back")
                     {:id (:id record) :value k})))
@@ -79,8 +82,10 @@
 
 (defn read-records
   "The records of IR document `s` (a string or a `java.io.Reader`), in order.
-   Throws on a form that is not an envelope, on an unknown version and on a
-   record that fails `model/Record`. A record an older Palomar wrote with
+   Throws on a form that is not an envelope, on an unknown version, on a
+   record that fails `model/Record`, and on one that is not
+   `model/record-consistent?` (a claim or a diagnostic about a subject the
+   record does not carry). A record an older Palomar wrote with
    SKOS identity claims between agents is upgraded to Palomar's relations,
    its curation decisions with them (`identity/upgrade`, ADR 0061)."
   [s]
@@ -102,7 +107,14 @@
           (throw (ex-info "ir: not a valid record"
                           {:id (get-in form [:record :id]) :explain (model/explain-record (:record form))}))
 
-          :else (recur (conj acc (identity/upgrade (:record form)))))))))
+          :else
+          (let [r (identity/upgrade (:record form))]
+            ;; a claim about a subject the record does not carry matches no
+            ;; rule and says nothing: refused at the IR's border (A3)
+            (when-let [bad (model/explain-consistency r)]
+              (throw (ex-info "ir: record not consistent: a claim or a diagnostic names no node of it"
+                              (assoc bad :id (:id r)))))
+            (recur (conj acc r))))))))
 
 (defn- name-fns
   "A malli form with its function objects named, and generator hints removed."
