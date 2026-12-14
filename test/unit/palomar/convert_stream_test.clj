@@ -226,3 +226,24 @@
       (is (some #(str/includes? % "vocab#sha256") batch) "batch names its document")
       (is (= (set (filter #(str/includes? % "sha256") batch)) (set (filter #(str/includes? % "sha256") strm))))
       (is (= batch strm) "the same provenance graph"))))
+
+(deftest a-stream-refuses-an-identity-claim-it-cannot-check
+  ;; remediation 2026-12, A4: the identity check an export runs is across the
+  ;; records it writes (`identity-check`, ADR 0061); one record at a time it
+  ;; can find no conflict, so a stream refuses a record holding such a claim
+  ;; rather than write owl:sameAs unchecked. No streamable source produces one
+  ;; today: the claim is put on the pivot here.
+  (let [project (get @#'convert/to-pivots :marc21)
+        claim   {:subject :ent/agent.x :predicate :palomar/matchesAuthority
+                 :value {:value/kind :reference :value/target :ent/authority.y} :status :accepted}]
+    (testing "the setting: the streamable sources state no identity claim"
+      (is (not-any? #(= :palomar/matchesAuthority (:predicate %))
+                    (mapcat :assertions (:records (convert/to-wemi :marc21 {} marc-src))))))
+    (with-redefs [convert/to-pivots {:marc21 (fn [r] (update (project r) :assertions conj claim))}]
+      (testing "an in-force identity claim on a streamed record: refused, with the record's number"
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"record 1 .*identity claim"
+                              (convert/convert-stream {:from :marc21 :to :ntriples :records (take 2 raw)} (fn [_])))))
+      (testing "a pending one is never owl:sameAs, so it streams, with proposals or without"
+        (with-redefs [convert/to-pivots {:marc21 (fn [r] (update (project r) :assertions conj (assoc claim :status :proposed)))}]
+          (is (= 2 (:records (convert/convert-stream {:from :marc21 :to :ntriples :records (take 2 raw)} (fn [_])))))
+          (is (= 2 (:records (convert/convert-stream {:from :marc21 :to :ntriples :with-proposals? true :records (take 2 raw)} (fn [_]))))))))))

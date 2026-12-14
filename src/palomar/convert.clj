@@ -22,6 +22,7 @@
             [palomar.plugins.lido :as lido]
             [palomar.plugins.events :as events]
             [palomar.plugins.oai :as oai]
+            [palomar.identity :as identity]
             [palomar.identity-check :as identity-check]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
@@ -406,6 +407,20 @@
                        (str (count bad) " record(s) not valid: the conversion is refused (:fail-on-invalid?)"))
                      (cond-> (invalid-report bad) at (assoc :at at)))))))
 
+(defn- refuse-unchecked-identity!
+  "Throws when the streamed `record`, number `at`, holds an in-force identity
+   claim (`identity/relation?`). Whether such a claim may be `owl:sameAs` is
+   checked across the records an export writes (`identity-check`, ADR 0061);
+   a stream sees one at a time and could find no conflict, so it refuses the
+   record rather than write the claim unchecked (remediation 2026-12, A4). No
+   streamable source states one: identity claims come from reconciliation,
+   over the IR, which converts in batch."
+  [record at]
+  (when-let [a (first (filter #(and (identity/relation? (:predicate %)) (model/in-force? %)) (:assertions record)))]
+    (throw (ex-info (str "record " at " holds an in-force identity claim, which only a batch conversion can check"
+                         " against the others: the streamed conversion is refused there")
+                    {:at at :record (:id record) :claim (select-keys a [:subject :predicate :value :status])}))))
+
 (defn convert
   "Convert `source` from spoke `from` to serialisation `to`. Returns
    `{:output String :loss <conversion-report> :records N :deleted [id…] :invalid {…}}`,
@@ -463,9 +478,12 @@
    at a time plus a loss accumulator bounded by the distinct fields/categories/edges
    (`palomar.loss-report/accumulate`), never by N. It is sound to stream because the
    Work-id convergence across records is carried by the content-derived ids
-   (ADR 0008), not by a global clustering pass — per-record conversion has no
-   cross-record state (roadmap §10, 'converter → store': Palomar streams the triples,
-   a store deduplicates by id).
+   (ADR 0008), not by a global clustering pass (roadmap §10, 'converter →
+   store': Palomar streams the triples, a store deduplicates by id). One check
+   is across records and so batch-only: the identity check an RDF or Linked Art
+   export runs (`identity-check`); a streamed record holding an in-force
+   identity claim is refused (`refuse-unchecked-identity!`). No streamable
+   source states one.
 
    Each document is emitted bare: for an XML target with a collection element,
    the caller writes `(collection to)` around the stream, once (post-audit 3, E1).
@@ -500,6 +518,7 @@
                           bad  (invalid-records [norm])
                           _    (when fail-on-invalid? (refuse-invalid! bad (inc n)))
                           wemi (to-pivot norm)
+                          _    (refuse-unchecked-identity! wemi (inc n))
                           {doc :output loss :loss w :withheld} (export-records to [wemi] {:with-proposals? with-proposals? :bare? true})]
                       (when-not (str/blank? doc) (emit doc))
                       {:n        (inc n)
