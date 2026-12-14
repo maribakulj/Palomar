@@ -537,6 +537,31 @@
 
 (defn explain-record     [x] (m/explain Record x))
 (defn explain-assertion  [x] (m/explain Assertion x))
+
+(defn sourced?
+  "True when assertion `a` carries its provenance: a `:provenance` that names
+   the `:pass` it entered the pivot by (ingest, a rule pass…). The evidence
+   of where in the source it was read (ADR 0031) is more, and not required."
+  [a]
+  (some? (get-in a [:provenance :pass])))
+
+(def PublishableAssertion
+  "An assertion a target may state as a fact (remediation C1): an `Assertion`
+   that is `sourced?`. The IR keeps provenance optional, for hand-made and test
+   data; a fact export checks this profile (`:export/unsourced-fact`), and
+   refuses a fact outside it under `:require-provenance?`."
+  [:and Assertion
+   [:fn {:error/message "a fact must carry its provenance: a :provenance naming its :pass"} sourced?]])
+
+(defn publishable?
+  "True when `x` is a `PublishableAssertion`."
+  [x]
+  (m/validate PublishableAssertion x))
+
+(defn explain-publishable
+  "Why `x` is not a `PublishableAssertion` (malli explanation), or nil."
+  [x]
+  (m/explain PublishableAssertion x))
 (defn explain-diagnostic [x] (m/explain Diagnostic x))
 (defn explain-value      [x] (m/explain Value x))
 

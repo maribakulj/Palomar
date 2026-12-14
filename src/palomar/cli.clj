@@ -69,7 +69,7 @@
    ["palomar — documentary-metadata conversion through the LRMoo pivot"
     ""
     "Usage:"
-    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--manifest <file>] [--record-id <id>] [--out <file>]"
+    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--require-provenance] [--manifest <file>] [--record-id <id>] [--out <file>]"
     "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
@@ -110,6 +110,8 @@
     "  --metadata-prefix  convert --from oai: the OAI metadata format (oai_dc, marcxml, mods; default oai_dc)"
     "  --out         write the output to a file instead of stdout (convert)"
     "  --stream      convert in bounded memory, streaming a large MARC dump or LIDO lidoWrap to --out (WP-7)"
+    "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
+    "                provenance (remediation C1); without it, the loss report counts such facts"
     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
     "                    (one that carries an error: today a LIDO record its XSD rejects; the wrap is not checked)"
     "  --with-proposals  convert: also state the proposed claims (uncurated inferences) as facts; by default a"
@@ -147,6 +149,7 @@
           (#{"--facts-only"} a)     (recur (rest as) (assoc-in m [:flags "facts-only"] true)) ; boolean, now the default
           (#{"--with-proposals"} a) (recur (rest as) (assoc-in m [:flags "with-proposals"] true)) ; boolean
           (#{"--fail-on-invalid"} a) (recur (rest as) (assoc-in m [:flags "fail-on-invalid"] true)) ; boolean
+          (#{"--require-provenance"} a) (recur (rest as) (assoc-in m [:flags "require-provenance"] true)) ; boolean
           (str/starts-with? a "--") (recur (drop 2 as) (assoc-in m [:flags (subs a 2)] (second as)))
           (:command m)              (recur (rest as) (update m :positional (fnil conj []) a))
           :else                     (recur (rest as) (assoc m :command a)))))))
@@ -209,11 +212,18 @@
 
 (defn- refused-or-error
   "The exit of a conversion that threw: 1 when it refused invalid records
-   (`--fail-on-invalid`), as `validate` fails on them; 2 for any other error."
+   (`--fail-on-invalid`), as `validate` fails on them, or a fact with no
+   provenance (`--require-provenance`); 2 for any other error."
   [e]
-  (if (and (:records (ex-data e)) (:errors (ex-data e)))
+  (cond
+    (:unsourced (ex-data e))
+    {:exit 1 :out "" :err (str "UNSOURCED: " (.getMessage e) "\n"
+                               (str/join "\n" (map #(str "  " (:subject %) " " (:predicate %)) (:facts (ex-data e)))))}
+
+    (and (:records (ex-data e)) (:errors (ex-data e)))
     {:exit 1 :out "" :err (str "INVALID: " (.getMessage e) "\n"
                                (str/join "\n" (map #(str "  " (:subject %) " " (:message %)) (:errors (ex-data e)))))}
+    :else
     {:exit 2 :out "" :err (str "error: " (.getMessage e) " " (pr-str (ex-data e)))}))
 
 (declare replace-file!)
@@ -387,6 +397,7 @@
                                        :source (slurp (io/file input))
                                        :with-proposals? (boolean with-proposals)
                                        :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
+                                       :require-provenance? (boolean (get flags "require-provenance"))
                                        :opts   opts})
               mpath  (get flags "manifest")
               ;; written beside their paths, then moved: the manifest names
@@ -553,6 +564,7 @@
                                {:from fromk :to (keyword to)
                                 :with-proposals? (boolean (get flags "with-proposals"))
                                 :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
+                                :require-provenance? (boolean (get flags "require-provenance"))
                                 ;; one more read, in constant memory: the same
                                 ;; document digest as batch (post-audit 7, I2);
                                 ;; a pipe can be read but once (I2 review)

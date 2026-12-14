@@ -18,6 +18,17 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A fact must carry its provenance to be published** (remediation 2026-12,
+  C1). `model/PublishableAssertion` is an assertion whose `:provenance`
+  names the `:pass` it entered by (`model/sourced?`, `publishable?`,
+  `explain-publishable`); the IR keeps provenance optional. A fact export
+  gives an `:export/unsourced-fact` warning per record stating such a fact
+  (`:unsourced-facts` in the conversion report, one line in its text), and
+  `:require-provenance? true` / `convert --require-provenance` refuses it:
+  exit 1, nothing written, the first facts named. A history target states no
+  fact and is not checked. Every spoke's fixtures pass: their facts all carry
+  a pass, though some carry no source evidence (a MARC leader, an
+  INTERMARC-NG record), which this profile does not require.
 - **`palomar audit`: the fidelity audit both ways, with a verdict**
   (remediation 2026-12, B6, ADR 0065). `palomar audit <file> --from X --to Y
   [--format text|edn|json]` reports what the output lost (values, relations,

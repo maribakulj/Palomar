@@ -247,3 +247,23 @@
         (with-redefs [convert/to-pivots {:marc21 (fn [r] (update (project r) :assertions conj (assoc claim :status :proposed)))}]
           (is (= 2 (:records (convert/convert-stream {:from :marc21 :to :ntriples :records (take 2 raw)} (fn [_])))))
           (is (= 2 (:records (convert/convert-stream {:from :marc21 :to :ntriples :with-proposals? true :records (take 2 raw)} (fn [_]))))))))))
+
+(deftest a-stream-counts-then-refuses-an-unsourced-fact
+  ;; remediation 2026-12, C1: a stream checks the provenance of each record's
+  ;; facts as batch does; under :require-provenance? it stops at the record
+  (let [project (get @#'convert/to-pivots :marc21)
+        bare    {:subject :ent/x.y :predicate :canon/title :value "no provenance" :status :asserted}]
+    (with-redefs [convert/to-pivots {:marc21 (fn [r] (update (project r) :assertions conj bare))}]
+      (testing "counted in the streamed report"
+        (is (= {:records 2 :facts 2}
+               (:unsourced-facts (:loss (convert/convert-stream {:from :marc21 :to :ntriples :records (take 2 raw)} (fn [_])))))))
+      (testing "refused at the first record under :require-provenance?, nothing emitted"
+        (let [emitted (atom 0)]
+          (is (thrown-with-msg? clojure.lang.ExceptionInfo #"record 1: .*no provenance"
+                                (convert/convert-stream {:from :marc21 :to :ntriples :require-provenance? true
+                                                         :records (take 2 raw)}
+                                                        (fn [_] (swap! emitted inc)))))
+          (is (zero? @emitted)))))
+    (testing "the real records stream under :require-provenance?"
+      (is (= 2 (:records (convert/convert-stream {:from :marc21 :to :ntriples :require-provenance? true
+                                                  :records (take 2 raw)} (fn [_]))))))))

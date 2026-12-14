@@ -325,6 +325,38 @@
                :message      (str "where each value was read in the source is not written by the "
                                   (name to) " export (see --to prov, nquads or trig)")})]))
 
+(def unsourced-code
+  "The code of the diagnostic a fact export gives a record whose facts carry
+   no provenance (`model/sourced?`, remediation C1): a warning, no loss."
+  :export/unsourced-fact)
+
+(defn- unsourced-facts
+  "One `unsourced-code` diagnostic per record of `records` (as `to` states
+   them) holding a fact with no provenance, naming how many and the first
+   five. Nil for a history target, which states no fact."
+  [to records]
+  (when-not (keeps-history? to)
+    (for [r records
+          :let [bad (remove model/sourced? (:assertions r))]
+          :when (seq bad)]
+      (model/diagnostic
+       {:severity :warning :code unsourced-code :subject (:id r)
+        :message  (str (count bad) " fact" (when (not= 1 (count bad)) "s") " stated by the " (name to)
+                       " export with no provenance")
+        :detail   {:count (count bad) :facts (vec (for [a (take 5 bad)] (select-keys a [:subject :predicate])))}}))))
+
+(defn- refuse-unsourced!
+  "Throws when `found` (`unsourced-facts`) is not empty: under
+   `:require-provenance?` a fact with no provenance refuses the export, and
+   nothing is written."
+  [found]
+  (when (seq found)
+    (let [n (reduce + (map (comp :count :detail) found))]
+      (throw (ex-info (str n " fact" (when (not= 1 n) "s") " with no provenance in " (count found) " record"
+                           (when (not= 1 (count found)) "s") ": the export is refused (:require-provenance?)")
+                      {:unsourced n :records (count found)
+                       :facts (vec (take 10 (mapcat (comp :facts :detail) found)))})))))
+
 (defn scopes-of
   "The `:scopes` function of exporter `to` (`(fn [record output] …)`: where,
    in its output, each event of a record is written), or nil (post-audit 5,
@@ -362,9 +394,14 @@
 
    A history target (`keeps-history?`, the PROV-O record of provenance) is the
    exception: it states no fact, it records each assertion with its status, so
-   it receives them all (ADR 0025)."
+   it receives them all (ADR 0025).
+
+   A fact stated with no provenance (`model/sourced?`) is diagnosed, one
+   `unsourced-code` warning per record under `:loss`; with
+   `:require-provenance? true` it refuses the export: it throws, and nothing
+   is rendered (remediation C1)."
   ([to records] (export-records to records {}))
-  ([to records {:keys [with-proposals? bare?]}]
+  ([to records {:keys [with-proposals? bare? require-provenance?]}]
    (when-not (contains? exporters to)
      (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
    (check-accepts! to records)
@@ -379,11 +416,15 @@
                           (keeps-history? to) identity
                           with-proposals?     model/without-out-of-force
                           :else               #(model/filter-assertions % in-force-or-unstated?))
-                        records)]
+                        records)
+         unsourced (vec (unsourced-facts to records))]
+     (when require-provenance? (refuse-unsourced! unsourced))
      {:output   (let [docs (into [] (comp (map render) (remove str/blank?)) records)]
                   ;; a stream wraps once, around all its records (`collection`)
                   (if bare? (str/join "\n" docs) (wrap to docs)))
-      :loss     (into (vec found) (mapcat #(concat (losses %) (provenance-losses to %))) records)
+      :loss     (-> (vec found)
+                    (into unsourced)
+                    (into (mapcat #(concat (losses %) (provenance-losses to %))) records))
       :withheld withheld})))
 
 (defn- invalid-records
@@ -436,8 +477,10 @@
    Validity is told apart from loss (post-audit 6, H3): `:invalid` says how
    many records carry an `:error` diagnostic (a LIDO record not valid against
    its schema), with the first errors. With `:fail-on-invalid? true` such a
-   record refuses the whole conversion: it throws, and writes nothing."
-  [{:keys [from to source opts with-proposals? fail-on-invalid?] :or {opts {}}}]
+   record refuses the whole conversion: it throws, and writes nothing. So
+   does a fact with no provenance under `:require-provenance? true`; without
+   it, the report's `:unsourced-facts` counts them (remediation C1)."
+  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance?] :or {opts {}}}]
   (when-not (contains? (source-formats) from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
@@ -446,8 +489,10 @@
         bad             (invalid-records records)
         _               (when fail-on-invalid? (refuse-invalid! bad))
         projection-loss (dx/collect-many records)
-        {output :output export-loss :loss withheld :withheld} (export-records to records {:with-proposals? with-proposals?})
-        found           (filter #(= identity-check/code (:code %)) export-loss)]
+        {output :output export-loss :loss withheld :withheld}
+        (export-records to records {:with-proposals? with-proposals? :require-provenance? require-provenance?})
+        found           (filter #(= identity-check/code (:code %)) export-loss)
+        unsourced       (filter #(= unsourced-code (:code %)) export-loss)]
     {:output  output
      :records (count records)
      ;; an OAI response's deleted records (post-audit test 07): a synchroniser
@@ -458,7 +503,10 @@
                                                    {:records (count records)})
                              :withheld-proposals withheld)
                 ;; identity claims the export found in conflict: no owl:sameAs (ADR 0061)
-                (seq found) (assoc :identity-conflicts (vec found)))}))
+                (seq found) (assoc :identity-conflicts (vec found))
+                ;; facts stated with no provenance (C1): said, not lost
+                (seq unsourced) (assoc :unsourced-facts {:records (count unsourced)
+                                                         :facts   (reduce + (map (comp :count :detail) unsourced))}))}))
 
 (defn convert-report
   "Convenience: `convert` plus the human-readable loss report appended, for CLI /
@@ -502,7 +550,7 @@
    `:source-sha256` is the digest of the document streamed (`source-digest`):
    each record carries it as batch does, so the provenance names the same
    document (post-audit 7, I2). Without it no record names its document."
-  [{:keys [from to records with-proposals? fail-on-invalid? source-sha256]} emit]
+  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? source-sha256]} emit]
   (when-not (contains? spokes/plugins from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
@@ -510,7 +558,7 @@
   (let [to-pivot (to-pivots from)
         compiled (compiled-mappings from)
         result   (reduce
-                  (fn [{:keys [n acc withheld invalid errors]} raw]
+                  (fn [{:keys [n acc withheld invalid errors] [ur uf] :unsourced} raw]
                     ;; validity is read after normalisation, as in batch; an
                     ;; invalid record stops the stream before it is written
                     ;; when asked to (post-audit 6, H3); else it is counted
@@ -519,17 +567,28 @@
                           _    (when fail-on-invalid? (refuse-invalid! bad (inc n)))
                           wemi (to-pivot norm)
                           _    (refuse-unchecked-identity! wemi (inc n))
-                          {doc :output loss :loss w :withheld} (export-records to [wemi] {:with-proposals? with-proposals? :bare? true})]
+                          {doc :output loss :loss w :withheld}
+                          (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
+                                                          :require-provenance? require-provenance?})
+                               (catch clojure.lang.ExceptionInfo e
+                                 (if (:unsourced (ex-data e))
+                                   (throw (ex-info (str "record " (inc n) ": " (ex-message e) "; the streamed conversion is refused there")
+                                                   (assoc (ex-data e) :at (inc n))))
+                                   (throw e))))
+                          found (filter #(= unsourced-code (:code %)) loss)]
                       (when-not (str/blank? doc) (emit doc))
                       {:n        (inc n)
+                       :unsourced [(+ ur (count found)) (+ uf (reduce + (map (comp :count :detail) found)))]
                        :invalid  (+ invalid (count bad))
                        :errors   (into errors (take (max 0 (- 20 (count errors))))
                                        (:errors (invalid-report bad)))
                        :withheld (+ withheld w)
                        :acc      (lr/accumulate acc (concat (dx/collect wemi) loss))}))
-                  {:n 0 :acc lr/empty-acc :withheld 0 :invalid 0 :errors []}
-                  records)]
+                  {:n 0 :acc lr/empty-acc :withheld 0 :invalid 0 :errors [] :unsourced [0 0]}
+                  records)
+        [ur uf]  (:unsourced result)]
     {:records (:n result)
      :invalid {:records (:invalid result) :errors (:errors result)}
-     :loss    (assoc (lr/finalize (:acc result) {:records (:n result)})
-                     :withheld-proposals (:withheld result))}))
+     :loss    (cond-> (assoc (lr/finalize (:acc result) {:records (:n result)})
+                             :withheld-proposals (:withheld result))
+                (pos? ur) (assoc :unsourced-facts {:records ur :facts uf}))}))

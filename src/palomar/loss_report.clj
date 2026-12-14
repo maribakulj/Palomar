@@ -131,9 +131,10 @@
    institutional audit. Leads with the deduplicated loss count, then the raw
    event total, then the clean per-edge breakdown (audit R3 — no merged,
    double-counting field line), and the proposed claims a fact export withheld
-   (`:withheld-proposals`, ADR 0042). Never prints; returns the empty-loss line
-   when clean."
-  [{:keys [total distinct-losses by-category by-edge by-aspect records source-fields withheld-proposals] :as _report}]
+   (`:withheld-proposals`, ADR 0042), and the facts stated with no provenance
+   (`:unsourced-facts`, remediation C1). Never prints; returns the empty-loss
+   line when clean."
+  [{:keys [total distinct-losses by-category by-edge by-aspect records source-fields withheld-proposals unsourced-facts] :as _report}]
   (str
    (if (zero? total)
      (str "Loss report: lossless"
@@ -161,4 +162,9 @@
    (when (and withheld-proposals (pos? withheld-proposals))
      (str "\n  withheld: " withheld-proposals (if (= 1 withheld-proposals) " proposed claim" " proposed claims")
           " not stated as facts — curate them (apply-repairs), or export them with"
-          " --with-proposals, or with their status by --to trig / nquads / prov"))))
+          " --with-proposals, or with their status by --to trig / nquads / prov"))
+   ;; facts stated with no provenance are not lost, but they are not
+   ;; publishable either (remediation C1)
+   (when-let [{r :records f :facts} unsourced-facts]
+     (str "\n  unsourced: " f (if (= 1 f) " fact" " facts") " in " r (if (= 1 r) " record" " records")
+          " stated with no provenance — --require-provenance refuses such an export"))))
