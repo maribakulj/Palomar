@@ -102,7 +102,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raiso
 | C2 | Base IRI institutionnelle | `:base-iri` / `--base-iri` appliqué aux entités mintées dans tous les écrivains RDF et en Linked Art. IRI validée. Défaut inchangé. Tests sur chaque cible. | ✅ | `14e68de` |
 | C3 | Identifiants d'entités v2 | ADR 0066. Entités en 128 bits. `:key` conservée sur l'entité. Version du schéma dans le manifeste. Ancien schéma calculable (`mint-entity-id` v1). Commande `ids-map` sur deux IR ou sur une IR (v1 → v2), qui sort un TSV, et option pour des triplets `owl:sameAs`. Version de l'IR incrémentée si nécessaire, avec lecture de l'ancienne. Tests de migration : une décision de curation survit au changement de schéma. | ✅ | `29c28f2` |
 | C4 | Artefact installable | Alias `:build` (tools.build) → uberjar versionné, `palomar/build.edn` écrit, SHA-256 et SBOM minimal (dépendances résolues, en JSON CycloneDX). Job CI qui construit le jar et lance `java -jar` hors du checkout sur une fixture. Release : jar, checksums et SBOM attachés. Versions des outils figées en CI (clj-kondo 2024.11.14, cljfmt 0.13.0, CLI Clojure). | ✅ | `67f6a78` |
-| C✓ | Porte de phase C | Suite complète verte | ⬜ | |
+| C✓ | Porte de phase C | Suite complète verte | ✅ | `8d8ade8` : 1 427 tests, 23 195 assertions, 0 échec |
 
 ### Phase D — Passage à l'échelle et dette
 
