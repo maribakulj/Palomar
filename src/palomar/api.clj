@@ -61,13 +61,15 @@
    default a target that states facts gets facts only (ADR 0042).
    `:require-provenance? true` refuses (throws) when a stated fact carries no
    provenance; without it `:loss` holds an `:export/unsourced-fact` warning
-   per such record (remediation C1)."
+   per such record (remediation C1). `:base-iri` names the minted nodes under
+   an institution's IRI prefix (ending in `/` or `#`) instead of
+   `urn:palomar:` (remediation C2)."
   ([to records] (convert/export-records to records))
   ([to records opts] (convert/export-records to records opts)))
 
 (defn convert
   "Read and write in one call. `request`: `{:from :to :source :opts
-   :with-proposals? :fail-on-invalid? :require-provenance?}`; the report's
+   :with-proposals? :fail-on-invalid? :require-provenance? :base-iri}`; the report's
    `:unsourced-facts` counts the facts stated with no provenance. Returns `{:output string :records n :loss report :deleted [id…] :invalid {:records n :errors [...]}}`."
   [request]
   (convert/convert request))

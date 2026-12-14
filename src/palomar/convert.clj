@@ -399,11 +399,19 @@
    A fact stated with no provenance (`model/sourced?`) is diagnosed, one
    `unsourced-code` warning per record under `:loss`; with
    `:require-provenance? true` it refuses the export: it throws, and nothing
-   is rendered (remediation C1)."
+   is rendered (remediation C1).
+
+   `:base-iri` names the nodes Palomar mints (entities, records, their
+   appellations) under an institution's IRI prefix instead of `urn:palomar:`,
+   in every RDF writer and in Linked Art (`export/*base-iri*`, remediation
+   C2); one that is no IRI prefix ending in `/` or `#` is refused."
   ([to records] (export-records to records {}))
-  ([to records {:keys [with-proposals? bare? require-provenance?]}]
+  ([to records {:keys [with-proposals? bare? require-provenance? base-iri]}]
    (when-not (contains? exporters to)
      (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
+   (when-let [problem (and base-iri (export/base-iri-problem base-iri))]
+     (throw (ex-info (str "--base-iri " (pr-str base-iri) " cannot prefix an IRI: " problem)
+                     {:base-iri base-iri :problem problem})))
    (check-accepts! to records)
    (let [{checked :records found :diagnostics} (if (identity-profiles to)
                                                  (identity-check/with-conflicts records)
@@ -419,7 +427,8 @@
                         records)
          unsourced (vec (unsourced-facts to records))]
      (when require-provenance? (refuse-unsourced! unsourced))
-     {:output   (let [docs (into [] (comp (map render) (remove str/blank?)) records)]
+     {:output   (let [docs (binding [export/*base-iri* base-iri]
+                             (into [] (comp (map render) (remove str/blank?)) records))]
                   ;; a stream wraps once, around all its records (`collection`)
                   (if bare? (str/join "\n" docs) (wrap to docs)))
       :loss     (-> (vec found)
@@ -480,7 +489,7 @@
    record refuses the whole conversion: it throws, and writes nothing. So
    does a fact with no provenance under `:require-provenance? true`; without
    it, the report's `:unsourced-facts` counts them (remediation C1)."
-  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance?] :or {opts {}}}]
+  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri] :or {opts {}}}]
   (when-not (contains? (source-formats) from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
@@ -490,7 +499,8 @@
         _               (when fail-on-invalid? (refuse-invalid! bad))
         projection-loss (dx/collect-many records)
         {output :output export-loss :loss withheld :withheld}
-        (export-records to records {:with-proposals? with-proposals? :require-provenance? require-provenance?})
+        (export-records to records {:with-proposals? with-proposals? :require-provenance? require-provenance?
+                                    :base-iri base-iri})
         found           (filter #(= identity-check/code (:code %)) export-loss)
         unsourced       (filter #(= unsourced-code (:code %)) export-loss)]
     {:output  output
@@ -550,7 +560,7 @@
    `:source-sha256` is the digest of the document streamed (`source-digest`):
    each record carries it as batch does, so the provenance names the same
    document (post-audit 7, I2). Without it no record names its document."
-  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? source-sha256]} emit]
+  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256]} emit]
   (when-not (contains? spokes/plugins from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
@@ -569,7 +579,8 @@
                           _    (refuse-unchecked-identity! wemi (inc n))
                           {doc :output loss :loss w :withheld}
                           (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
-                                                          :require-provenance? require-provenance?})
+                                                          :require-provenance? require-provenance?
+                                                          :base-iri base-iri})
                                (catch clojure.lang.ExceptionInfo e
                                  (if (:unsourced (ex-data e))
                                    (throw (ex-info (str "record " (inc n) ": " (ex-message e) "; the streamed conversion is refused there")

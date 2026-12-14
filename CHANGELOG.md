@@ -18,6 +18,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **An institution's base IRI for the minted nodes** (remediation 2026-12,
+  C2). `:base-iri` (API `export`/`convert`/`convert-stream`) and
+  `convert --base-iri <iri>` name the nodes Palomar mints (entities,
+  records, fragments, appellations) `<base>ent/F1_Work.…` instead of
+  `urn:palomar:ent:F1_Work.…`, in every RDF target and in Linked Art, so an
+  output can be published as is. The base must be an absolute IRI ending in
+  `/` or `#`, else the conversion is refused. The default is unchanged; the
+  run manifest records the base. The provenance machinery's own nodes
+  (statements, activities, evidence, graphs) keep their `urn:palomar:` names.
 - **A fact must carry its provenance to be published** (remediation 2026-12,
   C1). `model/PublishableAssertion` is an assertion whose `:provenance`
   names the `:pass` it entered by (`model/sourced?`, `publishable?`,

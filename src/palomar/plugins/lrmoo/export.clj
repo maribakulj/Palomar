@@ -39,17 +39,34 @@
                  ch
                  (apply str (map #(format "%%%02X" (bit-and % 0xff)) (.getBytes (str ch) "UTF-8")))))))
 
+(def ^:dynamic *base-iri*
+  "The IRI prefix the nodes Palomar mints are named under (remediation C2), or
+   nil for the default `urn:palomar:` names. Bound by `convert/export-records`
+   from its `:base-iri` option, which `base-iri-problem` checks first."
+  nil)
+
+(defn base-iri-problem
+  "Why `base` cannot prefix a minted node's IRI, or nil when it can: it must be
+   an absolute IRI (`ntriples/iri-problem`) ending in `/` or `#`, so that a
+   minted name is a segment or a fragment of it."
+  [base]
+  (or (nt/iri-problem base)
+      (when-not (re-find #"[/#]$" base) "does not end in / or #")))
+
 (defn entity-iri
   "Fallback IRI for an entity id, used when the entity carries no authority
-   `:iri`. A keyword (the minted `:ent/*` case) becomes a `urn:palomar:` IRI,
-   its namespace and name percent-encoded where they hold a character an IRI may
-   not; a string id is assumed to be an IRI already and passes through (the
-   writers refuse it if it is not one, `checked`)."
+   `:iri`. A keyword (a minted `:ent/*` node, a record, a fragment) becomes a
+   `urn:palomar:` IRI, or with `*base-iri*` bound the base followed by
+   `namespace/name`, its namespace and name percent-encoded where they hold a
+   character an IRI may not; a string id is assumed to be an IRI already and
+   passes through (the writers refuse it if it is not one, `checked`)."
   [id]
   (cond
-    (keyword? id) (str "urn:palomar:" (pct-encode (namespace id)) ":" (pct-encode (name id)))
+    (keyword? id) (if *base-iri*
+                    (str *base-iri* (pct-encode (namespace id)) "/" (pct-encode (name id)))
+                    (str "urn:palomar:" (pct-encode (namespace id)) ":" (pct-encode (name id))))
     (string? id)  id
-    :else         (str "urn:palomar:" (pct-encode id))))
+    :else         (str (or *base-iri* "urn:palomar:") (pct-encode id))))
 
 (defn- check-iri! [iri]
   (when-let [problem (nt/iri-problem iri)]
@@ -141,9 +158,11 @@
 
 (defn appellation-iri
   "A deterministic IRI for the appellation carrying string `s` of the entity at
-   `entity-iri`: the same title of the same entity always names the same node."
+   `entity-iri`: the same title of the same entity always names the same node,
+   under `*base-iri*` when it is bound."
   [entity-iri s]
-  (str "urn:palomar:appellation:" (model/sha256-hex (str entity-iri "|" s) 16)))
+  (str (if *base-iri* (str *base-iri* "appellation/") "urn:palomar:appellation:")
+       (model/sha256-hex (str entity-iri "|" s) 16)))
 
 (defn- string-triples
   "The RDF for an entity's string `v` (`:lrmoo/R33_has_string` or

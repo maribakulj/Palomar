@@ -69,7 +69,7 @@
    ["palomar — documentary-metadata conversion through the LRMoo pivot"
     ""
     "Usage:"
-    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--require-provenance] [--manifest <file>] [--record-id <id>] [--out <file>]"
+    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--require-provenance] [--base-iri <iri>] [--manifest <file>] [--record-id <id>] [--out <file>]"
     "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
@@ -110,6 +110,8 @@
     "  --metadata-prefix  convert --from oai: the OAI metadata format (oai_dc, marcxml, mods; default oai_dc)"
     "  --out         write the output to a file instead of stdout (convert)"
     "  --stream      convert in bounded memory, streaming a large MARC dump or LIDO lidoWrap to --out (WP-7)"
+    "  --base-iri    convert: the IRI prefix (ending in / or #) the minted nodes are named under, instead of"
+    "                urn:palomar: (remediation C2), in every RDF target and in Linked Art"
     "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
     "                provenance (remediation C1); without it, the loss report counts such facts"
     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
@@ -398,6 +400,7 @@
                                        :with-proposals? (boolean with-proposals)
                                        :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
                                        :require-provenance? (boolean (get flags "require-provenance"))
+                                       :base-iri (get flags "base-iri")
                                        :opts   opts})
               mpath  (get flags "manifest")
               ;; written beside their paths, then moved: the manifest names
@@ -407,7 +410,10 @@
                        (doto (staging mpath "palomar-manifest-") (#(swap! tmps conj (:tmp %)))
                              (#(spit (:tmp %) (manifest-edn {:from (keyword from) :to (keyword to) :input input :out out
                                                              :result (cond-> result o (assoc :output (:tmp o))) :started-at started
-                                                             :opts (cond-> opts with-proposals (assoc :with-proposals? true))})))))
+                                                             :opts (cond-> opts
+                                                                     with-proposals (assoc :with-proposals? true)
+                                                                     (get flags "require-provenance") (assoc :require-provenance? true)
+                                                                     (get flags "base-iri") (assoc :base-iri (get flags "base-iri")))})))))
               report (str (lr/format-conversion-report (:loss result))
                           "\n(" (:records result) " record"
                           (when (not= 1 (:records result)) "s") " converted)"
@@ -565,6 +571,7 @@
                                 :with-proposals? (boolean (get flags "with-proposals"))
                                 :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
                                 :require-provenance? (boolean (get flags "require-provenance"))
+                                :base-iri (get flags "base-iri")
                                 ;; one more read, in constant memory: the same
                                 ;; document digest as batch (post-audit 7, I2);
                                 ;; a pipe can be read but once (I2 review)
