@@ -331,9 +331,11 @@
 
 (def ^:private model-readers
   "The eval files that read a shipped model on purpose, by exact name: N4's
-   harness and its test (the hard benchmark), and the O5 external test's
-   frozen namespace. Any other person-reconciliation eval file must not."
-  #{"person_reconciliation_hard_n4.clj" "person_reconciliation_hard_n4_test.clj" "person_reconciliation_external.clj"})
+   harness and its test (the hard benchmark), the O5 external test's frozen
+   namespace, and the open-world test's check that blocking loses no proposal
+   of a shipped model. Any other person-reconciliation eval file must not."
+  #{"person_reconciliation_hard_n4.clj" "person_reconciliation_hard_n4_test.clj" "person_reconciliation_external.clj"
+    "person_reconciliation_open_world_test.clj"})
 
 (deftest the-m-cycle-eval-never-reads-the-shipped-model
   (testing "every allowed reader exists"
