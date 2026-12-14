@@ -1,0 +1,103 @@
+;; The protocol of the open-world replay of the external test of person
+;; reconciliation (docs/eval/person-reconciliation-open-world.md, "Protocol").
+;; Written and hashed in freeze.edn before any authority extract was fetched.
+;; Nothing in this file may change after the freeze; a test checks its SHA-256.
+{:name "O5 in an open world"
+ :written "2026-12-14"
+ :purpose "O5 scored every engine against a pool that always held the right authority: its generation recall was 1.000 for every Fellegi-Sunter engine. This replay scores the same mentions, with the same frozen engines, against O5's pool enlarged by a large authority extract nobody chose by looking at the corpus. It answers the open-world question of docs/eval/model-promotion.md, section 4."
+
+ ;; ---------------------------------------------------------------------------
+ ;; 1. The mentions and their labels: O5's, unchanged
+ ;; ---------------------------------------------------------------------------
+ :mentions
+ {:rule "O5's scored mentions (benchmark.edn, splits.edn and hand-labels.edn of test/fixtures/er-gold/bnf-external), read through O5's load-benchmark. The run refuses to start unless their SHA-256 are those O5's labels-freeze.edn recorded."
+  :why-reuse "The engines are the four O5 froze, by the same SHA-256, and none was fitted, tuned or changed after O5's run: O5 changed no default and no model. The labels say who each mention is; the pool is what this replay changes."}
+
+ ;; ---------------------------------------------------------------------------
+ ;; 2. The extract
+ ;; ---------------------------------------------------------------------------
+ :extract
+ {:source "The GND (Deutsche Nationalbibliothek), CC0, in lobid's JSON lines format, the one palomar.authority-index reads."
+  :primary {:url "https://lobid.org/gnd/search?q=*&filter=type:DifferentiatedPerson&format=jsonl"
+            :what "Every differentiated person record of the GND, whatever its country, period or field: chosen by its record type alone."}
+  :fallback {:url "https://lobid.org/gnd/search?q=*&filter=type:DifferentiatedPerson+AND+geographicAreaCode.id:%22https://d-nb.info/standards/vocab/gnd/geographic-area-code%23XA-FR%22&format=jsonl"
+             :when "Only if the primary fetch cannot complete (the service refuses or cuts it three times), or its index cannot be built in 64 GB of disk. The reason is written in fetch-log.edn before the fallback is fetched."
+             :what "Every differentiated person record the GND assigns to France."}
+  :why "A distractor must be no choice of the corpus: the extract is defined by a record type (and, in the fallback, a country code), never by a name, a period or a person of the test. It holds namesakes the corpus never mentions, and records of the test's own persons under other identifiers."
+  :fetch "The dump is fetched to a file whose SHA-256, byte count, line count, URL and time are written in fetch-log.edn (record-fetch!). It is indexed once by `palomar authorities index <dump> --out <index> --built <the fetch date>`; the index's SHA-256 is written in fetch-log.edn too, and the run refuses an index whose SHA-256 differs."}
+
+ :pool
+ {:rule "O5's pool (pr/dated-entries, in its order), then every extract entry (the index's entries, in index order, with :id :label :variants :dates) whose id is not an O5 pool id. The extract entries' :same-as is kept for the adjudication only; no engine reads it."
+  :blocking "Every engine compares a mention with the entries of the open pool sharing one of its blocking keys (authority-index/blocking-keys, scheme 1), which is every entry it could score: the proposals are those of the full scan (reconcile/agent-candidates, Blocking). The Jaccard needs a shared token too."
+  :statistics "The Fellegi-Sunter engines read the open pool's statistics (surname frequencies, pool size), prepared once per engine (reconcile/prepare)."}
+
+ ;; ---------------------------------------------------------------------------
+ ;; 3. The engines, frozen: O5's
+ ;; ---------------------------------------------------------------------------
+ :engines
+ [{:id :a-jaccard
+   :what "N3's Jaccard (hard/engines :jaccard): reconcile/propose-agent-links at 0.5, the name as transcribed, against the open pool's entries sharing a blocking key with it."}
+  {:id :b-m2
+   :what "Fellegi-Sunter, the M2 model as shipped, no gap."
+   :model "palomar/models/agent-match.edn"
+   :file-sha256 "5ee248770d8052408a33230b8a31128c393e1063b0831ec156eb85df33b4da15"
+   :sha256 "d84056ed14fa3ace51efeb94988d3e1dfc819e39aecbeb45cb59f3b2db58e7ed"
+   :weights "22fb57898f6f5d52"
+   :thresholds {:propose 0.95 :review 0.5}}
+  {:id :c-n3
+   :what "Fellegi-Sunter, the N3 model as shipped (O4 rules, 0.5 / 0.5, G 12)."
+   :model "palomar/models/agent-match-n3.edn"
+   :file-sha256 "b5dd5d1be5217917d21f15d4edf89dff37f2d74dae4bb084e1243263ddad30ea"
+   :sha256 "3cdf97d38f3b35fd879c29c92d654f87763b6614ba728615f20f57e36535e90e"
+   :weights "20d0b836a1d2ca2c"
+   :thresholds {:propose 0.5 :review 0.5 :gap 12.0}}
+  {:id :d-m2-g6
+   :what "Fellegi-Sunter, the M2 model with a gap of 6 bits; nothing else changed."
+   :model "palomar/models/agent-match.edn"
+   :file-sha256 "5ee248770d8052408a33230b8a31128c393e1063b0831ec156eb85df33b4da15"
+   :sha256 "e9c369d1a727fa0b845a38059f87c5dc953167bb80f3e407410be9878f7c0017"
+   :weights "22fb57898f6f5d52"
+   :thresholds {:propose 0.95 :review 0.5 :gap 6.0}}]
+
+ :engine-rules
+ {:same-as-o5 "Name order, the call, the ties and the refusal are O5's (its protocol, :engine-rules), with the open pool for the pool, its blocking lookup as :block and its prepared statistics as :prepared."}
+
+ ;; ---------------------------------------------------------------------------
+ ;; 4. The adjudication of a link to an extract entry
+ ;; ---------------------------------------------------------------------------
+ :adjudication
+ {:bnf-number "The BnF record number of a same-as IRI is the eight digits after ark:/12148/cb (catalogue.bnf.fr or data.bnf.fr); O5's pool ids are those numbers."
+  :accepted "A mention's accepted ids: its truth, every extract entry whose BnF numbers hold its truth (:equivalent: the same person under another identifier), and every extract entry the hand settled :same for it. A no-match mention has none, unless the hand settled an entry :same for it: it is then relabelled linked, that entry its truth, for every engine."
+  :automatic "A link to an extract entry is settled without a hand when the entry's BnF numbers hold the mention's truth (correct) or are not empty and hold none of its accepted ids (a false merge: another person's record)."
+  :hand "Every other link to an extract entry (no BnF number; or a no-match mention linked to an entry whose BnF numbers name no O5 pool entry) is listed by to-adjudicate: the (mention, entry) pairs, sorted, with no engine named. After the run, a hand settles each pair :same or :different, reading the mention's record and the GND record only, by O5's hand rule. adjudication.edn holds the answers; adjudication-freeze.edn its SHA-256 and the time."
+  :figures "Three readings: :pessimistic (an unsettled link is a false merge), :settled (the hand's answers; the decisions read it), and the count of links each answer moved."}
+
+ ;; ---------------------------------------------------------------------------
+ ;; 5. The metrics
+ ;; ---------------------------------------------------------------------------
+ :metrics
+ {:figures "O5's figures (ext/figures, overall and per stratum), on the relabelled mentions, with an accepted id standing for the truth: precision, recall, false merges, abstention, no-match abstention, reviews per mention, the share of reviews holding an accepted id, generation recall, ties."
+  :open-world "Also, per engine: the outright links to extract entries, by adjudication (:equivalent, :false-merge, :same, :different); the false merges the extract added over O5's run; the mean number of entries compared per mention."
+  :intervals "Wilson 95 % intervals, and the person-cluster bootstrap of O5's post-run figures (post/bootstrap: clusters by hard/split-key, 2 000 replicates, seed 20261112, percentile 95 %)."}
+
+ ;; ---------------------------------------------------------------------------
+ ;; 6. The decision rules, written in advance
+ ;; ---------------------------------------------------------------------------
+ :decision-rules
+ [{:id :power
+   :rule "O5's: fewer than 100 linked mentions or 20 persons, and every other rule reads :inconclusive."}
+  {:id :o5-rules
+   :rule "O5's rules :gap-for-m2, :n3-against-m2 and :fs-against-jaccard (ext/decisions), on the :settled figures."}
+  {:id :n3-promotion-safety
+   :rule "docs/eval/model-promotion.md, section 3, for the N3 model against M2 on the :settled figures: false merges (c) <= false merges (b); the person-cluster lower bound of (c)'s precision >= 0.95; the person-cluster lower bound of recall (c) - recall (b) > 0.02. :holds when all three hold, else :fails, naming which."
+   :outcomes [:holds :fails]}
+  {:id :open-world-cost
+   :rule "For each engine, the false merges the extract added (links to extract entries settled as another person) are reported, not decided on."}
+  {:id :action
+   :rule "No default changes here, whatever the rules say. A rule that holds is evidence for a review under docs/eval/model-promotion.md, section 6."}]
+
+ ;; ---------------------------------------------------------------------------
+ ;; 7. A single run
+ ;; ---------------------------------------------------------------------------
+ :single-run
+ {:rule "run-once! scores the mentions once against the open pool and writes run.edn: the start and end times, the index's SHA-256, every engine's rows (mention id, link, adjudication, candidates' ids), the pessimistic figures and the pairs to adjudicate. It refuses to run when run.edn exists. The settled figures are computed from run.edn and adjudication.edn alone; nothing is scored again."}}

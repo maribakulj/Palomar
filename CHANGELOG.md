@@ -18,6 +18,17 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **O5 in an open world: protocol and harness** (remediation 2026-12, E1).
+  `docs/eval/person-reconciliation-open-world.md` pre-registers a replay of
+  the external test against O5's pool enlarged by a GND extract chosen by
+  record type alone, with an adjudication rule for links to extract entries
+  (BnF `sameAs`, else a blind hand) and decision rules that include the
+  promotion policy's safety criteria. The harness
+  (`palomar.eval.person-reconciliation-open-world`) reads the extract from a
+  local authority index; it is tested on synthetic distractors. The
+  protocol is frozen; the run, which needs the network, is described step by
+  step and not done.
+
 - **A written policy for promoting an engine or a model to a default**
   (remediation 2026-12, D4). `docs/eval/model-promotion.md` states what a
   candidate must show: a pre-registered external test, enough persons and
