@@ -36,6 +36,14 @@
             (str from " -> " to ": silent loss of " (pr-str (take 5 unaccounted))))
         (is (<= present checked))))))
 
+(deftest no-honest-rdf-export-invents
+  (testing "every triple an RDF export of a fixture writes is explained by an assertion of its record (B2)"
+    (doseq [from (keys fixtures)
+            to   (sort (fidelity/relation-targets))
+            :when (convert/accepts? to (convert/source-resource-type from))]
+      (let [{:keys [invented]} (audit from to)]
+        (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))
+
 (defn- iiif-variant
   "A one-canvas manifest with `extra` top-level keys, `canvas-extra` Canvas
    keys and `body-extra` Image body keys."

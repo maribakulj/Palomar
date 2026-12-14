@@ -486,6 +486,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The fidelity audit checks predicates, and inventions** (remediation
+  2026-12, B1-B2). A harness wraps each exporter in a mutation and asks
+  the audit to see it. For the N-Triples family a value is now present only
+  as its own triple, predicate included, and every output triple must be
+  explained by an assertion of the record (`:invented`), a dataset's graphs
+  each by the assertions of its status. Before, a value moved to another
+  predicate on its node, or a fact the exporter invented, went unseen.
+
 - **The IR refuses an inconsistent record** (remediation 2026-12, A3):
   reading or writing a record whose claim or diagnostic names a subject it
   does not carry now throws, with the offending claims.

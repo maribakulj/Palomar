@@ -35,6 +35,7 @@
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.crm :as crm]
+            [palomar.plugins.lrmoo.dataset :as dataset]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.xml :as rx]))
@@ -213,6 +214,104 @@
      :reported    (count (:reported klass))
      :unaccounted (vec (:unaccounted klass))}))
 
+(def ^:private string-predicates
+  "The predicates whose string the RDF view writes on an appellation the
+   entity is identified by (`P1` → `E41` → `P190`, ADR 0022), not on the entity."
+  #{:lrmoo/R33_has_string :crm/P190_has_symbolic_content})
+
+(defn- term
+  "An object term of an output triple as a comparable key: an IRI, or a
+   literal compared whitespace-insensitively (its language and datatype aside)."
+  [o]
+  (if (:iri o) [:iri (:iri o)] [:lit (norm (:lit o))]))
+
+(defn- classes-of
+  "The classes an RDF target may type an entity of `kind` with: its own term,
+   and the CIDOC-CRM super-classes the CRM views write for it."
+  [kind]
+  (let [own (try (export/term-iri kind) (catch Exception _ nil))]
+    (cond-> (set (keep identity [own]))
+      (crm/replaced-classes kind) (conj (str crm/crm-base (crm/replaced-classes kind)))
+      (crm/also-typed kind)       (into (map #(str crm/crm-base %) (crm/also-typed kind))))))
+
+(defn- iri-of
+  "Entity id → the IRI an RDF view writes for it: its authority `:iri`, else
+   the minted one."
+  [record]
+  (let [idx (into {} (keep (fn [e] (when-let [i (:iri e)] [(:id e) i]))) (:entities record))]
+    #(or (get idx %) (export/entity-iri %))))
+
+(defn- forms
+  "The ways the RDF view may write assertion `a`, built from the assertion,
+   not from the exporter: a seq of alternatives, each the triples `[s p term]`
+   that together say it. A reference is `s —p→ o`, `p` any IRI the predicate
+   may be written as (`predicate-iris`); an entity's string hangs on its
+   appellation; any other value is `s —p→ \"v\"`. Empty for an assertion the
+   view does not express."
+  [iri {:keys [subject predicate value]}]
+  (when (export/viewable-predicate? predicate)
+    (let [s (iri subject)]
+      (cond
+        (model/reference-value? value)
+        (for [p (predicate-iris predicate)] [[s p [:iri (iri (:value/target value))]]])
+
+        (and (string? value) (string-predicates predicate))
+        (let [n (export/appellation-iri s value)]
+          [[[s export/identified-by [:iri n]]
+            [n export/rdf-type [:iri export/appellation-class]]
+            [n export/symbolic-content [:lit (norm value)]]]])
+
+        (or (string? value) (number? value) (boolean? value))
+        (for [p (predicate-iris predicate)] [[s p [:lit (norm value)]]])))))
+
+(defn- expected-triples
+  "Every triple the RDF view of `record`'s assertions `as` may write (the set
+   `forms` allows), and each entity typed by one of its classes."
+  [record as]
+  (let [iri (iri-of record)]
+    (into (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
+          (comp (mapcat #(forms iri %)) cat)
+          as)))
+
+(defn- in-scope
+  "The assertions of `record` an RDF `doc`'s graph `g` may state: for a dataset
+   each graph its status's (ADR 0029); otherwise those the audited export
+   writes (`audit-record`'s policy: proposals included, out of force only for
+   a history target)."
+  [to record g]
+  (let [as (:assertions record)]
+    (cond
+      (= g dataset/facts-graph)     (filter model/in-force? as)
+      (= g dataset/proposals-graph) (filter model/pending? as)
+      (= g dataset/history-graph)   (filter model/out-of-force? as)
+      (convert/keeps-history? to)   as
+      :else                         (remove model/out-of-force? as))))
+
+(defn- invention-audit
+  "The triples of an RDF `doc` of target `to` that no assertion of `record`
+   explains (`expected-triples`): a fact the export invented, or one it wrote
+   in a graph its status does not belong to. A dataset's default graph may
+   only type its named graphs. Its provenance graph, the PROV-O record the
+   `:prov` target is audited for, is not read here."
+  [to record doc]
+  (if (str/blank? doc)
+    []
+    (let [quads   ((relation-parsers to) doc)
+          by-g    (group-by #(:iri (nth % 3 nil)) quads)
+          dataset? (= :nquads to)]
+      (vec (for [[g qs] by-g
+                 :when (not (and dataset? (= g dataset/provenance-graph)))
+                 :let  [ok (if (and dataset? (nil? g))
+                             ;; the default graph only says what each named graph is
+                             (set (for [[n c] dataset/graph-classes]
+                                    [n export/rdf-type [:iri (str export/vocab-base c)]]))
+                             (expected-triples record (in-scope to record g)))]
+                 [s p o] qs
+                 :let  [t [(:iri s) (:iri p) (term o)]]
+                 :when (not (contains? ok t))]
+             (cond-> {:subject (:iri s) :predicate (:iri p) :object (or (:iri o) (:lit o))}
+               g (assoc :graph g)))))))
+
 (defn- literals-by-subject
   "For an RDF `doc` of target `to`: subject IRI → the normalised literals it
    carries, directly or through an appellation it is identified by (`P1` →
@@ -297,8 +396,17 @@
            ;; title) are checked too, since an exporter can misplace them
            idx     (into {} (keep (fn [e] (when-let [i (:iri e)] [(:id e) i]))) (:entities record))
            on      (when (and rdf? (not (str/blank? output))) (literals-by-subject to output))
-           here?   (fn [{:keys [subject value]}]
-                     (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value)))
+           ;; a value of the RDF view is present only as its own triple: its
+           ;; subject, its predicate (or one it may be written as), its value
+           ;; (B2); a value outside the view (a native kept by a loss-free
+           ;; target) only on its own node, as before
+           facts   (when (and rdf? (not (str/blank? output)))
+                     (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) ((relation-parsers to) output)))
+           view-iri (iri-of record)
+           here?   (fn [{:keys [subject value] :as a}]
+                     (if-let [alts (seq (forms view-iri a))]
+                       (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
+                       (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))))
            all     (concat loss losses)
            ;; a value of an event is looked for where the export wrote that
            ;; event, when it says where (`convert/scopes-of`): the production's
@@ -346,7 +454,8 @@
                 :present     (count (:present klass))
                 :reported    (count (:reported klass))
                 :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))}
-         (relation-parsers to) (assoc :relations (relation-audit to record output all))))
+         (relation-parsers to) (assoc :relations (relation-audit to record output all)
+                                      :invented (invention-audit to record output))))
      {:target to :unchecked true})))
 
 (defn audit
@@ -370,7 +479,8 @@
                :reported    (reduce + (map :reported per))
                :unaccounted (vec (mapcat :unaccounted per))}
         (relation-parsers to)
-        (assoc :relations {:checked     (reduce + (map (comp :checked :relations) per))
+        (assoc :invented (vec (mapcat :invented per))
+               :relations {:checked     (reduce + (map (comp :checked :relations) per))
                            :present     (reduce + (map (comp :present :relations) per))
                            :reported    (reduce + (map (comp :reported :relations) per))
                            :unaccounted (vec (mapcat (comp :unaccounted :relations) per))})))))

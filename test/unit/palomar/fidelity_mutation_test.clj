@@ -101,10 +101,7 @@
 (def ^:private expected-red
   "The pairs the audit does not see yet (B1). Each leaves this set in the item
    that makes the audit see it; the set is empty at B6."
-  #{[:ntriples :literal-to-another-predicate] [:ntriples :invented-relation] [:ntriples :invented-literal]
-    [:crm :literal-to-another-predicate] [:crm :invented-relation] [:crm :invented-literal]
-    [:nquads :literal-to-another-predicate] [:nquads :invented-relation] [:nquads :invented-literal]
-    [:turtle :drop-literal] [:turtle :literal-to-another-predicate]
+  #{[:turtle :drop-literal] [:turtle :literal-to-another-predicate]
     [:turtle :relation-to-another-predicate] [:turtle :invented-literal]
     ;; a value a rule derived (a place, a title) is checked in the N-Triples
     ;; family only: dropped from JSON-LD, it goes unseen
