@@ -18,6 +18,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A template and a disagreement guide for an independently annotated
+  corpus** (remediation 2026-12, E3). `docs/eval/annotation/`: the protocol
+  (two annotators who never built an engine, blind to every engine's
+  output, across a library, a museum and archives; an adjudicator after
+  both files are committed), the TSV template, and the guide's nine rules
+  and five kinds of disagreement. `palomar.eval.annotation` reads a file,
+  checks each row and compares two annotators (agreement by kind, Cohen's
+  kappa, authority agreement). The annotation itself is human work, not
+  done.
+
 - **Curation decisions survive a re-import** (remediation 2026-12, E2; ADR
   0067). A decision is about a claim by its id, and an edit of the source
   record can change a local agent's id and so every claim's (ADR 0063,

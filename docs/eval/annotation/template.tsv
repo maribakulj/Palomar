@@ -1,0 +1,3 @@
+mention_id	record_id	corpus	format	field	text	context	annotator	decision	authority_id	confidence	rule	evidence
+EXAMPLE-1	cb30000000x	library-bnf	intermarc	700	J. Verne	Vingt mille lieues sous les mers, Hetzel, 1871	A1	link	https://data.bnf.fr/ark:/12148/cb00000000x	certain	R1	title and publisher are Verne's; one Jules Verne in the file
+EXAMPLE-2	cb30000001x	library-bnf	intermarc	702	Martin	Gravures, 1890	A1	unsure		uncertain	R4	surname alone; three engravers named Martin active in 1890
