@@ -127,6 +127,27 @@ reproducible with the snippet above on a generated dump.
   streamable set, rather than pretend.
 - **Distinct-loss dedup is batch-only** — by design, the one O(N) metric.
 
+## The export's identity check over a batch (remediation 2026-12, A1)
+
+A batch conversion to an identity profile (every RDF target and Linked Art)
+checks the in-force identity claims of the records it writes against each other
+(`identity-check/with-conflicts`, ADR 0061). That check, and the clustering input
+it reads (`agent-cluster/clustering-input`), looked each record up by a scan of
+the batch and each agent's dates up by a scan of the alignments: quadratic in the
+batch, even with nothing to find. Both are now indexed once. Measured on curated
+batches, one accepted claim per record and no conflict, `-Xmx3g`:
+
+| records | before | after |
+|--------:|-------:|------:|
+| 2 000 | 0.45 s | 0.17 s |
+| 8 000 | 10.1 s | 0.68 s |
+| 20 000 | 97 s | 1.4 s |
+| 40 000 | (≈ 6.5 min, extrapolated) | 3.1 s |
+
+`palomar.identity-check-scale-test` pins it: 20 000 records under 15 s, and four
+times the records under eight times the time. What remains quadratic is a single
+authority with many agents (every pair is compared): see the remediation plan, D2.
+
 ## Bilan
 
 - **Done.** Per-record conversion is stateless and streams in constant working set

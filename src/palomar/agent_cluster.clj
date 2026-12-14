@@ -446,9 +446,16 @@
   ([records extra]
    (let [{:keys [ents alignments same-agents locals memberships]} (batch-view records)
          curated  (into {} (for [r records] [(:id r) (identity/curated-claims r)]))
-         dates-of (fn [k id] (some #(when (= id (if (= k '?mention-dates) (:subject %) (target %)))
-                                      (parse-dates (bound % k)))
-                                   alignments))
+         ;; the first dates an alignment of `id` states, in order: indexed once
+         ;; by subject and by target, so each lookup is constant (linear export)
+         first-dates (fn [key-fn k]
+                       (reduce (fn [m a] (let [id (key-fn a)]
+                                           (if (contains? m id) m
+                                               (if-let [d (parse-dates (bound a k))] (assoc m id d) m))))
+                               {} alignments))
+         by-mention   (first-dates :subject '?mention-dates)
+         by-authority (first-dates target '?authority-dates)
+         dates-of (fn [k id] (get (if (= k '?mention-dates) by-mention by-authority) id))
          auths    (distinct (map target alignments))
          accepted (filter model/in-force? (mapcat val memberships))
          items    (merge
@@ -464,7 +471,11 @@
          items    (reduce-kv (fn [m id d] (if (contains? m id) (assoc-in m [id :dates] (parse-dates d)) m))
                              items (:dates extra))
          items    (reduce-kv (fn [m id es] (if (and (contains? m id) (seq es)) (assoc-in m [id :events] (vec es)) m))
-                             items (:events extra))]
+                             items (:events extra))
+         ;; an authority item by its IRI (the first, in item order), for the
+         ;; anchors of accepted memberships: one lookup each, not a scan
+         by-iri   (reduce (fn [m [id it]] (if (and (:authority? it) (not (contains? m (:iri it)))) (assoc m (:iri it) id) m))
+                          {} items)]
      {:items       items
       :links       (-> (vec (keep link-of alignments))
                        ;; two local agents of one record proposed one (lot O3):
@@ -487,8 +498,7 @@
                        ;; (its `?cluster`) holds that authority too
                        (into (distinct
                               (for [a accepted
-                                    :let [x (some (fn [[id it]] (when (and (:authority? it) (= (:iri it) (bound a '?cluster))) id))
-                                                  items)]
+                                    :let [x (by-iri (bound a '?cluster))]
                                     :when x]
                                 {:a (target a) :b x :basis :accepted :anchor? true}))))
       :cannot-link (-> (vec (for [a alignments :when (model/rejected? a)]

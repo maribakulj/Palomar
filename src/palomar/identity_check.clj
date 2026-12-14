@@ -83,7 +83,8 @@
    authority's IRI."
   [records]
   (let [cs     (vec (claims records))
-        evs    (memoize (fn [rid] (events-of (first (filter #(= rid (:id %)) records)))))
+        by-id  (into {} (map (juxt :id clojure.core/identity)) records)
+        evs    (memoize (fn [rid] (events-of (by-id rid))))
         life   (fn [c] {:dates (:dates c) :events (get (evs (:record c)) (:agent c))})
         same   (for [[_ xs] (group-by :iri cs)
                      x xs y xs

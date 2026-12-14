@@ -486,6 +486,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The export's identity check is linear in the batch** (remediation
+  2026-12, A1). A batch conversion to an RDF target or Linked Art checked
+  its records' identity claims with a scan of the batch per record and a
+  scan of the alignments per agent: 20 000 curated records took 97 s, a
+  million would have taken days. Both lookups are indexed once; 20 000
+  records take 1.4 s. `palomar.identity-check-scale-test`.
+
 - **No command writes over a file it reads** (lot O1, ADR 0030 amendment):
   `palomar reconcile --authorities a.edn --manifest a.edn` replaced the
   authority file with the manifest and exited 0, as `--manifest` naming
