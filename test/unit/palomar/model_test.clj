@@ -35,7 +35,7 @@
   (is (empty? (set/intersection
                model/machine-statuses
                model/workflow-statuses)))
-  (is (= 7 (count model/statuses)))
+  (is (= 8 (count model/statuses)) "seven, and :conflicted (ADR 0064)")
   (is (= (set/union model/machine-statuses model/workflow-statuses)
          model/statuses)))
 
