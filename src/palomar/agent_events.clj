@@ -263,6 +263,12 @@
 ;; Compatibility
 ;; ---------------------------------------------------------------------------
 
+(defn- checked?
+  "Whether event `e` says something of its person's birth: dated, of a kind
+   `constraints` names, and of no group."
+  [e]
+  (boolean (and (= :not-before-birth (constraints (:kind e))) (:date e) (not (:group? e)))))
+
 (defn compatibility
   "Whether the typed `events` of a mention can be those of a person whose
    life dates are `profile` (`agent-dates`):
@@ -275,8 +281,7 @@
   [events profile]
   (let [birth  (:birth profile)
         checks (vec (for [e     events
-                          :when (and (= :not-before-birth (constraints (:kind e))) (:date e)
-                                     (not (:group? e)) birth)]
+                          :when (and (checked? e) birth)]
                       {:event    (select-keys e [:kind :role :date :source])
                        :compared [(:kind e) :birth]
                        :a        (:date e)
@@ -287,6 +292,14 @@
                     (every? :ok? checks)  :compatible
                     :else                 :incompatible)
      :checks  checks}))
+
+(defn birth-bound
+  "The latest year a person who has the typed `events` can be born in, or
+   nil when they bound no birth: the earliest end of a checked creation,
+   plus `birth-margin`. `compatibility` finds `events` incompatible with a
+   profile exactly when its birth begins after this bound."
+  [events]
+  (some->> events (filter checked?) (keep (comp :to :date)) seq (apply min) (+ birth-margin)))
 
 (defn consistent-events
   "The `events` that do not contradict the mention's own stated life `own`

@@ -535,6 +535,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **One authority claimed for thousands of agents** (remediation 2026-12, D2).
+  The export's identity check compared every two claims to one authority
+  IRI: 2 000 agents on one authority took 5.6 s, 8 000 about 90 s. The first
+  claim in conflict with each is now found by bounds on the group's life
+  years and event dates (`agent-events/birth-bound`), and the cannot-links
+  are indexed by agent: O(k log k), 8 000 agents in 0.7 s, 20 000 in 1.7 s,
+  with the same conflicts, reasons and `:with` as comparing every pair.
+
 - **A LIDO record converts about 17 % faster to N-Triples** (remediation
   2026-12, D1). A profile of a streamed LIDO record (`docs/eval/scale.md`)
   puts the rule phases first (36 %, no single hot spot), then building the

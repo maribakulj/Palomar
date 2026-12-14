@@ -464,3 +464,20 @@
       (is (empty? (:rejected (rec/agent-candidates [(select-keys m [:name :events])]
                                                    [{:id "millais" :label "William Henry Millais"
                                                      :dates (dates/parse-life-dates "1828-1912")}])))))))
+
+(defn- rand-nth* [^java.util.Random rnd xs] (nth xs (.nextInt rnd (count xs))))
+
+(deftest the-birth-bound-says-what-compatibility-says
+  (let [rnd   (java.util.Random. 20261214)
+        y     #(when (pos? (.nextInt rnd 5)) (+ 1790 (.nextInt rnd 40)))
+        span  #(when (pos? (.nextInt rnd 4)) {:from (y) :to (y)})
+        event #(hash-map :kind (rand-nth* rnd [:creation :publication :exhibition]) :date (span)
+                         :group? (zero? (.nextInt rnd 6)))]
+    (dotimes [_ 3000]
+      (let [es    (vec (repeatedly (.nextInt rnd 4) event))
+            p     (into {} (keep (fn [r] (when-let [s (span)] [r s]))) [:birth :death])
+            bound (ae/birth-bound es)
+            from  (get-in p [:birth :from])]
+        (is (= (= :incompatible (:verdict (ae/compatibility es p)))
+               (boolean (and bound from (> from bound))))
+            (pr-str es p))))))

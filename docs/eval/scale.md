@@ -164,7 +164,45 @@ batches, one accepted claim per record and no conflict, `-Xmx3g`:
 
 `palomar.identity-check-scale-test` pins it: 20 000 records under 15 s, and four
 times the records under eight times the time. What remains quadratic is a single
-authority with many agents (every pair is compared): see the remediation plan, D2.
+authority with many agents (every pair is compared): see the next section.
+
+## One authority claimed for many agents (remediation 2026-12, D2)
+
+The same check compared every two claims to one authority IRI (dates, then
+events) and every two of their agents against the clustering's cannot-links:
+k² pairs for k agents on one authority. A national library's catalogue can link
+thousands of local agents to one authority record (Victor Hugo, Anonymous).
+
+Every way two lives fail `agent-dates/compatibility` is one year above another
+plus the tolerance (a birth's start above the other's birth end, death end or
+activity end; a death's start above the other's death end; an activity's start
+above the other's death end), and their events fail when a birth starts after
+the other's `agent-events/birth-bound` (the earliest end of a checked creation,
+plus the margin). So the first claim in a group in conflict with a given claim
+is found by searching the group's minima and maxima of those years (a sparse
+table, O(log k) a search) instead of comparing it with every other:
+O(k log k) per group. The cannot-links are indexed by agent. The output is the
+same claims, reasons and `:with` as comparing every pair:
+`palomar.identity-check-group-test` checks it against the pairwise reference on
+400 generated groups (dates, events, open ends, shared agents and ids).
+
+Measured: k agents accepted for one ISNI, one in a hundred with dates no other
+can share (so every claim is in conflict), JIT warmed:
+
+| agents on one authority | before (pairwise) | after (bounds) |
+|------------------------:|------------------:|---------------:|
+| 250 | 0.13 s | 0.05 s |
+| 1 000 | 1.2 s | 0.11 s |
+| 2 000 | 5.6 s | 0.18 s |
+| 8 000 | (≈ 90 s, extrapolated) | 0.71 s |
+| 20 000 | (≈ 9 min, extrapolated) | 1.7 s |
+
+The test pins 8 000 agents under 5 s. What it does not bound: several claims
+of one local agent to one authority (the same agent through two target
+entities with one IRI) are skipped one by one when searching for another
+agent's; a record names an agent once, so this stays a handful. The authority's
+own dates (`:with` the IRI) and the agent with two authorities were already
+linear.
 
 ## Where a LIDO record's time goes (remediation 2026-12, D1)
 
