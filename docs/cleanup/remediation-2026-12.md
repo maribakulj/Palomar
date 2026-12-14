@@ -2,7 +2,7 @@
 
 - **Base** : [`audit-2026-12-14.md`](./audit-2026-12-14.md), une contre-expertise exécutée de l'audit ChatGPT à la révision `4532f33` (1 377 tests verts, 4 défauts reproduits malgré la suite verte).
 - **Branche** : `claude/determined-ramanujan-a0mo36`
-- **Statut** : en cours, exécuté par une boucle autonome.
+- **Statut** : terminé le 2026-12-14. Toutes les lignes sont ✅ ; la suite complète est verte à `fe4bcef`. Voir le [rapport final](#rapport-final).
 - **Langue** : ce plan et l'audit sont en français. Le code, les docstrings, les ADR et les messages de commit restent en anglais, selon la convention du dépôt.
 
 ## Objectif
@@ -112,7 +112,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raiso
 | D2 | Grands groupes d'autorité | Coût de `identity-check` avec k agents sur une même autorité (paires en k²) : mesuré. Les dates sont testées en O(k log k) par bornes (naissance max, mort min). Les événements sont bornés et le reste documenté. | ✅ | `8cd9581` |
 | D3 | Convention de docstrings | Section dans `CONTRIBUTING.md` : une docstring au présent, sans renvoi d'audit ni de lot (ceux-ci vont dans l'ADR ou le CHANGELOG). Appliquée aux fichiers touchés par ce plan. | ✅ | `c4ef31a` (+ `5c3a4a4`) : convention dans `CONTRIBUTING.md`, appliquée à tout `src/` (446 lignes), gardée par `palomar.docstring-convention-test` ; suite complète verte à `c4ef31a` : 1 432 tests, 33 617 assertions |
 | D4 | Politique de promotion des modèles | `docs/eval/model-promotion.md` : critères pour qu'un moteur ou un modèle devienne le défaut (test externe pré-enregistré, intervalles par grappes, monde ouvert, revue). **Aucun défaut modifié.** | ✅ | `00f3243` |
-| D✓ | Porte de phase D | Suite complète verte | ⬜ | |
+| D✓ | Porte de phase D | Suite complète verte | ✅ | À `df91a0e` : 1 438 tests, 2 échecs. Le garde-fou `the-m-cycle-eval-never-reads-the-shipped-model` ne nommait pas le test monde ouvert d'E1, qui lit les modèles livrés exprès. Corrigé par `fe4bcef`, puis suite verte : 1 446 tests, 33 776 assertions, 0 échec |
 
 ### Phase E — Preuve scientifique (en partie hors boucle)
 
@@ -121,7 +121,51 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué (avec raiso
 | E1 | O5 en monde ouvert : protocole et harnais | Protocole pré-enregistré (pool élargi à un extrait massif d'autorités, distracteurs non choisis par le corpus). Harnais qui lit un index d'autorités local (`authority_index`). Test sur distracteurs synthétiques. **L'exécution sur données BnF est hors boucle** (🚫 si le réseau manque), avec la marche à suivre écrite. | ✅ | `c7c26e3` : protocole gelé (`freeze.edn`) avant toute collecte, harnais testé sur distracteurs synthétiques, marche à suivre écrite. **Exécution hors boucle** : l'extrait GND se télécharge hors du conteneur (plusieurs Go) |
 | E2 | Persistance des décisions aux réimports | ADR 0067 (amende 0063). Une décision porte une empreinte de revendication indépendante de l'ordinal de l'agent local (notice, contenu de l'occurrence, prédicat, cible). Au réimport, une annotation orpheline est **ré-ancrée** si exactement une revendication correspond, sinon elle est rapportée. Tests : champ inséré avant le premier 7XX (scénario B d'ADR 0063), homonyme ajouté après curation, notice corrigée. | ✅ | `00f5335` : `palomar.reimport/carry`, `api/carry-decisions`, verbe `carry-decisions` ; les trois scénarios testés |
 | E3 | Corpus annoté indépendamment | Hors boucle : travail humain. Livrer le gabarit d'annotation et le guide de désaccords. | ✅ | `f1bf6b3` : `docs/eval/annotation/` (protocole, gabarit TSV, guide), lecteur et calcul d'accord testés. **L'annotation elle-même est hors boucle** (travail humain) |
-| E✓ | Porte finale | Suite complète verte. Ce fichier passe en « terminé ». Rapport final. | ⬜ | |
+| E✓ | Porte finale | Suite complète verte. Ce fichier passe en « terminé ». Rapport final. | ✅ | `fe4bcef` : 1 446 tests, 33 776 assertions, 0 échec ; lint et format propres |
+
+## Rapport final
+
+Le plan a été mené par une boucle autonome. On compte 44 commits depuis la révision auditée `4532f33`. Ils touchent 121 fichiers (+6 866 / −780 lignes) et ajoutent quatre ADR (0064 à 0067). La suite passe de 1 377 à 1 446 tests, tous verts.
+
+### Ce qui est corrigé
+
+- **Phase A** :
+  - L'export batch est linéaire : sur 20 000 notices, environ 60 s avant, moins de 10 s après.
+  - Les statuts forment un treillis avec `:conflicted` (ADR 0064).
+  - L'IR incohérente est refusée en lecture comme en écriture.
+  - Le streaming refuse les revendications d'identité.
+  - Les textes périmés disent la vérité.
+- **Phase B** : la fidélité est vérifiée dans les deux sens (ADR 0065).
+  - Un harnais de mutation impose que chaque falsification d'un exportateur soit signalée.
+  - Les triplets inventés sont détectés.
+  - Turtle, TriG et JSON-LD sont relus ; DC, MODS et MARC sont ré-importés ; Linked Art a son extracteur structurel.
+  - La table `expected-red` est vide.
+  - Le verbe `palomar audit` existe.
+- **Phase C** : contrats publiables.
+  - Provenance exigible (`--require-provenance`).
+  - Base IRI institutionnelle (`--base-iri`).
+  - Identifiants d'entités sur 128 bits, avec migration `ids-map` (ADR 0066).
+  - Uberjar avec SHA-256 et SBOM CycloneDX, testé en CI hors du checkout.
+- **Phase D** : échelle et dette.
+  - LIDO : de 19,8 à 16,5 ms par notice en N-Triples.
+  - Contrôle d'identité sur une même autorité : en O(k log k) au lieu de k² paires (2 000 agents : de 5,6 s à 0,18 s).
+  - La convention de docstrings est écrite et gardée par un test.
+  - La politique de promotion des modèles est écrite, sans changer aucun défaut.
+- **Phase E** : outillage de la preuve.
+  - Protocole O5 en monde ouvert, gelé avant toute collecte, avec un harnais testé.
+  - Les décisions de curation survivent à un réimport : `carry-decisions` les ré-ancre ou les rapporte comme orphelines (ADR 0067).
+  - Gabarit d'annotation, guide de désaccords et calcul d'accord (kappa de Cohen).
+
+### Ce qui reste hors de la boucle, et pourquoi
+
+1. **Exécuter le protocole E1 sur données réelles.** L'extrait GND pèse plusieurs Go et se télécharge hors du conteneur. La marche à suivre est dans [`person-reconciliation-open-world.md`](../eval/person-reconciliation-open-world.md). Le protocole est gelé : toute modification du harnais casse `the-freeze-holds`.
+2. **Annoter le corpus E3.** C'est un travail humain, par deux annotateurs indépendants, selon [`annotation/README.md`](../eval/annotation/README.md).
+3. **Faire relire avant toute promotion de modèle.** Selon [`model-promotion.md`](../eval/model-promotion.md), une promotion exige une revue enregistrée par une personne qui n'en est pas l'auteur. N3 n'est pas promouvable aujourd'hui.
+4. **Épingler les actions GitHub par SHA.** C'est laissé au mainteneur (voir ci-dessous).
+
+### Incident de porte
+
+La porte D a échoué une fois, sur 2 assertions. Le test monde ouvert d'E1 lit les modèles livrés exprès, pour vérifier que son filtrage préalable ne perd aucune proposition. La liste des fichiers autorisés à les lire ne le nommait pas. Elle le nomme désormais (`fe4bcef`), et la suite complète est verte.
 
 ## Hors périmètre, avec raison
 
