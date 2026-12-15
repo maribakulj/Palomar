@@ -103,6 +103,7 @@
 (deftest one-authority-claimed-for-thousands-of-agents
   (let [small (one-authority 300)
         large (one-authority 8000)
+        mid   (one-authority 2000)
         found (ic/conflicts small)]
     (testing "every agent is in conflict, with the first agent whose dates it cannot share"
       (is (= 300 (count found)))
@@ -113,7 +114,14 @@
         (is (= (claim (small 1)) (:with (found (claim (small 0))))))
         (is (= (claim (small 0)) (:with (found (claim (small 1))))))
         (is (= (claim (small 0)) (:with (found (claim (small 250))))))))
-    (ic/conflicts large)
-    (let [t (ms #(ic/conflicts large))]
-      (testing "8 000 agents on one authority in a few seconds (about 90 s when every two are compared)"
-        (is (< t 5000.0) (str "8 000 agents took " (long t) " ms"))))))
+    ;; warm the JIT on both sizes, then measure. The cap leaves room for a
+    ;; slower machine or an instrumented run (coverage); the ratio is what
+    ;; tells bounds from pairs, whatever the machine.
+    (ic/conflicts mid) (ic/conflicts large)
+    (let [t-mid   (ms #(ic/conflicts mid))
+          t-large (ms #(ic/conflicts large))]
+      (testing "8 000 agents on one authority in seconds (about 90 s when every two are compared)"
+        (is (< t-large 30000.0) (str "8 000 agents took " (long t-large) " ms")))
+      (testing "four times the agents, well under sixteen times the time"
+        (is (< t-large (* 8 (max t-mid 50.0)))
+            (str "2 000: " (long t-mid) " ms, 8 000: " (long t-large) " ms"))))))

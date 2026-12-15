@@ -197,7 +197,9 @@ can share (so every claim is in conflict), JIT warmed:
 | 8 000 | (≈ 90 s, extrapolated) | 0.71 s |
 | 20 000 | (≈ 9 min, extrapolated) | 1.7 s |
 
-The test pins 8 000 agents under 5 s. What it does not bound: several claims
+The test pins the scaling: 8 000 agents in under eight times the time of
+2 000 (pairs would take sixteen times as long), and 8 000 under a 30 s cap
+that leaves room for an instrumented coverage run (8 s there). What it does not bound: several claims
 of one local agent to one authority (the same agent through two target
 entities with one IRI) are skipped one by one when searching for another
 agent's; a record names an agent once, so this stays a handful. The authority's

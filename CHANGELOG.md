@@ -584,6 +584,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   years and event dates (`agent-events/birth-bound`), and the cannot-links
   are indexed by agent: O(k log k), 8 000 agents in 0.7 s, 20 000 in 1.7 s,
   with the same conflicts, reasons and `:with` as comparing every pair.
+  The test pins the scaling, not the machine: four times the agents (2 000 →
+  8 000) under eight times the time, and 8 000 under a 30 s cap that a
+  coverage run's instrumentation still meets.
 
 - **A LIDO record converts about 17 % faster to N-Triples** (remediation
   2026-12, D1). A profile of a streamed LIDO record (`docs/eval/scale.md`)
