@@ -157,13 +157,14 @@ acceptance or rejection. See
 
 ```
    ┌───────────────────────────────────────────────────────────────┐
-   │  palomar.cli  ·  convert · validate · conformance · curate     │
-   │       command-line + the conversion / loss-report assembly      │
+   │  palomar.cli · palomar.api  —  convert · validate · audit ·   │
+   │  reconcile · apply-repairs · carry-decisions · ids-map · …    │
+   │  the conversion, loss report and fidelity audit assembly      │
    └────────────────────────────┬──────────────────────────────────┘
                                 │
    ┌────────────────────────────▼──────────────────────────────────┐
-   │                        palomar.runtime                         │
-   │             pipeline · pass execution · diagnostics            │
+   │                        palomar.runtime                        │
+   │            pipeline · pass execution · diagnostics            │
    └────────┬───────────────────────────────────────┬──────────────┘
             │                                       │
   ┌─────────▼────────┐                     ┌────────▼─────────┐
@@ -172,11 +173,12 @@ acceptance or rejection. See
   └─────────┬────────┘                     └────────▲─────────┘
             │                                       │
   ┌─────────▼───────────────────────────────────────┴─────────────┐
-  │  palomar.plugins  —  spoke importers/exporters (MARC21 ·        │
-  │  UNIMARC · INTERMARC · INTERMARC-NG · Dublin Core · MODS ·      │
-  │  IIIF) and the derived, typed LRMoo pivot view + its            │
-  │  serialisers (RDF · CIDOC-CRM · Linked Art · the floor formats) │
-  └────────────────────────────────────────────────────────────────┘
+  │  palomar.plugins  —  spoke importers/exporters (MARC21 ·      │
+  │  UNIMARC · INTERMARC · INTERMARC-NG · Dublin Core · MODS ·    │
+  │  IIIF · EAD · EAC-CPF · LIDO · OAI-PMH) and the derived,      │
+  │  typed LRMoo pivot view + its serialisers (RDF · CIDOC-CRM ·  │
+  │  Linked Art · PROV-O · datasets · floor formats · MARC21)     │
+  └───────────────────────────────────────────────────────────────┘
 ```
 
 Rules and plugins flow **into** the runtime. Data flows **out** through the IR.
@@ -195,11 +197,13 @@ plugin (ADR 0013), never the core.
 │   ├── rules.clj            # Rule DSL + compiler
 │   ├── runtime.clj          # Pass-pipeline execution engine
 │   ├── diagnostics.clj      # Diagnostic + loss API
+│   ├── ir.clj               # The EDN IR on disk: read, write, consistency check
 │   ├── text.clj             # Shared normalisation for identity/clustering keys
 │   ├── plugins.clj          # Plugin protocol + registry
 │   ├── plugins/             # canonical · transforms · mapping · shape;
 │   │                        #   spokes: marc21 · unimarc · intermarc[-ng] ·
-│   │                        #   marcxml · dc · mods · iiif (+ *.export);
+│   │                        #   marcxml · dc · mods · iiif (+ *.export) ·
+│   │                        #   ead · eac · lido · oai · gnd · authorities;
 │   │                        #   lrmoo/ (pivot view · project · crm · linked-art ·
 │   │                        #   export · crm-import) · intermarc/wemi
 │   ├── spokes.clj           # Source-spoke registry
@@ -209,7 +213,13 @@ plugin (ADR 0013), never the core.
 │   ├── curate.clj           # apply-repairs / curation engine (ADR 0005)
 │   ├── reconcile.clj        # Cross-record agent reconciliation (ADR 0018)
 │   ├── reconciliation.clj   # A reconciliation run: historical or probabilistic engine (ADR 0058)
-│   ├── loss-report.clj      # Conversion loss report (ADR 0015)
+│   ├── loss_report.clj      # Conversion loss report (ADR 0015)
+│   ├── fidelity.clj         # Fidelity audit: every conversion checked against its output, both ways (ADR 0065)
+│   ├── identity_check.clj   # Conflicting identity claims across a batch, before export
+│   ├── ids.clj              # Entity ids, scheme 2, and the map from scheme 1 (ADR 0066)
+│   ├── reimport.clj         # Curation decisions carried onto a re-import (ADR 0067)
+│   ├── manifest.clj         # Run manifest: version, commit, libraries, vocabularies
+│   ├── api.clj              # palomar.api, the stable library surface (ADR 0034)
 │   └── cli.clj              # Command-line entry point (all verbs)
 ├── test/
 │   ├── unit/palomar/        # Fast, hermetic, mirrored to src/ (+ eval/ measurements)
@@ -217,12 +227,14 @@ plugin (ADR 0013), never the core.
 │   ├── integration/palomar/ # Multi-layer end-to-end scenarios
 │   └── junit/palomar/       # JUnit XML runner (CI)
 ├── docs/
-│   ├── adr/                 # Architecture Decision Records (0001–0056)
+│   ├── adr/                 # Architecture Decision Records (0001–0067)
 │   ├── eval/                # Measured evals (WEMI derivation, BIB-R, person reconciliation, scale, …)
+│   ├── guarantees.md        # What is guaranteed, each line with the test that pins it
 │   ├── cleanup/             # Audit + remediation passes
 │   ├── roadmap-2026-2027.md # The plan now: maturity levels, what is guaranteed, phase 3
 │   └── roadmap-v1.md        # The V1 work-package roadmap (superseded as the plan)
-├── .github/workflows/ci.yml # Lint, format, test on every push
+├── build.clj                # The installable uberjar, its SHA-256 and SBOM (clojure -T:build uber)
+├── .github/workflows/       # ci.yml: lint, format, test, jar on every push · release.yml: on a v* tag
 ├── .clj-kondo/config.edn    # Linter config
 ├── .cljfmt.edn              # Formatter config
 ├── LICENSE                  # Apache License 2.0
@@ -246,14 +258,14 @@ substrate is preserved as-is; the redefinition is an *extension*, not a rewrite.
 
 Against the V1 work-package plan ([`docs/roadmap-v1.md`](./docs/roadmap-v1.md),
 superseded as the plan by [`docs/roadmap-2026-2027.md`](./docs/roadmap-2026-2027.md)), as of
-2026-06 the engineering is largely landed:
+2026-12 the engineering is largely landed, and no version is released yet:
 
 - **WP-0…WP-5, WP-8 done** — design lock + WEMI-derivation spike, substrate
   extensions, the LRMoo pivot + derived view, WEMI derivation (cross-record Work
   clustering by id-collision, plus uniform-title bridging), the loss-aware report,
   and the full CLI (`convert · validate · report · audit · inspect · reconcile ·
-  apply-repairs · conformance · ids-map · carry-decisions · formats · ir-schema`), and `palomar.api`, the
-  stable library surface (ADR 0034).
+  authorities index · apply-repairs · conformance · ids-map · carry-decisions ·
+  formats · ir-schema`), and `palomar.api`, the stable library surface (ADR 0034).
 - **WP-4 spokes** — ten importers (the MARC family + INTERMARC-NG + DC/MODS/IIIF
   + EAD/EAC-CPF, the archives in RiC-O, + LIDO, museum objects in CIDOC CRM),
   plus OAI-PMH responses, reach the pivot and project to eighteen targets (RDF ·
@@ -273,8 +285,10 @@ superseded as the plan by [`docs/roadmap-2026-2027.md`](./docs/roadmap-2026-2027
   entity-expansion (`billion laughs`) and XXE (DTDs refused, `palomar.xml` +
   [`SECURITY.md`](./SECURITY.md)); a machine-readable loss report
   (`report --format edn`) for audit tooling; degenerate-input handling (a wrong
-  `--from` warns instead of silently producing nothing). Remaining: further
-  edge/golden coverage and the `v1.0.0` cut.
+  `--from` warns instead of silently producing nothing); an installable jar
+  with its SHA-256 and a CycloneDX SBOM, built and run outside the checkout in
+  CI (see *Installation*). Remaining: the `v1.0.0` cut. No tag is pushed yet,
+  so no release is published.
 
 WEMI-derivation fidelity is measured, not asserted — on real BnF data and an
 independent third-party benchmark; see [`docs/eval/`](./docs/eval/). The honest
@@ -290,13 +304,44 @@ against its own output. What is guaranteed, and what is not, is listed in
 [`docs/guarantees.md`](./docs/guarantees.md), each guarantee with the test that
 pins it.
 
+A **second audit** (2026-12-14, [`docs/cleanup/audit-2026-12-14.md`](./docs/cleanup/audit-2026-12-14.md))
+reproduced four defects behind a green suite. Its remediation plan
+([`docs/cleanup/remediation-2026-12.md`](./docs/cleanup/remediation-2026-12.md))
+is done, with the full suite green (1 446 tests):
+
+- **Fixed.** The batch export is linear (20 000 curated records: about 60 s
+  before, under 10 s after). Statuses merge as a join, with `:conflicted` for
+  two contrary decisions (ADR 0064). An inconsistent IR is refused on read and
+  write. Streaming refuses identity claims.
+- **Fidelity both ways** (ADR 0065). The audit now also catches what an
+  exporter invents, moves or drops, on every target: Turtle, TriG and JSON-LD
+  are read back, DC, MODS and MARC re-imported. `palomar audit` exits non-zero
+  when it does.
+- **Publishable output.** `--require-provenance` refuses the conversion,
+  writing nothing, when a fact names no source. `--base-iri` names the minted
+  nodes under the institution's own IRI. Entity ids are 128 bits, with `ids-map` to migrate from the old
+  scheme (ADR 0066).
+- **Curation that lasts.** `carry-decisions` re-anchors a curator's decisions
+  on a re-import, and reports those it cannot (ADR 0067).
+- **Scale.** One authority claimed for thousands of agents is checked in
+  O(k log k) (2 000 agents: 5.6 s before, 0.18 s after).
+
+**What a V1 still waits for** is evidence, not code: the pre-registered
+open-world run of person reconciliation on a large authority extract
+([`docs/eval/person-reconciliation-open-world.md`](./docs/eval/person-reconciliation-open-world.md)),
+an independently annotated corpus ([`docs/eval/annotation/`](./docs/eval/annotation/README.md)),
+and a supervised pilot on an institution's own corpus. The maturity of each
+behaviour (experimental, validated on a corpus, qualified) is in
+[`docs/roadmap-2026-2027.md`](./docs/roadmap-2026-2027.md).
+
 ---
 
 ## Installation
 
-A release attaches `palomar-<version>-standalone.jar`, its `.sha256` and its
-SBOM (`palomar-<version>.cdx.json`, CycloneDX: the libraries the jar holds).
-It needs only Java 21+:
+No release is published yet: until the `v1.0.0` tag, build the jar from a
+checkout (below). A release will attach `palomar-<version>-standalone.jar`,
+its `.sha256` and its SBOM (`palomar-<version>.cdx.json`, CycloneDX: the
+libraries the jar holds). It needs only Java 21+:
 
 ```bash
 sha256sum -c palomar-<version>-standalone.jar.sha256
@@ -337,6 +382,24 @@ clojure -M:run conformance path/to/record.xml --from intermarc --profile interma
 #   · reconcile (agents by authority id, ADR 0018) · apply-repairs (curate :proposed)
 clojure -M:run report path/to/record.xml --from marc21 --to dc
 
+# Audit a conversion against its own output, both ways (ADR 0065): what is lost,
+# moved or invented. Exit 0 when faithful, 1 when flagged, 3 when the output
+# cannot be read back.
+clojure -M:run audit path/to/record.xml --from marc21 --to turtle
+
+# Publish: refuse a fact that names no source (nothing is written), and name the
+# minted nodes under the institution's IRI instead of urn:palomar:.
+clojure -M:run convert record.xml --from intermarc --to ntriples --require-provenance --base-iri https://data.example.org/id/
+
+# Entity ids, scheme 2 (ADR 0066): map an old (scheme 1) IR's ids onto a
+# re-import's, as TSV; --migrate writes the old IR on the new ids, its curation
+# decisions with it.
+clojure -M:run ids-map old.edn new.edn
+clojure -M:run ids-map old.edn new.edn --migrate > migrated.edn
+
+# Carry a curator's decisions onto a re-import (ADR 0067); exit 1 if one is not applied.
+clojure -M:run carry-decisions curated.edn reimported.edn > carried.edn
+
 # Reconcile agents against an authority file or index. The default engine
 # (historical) matches the floor's names; --engine probabilistic decides every
 # mention (name, dates, roles, events) with a Fellegi-Sunter model (ADR 0058,
@@ -358,8 +421,10 @@ clojure -M:run reconcile explain records.xml --from intermarc --authorities auth
 
 # List the supported source and target formats
 clojure -M:run formats
-#  from: dc iiif intermarc intermarc-ng marc21 mods unimarc
-#  to:   crm crm-only dc iiif jsonld linked-art marc21 mods ntriples turtle
+#  from: dc eac-cpf ead edn iiif intermarc intermarc-ng lido marc21 mods oai unimarc
+#  to:   crm crm-only dc edn iiif jsonld linked-art marc21 marc21-archival
+#        marc21-authority marc21-fonds marc21-object mods nquads ntriples prov
+#        trig turtle
 ```
 
 (In a Clojars-restricted sandbox, prepend `:sandbox` — `clojure -M:sandbox:run …`.)
@@ -416,6 +481,9 @@ Runs are parallelized across a Java matrix (Temurin 21 and 24). Concurrent
 runs on the same branch (other than `main`) cancel each other to keep CI
 turnaround tight. Dependabot tracks GitHub Actions versions weekly.
 
+An **Installable jar** job builds the uberjar with its SHA-256 and SBOM, then
+runs it outside the checkout on a fixture (`dev/release/jar-smoke.sh`).
+
 After the test matrix passes, two follow-up jobs run on a single Java
 slice:
 
@@ -448,8 +516,9 @@ not proxy it. Local coverage runs require Clojars access; the JUnit
 runner uses only Maven Central and works under sandbox.
 
 A separate `release.yml` workflow runs on `v*` tag pushes: it re-executes
-the full CI gate, then drafts a GitHub Release with auto-generated notes
-that a maintainer publishes manually.
+the full CI gate, builds and smoke-tests the jar, then drafts a GitHub
+Release with auto-generated notes and the jar, its checksum and SBOM
+attached, which a maintainer publishes manually.
 
 ### Branch protection (manual setup)
 
