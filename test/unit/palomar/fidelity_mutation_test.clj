@@ -132,7 +132,7 @@
    ;; remediation 2026-12-17, B2: a value written in a second role besides its
    ;; own, a production's dates swapped, the title written as a statement
    :role-duplicated     #(on-object % (fn [d] (update d "classified_as" conj
-                                                     {"type" "Type" "_label" "Maes, Nicolaes"})))
+                                                      {"type" "Type" "_label" "Maes, Nicolaes"})))
    :dates-swapped       #(swap % "begin_of_the_begin" "end_of_the_end")
    :name-to-statement   #(on-object % (fn [d] (-> d
                                                   (assoc "referred_to_by" (vec (concat (get d "referred_to_by")
