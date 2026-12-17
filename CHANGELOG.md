@@ -577,6 +577,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The fidelity audit sees roles** (remediation 2026-12-17, B1). The
+  re-import check of DC, MODS and MARC21 compared `[field value]`, so an
+  author, a contributor and an illustrator, all `:canon/agent`, were one
+  fact: an author demoted to contributor, a 100 written as a 700, or a name
+  written in a second role besides its own passed as faithful (a mutation
+  bench on real records: 0 of 33 to 60 such sabotages seen). Facts are now
+  `[field role value]`, an invention is a fact of a field and role the record
+  never states, and a value the format's reader cannot place (a `dc:subject`,
+  a 600) is invented. It found one real defect: a co-creator (a UNIMARC 701
+  `$4 070`) written as a MARC21 700 comes back as a contributor; the MARC21
+  export now reports that role loss.
+
 - **One authority claimed for thousands of agents** (remediation 2026-12, D2).
   The export's identity check compared every two claims to one authority
   IRI: 2 000 agents on one authority took 5.6 s, 8 000 about 90 s. The first

@@ -56,7 +56,7 @@
           ;; its MARC21 output has no 001, which the MARC21 reader requires
           (is (:unchecked roles) (str from " -> " to))
           (do (is (pos? (:checked roles)) (str from " -> " to ": no role checked"))
-              (is (empty? (:unaccounted roles)) (str from " -> " to ": misplaced " (pr-str (take 3 (:unaccounted roles)))))
+              (is (empty? (:unaccounted roles)) (str from " -> " to ": misplaced " (pr-str (take 3 (:unaccounted roles))) " invented " (pr-str (take 3 invented))))
               (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))))
 
 (deftest an-honest-linked-art-export-keeps-every-role

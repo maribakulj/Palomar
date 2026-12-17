@@ -242,6 +242,18 @@
                 :message      "field indicators are not carried by the floor; every datafield is written with blank indicators"})])
    (cov/provider-losses record "MARC21")
    (cov/occurrence-losses record "MARC21")
+   ;; a creator after the first is a 700 added entry, which a MARC21 reader
+   ;; takes for a contributor: the role is not carried (remediation 2026-12-17)
+   (let [main (first (agents/creators record))]
+     (for [nm (distinct (keep #(when (and (= :creator (:role %)) (not= main (:name %))) (:name %))
+                              (agents/occurrences record)))]
+       (dx/loss {:category     :under-specified
+                 :subject      (:id record)
+                 :edge         :export
+                 :source-field :canon/agent
+                 :aspect       :qualifier
+                 :value        nm
+                 :message      (str "co-creator " nm " is written as a 700 added entry, read as a contributor: MARC21 keeps one main entry, so the creator role is not carried")})))
    (for [f (pivot-dropped-fields record)]
      (dx/loss {:category     :dropped
                :subject      (:id record)

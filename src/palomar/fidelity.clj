@@ -396,62 +396,136 @@
   []
   (set (keys reimport-opts)))
 
-(defn- canonical-facts
-  "The `[field value]` canonical facts of assertions `as`: each string value
-   of a `:canon/*` field (an agent's name, a title, a date, a note…),
-   normalised. A role-bearing agent counts by its name: the importers state the
-   name as `:canon/agent` whether or not a role came with it."
+(defn- roles-of
+  "Subject -> the `:canon/role` stated of it (an agent's fragment: creator,
+   contributor, publisher…), in assertions `as`."
   [as]
-  (into #{}
-        (keep (fn [{:keys [predicate value]}]
-                (when (and (= "canon" (namespace predicate)) (string? value)) [predicate (norm value)])))
+  (into {} (keep (fn [{:keys [subject predicate value]}]
+                   (when (and (= :canon/role predicate) (keyword? value)) [subject value])))
         as))
+
+(defn- canonical-facts
+  "The `[field role value]` canonical facts of assertions `as`: each string
+   value of a `:canon/*` field (an agent's name, a title, a date, a note…),
+   normalised, with the `:canon/role` its subject states (nil when none): an
+   author and an illustrator are both `:canon/agent`, and only the role tells
+   them apart."
+  [as]
+  (let [role (roles-of as)]
+    (into #{}
+          (keep (fn [{:keys [subject predicate value]}]
+                  (when (and (= "canon" (namespace predicate)) (string? value))
+                    [predicate (role subject) (norm value)])))
+          as)))
 
 (defn- fact-reported?
   "True when a loss in `losses`, about one of `subjects`, names canonical
-   `fact`'s field and its very value. A value-less loss on the field (a role
-   the format does not carry) says the role is gone, not that the name may be
-   written under another field."
-  [losses subjects [field value]]
+   `fact`'s field and its very value."
+  [losses subjects [field _ value]]
   (some #(and (contains? subjects (:subject %))
               (= field (dx/loss-source-field %))
               (let [v (get-in % [:detail :loss/value])] (and (string? v) (= value (norm v)))))
         losses))
 
+(defn- role-reported?
+  "True when a value-less loss in `losses`, about one of `subjects`, names
+   `field`: the format does not carry that field's roles, so a fact read back
+   with no role lost its role, declared."
+  [losses subjects field]
+  (some #(and (contains? subjects (:subject %))
+              (= field (dx/loss-source-field %))
+              (not (string? (get-in % [:detail :loss/value]))))
+        losses))
+
+(def ^:private identity-natives
+  "Native fields a record target writes the record's own control number in:
+   the identity of the record, not a fact about the resource."
+  #{:marc21/f001 :marc21/f003 :marc21/f005})
+
+(defn- unplaced-facts
+  "What the re-import's reader could not place on the canonical floor:
+   `[field nil value]` for each ingest loss (`:unread` when the reader names
+   the element it dropped, not its value), and for each
+   native string value of its records (`:marc21/f600_a`, `:dc/subject`…) that
+   no mapping lifts to a canonical fact of the re-import with that value
+   (`export-coverage/native-targets`), unless `record` states that very native
+   value itself (a native round-trip) or it is the record's control number
+   (`identity-natives`). An honest export writes its canonical facts; a value
+   written outside them was moved or invented."
+  [back record]
+  (let [as      (mapcat :assertions (:records back))
+        placed  (into #{} (keep #(when (and (= "canon" (namespace (:predicate %))) (string? (:value %)))
+                                   [(:predicate %) (norm (:value %))]))
+                      as)
+        lifted? (fn [p v] (some #(contains? placed [% v]) (get cov/native-targets p)))
+        own     (into #{} (keep #(when (string? (:value %)) [(:predicate %) (norm (:value %))])) (:assertions record))
+        native  (for [{:keys [predicate value]} as
+                      :let [v (when (string? value) (norm value))]
+                      :when (and v (not (str/blank? v))
+                                 ;; the target format's own fields (not the
+                                 ;; WEMI view the re-import derives from them)
+                                 (contains? #{"dc" "mods" "marc21"} (namespace predicate))
+                                 (not (identity-natives predicate))
+                                 (not (lifted? predicate v))
+                                 (not (contains? own [predicate v])))]
+                  [predicate nil v])
+        ;; a reader that drops a whole element names it without its value
+        dropped (keep (fn [l] (let [v (get-in l [:detail :loss/value])]
+                                [(dx/loss-source-field l) nil (if (string? v) (norm v) :unread)]))
+                      (:ingest back))]
+    (into #{} (concat native dropped))))
+
 (defn- reimport-audit
   "Read `output` of XML target `to` back, and compare its canonical facts with
-   those of `record` (decision 6): a string match cannot tell an author from a
-   subject, a field of the format can. Checked are the canonical facts of the
-   record whose value the output writes (`seen`; a value it does not write is
-   the string audit's). Each is `:present` when the re-import states it in the
-   same field, `:reported` when a loss names that field and that value, else
-   `:unaccounted`:
-   the value is written, under the wrong role. A canonical fact of the
-   re-import whose value the record never states is `:invented`. Returns
-   `{:roles {…} :invented […]}`, or `{:roles {:unchecked reason}}` when the
-   output cannot be read back."
+   those of `record` (decision 6), as `[field role value]`: a string match
+   cannot tell an author from a subject, a field of the format can, and the
+   role (`:canon/role`) tells an author from an illustrator. Checked are the
+   canonical facts of the record whose value the output writes (`seen`; a
+   value it does not write is the string audit's). Each is `:present` when
+   the re-import states it in the same field and role, `:reported` when a loss
+   names that field and that value, or when it is read back with no role and
+   a loss says the format drops that field's roles, else `:unaccounted`: the
+   value is written, under the wrong field or role. A fact of the re-import is
+   `:invented` when the record states no fact of that field and role with that
+   value (a fact read back with no role is explained by the same field and
+   value under any role), and so is every value the re-import's reader had to
+   drop: the record never asked for it there. Returns `{:roles {…} :invented
+   […]}`, or `{:roles {:unchecked reason}}` when the output cannot be read
+   back."
   [to record output seen losses]
   (let [back (when-not (str/blank? output)
-               (try (mapcat :assertions (:records (convert/to-wemi to (reimport-opts to) output)))
+               (try (convert/to-wemi to (reimport-opts to) output)
                     (catch clojure.lang.ExceptionInfo e {:unchecked (ex-message e)})))]
-    (if (map? back)
+    (if (:unchecked back)
       {:roles back :invented []}
-      (let [got      (canonical-facts back)
-            stated   (into #{} (keep #(when (string? (:value %)) (norm (:value %)))) (:assertions record))
+      (let [got      (canonical-facts (mapcat :assertions (:records back)))
+            mine     (canonical-facts (remove model/out-of-force? (:assertions record)))
+            by-fv    (group-by (fn [[f _ v]] [f v]) mine)
             subjects (into #{(:id record)} (map :subject) (:assertions record))
-            checked  (sort (filter (fn [[_ v]] (contains? seen v))
-                                   (canonical-facts (remove model/out-of-force? (:assertions record)))))
-            klass    (group-by (fn [fact]
-                                 (cond (contains? got fact)                                                    :present
-                                       (fact-reported? losses subjects fact)                                    :reported
-                                       :else                                                                   :unaccounted))
+            checked  (sort-by str (filter (fn [[_ _ v]] (contains? seen v)) mine))
+            any-role (into #{} (map (fn [[f _ v]] [f v])) got)
+            klass    (group-by (fn [[f r v :as fact]]
+                                 (cond (contains? got fact)                                           :present
+                                       ;; a role the source never stated may be written as any
+                                       (and (nil? r) (contains? any-role [f v]))                      :present
+                                       (fact-reported? losses subjects fact)                          :reported
+                                       (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported
+                                       :else                                                          :unaccounted))
                                checked)
-            as-map   (fn [[f v]] {:predicate f :value v})]
+            explained? (fn [[f r v :as fact]]
+                         (or (contains? mine fact)
+                             (and (nil? r) (contains? by-fv [f v]))
+                             ;; the record stated no role: any is its reading
+                             (contains? mine [f nil v])
+                             ;; a role the export says it does not carry
+                             (fact-reported? losses subjects fact)))
+            as-map   (fn [[f r v]] (cond-> {:predicate f :value v} r (assoc :role r)))]
         {:roles    {:checked     (count checked)
                     :present     (count (:present klass))
                     :reported    (count (:reported klass))
                     :unaccounted (mapv as-map (:unaccounted klass))}
-         :invented (vec (for [[_ v :as fact] (sort got) :when (not (contains? stated v))] (as-map fact)))}))))
+         :invented (vec (for [fact (sort-by str (concat (remove explained? got) (unplaced-facts back record)))]
+                          (as-map fact)))}))))
 
 ;; --- Linked Art: roles read from the structure ----------------
 

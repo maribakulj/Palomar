@@ -82,18 +82,25 @@
 (def ^:private dc-mutations
   {:drop-value     #(str/replace-first % #"<dc:title>[^<]*</dc:title>" "")
    :swap-roles     #(swap % "dc:creator" "dc:subject")
-   :invented-value #(str/replace-first % "</metadata>" "<dc:creator>Invented, Person</dc:creator></metadata>")})
+   :invented-value #(str/replace-first % "</metadata>" "<dc:creator>Invented, Person</dc:creator></metadata>")
+   ;; a role changed, or a value written in a second role besides its own
+   ;; (remediation 2026-12-17, B1): the string stays, the role does not
+   :role-changed    #(str/replace % "dc:creator>" "dc:contributor>")
+   :role-duplicated #(str/replace-first % "</metadata>" "<dc:subject>Hugo, Victor</dc:subject></metadata>")})
 
 (def ^:private mods-mutations
   {:drop-value     #(str/replace-first % #"<note>[^<]*</note>" "")
    :swap-roles     #(str/replace-first % #"<name><namePart>([^<]*)</namePart></name>"
                                        "<subject><name><namePart>$1</namePart></name></subject>")
-   :invented-value #(str/replace-first % "</mods>" "<name><namePart>Invented, Person</namePart></name></mods>")})
+   :invented-value #(str/replace-first % "</mods>" "<name><namePart>Invented, Person</namePart></name></mods>")
+   :role-duplicated #(str/replace-first % "</mods>" "<subject><name><namePart>Hugo, Victor</namePart></name></subject></mods>")})
 
 (def ^:private marc-mutations
   {:drop-value     #(str/replace-first % #"<datafield tag=\"500\"[^\n]*</datafield>" "")
    :swap-roles     #(str/replace-first % "tag=\"100\" ind1=\" \" ind2=\" \"" "tag=\"600\" ind1=\" \" ind2=\"4\"")
-   :invented-value #(str/replace-first % "</record>" "<datafield tag=\"700\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Invented, Person</subfield></datafield></record>")})
+   :invented-value #(str/replace-first % "</record>" "<datafield tag=\"700\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Invented, Person</subfield></datafield></record>")
+   :role-changed    #(str/replace % "tag=\"100\"" "tag=\"700\"")
+   :role-duplicated #(str/replace-first % "</record>" "<datafield tag=\"600\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Hugo, Victor</subfield></datafield></record>")})
 
 (defn- on-object
   "Apply `f` to the HumanMadeObject document of a Linked Art output (one JSON
