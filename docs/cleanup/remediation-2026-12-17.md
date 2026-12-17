@@ -50,10 +50,10 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
 | A0 | Suite complète à `41ca536`, analyse de pertinence, ce plan | Suite relancée, résultat consigné ; analyse et plan versionnés | ✅ | 1 446 tests, 33 777 assertions, 0 échec |
-| A1 | **Moissonneur** `dev/campaign/harvest.py` | Corpus réels dans `target/corpora/`, avec manifeste : BnF SRU (INTERMARC biblio et autorités, UNIMARC), LoC SRU (MARC21, MODS), DNB SRU (MARC21), HAL OAI-PMH (DC), Städel, museum-digital et YCBA OAI-PMH (LIDO), manifestes IIIF (Bodleian, Wellcome, Stanford, Cookbook), EAD et EAC-CPF si une source ouverte répond. Cible : ≥ 20 000 notices au total | ⬜ | |
-| A2 | **Campagne** `dev/campaign/run.clj` | Pour chaque corpus et chaque cible acceptée : conversion, audit, verdict, rétention, temps, exceptions, une ligne EDN par notice ; équivalence batch/stream pour MARC et LIDO | ⬜ | |
-| A3 | **Oracle indépendant** `dev/campaign/oracle.py` | Rétention des éléments cœur par couple source → cible, lue sans Palomar ; matrice de désaccord audit / oracle | ⬜ | |
-| A4 | **Banc de mutations systématique** | Les mutations de `mutations.clj` étendues en opérateurs par famille de cible (rôle, duplication, champ, date, langue, nœud), appliqués aux corpus réels ; score de mutation par cible | ⬜ | |
+| A1 | **Moissonneur** `dev/campaign/harvest.py` | Corpus réels dans `target/corpora/`, avec manifeste : BnF SRU (INTERMARC biblio et autorités, UNIMARC), LoC SRU (MARC21, MODS), DNB SRU (MARC21), HAL OAI-PMH (DC), Städel, museum-digital et YCBA OAI-PMH (LIDO), manifestes IIIF (Bodleian, Wellcome, Stanford, Cookbook), EAD et EAC-CPF si une source ouverte répond. Cible : ≥ 20 000 notices au total | ✅ | `dev/campaign/harvest.py` ; ≈ 25 000 notices de 11 sources (BnF, LoC, DNB, HAL, Städel, museum-digital, YCBA, IIIF). EAD et EAC-CPF : aucune source ouverte joignable (Archives Hub, BnF Archives et manuscrits, Calames répondent 403 ou ne répondent pas) |
+| A2 | **Campagne** `dev/campaign/run.clj` | Pour chaque corpus et chaque cible acceptée : conversion, audit, verdict, rétention, temps, exceptions, une ligne EDN par notice ; équivalence batch/stream pour MARC et LIDO | ✅ | `dev/campaign/run.clj` ; la base est rejouée depuis un worktree figé à `41ca536`, pour que les corrections ne contaminent pas l'« avant ». Équivalence batch/stream reportée à A5 |
+| A3 | **Oracle indépendant** `dev/campaign/oracle.py` | Rétention des éléments cœur par couple source → cible, lue sans Palomar ; matrice de désaccord audit / oracle | ✅ | `dev/campaign/oracle.py` (lxml, rdflib) |
+| A4 | **Banc de mutations systématique** | Les mutations de `mutations.clj` étendues en opérateurs par famille de cible (rôle, duplication, champ, date, langue, nœud), appliqués aux corpus réels ; score de mutation par cible | ✅ | `dev/campaign/mutate.clj` : 27 opérateurs sur 6 cibles |
 | A5 | **Rapport de campagne** `docs/eval/campaign-2026-12.md` | Chiffres de A2–A4, défauts classés (plantage, perte silencieuse, faux positif, faux négatif, coût), liste des candidats de la phase D | ⬜ | |
 | A✓ | Porte de phase A | Suite complète verte | ⬜ | |
 
@@ -61,7 +61,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
-| B1 | Ré-import DC, MODS, MARC : comparaison `[champ, rôle, valeur]` et invention par rôle (décision 2) | Les mutations DC, MARC21 et MODS du §3.3 rouges puis signalées ; test de mutation étendu | ⬜ | |
+| B1 | Ré-import DC, MODS, MARC : comparaison `[champ, rôle, valeur]` et invention par rôle (décision 2) | Les mutations DC, MARC21 et MODS du §3.3 rouges puis signalées ; test de mutation étendu | ✅ | `c8b0a41`, fait avant A5 car déjà reproduit par A4. A trouvé un vrai défaut : un co-créateur écrit en 700 MARC21 revient contributeur ; la perte est maintenant déclarée |
 | B2 | Linked Art : intervalles de temps (début, fin) et distinction nom / note ; duplication dans un mauvais rôle | Les trois mutations Linked Art signalées | ⬜ | |
 | B3 | IIIF : comparaison par champ (`label`, `summary`, paires `metadata`, `requiredStatement`) | Les deux mutations IIIF signalées | ⬜ | |
 | B4 | L'audit juge la sortie publiée (décision 5) | Un audit avec `--base-iri` et sans propositions juge ce que `convert` écrit ; test | ⬜ | |
