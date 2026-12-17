@@ -46,6 +46,14 @@
    :rule.events/manifestation-creation
    {:transcribes #{:lrmoo/R24_created :crm/P4_has_time-span :crm/P7_took_place_at :crm/P14_carried_out_by}}
 
+   :rule.creation/creation
+   {:transcribes #{:crm/P14_carried_out_by}
+    :infers
+    {:lrmoo/R16_created
+     "the record's creators created the Work its Expression realises: the record names who made what it carries, not which Work that is"
+     :lrmoo/R17_created
+     "the record's creators created the Expression its Manifestation embodies, when no Work is known"}}
+
    ;; the LRMoo floor proposes its WEMI links, it states none
    :rule.lrmoo/project
    {}

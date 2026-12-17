@@ -49,7 +49,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0033](./0033-loss-taxonomy-and-relation-fidelity.md) | Loss aspects, a projection edge, and relation fidelity | Accepted (extended by 0065) |
 | [0034](./0034-library-api-and-edn-ir.md) | A stable library API and the pivot as an EDN file | Accepted (IR version 2 by 0066; `carry-decisions` added by 0067) |
 | [0035](./0035-construct-templates.md) | Graph templates in the rule language: construct, mint, optional, not | Accepted |
-| [0036](./0036-publication-events.md) | Publication and production events | Accepted |
+| [0036](./0036-publication-events.md) | Publication and production events | Accepted (the creation of what a record carries added by 0069) |
 | [0037](./0037-oai-pmh-and-dcmi-terms.md) | OAI-PMH responses and DCMI Terms | Accepted |
 | [0038](./0038-authority-files.md) | Authority files as reconciliation pools | Accepted |
 | [0039](./0039-archival-description.md) | Archival description: EAD units and EAC-CPF authorities | Accepted (amended by 0044) |
@@ -59,7 +59,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0043](./0043-occurrences-and-node-fidelity.md) | Occurrences are kept, deletions reported, values checked on their node | Accepted |
 | [0044](./0044-archives-toward-ric-o.md) | Archives project to RiC-O, not to WEMI; EAD ids come from the source | Accepted (direction) |
 | [0045](./0045-ric-o-projection.md) | The archival view is RiC-O | Accepted |
-| [0046](./0046-an-identified-agent-names-its-occurrence.md) | An identified agent names the occurrence it identifies | Accepted |
+| [0046](./0046-an-identified-agent-names-its-occurrence.md) | An identified agent names the occurrence it identifies | Accepted (honoured in the RDF view by 0069) |
 | [0047](./0047-durable-archival-ids.md) | An archival id moves only when the source gives no better | Accepted |
 | [0048](./0048-a-manifest-independent-of-what-is-loaded.md) | A manifest names the source tree and the runtime, not what is loaded | Accepted |
 | [0049](./0049-a-target-says-what-it-can-describe.md) | A target says what it can describe | Accepted |
@@ -82,6 +82,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0066](./0066-entity-ids-scheme-2.md) | Entity ids, scheme 2: 128 bits, a kept key, a map between schemes | Accepted |
 | [0067](./0067-decisions-survive-a-reimport.md) | A curation decision survives a re-import: it is carried by the claim's fingerprint | Accepted |
 | [0068](./0068-retention-and-the-causes-of-loss.md) | The audit measures retention and names the cause of each loss | Accepted |
+| [0069](./0069-the-creator-is-the-actor-of-a-creation.md) | The creator is the actor of the creation of what the record carries | Accepted |
 
 ## Template
 

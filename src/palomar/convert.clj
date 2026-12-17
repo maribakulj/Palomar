@@ -20,6 +20,7 @@
             [palomar.plugins.eac :as eac]
             [palomar.plugins.ead :as ead]
             [palomar.plugins.lido :as lido]
+            [palomar.plugins.creation :as creation]
             [palomar.plugins.events :as events]
             [palomar.plugins.oai :as oai]
             [palomar.identity :as identity]
@@ -58,13 +59,15 @@
    then mints its authority-identified agent; INTERMARC-NG is already an entity-
    relation graph, so its importer builds the WEMI view and the projection is
    `identity` (ADR 0019); the floor spokes take `project`. The MARC family then
-   adds its publication and production events (`events/add-events`, ADR 0036).
+   adds its publication and production events (`events/add-events`, ADR 0036)
+   and the creation of what each record carries (`creation/add-creation`,
+   ADR 0069).
    Every spoke normalises to `:canon/*` first (in `to-wemi`)."
-  {:intermarc    (comp events/add-events wemi/with-identified-agent wemi/derive-wemi)
+  {:intermarc    (comp creation/add-creation events/add-events wemi/with-identified-agent wemi/derive-wemi)
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
-   :unimarc      (comp events/add-events project/project)
+   :unimarc      (comp creation/add-creation events/add-events project/project)
    :dc           project/project
-   :marc21       (comp events/add-events project/project)
+   :marc21       (comp creation/add-creation events/add-events project/project)
    :mods         project/project
    :iiif         project/project
    :ead          ead/project

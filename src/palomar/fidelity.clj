@@ -672,6 +672,39 @@
                                      (not (label-reported? losses subjects v)))]
                       (as-map [role v])))}))
 
+(def ^:private creation-classes
+  "The classes of the events an agent is written as the actor of: LRMoo's F27,
+   F28 and F30, or the CRM classes a pure-CRM view writes for them."
+  #{(export/term-iri :lrmoo/F27_Work_Creation) (export/term-iri :lrmoo/F28_Expression_Creation)
+    (export/term-iri :lrmoo/F30_Manifestation_Creation)
+    (str crm/crm-base "E65_Creation") (str crm/crm-base "E12_Production")})
+
+(defn- bare
+  "A name as an output writes it: without the ISBD punctuation that ends a
+   transcribed heading (`Breton, André,`), compared whitespace-insensitively."
+  [s]
+  (norm (str/replace (str/replace (str s) #"[\[\]]" "") #"[\s:;,/=]+$" "")))
+
+(defn- creation-actor-names
+  "The names (`bare`) of the actors of the creations and publications an RDF
+   output states, from its triples `facts` (`[s p term]`): `c —P14→ a`, `c`
+   typed one (`creation-classes`), `a —P1→ n —P190→ \"name\"`. An agent so
+   named is written as an event's actor; which event is not checked."
+  [facts]
+  (let [p14   (str crm/crm-base "P14_carried_out_by")
+        made  (into #{} (keep (fn [[s p [k o]]] (when (and (= export/rdf-type p) (= :iri k) (creation-classes o)) s))) facts)
+        acts  (into #{} (keep (fn [[s p [k o]]] (when (and (= p14 p) (= :iri k) (made s)) o))) facts)
+        apps  (into {} (keep (fn [[s p [k o]]] (when (and (acts s) (= export/identified-by p) (= :iri k)) [o s]))) facts)]
+    (into #{} (keep (fn [[s p [k o]]] (when (and (apps s) (= export/symbolic-content p) (= :lit k)) (bare o)))) facts)))
+
+(defn- heads?
+  "True when `v` is one of `names`, or the entry element of one (`Verne` of
+   `Verne, Jules`): a floor that keeps a heading's `$a` only holds the entry
+   element of the name the occurrence gives (ADR 0069)."
+  [names v]
+  (boolean (or (contains? names v)
+               (some #(or (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) names))))
+
 (def ^:private no-causes
   "The declared-loss tally with every cause at zero (ADR 0068)."
   {:inexpressible 0 :unimplemented 0 :unclassified 0})
@@ -735,10 +768,15 @@
           facts   (when (and rdf? (not (str/blank? output)))
                     (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) ((relation-parsers to) output)))
           view-iri (iri-of record)
-          here?   (fn [{:keys [subject value] :as a}]
+           ;; an agent is written as the actor of a creation or a publication
+           ;; (an F27, F28 or F30, or the CRM class it is written as): its name
+           ;; on the actor's appellation, without its ISBD punctuation (ADR 0069)
+          makers  (when facts (creation-actor-names facts))
+          here?   (fn [{:keys [subject predicate value] :as a}]
                     (if-let [alts (seq (forms view-iri a))]
                       (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
-                      (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))))
+                      (or (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))
+                          (and (= :canon/agent predicate) (string? value) (heads? makers (bare value))))))
           all     (concat loss losses)
            ;; a value of an event is looked for where the export wrote that
            ;; event, when it says where (`convert/scopes-of`): the production's

@@ -66,14 +66,14 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 | B3 | IIIF : comparaison par champ (`label`, `summary`, paires `metadata`, `requiredStatement`) | Les deux mutations IIIF signalées | ✅ | `d17c01f` : la sortie IIIF est relue par le lecteur IIIF, comme DC |
 | B4 | L'audit juge la sortie publiée (décision 5) | Un audit avec `--base-iri` et sans propositions juge ce que `convert` écrit ; test | ✅ | `fidelity-test/the-audit-judges-the-published-output` ; CLI `audit --with-proposals --base-iri` ; la bibliothèque garde `{:with-proposals? true}` par défaut |
 | B5 | Rétention et classes de pertes déclarées (décision 3), ADR 0068 | Rapport d'audit avec rétention et `:inexpressible` / `:unimplemented` ; texte du verdict ; garanties | ✅ | `fidelity-test/the-audit-measures-retention-and-the-causes-of-loss`, ADR 0068. Bovary → Turtle : rétention 11,9 %, 1 286 pertes `:unimplemented`, « faithful as declared … but agent, date, title ». Restent 59 pertes non classées (LIDO → Linked Art) |
-| B✓ | Porte de phase B | Score de mutation de A4 recalculé ; suite complète verte | ⬜ | |
+| B✓ | Porte de phase B | Score de mutation de A4 recalculé ; suite complète verte | ✅ | Suite : 1 448 tests, 0 échec après correction de la convention de docstrings. Mutations sur 150 notices réelles, base → après B : loc-marc21 DC 378→545/635, MARC21 364→679/680, MODS 413→548/696 ; HAL DC 450→749/899 ; Linked Art et N-Triples inchangés (39/408, 139/600 ; 391/407, 450/450). Total comparable 2 624→3 540/4 775 (55 %→74 %). Restent manqués : DC creator→contributor (une perte sans valeur l'excuse), Linked Art `maker-also-about`/`drop-one-type`, MODS `title-to-alternative` (le lecteur prend l'alternatif pour le titre propre) : candidats D |
 
 ### Phase C — Ne plus perdre l'auteur
 
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
-| C1 | Création d'Œuvre et agents nommés dans la vue LRMoo (décision 4), ADR 0069 | MARC21, UNIMARC et INTERMARC → RDF : le créateur nommé est dans le graphe ; la perte « not expressible » disparaît pour lui ; oracle de A3 recalculé | ⬜ | |
-| C✓ | Porte de phase C | Suite complète verte | ⬜ | |
+| C1 | Création d'Œuvre et agents nommés dans la vue LRMoo (décision 4), ADR 0069 | MARC21, UNIMARC et INTERMARC → RDF : le créateur nommé est dans le graphe ; la perte « not expressible » disparaît pour lui ; oracle de A3 recalculé | ✅ | `palomar.plugins.creation`, ADR 0069, `events-test/the-creator-carries-out-the-creation-of-what-the-record-carries`. Acteur : la Personne ISNI nommée, sinon l'agent local de l'occurrence (ADR 0063). Statut du lien WEMI prolongé : affirmé pour INTERMARC à Œuvre identifiée, proposé pour MARC21/UNIMARC. Fixtures → Turtle : Bovary 30→2 créateurs déclarés perdus (faits seuls) ; UNIMARC Verne 77→36 avec propositions (restent des contributeurs) |
+| C✓ | Porte de phase C | Suite complète verte | ✅ | 1 449 tests, 33 850 assertions, 0 échec |
 
 ### Phase D — Défauts reproduits par la campagne (au plus dix)
 

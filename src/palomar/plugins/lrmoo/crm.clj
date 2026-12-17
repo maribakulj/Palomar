@@ -34,17 +34,22 @@
   "The LRMoo event classes (ADR 0036) -> their CIDOC-CRM super-class (verified
    vs LRMoo_v1.0.owl). Kept apart from `class-superclass`, which `crm-import`
    reads back to recover WEMI classes."
-  {:lrmoo/F30_Manifestation_Creation "E12_Production"})
+  {:lrmoo/F27_Work_Creation          "E65_Creation"
+   :lrmoo/F28_Expression_Creation    "E12_Production"
+   :lrmoo/F30_Manifestation_Creation "E12_Production"})
 
 (def also-typed
   "The further CRM classes a class of `event-superclass` falls under, which a
    pure-CRM type must also state for its properties' domains: F30 is an E65
    Creation as well as an E12 Production (the domain of P94)."
-  {:lrmoo/F30_Manifestation_Creation ["E65_Creation"]})
+  {:lrmoo/F28_Expression_Creation    ["E65_Creation"]
+   :lrmoo/F30_Manifestation_Creation ["E65_Creation"]})
 
 (def event-superproperty
   "The LRMoo event properties (ADR 0036) -> their CIDOC-CRM super-property."
-  {:lrmoo/R24_created "P94_has_created"})
+  {:lrmoo/R16_created "P94_has_created"
+   :lrmoo/R17_created "P94_has_created"
+   :lrmoo/R24_created "P94_has_created"})
 
 (def replaced-classes
   "Every LRMoo class the pure-CRM serialisation writes as its CRM super-class."
@@ -178,7 +183,8 @@
    recover it), and each WEMI relation's generalisation to a generic CRM property
    (`:coerced`)."
   [record]
-  (let [generic  (for [kind [:lrmoo/F1_Work :lrmoo/F5_Item :lrmoo/F30_Manifestation_Creation]
+  (let [generic  (for [kind [:lrmoo/F1_Work :lrmoo/F5_Item :lrmoo/F27_Work_Creation
+                             :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation]
                        :when (has-kind? record kind)]
                    (dx/loss {:category     :under-specified
                              :subject      (:id record)

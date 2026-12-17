@@ -133,7 +133,9 @@
    CIDOC-CRM class (so agents `E21_Person`, subjects `E55_Type`/`E53_Place`, … are
    typed, not just F1–F5)."
   [k]
-  (or (lrmoo/entity-kind? k) (= :lrmoo/F30_Manifestation_Creation k) (crm-term? k)
+  (or (lrmoo/entity-kind? k)
+      (contains? #{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation} k)
+      (crm-term? k)
       (and (keyword? k) (= "rico" (namespace k)))))
 
 (def appellation-class
@@ -435,14 +437,46 @@
   ([record] (->jsonld record {}))
   ([record opts] (or (render-jsonld (triples record opts)) "")))
 
+(def ^:private event-kinds
+  "The events the view writes an agent as the actor of (`P14_carried_out_by`):
+   the creation of a Work or an Expression (ADR 0069), the publication or
+   production of a Manifestation (ADR 0036)."
+  #{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation})
+
+(defn- bare-name
+  "A heading without the ISBD punctuation that ends it, as an event's actor is
+   named (`Breton, André,` → `Breton, André`)."
+  [s]
+  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") str/trim))
+
+(defn- written-actors
+  "The names of the actors `record`'s events are carried out by: an agent so
+   named is written, in its role, by the view."
+  [record]
+  (let [kinds  (into {} (map (juxt :id :kind)) (:entities record))
+        as     (:assertions record)
+        actors (into #{} (keep #(when (and (= :crm/P14_carried_out_by (:predicate %)) (event-kinds (kinds (:subject %))))
+                                  (get-in % [:value :value/target])))
+                     as)]
+    (into #{} (keep #(when (and (actors (:subject %)) (= :crm/P190_has_symbolic_content (:predicate %)) (string? (:value %)))
+                       (bare-name (:value %))))
+          as)))
+
 (defn export-losses
   "Export-edge loss (ADR 0015): this exporter serialises only the `:lrmoo/*`
    view, so every other predicate the record carries (native `:intermarc/*`,
    canonical, …) is *dropped* from the N-Triples target. One `:loss/dropped`
-   diagnostic per distinct dropped predicate per subject, `:edge :export`."
+   diagnostic per distinct dropped predicate per subject, `:edge :export`,
+   but an agent the view writes as an event's actor (`written-actors`) is
+   not lost."
   [record]
   (->> (:assertions record)
        (remove #(viewable-predicate? (:predicate %)))
+       (remove (let [written (written-actors record)
+                     ;; a floor keeping a heading's $a holds the entry element
+                     ;; of the name written (`Verne` of `Verne, Jules`)
+                     heads?  (fn [v] (some #(or (= v %) (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) written))]
+                 #(and (= :canon/agent (:predicate %)) (string? (:value %)) (heads? (bare-name (:value %))))))
        (map (juxt :subject :predicate))
        distinct
        (mapv (fn [[subject pred]]

@@ -577,6 +577,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The RDF views name the author** (ADR 0069, remediation 2026-12-17, C1).
+  A record's creators were left out of the LRMoo and CRM graphs and declared
+  "not expressible", which LRMoo is not: thirty INTERMARC *Madame Bovary*
+  records to Turtle wrote no "Flaubert" and 29 nameless ISNI Persons. The
+  MARC family now writes an F27 Work Creation of the Work (or an F28
+  Expression Creation) carried out by each creator, the ISNI Person named
+  when the source identifies it, as sure as the WEMI links it extends:
+  stated for INTERMARC with an identified Work, proposed for MARC21 and
+  UNIMARC. Bovary to Turtle declares 2 creators lost instead of 30.
 - **The fidelity audit measures retention and names the cause of each loss**
   (ADR 0068, remediation 2026-12-17, B5). `faithful` said nothing was lost
   unreported; it did not say anything was kept: thirty INTERMARC records of
