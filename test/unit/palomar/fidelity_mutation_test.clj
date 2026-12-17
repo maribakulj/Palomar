@@ -128,7 +128,28 @@
                                                   (update "classified_as" (comp vec rest))
                                                   (assoc "represents" [(first (get d "classified_as"))]))))
    :invented-value      #(on-object % (fn [d] (update-in d ["produced_by" "carried_out_by"] conj
-                                                         {"type" "Person" "_label" "Invented, Person"})))})
+                                                         {"type" "Person" "_label" "Invented, Person"})))
+   ;; remediation 2026-12-17, B2: a value written in a second role besides its
+   ;; own, a production's dates swapped, the title written as a statement
+   :role-duplicated     #(on-object % (fn [d] (update d "classified_as" conj
+                                                     {"type" "Type" "_label" "Maes, Nicolaes"})))
+   :dates-swapped       #(swap % "begin_of_the_begin" "end_of_the_end")
+   :name-to-statement   #(on-object % (fn [d] (-> d
+                                                  (assoc "referred_to_by" (vec (concat (get d "referred_to_by")
+                                                                                       (filter (fn [n] (= "Name" (get n "type"))) (get d "identified_by")))))
+                                                  (update "identified_by" (fn [ns] (vec (remove (fn [n] (= "Name" (get n "type"))) ns)))))))})
+
+(def ^:private manifest
+  "A IIIF manifest with a label, a summary and metadata (the IIIF Cookbook's
+   book): the record the IIIF mutations are made on."
+  (delay (first (:records (convert/to-wemi :iiif {} (slurp "test/fixtures/documentary/iiif/manifest_book_simple.json"))))))
+
+(def ^:private iiif-mutations
+  "Mutations of a IIIF manifest (remediation 2026-12-17, B3): a field's value
+   moved to another field, the strings all kept."
+  {:label-summary-swapped #(swap % "\"label\"" "\"summary\"")
+   :label-to-metadata     #(str/replace-first % #"\"label\":(\{[^}]*\})"
+                                              "\"metadata\":[{\"label\":{\"none\":[\"x\"]},\"value\":$1}]")})
 
 (def ^:private cases
   "target → {mutation → output transform}, each on the book record."
@@ -141,12 +162,13 @@
    :dc       dc-mutations
    :mods     mods-mutations
    :marc21   marc-mutations
-   :linked-art linked-art-mutations})
+   :linked-art linked-art-mutations
+   :iiif     iiif-mutations})
 
 (defn- record-for
   "The record a target's mutations are made on."
   [to]
-  (if (= :linked-art to) @painting @book))
+  (case to :linked-art @painting :iiif @manifest @book))
 
 (def ^:private expected-red
   "The pairs the audit does not see. It is empty: the audit sees every

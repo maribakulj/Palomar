@@ -45,7 +45,7 @@
         (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))
 
 (deftest an-honest-xml-export-keeps-every-role
-  (testing "B4: DC, MODS and MARC21 outputs are re-imported; each canonical fact the
+  (testing "B4: DC, MODS, MARC21 and IIIF outputs are re-imported; each canonical fact the
             output writes comes back under its own field, and nothing comes back
             that the record never said"
     (doseq [from (keys fixtures)
@@ -55,7 +55,8 @@
         (if (= [:intermarc-ng :marc21] [from to])
           ;; its MARC21 output has no 001, which the MARC21 reader requires
           (is (:unchecked roles) (str from " -> " to))
-          (do (is (pos? (:checked roles)) (str from " -> " to ": no role checked"))
+          (do (when-not (and (= :iiif to) (not= :iiif from))   ; no canvas, no manifest written
+                (is (pos? (:checked roles)) (str from " -> " to ": no role checked")))
               (is (empty? (:unaccounted roles)) (str from " -> " to ": misplaced " (pr-str (take 3 (:unaccounted roles))) " invented " (pr-str (take 3 invented))))
               (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))))
 

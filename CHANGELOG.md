@@ -577,6 +577,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The fidelity audit reads Linked Art and IIIF by role** (remediation
+  2026-12-17, B2, B3). Linked Art: a label in a role the record does not give
+  it is invented even when the record states it elsewhere (a maker written
+  as a type), and the object's names, statements and the production's begin
+  and end years are compared; before, a title written as a note and swapped
+  production dates passed (0 of 59 on real Städel records). IIIF: the output
+  is read back by the IIIF reader and compared like DC, so a label written
+  as a summary no longer passes as faithful.
+
 - **The fidelity audit sees roles** (remediation 2026-12-17, B1). The
   re-import check of DC, MODS and MARC21 compared `[field value]`, so an
   author, a contributor and an illustrator, all `:canon/agent`, were one

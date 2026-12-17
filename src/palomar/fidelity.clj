@@ -29,7 +29,7 @@
    title, so no string check sees it; this one does. The relations are reported
    apart, under `:relations`, with the same three classes.
 
-   A string found in a DC, MODS or MARC21 output does not say under which
+   A string found in a DC, MODS, MARC21 or IIIF output does not say under which
    field it was written: an author written as a subject keeps its string. For
    these targets (`reimport-targets`) the output is read back by Palomar's own
    reader for the format and its canonical facts compared, field by field,
@@ -384,12 +384,12 @@
                    :when (and l v)]
                [s [(norm l) (norm v)]]))))
 
-;; --- re-import: DC, MODS, MARC21 ------------------------------
+;; --- re-import: DC, MODS, MARC21, IIIF ------------------------
 
 (def ^:private reimport-opts
   "The XML targets whose output the audit re-imports with Palomar's own reader
    for that format, with the options it is read with."
-  {:dc {:record-id :fidelity/reimport} :mods {} :marc21 {}})
+  {:dc {:record-id :fidelity/reimport} :mods {} :marc21 {} :iiif {}})
 
 (defn reimport-targets
   "The targets whose output the audit re-imports to check each value's role."
@@ -464,7 +464,7 @@
                       :when (and v (not (str/blank? v))
                                  ;; the target format's own fields (not the
                                  ;; WEMI view the re-import derives from them)
-                                 (contains? #{"dc" "mods" "marc21"} (namespace predicate))
+                                 (contains? #{"dc" "mods" "marc21" "iiif"} (namespace predicate))
                                  (not (identity-natives predicate))
                                  (not (lifted? predicate v))
                                  (not (contains? own [predicate v])))]
@@ -534,6 +534,13 @@
   [x]
   (keep #(when (map? %) (get % "_label")) (if (map? x) [x] x)))
 
+(defn- date-key
+  "The year a date value starts with (`\"1668\"`, `\"1668-01-01T00:00:00Z\"`,
+   `\"-0500\"`), leading zeros dropped, so a time-span's ends compare by year."
+  [v]
+  (when-let [[_ sign digits] (re-find #"^\s*(-?)0*(\d{1,4})(?!\d)" (str v))]
+    (str sign digits)))
+
 (defn- linked-art-roles
   "What a Linked Art `output` (one JSON document per line) says of its museum
    object, role by role, read from the structure alone: `{role #{label …}}`,
@@ -553,8 +560,18 @@
                :custodian      (la-labels (get hmo "current_custodian"))
                :owner          (la-labels (get hmo "current_owner"))
                :represents     (mapcat #(la-labels (get % "represents")) vis)
-               :about          (mapcat #(la-labels (get % "about")) vis)}]
-    (if hmo (update-vals roles #(into #{} (map norm) %)) {})))
+               :about          (mapcat #(la-labels (get % "about")) vis)
+               ;; the object's names, and what is said of it
+               :name           (keep #(when (= "Name" (get % "type")) (get % "content")) (get hmo "identified_by"))
+               :statement      (keep #(get % "content") (get hmo "referred_to_by"))
+               ;; the production's time-span, its two ends apart
+               :begin          (keep #(get-in % ["timespan" "begin_of_the_begin"]) prods)
+               :end            (keep #(get-in % ["timespan" "end_of_the_end"]) prods)}]
+    (if hmo
+      (-> (update-vals roles #(into #{} (map norm) %))
+          (update :begin #(into #{} (keep date-key) %))
+          (update :end #(into #{} (keep date-key) %)))
+      {})))
 
 (def ^:private la-role-paths
   "Each Linked Art role as a path of CIDOC-CRM properties from the object to a
@@ -570,8 +587,10 @@
 
 (defn- record-roles
   "The labels `record` gives its museum object, role by role (`la-role-paths`),
-   from its in-force and pending assertions: `{role #{label …}}`. The object is
-   the subject a production or a material is stated of."
+   from its in-force and pending assertions: `{role #{label …}}`, with its
+   names (`:name`), what is said of it (`:statement`) and the years its
+   production begins and ends (`:begin`, `:end`). The object is the subject a
+   production or a material is stated of."
   [record]
   (let [as      (remove model/out-of-force? (:assertions record))
         out     (group-by (juxt :subject :predicate) as)
@@ -581,11 +600,16 @@
                                           :crm/P65_shows_visual_item :crm/P50_has_current_keeper}
                                         (:predicate %))
                                    (:subject %)))
-                      as)]
-    (into {}
+                      as)
+        strings (fn [s p] (keep #(when (string? (:value %)) (:value %)) (out [s p])))
+        reach   (fn [path] (reduce (fn [nodes p] (mapcat #(targets % p) nodes)) objects path))
+        spans   (reach [:crm/P108i_was_produced_by :crm/P4_has_time-span])]
+    (into {:name      (into #{} (comp (mapcat label)) objects)
+           :statement (into #{} (comp (mapcat #(strings % :crm/P3_has_note)) (map norm)) objects)
+           :begin     (into #{} (comp (mapcat #(strings % :crm/P82a_begin_of_the_begin)) (keep date-key)) spans)
+           :end       (into #{} (comp (mapcat #(strings % :crm/P82b_end_of_the_end)) (keep date-key)) spans)}
           (for [[role path] la-role-paths]
-            [role (into #{} (mapcat label)
-                        (reduce (fn [nodes p] (mapcat #(targets % p) nodes)) objects path))]))))
+            [role (into #{} (mapcat label) (reach path))]))))
 
 (defn- label-reported?
   "True when a loss in `losses`, about one of `subjects`, names `label`: as
@@ -610,7 +634,10 @@
         want     (record-roles record)
         stated   (into #{} (keep #(when (string? (:value %)) (norm (:value %)))) (:assertions record))
         subjects (into #{(:id record)} (map :subject) (:assertions record))
-        checked  (for [[role vs] (sort want) v (sort vs) :when (contains? seen v)] [role v])
+        dated?   (or (seq (:begin got)) (seq (:end got)))
+        checked  (for [[role vs] (sort want) v (sort vs)
+                       :when (if (#{:begin :end} role) dated? (contains? seen v))]
+                   [role v])
         klass    (group-by (fn [[role v]]
                              (cond (contains? (get got role) v)                                     :present
                                    (label-reported? losses subjects v)                                :reported
@@ -621,7 +648,19 @@
                 :present     (count (:present klass))
                 :reported    (count (:reported klass))
                 :unaccounted (mapv as-map (:unaccounted klass))}
-     :invented (vec (for [[role vs] (sort got) v (sort vs) :when (not (contains? stated v))] (as-map [role v])))}))
+     ;; a label in a role the record does not give it: invented there, even
+     ;; when the record states it in another role (a maker also written as a
+     ;; type), unless a loss names it
+     :invented (vec (for [[role vs] (sort got) v (sort vs)
+                          :when (and (not (contains? (get want role) v))
+                                     ;; Linked Art gathers every note (provenance,
+                                     ;; rights, credit, inscriptions) as a statement:
+                                     ;; one is invented only when the record never
+                                     ;; says it, or says it as the object's name
+                                     (or (not= :statement role) (not (contains? stated v))
+                                         (contains? (:name want) v))
+                                     (not (label-reported? losses subjects v)))]
+                      (as-map [role v])))}))
 
 (defn audit-record
   "Audit one WEMI `record` exported to `to`, against the loss diagnostics it
