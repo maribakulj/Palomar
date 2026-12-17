@@ -1,0 +1,94 @@
+# Plan de traitement — revue du 2026-12-17
+
+- **Base** : [`audit-2026-12-17-analysis.md`](./audit-2026-12-17-analysis.md), l'analyse de pertinence de la revue du 17 décembre à la révision `41ca536`.
+- **Branche** : `claude/beautiful-cori-aephlp`
+- **Statut** : en cours.
+- **Langue** : ce plan est en français ; code, docstrings, ADR et messages de commit restent en anglais, selon la convention du dépôt.
+
+## Objectif
+
+Faire de l'audit de fidélité un instrument dont la fiabilité est **mesurée**, et non affirmée, sur des données réelles à grande échelle. À la fin du plan, trois choses sont établies par l'exécution :
+
+1. **La rétention réelle** de chaque couple source → cible sur des milliers de notices de plusieurs institutions, et le comportement du moteur (erreurs, temps, mémoire) sur ces corpus.
+2. **La sensibilité de l'audit** : un score de mutation par cible, où chaque mutation sémantique (rôle, champ, date, langue) doit être signalée, et l'accord entre l'audit et un oracle indépendant de Palomar.
+3. **L'honnêteté des pertes** : une perte déclarée dit si la cible ne peut pas l'exprimer ou si Palomar ne l'implémente pas ; l'auteur d'une Œuvre n'est plus perdu dans les cibles RDF.
+
+## Règles de travail (pour chaque itération de la boucle)
+
+1. **Reprendre ici.** Lire ce fichier, prendre la **première ligne ⬜** du tableau, la passer en 🔄.
+2. **Mesurer avant de corriger.** Une correction de la phase B, C ou D n'existe que si une mesure (banc de mutations, campagne, oracle) l'a reproduite. Le test qui la prouve arrive dans le même diff que le correctif et a été vu **rouge**.
+3. **Porte de qualité, à chaque commit** : `clj-kondo --lint src test` à 0 erreur et 0 avertissement ; `cljfmt check src test` propre ; les namespaces de test touchés au vert.
+4. **Porte de phase** : la suite complète `clojure -M:sandbox:test` verte.
+5. **Un item = un commit** (parfois deux), poussé sur la branche ; le hachage est reporté dans le tableau.
+6. **ADR** : jamais de modification silencieuse d'un ADR accepté ; un nouvel ADR (`Amends`/`Supersedes`) et l'index `docs/adr/README.md`.
+7. **Garanties** : toute garantie nouvelle ou modifiée donne une ligne dans `docs/guarantees.md` reliée à ses tests, et une entrée dans `CHANGELOG.md`.
+8. **Données** : les corpus moissonnés vont dans `target/corpora/` (non versionné), chacun avec son manifeste (URL, date, licence, nombre, SHA-256). Seuls de courts extraits sous licence ouverte compatible (Licence Ouverte, CC0, domaine public) deviennent des fixtures, avec leur provenance dans un README. Requêtes polies : une à la fois par hôte, une pause entre deux, un User-Agent générique.
+9. **Plafond** : la phase D ouvre **au plus dix** corrections. Ce qui dépasse est consigné comme limite connue dans le rapport de campagne, pas corrigé.
+10. **Ne pas faire** : ouvrir une PR ; forcer un push ; changer un moteur ou un modèle par défaut ; ajouter une dépendance au **moteur** (une dépendance de test ou un script `dev/` est permis) ; ajouter un format ou une fonctionnalité ; réécrire hors du périmètre de l'item.
+11. **Item bloqué** (réseau, décision humaine, données inaccessibles) : 🚫 avec la raison, puis l'item suivant.
+12. **Fin de la boucle** quand toutes les lignes sont ✅ ou 🚫 : suite complète, statut « terminé », rapport final en bas de ce fichier.
+
+**Environnement.** Si `clojure` est absent : `curl -fsSL -o /tmp/li.sh https://github.com/clojure/brew-install/releases/latest/download/linux-install.sh && bash /tmp/li.sh --prefix /root/.local/clj`, puis `export PATH=/root/.local/clj/bin:$PATH`. Toujours `-M:sandbox:…`. `clj-kondo` et `cljfmt` sont dans `.claude/bin`. Python : `pip install rdflib pymarc` pour l'oracle.
+
+## Décisions verrouillées
+
+| # | Sujet | Choix | Raison |
+|---|---|---|---|
+| 1 | Oracle indépendant | **Python, `lxml` + `rdflib`**, lisant la **source brute** (et non l'IR de Palomar) et la sortie, sur un petit nombre d'éléments cœur : titre propre, créateur principal, date, identifiant, sujets. | Un oracle écrit avec le code qu'il juge hériterait de ses erreurs. Peu d'éléments, mais lus sans Palomar. |
+| 2 | Rôle dans le contrôle par ré-import | Un fait canonique se compare comme **`[champ, rôle, valeur]`**, le rôle étant la coordonnée `:canon/role` de son fragment (ou son absence). `:invented` devient : un fait `[champ, rôle, valeur]` de la sortie que la notice n'énonce pas **sous ce champ et ce rôle**. | Les causes du §3.3 : le rôle ignoré, et l'invention mesurée par valeur seule. |
+| 3 | Verdict | `:faithful` garde son sens (rien de perdu sans déclaration, rien d'inventé), mais le rapport donne la **rétention** (présentes / contrôlées) et sépare les pertes déclarées en **`:inexpressible`** (la cible ne peut pas le dire) et **`:unimplemented`** (Palomar ne l'écrit pas). Le texte n'écrit plus « faithful » seul quand un élément cœur est perdu. Nouvel ADR (amende 0065). | Ne pas casser les codes de sortie existants, mais ne plus laisser lire « préservé » là où l'auteur manque. |
+| 4 | Auteur dans les cibles RDF | La vue LRMoo écrit la **création d'Œuvre** (`F27_Work_Creation`, `R16_created`, `P14_carried_out_by`) pour les créateurs, chaque agent nommé par `P1` → `E41` → `P190`, y compris l'agent à ISNI natif (ADR 0046 §1). Nouvel ADR. | L'éditeur suit déjà ce schéma (`F30`) ; LRMoo exprime la création de l'Œuvre. |
+| 5 | Ce que l'audit juge | L'audit juge **la sortie publiée**, avec les options de `convert` (`--with-proposals`, `--base-iri`), et non une sortie voisine. | §3.4. |
+| 6 | Langue et types des littéraux | **Hors périmètre** tant que la campagne ne montre pas une perte de langue cœur ; s'il le faut, déclarée `:unimplemented` plutôt que corrigée. | Éviter l'élargissement : c'est une fonctionnalité, pas un défaut reproduit. |
+
+## Tableau d'avancement
+
+Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
+
+### Phase A — Mesurer (aucune modification de `src/`)
+
+| # | Item | Critère de fin | Statut | Commit / note |
+|---|---|---|---|---|
+| A0 | Suite complète à `41ca536`, analyse de pertinence, ce plan | Suite relancée, résultat consigné ; analyse et plan versionnés | ✅ | 1 446 tests, 33 777 assertions, 0 échec |
+| A1 | **Moissonneur** `dev/campaign/harvest.py` | Corpus réels dans `target/corpora/`, avec manifeste : BnF SRU (INTERMARC biblio et autorités, UNIMARC), LoC SRU (MARC21, MODS), DNB SRU (MARC21), HAL OAI-PMH (DC), Städel, museum-digital et YCBA OAI-PMH (LIDO), manifestes IIIF (Bodleian, Wellcome, Stanford, Cookbook), EAD et EAC-CPF si une source ouverte répond. Cible : ≥ 20 000 notices au total | ⬜ | |
+| A2 | **Campagne** `dev/campaign/run.clj` | Pour chaque corpus et chaque cible acceptée : conversion, audit, verdict, rétention, temps, exceptions, une ligne EDN par notice ; équivalence batch/stream pour MARC et LIDO | ⬜ | |
+| A3 | **Oracle indépendant** `dev/campaign/oracle.py` | Rétention des éléments cœur par couple source → cible, lue sans Palomar ; matrice de désaccord audit / oracle | ⬜ | |
+| A4 | **Banc de mutations systématique** | Les mutations de `mutations.clj` étendues en opérateurs par famille de cible (rôle, duplication, champ, date, langue, nœud), appliqués aux corpus réels ; score de mutation par cible | ⬜ | |
+| A5 | **Rapport de campagne** `docs/eval/campaign-2026-12.md` | Chiffres de A2–A4, défauts classés (plantage, perte silencieuse, faux positif, faux négatif, coût), liste des candidats de la phase D | ⬜ | |
+| A✓ | Porte de phase A | Suite complète verte | ⬜ | |
+
+### Phase B — Rendre l'audit sensible
+
+| # | Item | Critère de fin | Statut | Commit / note |
+|---|---|---|---|---|
+| B1 | Ré-import DC, MODS, MARC : comparaison `[champ, rôle, valeur]` et invention par rôle (décision 2) | Les mutations DC, MARC21 et MODS du §3.3 rouges puis signalées ; test de mutation étendu | ⬜ | |
+| B2 | Linked Art : intervalles de temps (début, fin) et distinction nom / note ; duplication dans un mauvais rôle | Les trois mutations Linked Art signalées | ⬜ | |
+| B3 | IIIF : comparaison par champ (`label`, `summary`, paires `metadata`, `requiredStatement`) | Les deux mutations IIIF signalées | ⬜ | |
+| B4 | L'audit juge la sortie publiée (décision 5) | Un audit avec `--base-iri` et sans propositions juge ce que `convert` écrit ; test | ⬜ | |
+| B5 | Rétention et classes de pertes déclarées (décision 3), ADR 0068 | Rapport d'audit avec rétention et `:inexpressible` / `:unimplemented` ; texte du verdict ; garanties | ⬜ | |
+| B✓ | Porte de phase B | Score de mutation de A4 recalculé ; suite complète verte | ⬜ | |
+
+### Phase C — Ne plus perdre l'auteur
+
+| # | Item | Critère de fin | Statut | Commit / note |
+|---|---|---|---|---|
+| C1 | Création d'Œuvre et agents nommés dans la vue LRMoo (décision 4), ADR 0069 | MARC21, UNIMARC et INTERMARC → RDF : le créateur nommé est dans le graphe ; la perte « not expressible » disparaît pour lui ; oracle de A3 recalculé | ⬜ | |
+| C✓ | Porte de phase C | Suite complète verte | ⬜ | |
+
+### Phase D — Défauts reproduits par la campagne (au plus dix)
+
+| # | Item | Critère de fin | Statut | Commit / note |
+|---|---|---|---|---|
+| D… | rempli à la fin de A5, un défaut par ligne, le plus grave d'abord | extrait réel en fixture, test rouge puis vert | | |
+
+### Phase E — Clore
+
+| # | Item | Critère de fin | Statut | Commit / note |
+|---|---|---|---|---|
+| E1 | Campagne rejouée sur l'état final | Rapport de campagne : colonnes « avant » et « après » | ⬜ | |
+| E2 | `guarantees.md`, `CHANGELOG.md`, README (statut) | À jour, chaque garantie reliée à ses tests | ⬜ | |
+| E✓ | Porte finale et rapport | Suite complète verte ; rapport final ci-dessous | ⬜ | |
+
+## Rapport final
+
+*(à rédiger en fin de boucle)*
