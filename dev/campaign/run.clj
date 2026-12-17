@@ -8,7 +8,10 @@
 ;; record (palomar.fidelity/audit-record) and the plain export convert writes
 ;; (no proposals), each timed, each exception caught. One EDN map per
 ;; (record, target) goes to <out-dir>/<corpus>.edn, the import failures to
-;; <out-dir>/<corpus>.errors.edn, and a summary per target to stdout.
+;; <out-dir>/<corpus>.errors.edn, and a summary per target to stdout. With
+;; DUMP=1 in the environment, the published output of each page and target
+;; (convert's export, no proposals) is written to <out-dir>/out/<corpus>/, for
+;; the independent oracle (dev/campaign/oracle.py).
 
 (require '[clojure.edn :as edn]
          '[clojure.java.io :as io]
@@ -73,6 +76,16 @@
         (.write w (pr-str row))
         (.write w "\n")))))
 
+(defn dump-page [out name file recs]
+  (let [d (io/file out "out" name)]
+    (.mkdirs d)
+    (doseq [to [:dc :marc21 :mods :ntriples :linked-art]
+            :let [rs (filter #(convert/accepts? to (convert/resource-type %)) recs)]
+            :when (seq rs)]
+      (try (spit (io/file d (str (str/replace file #"\.[a-z]+$" "") "." (clojure.core/name to)))
+                 (:output (convert/export-records to rs {})))
+           (catch Throwable _ nil)))))
+
 (defn summarise [rows]
   (for [[to rs] (sort-by key (group-by :to rows))]
     (let [n   (count rs)
@@ -102,6 +115,8 @@
       (let [src (slurp (io/file dir file))
             imp (try (convert/to-wemi from opts src)
                      (catch Throwable e (swap! errs conj {:page file :import-error (short-ex e)}) nil))]
+        (when (and imp (System/getenv "DUMP"))
+          (dump-page out name file (take (- mx @seen) (:records imp))))
         (when (and imp (empty? (:records imp)))
           (swap! errs conj {:page file :import-error "no record"}))
         (doseq [rec (:records imp) :while (< @seen mx)]
