@@ -101,6 +101,7 @@
                           :subject      (:id record)
                           :edge         :export
                           :source-field :canon/agent
+                          :cause        :inexpressible
                           :message      "agent role not stated, or with no DC element — emitted as dc:creator"}))
 
           (seq (occurrences record :canon/relation))
@@ -108,6 +109,7 @@
                           :subject      (:id record)
                           :edge         :export
                           :source-field :canon/relation
+                          :cause        :unimplemented
                           :message      "relation/source distinction not recoverable — emitted as dc:relation"})))
         (concat (cov/unexpressed record written "Dublin Core")
                 (cov/provider-losses record "Dublin Core")

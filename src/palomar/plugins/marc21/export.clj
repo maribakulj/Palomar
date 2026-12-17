@@ -217,7 +217,7 @@
   [record]
   (for [k (distinct (keep :coord (qualified/values record :canon/note :canon/note-kind)))
         :when (not (contains? note-kind->tag k))]
-    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/note-kind
+    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/note-kind :cause :unimplemented
               :value k :aspect :qualifier
               :message (str "a " (name k) " note is written as a 500 general note; its kind is not")})))
 
@@ -239,11 +239,12 @@
                 :edge         :export
                 :source-field :marc21/indicators
                 :aspect       :qualifier
+                :cause        :unimplemented
                 :message      "field indicators are not carried by the floor; every datafield is written with blank indicators"})])
    (cov/provider-losses record "MARC21")
    (cov/occurrence-losses record "MARC21")
    ;; a creator after the first is a 700 added entry, which a MARC21 reader
-   ;; takes for a contributor: the role is not carried (remediation 2026-12-17)
+   ;; takes for a contributor: the role is not carried
    (let [main (first (agents/creators record))]
      (for [nm (distinct (keep #(when (and (= :creator (:role %)) (not= main (:name %))) (:name %))
                               (agents/occurrences record)))]
@@ -253,12 +254,15 @@
                  :source-field :canon/agent
                  :aspect       :qualifier
                  :value        nm
+                 ;; a 700 with a relator code could say it; Palomar writes none
+                 :cause        :unimplemented
                  :message      (str "co-creator " nm " is written as a 700 added entry, read as a contributor: MARC21 keeps one main entry, so the creator role is not carried")})))
    (for [f (pivot-dropped-fields record)]
      (dx/loss {:category     :dropped
                :subject      (:id record)
                :edge         :import
                :source-field f
+               :cause        :unimplemented
                :message      (str (name f) " not carried onto the canonical floor — dropped on a pivot round-trip")}))
    (for [p (sort-by str collapsed-predicates)
          :when (seq (canon-literals record p))]
@@ -267,6 +271,7 @@
                :edge         :export
                :source-field p
                :aspect       :granularity
+               :cause        :unimplemented
                :message      (str (name p) " collapsed several MARC fields at import; the original MARC tag is not recoverable")}))))
 
 (defn exporter

@@ -143,6 +143,7 @@
                :subject      (:id record)
                :edge         :export
                :source-field p
+               :cause        :unimplemented
                :message      (str (pr-str p) " is not written by the " target " export")}))))
 
 (defn provider-losses
@@ -152,6 +153,7 @@
   [record target]
   (for [nm (distinct (keep #(when (= :provider (:coord %)) (:value %)) (qualified/values record :canon/agent :canon/role)))]
     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/agent :value nm
+              :cause :inexpressible
               :message (str "the provider " (pr-str nm) " of the digital surrogate has no " target
                             " element that does not state a role in the work; not written")})))
 
@@ -169,6 +171,7 @@
           :let [f (get floor k 0)]
           :when (and (pos? f) (< f n))]
       (dx/loss {:category :ambiguity-collapsed :subject (:id record) :edge :export :source-field :canon/agent
+                :cause :unimplemented
                 :message (str n " occurrences of " (pr-str nm) (when role (str " (" (name role) ")"))
                               " are " f " value of the canonical floor: " target " writes the name " f " time(s)")}))))
 
@@ -178,5 +181,5 @@
   [record target]
   (for [o (qualified/occurrences record :canon/rights [:canon/rights-scope]) :when (:canon/rights-scope o)]
     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/rights-scope
-              :value (:value o) :aspect :qualifier
+              :value (:value o) :aspect :qualifier :cause :inexpressible
               :message (str "rights " (pr-str (:value o)) " hold for the digital surrogate only; " target " writes them as the resource's")})))

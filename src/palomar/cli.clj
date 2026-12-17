@@ -668,9 +668,9 @@
    (default), `edn` or `json` for the raw audit map. Exit 0 when the output is
    faithful, 1 when anything is flagged, 3 when the output, or a part of the
    check, could not be read back: an audit that could not look is not a pass.
-   It judges the output `convert` writes with the same options
-   (remediation 2026-12-17, B4): facts only, unless `--with-proposals`, and
-   its minted nodes under `--base-iri` when one is given."
+   It judges the output `convert` writes with the same options: facts only,
+   unless `--with-proposals`, and its minted nodes under `--base-iri` when
+   one is given."
   [{:strs [from to record-id] :as flags} input]
   (let [{:keys [err] :as r} (read-source from input record-id "audit")
         fmt (or (get flags "format") "text")]

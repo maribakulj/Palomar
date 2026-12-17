@@ -28,7 +28,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0012](./0012-fragment-identity-scheme.md) | Fragment identity scheme | Accepted (extended by 0016) |
 | [0013](./0013-lrmoo-rich-pivot.md) | LRMoo as the rich pivot vocabulary, via a derived typed view | Accepted (partially implemented — see ADR) |
 | [0014](./0014-runtime-entity-minting.md) | Runtime entity minting (amends 0011) | Accepted |
-| [0015](./0015-loss-model.md) | Loss model: unit, edges, categories, metric | Accepted (partially implemented — see ADR; extended by 0024 and 0033) |
+| [0015](./0015-loss-model.md) | Loss model: unit, edges, categories, metric | Accepted (partially implemented — see ADR; extended by 0024, 0033 and 0068) |
 | [0016](./0016-wemi-derivation.md) | WEMI derivation under LRMoo: synthesizing entities, identity, and reconciliation | Accepted (partially implemented; scale layer in 0018; id width amended by 0066) |
 | [0017](./0017-entity-representation.md) | Synthesized entity representation (entities on records) | Accepted (`:key` added by 0066) |
 | [0018](./0018-entity-resolution-at-scale.md) | Entity resolution at scale: reconcile-to-authority, equivalence as assertion, revisability | Accepted (partially implemented — see ADR; §2 amended by 0032) |
@@ -78,9 +78,10 @@ decision from being read as shipped code (an audit honesty rule).
 | [0062](./0062-what-a-weight-may-say-and-when-a-candidate-competes.md) | What a weight may say, and when a second candidate competes | Accepted |
 | [0063](./0063-occurrence-local-agent-identity.md) | The occurrence, the local agent and the identity; a pseudonym is a relation between two identities | Accepted (decisions carried across re-imports by 0067) |
 | [0064](./0064-merging-statuses-is-a-join.md) | Merging statuses is a join; two decisions that disagree are a conflict | Accepted |
-| [0065](./0065-fidelity-is-checked-both-ways.md) | Fidelity is checked both ways | Accepted |
+| [0065](./0065-fidelity-is-checked-both-ways.md) | Fidelity is checked both ways | Accepted (verdict text and report amended by 0068) |
 | [0066](./0066-entity-ids-scheme-2.md) | Entity ids, scheme 2: 128 bits, a kept key, a map between schemes | Accepted |
 | [0067](./0067-decisions-survive-a-reimport.md) | A curation decision survives a re-import: it is carried by the claim's fingerprint | Accepted |
+| [0068](./0068-retention-and-the-causes-of-loss.md) | The audit measures retention and names the cause of each loss | Accepted |
 
 ## Template
 

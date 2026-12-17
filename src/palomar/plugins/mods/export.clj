@@ -179,7 +179,7 @@
   [record]
   (for [k (distinct (keep :coord (qualified/values record :canon/note :canon/note-kind)))
         :when (not (contains? note-kind->element k))]
-    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/note-kind
+    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/note-kind :cause :unimplemented
               :value k :aspect :qualifier
               :message (str "a " (name k) " note is written as a general <note>; its kind is not")})))
 
@@ -200,6 +200,7 @@
                :subject      (:id record)
                :edge         :import
                :source-field f
+               :cause        :unimplemented
                :message      (str (name f) " captured natively but not lifted to the floor — dropped on a pivot round-trip")}))
    (for [p (sort-by str collapsed-predicates)
          :when (and (seq (canon-literals record p))
@@ -212,6 +213,7 @@
                :edge         :export
                :source-field p
                :aspect       (if (= :canon/agent p) :qualifier :granularity)
+               :cause        :unimplemented
                :message      (if (= :canon/agent p)
                                "creator/contributor role not carried by MODS <name> on export"
                                (str (name p) " collapsed several MODS elements at import; the original element is not recoverable"))}))))

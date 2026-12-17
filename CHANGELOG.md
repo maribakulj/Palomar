@@ -577,6 +577,17 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The fidelity audit measures retention and names the cause of each loss**
+  (ADR 0068, remediation 2026-12-17, B5). `faithful` said nothing was lost
+  unreported; it did not say anything was kept: thirty INTERMARC records of
+  *Madame Bovary* to Turtle read `faithful` with 174 values written of 1 460
+  and no author. The report now gives `:retention`, `:ingest-lost`,
+  `:declared` (by cause: `:inexpressible`, `:unimplemented`,
+  `:unclassified`) and `:core-lost`, and the text reads "faithful as
+  declared … but agent, date, title values are declared lost" when one is. A
+  loss may name its `:cause`; the LRMoo RDF view's "not expressible" loss
+  now reads "not written by the LRMoo RDF view", `:unimplemented`. Exit codes
+  are unchanged.
 - **The fidelity audit judges the published output** (remediation
   2026-12-17, B4). It used to write the target with every proposal and
   without a base IRI, whatever `convert` would publish, so it could pass an

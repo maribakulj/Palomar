@@ -124,7 +124,7 @@
   (str/replace (str/trim (str s)) #"\s+" " "))
 
 (defn- reported?
-  "True when a loss in `losses` names `predicate` for `subject` or for the record
+  "The loss in `losses` (truthy) that accounts for a value: one that names `predicate` for `subject` or for the record
    — or, for a qualifier coord, names a field it qualifies (a dropped title takes
    its language with it, `export-coverage/coord-bases`). A part of a
    structured value (`field` of `whole`) is reported only by a loss that names
@@ -140,28 +140,30 @@
   [losses rid {:keys [subject predicate value field whole]}]
   (let [own    (into #{predicate} (cov/coord-bases predicate))
         lifted (let [l (get cov/native-targets predicate)] (into (set l) (mapcat cov/coord-bases l)))]
-    (some #(and (or (= subject (:subject %)) (= rid (:subject %)))
-                (let [{fs :loss/fields v :loss/value} (:detail %)
-                      sf (dx/loss-source-field %)]
-                  (or (and (contains? own sf)
-                           (or (nil? field) (nil? fs) (contains? fs field))
-                           ;; a loss about one value (a string, or a structured
-                           ;; value's fields) accounts for that value only
-                           (or (nil? v) (and (nil? field) (nil? value)) (= v (if field whole value))))
-                      (and (contains? lifted sf) (nil? field) (string? v) (string? value) (= (norm v) (norm value))))))
+    (some #(when (and (or (= subject (:subject %)) (= rid (:subject %)))
+                      (let [{fs :loss/fields v :loss/value} (:detail %)
+                            sf (dx/loss-source-field %)]
+                        (or (and (contains? own sf)
+                                 (or (nil? field) (nil? fs) (contains? fs field))
+                                 ;; a loss about one value (a string, or a structured
+                                 ;; value's fields) accounts for that value only
+                                 (or (nil? v) (and (nil? field) (nil? value)) (= v (if field whole value))))
+                            (and (contains? lifted sf) (nil? field) (string? v) (string? value) (= (norm v) (norm value))))))
+             %)
           losses)))
 
 (defn- value-reported?
-  "True when a loss in `losses` names `fact`'s field (its own or one it is lifted
+  "The loss in `losses` (truthy) that names `fact`'s field (its own or one it is lifted
    to) and one of the string `values`: an attribution's value or label is
    accounted for by a loss about that statement only, never by a value-less one."
   [losses rid {:keys [subject predicate]} values]
   (let [fields (let [l (get cov/native-targets predicate)]
                  (-> #{predicate} (into (cov/coord-bases predicate)) (into l) (into (mapcat cov/coord-bases l))))
         vs     (set (map norm values))]
-    (some #(and (or (= subject (:subject %)) (= rid (:subject %)))
-                (contains? fields (dx/loss-source-field %))
-                (let [v (get-in % [:detail :loss/value])] (and (string? v) (contains? vs (norm v)))))
+    (some #(when (and (or (= subject (:subject %)) (= rid (:subject %)))
+                      (contains? fields (dx/loss-source-field %))
+                      (let [v (get-in % [:detail :loss/value])] (and (string? v) (contains? vs (norm v)))))
+             %)
           losses)))
 
 (defn- present?
@@ -670,6 +672,15 @@
                                      (not (label-reported? losses subjects v)))]
                       (as-map [role v])))}))
 
+(def ^:private no-causes
+  "The declared-loss tally with every cause at zero (ADR 0068)."
+  {:inexpressible 0 :unimplemented 0 :unclassified 0})
+
+(def ^:private core-predicates
+  "The values a reader of a record looks for first: its title, its agents, its
+   date. One of them declared lost is said in the verdict's text (ADR 0068)."
+  #{:canon/title :canon/agent :canon/date})
+
 (declare ^:private audit-record*)
 
 (defn audit-record
@@ -695,7 +706,7 @@
    By default the audit observes the export with its proposals
    (`:with-proposals? true`): it judges the exporter, and withholding them is
    the export's policy. `export-opts` audits the very output `convert` writes
-   instead (remediation 2026-12-17, B4): `:with-proposals?` false checks the
+   instead: `:with-proposals?` false checks the
    facts in force only, and `:base-iri` names the minted nodes as the export
    does."
   ([to record] (audit-record to record []))
@@ -774,6 +785,16 @@
                :checked     (count checked)
                :present     (count (:present klass))
                :reported    (count (:reported klass))
+               ;; why each reported value was lost (ADR 0068), and which of
+               ;; them a reader looks for first
+               :declared    (merge no-causes
+                                   (frequencies (for [r (:reported klass)]
+                                                  (dx/loss-cause (if (paired? r)
+                                                                   (value-reported? all (:id record) r (attribs (:subject r)))
+                                                                   (reported? all (:id record) r))))))
+               :core-lost   (into [] (comp (filter #(contains? core-predicates (:predicate %)))
+                                           (map #(dissoc % :part? :whole)))
+                                  (:reported klass))
                :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))}
         (relation-parsers to) (assoc :relations (relation-audit to record output all)
                                      :invented (invention-audit to record output))
@@ -788,16 +809,26 @@
    `{:target :unchecked true}`. `:inferences` tells which relations a rule
    read into the source, and which no rule declares (ADR 0055).
 
+   It also says how much was kept (ADR 0068): `:retention` is the present
+   values over the checked ones plus `:ingest-lost`, the losses the reading
+   of the source declared (one per loss); `:declared` tallies the reported
+   values by the cause of their loss (`:inexpressible`, `:unimplemented`,
+   `:unclassified`); `:core-lost` lists the titles, agents and dates among
+   them.
+
    `:export` holds the options the output is written with, as `convert`
    takes them (`:with-proposals?`, `:base-iri`): the audit judges that
    output, proposals counted as stated only when they are written. It
    defaults to `{:with-proposals? true}`, the widest output; the CLI passes
-   what `convert` would write (remediation 2026-12-17, B4)."
+   what `convert` would write."
   [{:keys [from to source opts export] :or {opts {} export {:with-proposals? true}}}]
   (if-not (decoders to)
     {:target to :from from :unchecked true}
     (let [{:keys [records ingest]} (convert/to-wemi from opts source)
-          per (mapv #(audit-record to % ingest export) records)]
+          per (mapv #(audit-record to % ingest export) records)
+          ;; what the reading of the source dropped never reaches the output:
+          ;; it counts against the retention, one per loss (ADR 0068)
+          ingest-lost (count (filter #(= :import (dx/loss-edge %)) (dx/losses ingest)))]
       (cond-> {:target      to
                :from        from
                ;; what was stated without the source saying it in so many
@@ -807,6 +838,11 @@
                :checked     (reduce + (map :checked per))
                :present     (reduce + (map :present per))
                :reported    (reduce + (map :reported per))
+               :declared    (apply merge-with + no-causes (keep :declared per))
+               :core-lost   (vec (mapcat :core-lost per))
+               :ingest-lost ingest-lost
+               :retention   (let [n (+ (reduce + (map :checked per)) ingest-lost)]
+                              (if (pos? n) (double (/ (reduce + (map :present per)) n)) 1.0))
                :unaccounted (vec (mapcat :unaccounted per))}
         (or (relation-parsers to) (reimport-opts to) (= :linked-art to))
         (assoc :invented (vec (mapcat :invented per)))
@@ -849,8 +885,11 @@
 (defn format-audit
   "Human-readable rendering of `audit`'s result, both ways (ADR 0065): what the
    output lost (values, relations, roles) and what it invented, with up to five
-   examples of each, then the verdict. Never prints."
-  [{:keys [target from records unchecked unaccounted invented relations roles] :as a}]
+   examples of each, the retention and the causes of the declared losses (ADR
+   0068), then the verdict, which does not read `faithful` alone when a title,
+   an agent or a date is declared lost. Never prints."
+  [{:keys [target from records unchecked unaccounted invented relations roles
+           retention ingest-lost declared core-lost] :as a}]
   (let [head (str "Fidelity audit — " (if from (str (name from) " → ") "") (name target)
                   (when records (str ", " records (if (= 1 records) " record" " records"))))
         v    (verdict a)]
@@ -868,7 +907,23 @@
                               (when (:unchecked roles)
                                 (str "\n    unchecked: " (str/join "; " (flatten [(:unchecked roles)])))))))
            (when invented (str "\n  invented: " (count invented) (examples "invented" invented)))
+           (when retention
+             (str "\n  retention: " (format "%.1f%%" (* 100 (double retention)))
+                  " (" (:present a) " values written of " (:checked a) " checked"
+                  (when (pos? (or ingest-lost 0)) (str ", " ingest-lost " lost at ingest")) ")"))
+           (when declared
+             (str "\n  declared lost: unimplemented " (:unimplemented declared)
+                  ", inexpressible " (:inexpressible declared) ", unclassified " (:unclassified declared)))
+           (when (seq core-lost)
+             (str "\n  core values declared lost: "
+                  (str/join ", " (for [[p n] (sort-by key (frequencies (map :predicate core-lost)))]
+                                   (str (name p) " " n)))
+                  (examples "core value lost" core-lost)))
            "\nVerdict: " (case v
-                           :faithful  "faithful — every value written or reported, nothing invented"
+                           :faithful  (if (seq core-lost)
+                                        (str "faithful as declared — nothing lost unreported, nothing invented; but "
+                                             (str/join ", " (sort (distinct (map (comp name :predicate) core-lost))))
+                                             " values are declared lost, not written")
+                                        "faithful — every value written or reported, nothing invented")
                            :flagged   "not faithful — a value lost or misplaced unreported, or a value invented"
                            :unchecked "unchecked — a part of the output could not be read back")))))

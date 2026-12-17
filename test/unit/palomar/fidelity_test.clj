@@ -399,3 +399,27 @@
       (with-redefs [convert/exporters (update-in real [:ntriples :render] (fn [r] (comp drop-based r)))]
         (is (= :faithful (run {:with-proposals? true})) "without the base IRI the defect is out of sight")
         (is (= :flagged (run {:with-proposals? false :base-iri base})) "the published output is judged")))))
+
+(deftest the-audit-measures-retention-and-the-causes-of-loss
+  (testing "remediation 2026-12-17, B5 (ADR 0068): the audit says how much was
+            written, why the rest was declared lost, and does not read
+            `faithful` alone when a title, an agent or a date is lost"
+    (let [a (audit :intermarc :turtle)
+          {:keys [inexpressible unimplemented unclassified]} (:declared a)]
+      (is (== (:retention a) (double (/ (:present a) (+ (:checked a) (:ingest-lost a))))))
+      (is (= (:reported a) (+ inexpressible unimplemented unclassified)) "every declared loss has a cause")
+      (is (pos? unimplemented) "the LRMoo view does not write the agents it could write")
+      (is (some #(= :canon/agent (:predicate %)) (:core-lost a)) "Flaubert is declared lost")
+      (is (= :faithful (fidelity/verdict a)) "the verdict keeps its meaning")
+      (let [text (fidelity/format-audit a)]
+        (is (str/includes? text "retention"))
+        (is (str/includes? text "unimplemented"))
+        (is (not (str/includes? text "Verdict: faithful — every value")) "not faithful alone")
+        (is (str/includes? text "agent"))))
+    (testing "a value dropped at ingest lowers the retention"
+      (let [a (audit :dc :dc)]
+        (is (pos? (:ingest-lost a)))
+        (is (< (:retention a) 1))))
+    (testing "a conversion that loses no core value reads faithful"
+      (let [a (audit :marc21 :marc21)]
+        (is (empty? (:core-lost a)) (pr-str (take 3 (:core-lost a))))))))

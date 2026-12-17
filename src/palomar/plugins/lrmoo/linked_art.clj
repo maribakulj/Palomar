@@ -852,6 +852,7 @@
                 :subject      (:id record)
                 :edge         :export
                 :source-field :canon/agent
+                :cause        :unimplemented
                 :message      (str "agent " (pr-str nm) " (" (if role (name role) "no role")
                                    ") is neither creator nor publisher; not expressed in the Linked Art profile (V1)")}))))
 
@@ -927,10 +928,12 @@
   [record]
   (let [ps    (distinct (map :predicate (:assertions record)))
         lido? #(= "lido" (namespace %))
-        loss  (fn [cat p msg] (dx/loss {:category cat :subject (:id record) :edge :export :source-field p :message msg}))]
+        loss  (fn [cat p msg & [cause]]
+                (dx/loss (cond-> {:category cat :subject (:id record) :edge :export :source-field p :message msg}
+                           cause (assoc :cause cause))))]
     (concat
      (for [p ps :when (and (lido? p) (not (object-written p)) (not= :lido/extent p))]
-       (loss :dropped p (str (pr-str p) " is not expressed in the Linked Art object profile (ADR 0052)")))
+       (loss :dropped p (str (pr-str p) " is not expressed in the Linked Art object profile (ADR 0052)") :unimplemented))
      ;; an extent is written in the dimensions it measures; one that none
      ;; carries (\"Dimensions\", which names no part) is said (L4 review)
      (let [carried (set (keep #(when (dimension-obj (:id record) %) (:extent %)) (native-fields record :lido/dimension)))]
@@ -1132,6 +1135,7 @@
                              :subject      s
                              :edge         :export
                              :source-field p
+                             :cause        :unimplemented
                              :message      (str (pr-str p) " not expressed in the Linked Art profile (V1)")}))))
       (into (if (manifest? record) (manifest-losses record) (concat (non-creator-losses record) (surrogate-rights-losses record))))
       (into (when-not (manifest? record) (structure-losses record)))))

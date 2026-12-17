@@ -65,7 +65,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 | B2 | Linked Art : intervalles de temps (début, fin) et distinction nom / note ; duplication dans un mauvais rôle | Les trois mutations Linked Art signalées | ✅ | `d17c01f` (avec B3) ; 150 notices Städel réelles restent *faithful* |
 | B3 | IIIF : comparaison par champ (`label`, `summary`, paires `metadata`, `requiredStatement`) | Les deux mutations IIIF signalées | ✅ | `d17c01f` : la sortie IIIF est relue par le lecteur IIIF, comme DC |
 | B4 | L'audit juge la sortie publiée (décision 5) | Un audit avec `--base-iri` et sans propositions juge ce que `convert` écrit ; test | ✅ | `fidelity-test/the-audit-judges-the-published-output` ; CLI `audit --with-proposals --base-iri` ; la bibliothèque garde `{:with-proposals? true}` par défaut |
-| B5 | Rétention et classes de pertes déclarées (décision 3), ADR 0068 | Rapport d'audit avec rétention et `:inexpressible` / `:unimplemented` ; texte du verdict ; garanties | ⬜ | |
+| B5 | Rétention et classes de pertes déclarées (décision 3), ADR 0068 | Rapport d'audit avec rétention et `:inexpressible` / `:unimplemented` ; texte du verdict ; garanties | ✅ | `fidelity-test/the-audit-measures-retention-and-the-causes-of-loss`, ADR 0068. Bovary → Turtle : rétention 11,9 %, 1 286 pertes `:unimplemented`, « faithful as declared … but agent, date, title ». Restent 59 pertes non classées (LIDO → Linked Art) |
 | B✓ | Porte de phase B | Score de mutation de A4 recalculé ; suite complète verte | ⬜ | |
 
 ### Phase C — Ne plus perdre l'auteur

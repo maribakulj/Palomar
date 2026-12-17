@@ -450,8 +450,11 @@
                          :subject      subject
                          :edge         :export
                          :source-field pred
+                         ;; an RDF graph has room for it: the view does not
+                         ;; write it (ADR 0068)
+                         :cause        :unimplemented
                          :message      (str (pr-str pred)
-                                            " not expressible in the LRMoo RDF export")})))))
+                                            " is not written by the LRMoo RDF view")})))))
 
 (defn exporter
   "ADR 0007 exporter: render the LRMoo view of `records` as one N-Triples
