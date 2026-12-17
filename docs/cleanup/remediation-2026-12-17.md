@@ -62,9 +62,9 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
 | B1 | Ré-import DC, MODS, MARC : comparaison `[champ, rôle, valeur]` et invention par rôle (décision 2) | Les mutations DC, MARC21 et MODS du §3.3 rouges puis signalées ; test de mutation étendu | ✅ | `c8b0a41`, fait avant A5 car déjà reproduit par A4. A trouvé un vrai défaut : un co-créateur écrit en 700 MARC21 revient contributeur ; la perte est maintenant déclarée |
-| B2 | Linked Art : intervalles de temps (début, fin) et distinction nom / note ; duplication dans un mauvais rôle | Les trois mutations Linked Art signalées | ⬜ | |
-| B3 | IIIF : comparaison par champ (`label`, `summary`, paires `metadata`, `requiredStatement`) | Les deux mutations IIIF signalées | ⬜ | |
-| B4 | L'audit juge la sortie publiée (décision 5) | Un audit avec `--base-iri` et sans propositions juge ce que `convert` écrit ; test | ⬜ | |
+| B2 | Linked Art : intervalles de temps (début, fin) et distinction nom / note ; duplication dans un mauvais rôle | Les trois mutations Linked Art signalées | ✅ | `d17c01f` (avec B3) ; 150 notices Städel réelles restent *faithful* |
+| B3 | IIIF : comparaison par champ (`label`, `summary`, paires `metadata`, `requiredStatement`) | Les deux mutations IIIF signalées | ✅ | `d17c01f` : la sortie IIIF est relue par le lecteur IIIF, comme DC |
+| B4 | L'audit juge la sortie publiée (décision 5) | Un audit avec `--base-iri` et sans propositions juge ce que `convert` écrit ; test | ✅ | `fidelity-test/the-audit-judges-the-published-output` ; CLI `audit --with-proposals --base-iri` ; la bibliothèque garde `{:with-proposals? true}` par défaut |
 | B5 | Rétention et classes de pertes déclarées (décision 3), ADR 0068 | Rapport d'audit avec rétention et `:inexpressible` / `:unimplemented` ; texte du verdict ; garanties | ⬜ | |
 | B✓ | Porte de phase B | Score de mutation de A4 recalculé ; suite complète verte | ⬜ | |
 

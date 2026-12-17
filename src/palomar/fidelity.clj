@@ -174,6 +174,14 @@
         (and (contains? cov/combined-natives predicate)
              (some #(str/includes? % v) seen)))))
 
+;; --- what the audited export states -------------------------------------------
+
+(def ^:dynamic ^:private *stated?*
+  "The assertions the audited export states (a history target aside): bound
+   by `audit-record` to the export's status policy — without proposals, the
+   facts in force; with them, every assertion not out of force."
+  (complement model/out-of-force?))
+
 ;; --- relations ----------------------------------------------------------------
 
 (def ^:private relation-parsers
@@ -218,7 +226,7 @@
    (for [a (:assertions record)
          :when (and (model/reference-value? (:value a))
                     (export/viewable-predicate? (:predicate a))
-                    (or (convert/keeps-history? to) (not (model/out-of-force? a))))]
+                    (or (convert/keeps-history? to) (*stated?* a)))]
      {:subject (:subject a) :predicate (:predicate a) :target (:value/target (:value a))})))
 
 (defn- relation-audit
@@ -310,7 +318,7 @@
       (= g dataset/proposals-graph) (filter model/pending? as)
       (= g dataset/history-graph)   (filter model/out-of-force? as)
       (convert/keeps-history? to)   as
-      :else                         (remove model/out-of-force? as))))
+      :else                         (filter *stated?* as))))
 
 (defn- invention-audit
   "The triples of an RDF `doc` of target `to` that no assertion of `record`
@@ -499,7 +507,7 @@
     (if (:unchecked back)
       {:roles back :invented []}
       (let [got      (canonical-facts (mapcat :assertions (:records back)))
-            mine     (canonical-facts (remove model/out-of-force? (:assertions record)))
+            mine     (canonical-facts (filter *stated?* (:assertions record)))
             by-fv    (group-by (fn [[f _ v]] [f v]) mine)
             subjects (into #{(:id record)} (map :subject) (:assertions record))
             checked  (sort-by str (filter (fn [[_ _ v]] (contains? seen v)) mine))
@@ -592,7 +600,7 @@
    production begins and ends (`:begin`, `:end`). The object is the subject a
    production or a material is stated of."
   [record]
-  (let [as      (remove model/out-of-force? (:assertions record))
+  (let [as      (filter *stated?* (:assertions record))
         out     (group-by (juxt :subject :predicate) as)
         targets (fn [s p] (keep #(when (model/reference-value? (:value %)) (:value/target (:value %))) (out [s p])))
         label   (fn [s] (keep #(when (string? (:value %)) (norm (:value %))) (out [s :crm/P190_has_symbolic_content])))
@@ -662,6 +670,8 @@
                                      (not (label-reported? losses subjects v)))]
                       (as-map [role v])))}))
 
+(declare ^:private audit-record*)
+
 (defn audit-record
   "Audit one WEMI `record` exported to `to`, against the loss diagnostics it
    carries, the export's own losses and the extra `losses` (e.g. the import edge).
@@ -682,98 +692,112 @@
    RDF target of `relation-targets` is checked node by node: a value is present
    only on the node of its own subject (or that node's appellation), and the
    strings the RDF view derives are checked as well.
-   The audit observes the export with its proposals (`:with-proposals? true`):
-   it judges the exporter, and withholding them is the export's policy."
+   By default the audit observes the export with its proposals
+   (`:with-proposals? true`): it judges the exporter, and withholding them is
+   the export's policy. `export-opts` audits the very output `convert` writes
+   instead (remediation 2026-12-17, B4): `:with-proposals?` false checks the
+   facts in force only, and `:base-iri` names the minted nodes as the export
+   does."
   ([to record] (audit-record to record []))
-  ([to record losses]
-   (if-let [decode (decoders to)]
-     ;; the audit judges the exporter, so it observes the fullest stating export,
-     ;; proposals included: withholding them by default (ADR 0042) is policy,
-     ;; counted in the report, not a loss of the exporter's
-     (let [{:keys [output loss]} (convert/export-records to [record] {:with-proposals? true})
-           rdf?    (contains? relation-parsers to)
-           seen    (if (str/blank? output) #{} (into #{} (map norm) (decode output)))
+  ([to record losses] (audit-record to record losses {:with-proposals? true}))
+  ([to record losses {:keys [with-proposals? base-iri] :as export-opts}]
+   (binding [*stated?*         (if with-proposals? (complement model/out-of-force?) model/in-force?)
+             export/*base-iri* base-iri]
+     (audit-record* to record losses export-opts))))
+
+(defn- audit-record*
+  [to record losses export-opts]
+  (if-let [decode (decoders to)]
+    (let [{:keys [output loss]} (convert/export-records to [record] export-opts)
+          rdf?    (contains? relation-parsers to)
+          seen    (if (str/blank? output) #{} (into #{} (map norm) (decode output)))
            ;; an RDF output is checked node by node: a value counts as present
            ;; only on its own subject (the right text on the wrong
            ;; resource is a loss); and the strings the view derives (a WEMI
            ;; title) are checked too, since an exporter can misplace them
-           idx     (into {} (keep (fn [e] (when-let [i (:iri e)] [(:id e) i]))) (:entities record))
-           on      (when (and rdf? (not (str/blank? output))) (literals-by-subject to output))
+          idx     (into {} (keep (fn [e] (when-let [i (:iri e)] [(:id e) i]))) (:entities record))
+          on      (when (and rdf? (not (str/blank? output))) (literals-by-subject to output))
            ;; a value of the RDF view is present only as its own triple: its
            ;; subject, its predicate (or one it may be written as), its value
            ;; a value outside the view (a native kept by a loss-free
            ;; target) only on its own node, as before
-           facts   (when (and rdf? (not (str/blank? output)))
-                     (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) ((relation-parsers to) output)))
-           view-iri (iri-of record)
-           here?   (fn [{:keys [subject value] :as a}]
-                     (if-let [alts (seq (forms view-iri a))]
-                       (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
-                       (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))))
-           all     (concat loss losses)
+          facts   (when (and rdf? (not (str/blank? output)))
+                    (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) ((relation-parsers to) output)))
+          view-iri (iri-of record)
+          here?   (fn [{:keys [subject value] :as a}]
+                    (if-let [alts (seq (forms view-iri a))]
+                      (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
+                      (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))))
+          all     (concat loss losses)
            ;; a value of an event is looked for where the export wrote that
            ;; event, when it says where (`convert/scopes-of`): the production's
            ;; actor in the production, not on the object
-           scopes  (when-let [f (convert/scopes-of to)] (f record output))
+          scopes  (when-let [f (convert/scopes-of to)] (f record output))
            ;; a structured native's source values are checked as its predicate's
            ;; values, as a string native's are
-           checked (distinct
-                    (for [a (:assertions record)
-                          :when (and (or (convert/keeps-history? to) (not (model/out-of-force? a)))
-                                     (or (not (cov/derived? a))
-                                         (and rdf? (export/viewable-predicate? (:predicate a)))))
-                          [k v] (if (string? (:value a)) [[nil (:value a)]] (cov/structured-values a))]
-                      (cond-> {:subject (:subject a) :predicate (:predicate a) :value v}
-                        k (assoc :part? true :field k :whole (:value/fields (:value a))))))
+          checked (distinct
+                   (for [a (:assertions record)
+                         :when (and (or (convert/keeps-history? to) (*stated?* a))
+                                    (or (not (cov/derived? a))
+                                        (and rdf? (export/viewable-predicate? (:predicate a)))))
+                         [k v] (if (string? (:value a)) [[nil (:value a)]] (cov/structured-values a))]
+                     (cond-> {:subject (:subject a) :predicate (:predicate a) :value v}
+                       k (assoc :part? true :field k :whole (:value/fields (:value a))))))
            ;; a part of a structured value may be written inside a larger
            ;; string (life dates in \"1634-1693\", the value printed whole in
            ;; PROV-O), so it is present when a decoded string holds it as a
            ;; word of its own: \"1634\" in \"1634-1693\", not in \"16345\"; a
            ;; number padded or not (\"850\" in \"0850-12-31\", F7 review)
-           part-in (fn [{:keys [predicate value whole]}]
-                     (let [v  (norm value)
-                           re (re-pattern (str "(?<![\\p{L}\\p{N}])" (when (re-matches #"\d+" v) "0*")
-                                               (java.util.regex.Pattern/quote v)
+          part-in (fn [{:keys [predicate value whole]}]
+                    (let [v  (norm value)
+                          re (re-pattern (str "(?<![\\p{L}\\p{N}])" (when (re-matches #"\d+" v) "0*")
+                                              (java.util.regex.Pattern/quote v)
                                                ;; a date may go on as an xsd:dateTime (\"1924-01-01T00:00:00Z\")
-                                               (if (re-matches #"-?\d{4}-\d{2}-\d{2}" v) "(?=T|(?![\\p{L}\\p{N}]))" "(?![\\p{L}\\p{N}])")))
-                           ev (when (contains? (:predicates scopes) predicate) (or (:event whole) (:index whole)))]
-                       (some #(re-find re (norm %))
-                             (if ev (get-in scopes [:strings ev] #{}) seen))))
+                                              (if (re-matches #"-?\d{4}-\d{2}-\d{2}" v) "(?=T|(?![\\p{L}\\p{N}]))" "(?![\\p{L}\\p{N}])")))
+                          ev (when (contains? (:predicates scopes) predicate) (or (:event whole) (:index whole)))]
+                      (some #(re-find re (norm %))
+                            (if ev (get-in scopes [:strings ev] #{}) seen))))
            ;; a IIIF attribution is present only as one requiredStatement
            ;; holding its label and its value together, not as two strings
            ;; written anywhere (M1 review)
-           attribs (when (= :iiif to) (attributions record))
-           pairs   (when (and (seq attribs) (not (str/blank? output))) (attribution-pairs output))
-           paired? (fn [{:keys [subject predicate]}]
-                     (and (contains? attribs subject) (contains? attribution-predicates predicate)))
-           klass   (group-by #(cond (if (paired? %) (contains? pairs (attribs (:subject %)))
-                                        (if (:part? %) (part-in %) (if rdf? (here? %) (present? seen (:predicate %) (:value %))))) :present
-                                    (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
-                                    (reported? all (:id record) %)                               :reported
-                                    :else                                                        :unaccounted)
-                             checked)]
-       (cond-> {:target      to
-                :checked     (count checked)
-                :present     (count (:present klass))
-                :reported    (count (:reported klass))
-                :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))}
-         (relation-parsers to) (assoc :relations (relation-audit to record output all)
-                                      :invented (invention-audit to record output))
-         (reimport-opts to)    (merge (reimport-audit to record output seen all))
-         (= :linked-art to)    (merge (linked-art-audit record output seen all))))
-     {:target to :unchecked true})))
+          attribs (when (= :iiif to) (attributions record))
+          pairs   (when (and (seq attribs) (not (str/blank? output))) (attribution-pairs output))
+          paired? (fn [{:keys [subject predicate]}]
+                    (and (contains? attribs subject) (contains? attribution-predicates predicate)))
+          klass   (group-by #(cond (if (paired? %) (contains? pairs (attribs (:subject %)))
+                                       (if (:part? %) (part-in %) (if rdf? (here? %) (present? seen (:predicate %) (:value %))))) :present
+                                   (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
+                                   (reported? all (:id record) %)                               :reported
+                                   :else                                                        :unaccounted)
+                            checked)]
+      (cond-> {:target      to
+               :checked     (count checked)
+               :present     (count (:present klass))
+               :reported    (count (:reported klass))
+               :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))}
+        (relation-parsers to) (assoc :relations (relation-audit to record output all)
+                                     :invented (invention-audit to record output))
+        (reimport-opts to)    (merge (reimport-audit to record output seen all))
+        (= :linked-art to)    (merge (linked-art-audit record output seen all))))
+    {:target to :unchecked true}))
 
 (defn audit
   "Audit converting `source` from spoke `from` to `to` (as `convert/convert`
    would), record by record. Returns `{:target :records :checked :present
    :reported :unaccounted [...] :inferences {:inferred :undeclared}}`, or
    `{:target :unchecked true}`. `:inferences` tells which relations a rule
-   read into the source, and which no rule declares (ADR 0055)."
-  [{:keys [from to source opts] :or {opts {}}}]
+   read into the source, and which no rule declares (ADR 0055).
+
+   `:export` holds the options the output is written with, as `convert`
+   takes them (`:with-proposals?`, `:base-iri`): the audit judges that
+   output, proposals counted as stated only when they are written. It
+   defaults to `{:with-proposals? true}`, the widest output; the CLI passes
+   what `convert` would write (remediation 2026-12-17, B4)."
+  [{:keys [from to source opts export] :or {opts {} export {:with-proposals? true}}}]
   (if-not (decoders to)
     {:target to :from from :unchecked true}
     (let [{:keys [records ingest]} (convert/to-wemi from opts source)
-          per (map #(audit-record to % ingest) records)]
+          per (mapv #(audit-record to % ingest export) records)]
       (cond-> {:target      to
                :from        from
                ;; what was stated without the source saying it in so many

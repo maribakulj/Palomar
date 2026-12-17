@@ -382,3 +382,20 @@
       (is (empty? (:unaccounted (fidelity/audit {:from :lido :to :linked-art :source xml}))) "the printer's role is written")
       (is (seq (audit* "\"1650\"" "\"1700\"")) "two productions' dates swapped")
       (is (seq (audit* "Alpha Painter" "Beta Printer")) "two productions' actors swapped"))))
+
+(deftest the-audit-judges-the-published-output
+  (testing "remediation 2026-12-17, B4: with the export's options, the audit judges
+            the very output convert writes: its minted nodes under the base IRI,
+            its facts without the proposals it withholds"
+    (let [base "https://data.example.org/id/"
+          src  (slurp (fixtures :intermarc))
+          ;; an exporter that loses every triple of a node named under the base
+          ;; IRI: a defect of the published path alone
+          real (var-get #'convert/exporters)
+          drop-based (fn [s] (str/join "\n" (remove #(str/starts-with? % (str "<" base)) (str/split-lines s))))
+          run  (fn [export] (fidelity/verdict (fidelity/audit {:from :intermarc :to :ntriples :source src :export export})))]
+      (is (= :faithful (run {:base-iri base})) "the honest export under a base IRI is faithful")
+      (is (= :faithful (run {:with-proposals? false})) "proposals withheld are not losses")
+      (with-redefs [convert/exporters (update-in real [:ntriples :render] (fn [r] (comp drop-based r)))]
+        (is (= :faithful (run {:with-proposals? true})) "without the base IRI the defect is out of sight")
+        (is (= :flagged (run {:with-proposals? false :base-iri base})) "the published output is judged")))))

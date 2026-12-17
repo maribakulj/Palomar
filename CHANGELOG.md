@@ -577,6 +577,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The fidelity audit judges the published output** (remediation
+  2026-12-17, B4). It used to write the target with every proposal and
+  without a base IRI, whatever `convert` would publish, so it could pass an
+  output nobody gets. `palomar audit` now takes `--with-proposals` and
+  `--base-iri` and judges what `convert` writes with them; `fidelity/audit`
+  takes the same options under `:export`.
 - **The fidelity audit reads Linked Art and IIIF by role** (remediation
   2026-12-17, B2, B3). Linked Art: a label in a role the record does not give
   it is invented even when the record states it elsewhere (a maker written

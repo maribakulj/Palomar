@@ -8,7 +8,7 @@
      palomar convert       <input-file> --from <fmt> --to <fmt> [--record-id <id>] [--out <file>]
      palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]
      palomar report        <input-file> --from <fmt> --to <fmt> [--record-id <id>]
-     palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]
+     palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]
      palomar inspect       <input-file> --from <fmt> [--record-id <id>]
      palomar reconcile     <input-file> --from <fmt> [--authorities <file|index>] [--engine historical|probabilistic] [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
@@ -82,7 +82,7 @@
     "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
-    "  palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
+    "  palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]"
     "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]"
     "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
@@ -667,7 +667,10 @@
    lost (values, relations, roles) and what it invented. `--format text`
    (default), `edn` or `json` for the raw audit map. Exit 0 when the output is
    faithful, 1 when anything is flagged, 3 when the output, or a part of the
-   check, could not be read back: an audit that could not look is not a pass."
+   check, could not be read back: an audit that could not look is not a pass.
+   It judges the output `convert` writes with the same options
+   (remediation 2026-12-17, B4): facts only, unless `--with-proposals`, and
+   its minted nodes under `--base-iri` when one is given."
   [{:strs [from to record-id] :as flags} input]
   (let [{:keys [err] :as r} (read-source from input record-id "audit")
         fmt (or (get flags "format") "text")]
@@ -679,7 +682,9 @@
       (not (#{"text" "edn" "json"} fmt))
       {:exit 2 :out "" :err (str "audit --format must be 'text', 'edn' or 'json' (got " (pr-str fmt) ")")}
       :else
-      (guard #(let [a (fidelity/audit (assoc r :to (keyword to)))]
+      (guard #(let [a (fidelity/audit (assoc r :to (keyword to)
+                                             :export {:with-proposals? (boolean (get flags "with-proposals"))
+                                                      :base-iri        (get flags "base-iri")}))]
                 {:exit (case (fidelity/verdict a) :faithful 0 :flagged 1 :unchecked 3)
                  :out  (case fmt
                          "edn"  (with-out-str (pprint/pprint a))
