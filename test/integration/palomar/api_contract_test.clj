@@ -28,8 +28,8 @@
 (deftest the-public-surface-is-pinned
   (is (= '#{source-formats target-formats keeps-history?
             pivot export convert convert-stream collection
-            accept-all reject-all flag-all accept-when confidence-at-least curate supersede history
-            validate valid-record? explain-record audit loss-report manifest
+            accept-all reject-all flag-all accept-when confidence-at-least curate supersede history carry-decisions
+            validate valid-record? explain-record audit audit-verdict format-audit loss-report manifest
             ir-version ->edn read-edn ir-schema
             read-authorities reconciliation-model reconcile reconcile-explain reconcile-clusters
             format-reconciliation format-explanation format-clusters}
@@ -88,6 +88,24 @@
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not a valid record"
                           (api/read-edn (pr-str {:palomar/ir 1 :record (dissoc r :id)}))))))
 
+(deftest the-ir-refuses-a-record-whose-claims-name-no-node-of-it
+  ;; a claim about a subject the record does not
+  ;; carry matches no rule and says nothing (`model/record-consistent?`)
+  (let [r   (model/record {:id :rec/one :kind :test
+                           :assertions [(model/assertion {:subject :rec/nobody :predicate :x/y :value "v"})]})
+        env (pr-str {:palomar/ir 1 :record r})]
+    (is (not (model/record-consistent? r)))
+    (testing "reading refuses it, and names the claims"
+      (let [e (try (api/read-edn env) nil (catch clojure.lang.ExceptionInfo e e))]
+        (is (some? e))
+        (is (re-find #"not consistent" (ex-message e)))
+        (is (= [:rec/nobody] (map :subject (:bad-assertions (ex-data e)))))))
+    (testing "writing refuses it"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not consistent" (api/->edn [r]))))
+    (testing "a diagnostic about a subject the record does not carry is refused too"
+      (let [d (assoc r :assertions [] :diagnostics [(model/diagnostic {:severity :info :code :x/z :subject :rec/nobody})])]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not consistent" (api/->edn [d])))))))
+
 (deftest writing-refuses-what-it-could-not-read-back
   (let [r (model/record {:id :rec/one :kind :test
                          :assertions [(model/assertion {:subject :rec/one :predicate :x/y
@@ -109,7 +127,7 @@
                 [:records :transitions :summary]))
     (is (contains? (api/source-formats) :edn))
     (is (contains? (api/target-formats) :edn))
-    (is (= 1 api/ir-version))))
+    (is (= 2 api/ir-version))))
 
 (defn- well-formed? [^String s]
   (try (.parse (.newDocumentBuilder (doto (javax.xml.parsers.DocumentBuilderFactory/newInstance) (.setNamespaceAware true)))
@@ -118,7 +136,7 @@
        (catch Exception _ false)))
 
 (deftest every-xml-output-is-one-xml-document
-  (testing "whatever the source and the number of records, an XML target writes one well-formed document (post-audit 3, E1)"
+  (testing "whatever the source and the number of records, an XML target writes one well-formed document"
     (doseq [from (keys fixtures)
             to   [:marc21 :mods :dc]
             :when (convert/accepts? to (convert/source-resource-type from))

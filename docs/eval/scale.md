@@ -11,9 +11,26 @@ because clustering is **id-collision**, not a pairwise join: a Work's id is a pu
 content hash of `agent + uniform/transcribed title` (ADR 0008). Two records of the
 same Work mint the *same* id **without being compared** — convergence is a property
 of the ids, realised when the emitted triples are aggregated by a downstream store
-(roadmap §10, "converter → store"). So per-record conversion has **no cross-record
-state**, and the converter can stream its triples in constant memory; the store (or
-any `sort -u`) deduplicates by id. Palomar need never hold the corpus to "cluster".
+(roadmap §10, "converter → store"). So the **Work** convergence needs no
+cross-record state, and the converter can stream its triples in constant memory;
+the store (or any `sort -u`) deduplicates by id.
+
+**What streaming does not do (corrected 2026-12, remediation A4/A5).** Two
+checks *are* cross-record and run in batch only:
+
+- the **identity check** an RDF or Linked Art export runs over the records it
+  writes (`identity-check`, ADR 0061: two agents of one authority whose lives
+  cannot be one, one agent with two authorities). A stream sees one record at a
+  time and could not find such a conflict, so `convert-stream` **refuses** a
+  record that carries an in-force identity claim (none of the streamable sources,
+  MARC and LIDO, does: identity claims come from `reconcile`, over the IR, which
+  converts in batch);
+- the **duplicate `lidoRecID`** check, which a LIDO stream does keep, as a set of
+  digests (below).
+
+The streamed output and loss report equal the batch ones for the streamable
+sources under that condition (`streamed-conversion-equals-batch`), minus the one
+genuinely O(N) figure, `:distinct-losses`.
 
 ## The mechanism
 
@@ -21,10 +38,11 @@ any `sort -u`) deduplicates by id. Palomar need never hold the corpus to "cluste
 rendering each to the target and **folding** a loss accumulator (`loss-report/
 accumulate`) whose footprint is bounded by the distinct fields/categories/edges, never
 by the record count. Batch `convert`, by contrast, `mapv`s the whole corpus into a
-vector and collects every loss diagnostic (O(N)). The streamed output and loss report
-are **identical** to batch (`streamed-conversion-equals-batch`), minus the one
-genuinely O(N) figure, `:distinct-losses` (the cross-corpus `[subject field]` dedup),
-which stays batch-only.
+vector and collects every loss diagnostic (O(N)). For the streamable sources the
+streamed output and loss report are **identical** to batch
+(`streamed-conversion-equals-batch`), minus the one genuinely O(N) figure,
+`:distinct-losses` (the cross-corpus `[subject field]` dedup), which stays
+batch-only; a record carrying an identity claim is refused (above).
 
 ## Measured budget
 
@@ -127,9 +145,125 @@ reproducible with the snippet above on a generated dump.
   streamable set, rather than pretend.
 - **Distinct-loss dedup is batch-only** — by design, the one O(N) metric.
 
+## The export's identity check over a batch (remediation 2026-12, A1)
+
+A batch conversion to an identity profile (every RDF target and Linked Art)
+checks the in-force identity claims of the records it writes against each other
+(`identity-check/with-conflicts`, ADR 0061). That check, and the clustering input
+it reads (`agent-cluster/clustering-input`), looked each record up by a scan of
+the batch and each agent's dates up by a scan of the alignments: quadratic in the
+batch, even with nothing to find. Both are now indexed once. Measured on curated
+batches, one accepted claim per record and no conflict, `-Xmx3g`:
+
+| records | before | after |
+|--------:|-------:|------:|
+| 2 000 | 0.45 s | 0.17 s |
+| 8 000 | 10.1 s | 0.68 s |
+| 20 000 | 97 s | 1.4 s |
+| 40 000 | (≈ 6.5 min, extrapolated) | 3.1 s |
+
+`palomar.identity-check-scale-test` pins it: 20 000 records under 15 s, and four
+times the records under eight times the time. What remains quadratic is a single
+authority with many agents (every pair is compared): see the next section.
+
+## One authority claimed for many agents (remediation 2026-12, D2)
+
+The same check compared every two claims to one authority IRI (dates, then
+events) and every two of their agents against the clustering's cannot-links:
+k² pairs for k agents on one authority. A national library's catalogue can link
+thousands of local agents to one authority record (Victor Hugo, Anonymous).
+
+Every way two lives fail `agent-dates/compatibility` is one year above another
+plus the tolerance (a birth's start above the other's birth end, death end or
+activity end; a death's start above the other's death end; an activity's start
+above the other's death end), and their events fail when a birth starts after
+the other's `agent-events/birth-bound` (the earliest end of a checked creation,
+plus the margin). So the first claim in a group in conflict with a given claim
+is found by searching the group's minima and maxima of those years (a sparse
+table, O(log k) a search) instead of comparing it with every other:
+O(k log k) per group. The cannot-links are indexed by agent. The output is the
+same claims, reasons and `:with` as comparing every pair:
+`palomar.identity-check-group-test` checks it against the pairwise reference on
+400 generated groups (dates, events, open ends, shared agents and ids).
+
+Measured: k agents accepted for one ISNI, one in a hundred with dates no other
+can share (so every claim is in conflict), JIT warmed:
+
+| agents on one authority | before (pairwise) | after (bounds) |
+|------------------------:|------------------:|---------------:|
+| 250 | 0.13 s | 0.05 s |
+| 1 000 | 1.2 s | 0.11 s |
+| 2 000 | 5.6 s | 0.18 s |
+| 8 000 | (≈ 90 s, extrapolated) | 0.71 s |
+| 20 000 | (≈ 9 min, extrapolated) | 1.7 s |
+
+The test pins the scaling: 8 000 agents in under eight times the time of
+2 000 (pairs would take sixteen times as long), and 8 000 under a 30 s cap
+that leaves room for an instrumented coverage run (8 s there). What it does not bound: several claims
+of one local agent to one authority (the same agent through two target
+entities with one IRI) are skipped one by one when searching for another
+agent's; a record names an agent once, so this stays a handful. The authority's
+own dates (`:with` the IRI) and the agent with two authorities were already
+linear.
+
+## Where a LIDO record's time goes (remediation 2026-12, D1)
+
+A streamed LIDO record took 25 to 30 ms, a MARC record well under one, and the
+projection and the export were not profiled (above). Profiled on a generated
+`lidoWrap` of the Städel fixture's two records repeated 200 times (400
+records, each about 36 KB of LIDO), `convert-stream` to N-Triples, schema
+validation on, after warm-up. Two instruments: a sampler of the converting
+thread's stack every 2 ms (time by Palomar function, inclusive and
+innermost), and a timer wrapped around the steps below.
+
+| step | ms a record | share |
+|---|---:|---:|
+| the rule phases (`runtime/run-phase`: the mappings to the floor, the CIDOC CRM projection, the subject and actor rules) | 7.8 | 36 % |
+| building the record from its XML (`lido/import-node`, the tree realised lazily inside) | 4.4 | 20 % |
+| the export (`convert/export-records`) | 4.2 | 19 % |
+| printing the record back to XML to validate it (`data.xml/emit-str`) | 2.7 | 12 % |
+| the schema validation itself (`lido-schema/errors`) | 1.3 | 6 % |
+| reading the events and cutting the record out | ≈ 2 | ≈ 9 % |
+
+The first item is the rule engine, and it has no single hot spot: the
+sampler spreads it over rule matching (`match-rows`, `match-clauses`), the
+`:construct` productions (`run-construct`, `mint-id`) and the merge of
+productions, each a few per cent. It is the cost of a LIDO record's size:
+hundreds of assertions, each rule joined against them. It is not local, and
+it is left as it is: a faster rule engine is a project of its own, not a fix.
+
+Two items were local:
+
+- **The IRI check of every triple written** (`ntriples/iri-problem`) took
+  1.6 ms a record: 37 % of the export. It ran a regular expression and
+  walked each IRI as a sequence of boxed characters against a set. It is now
+  one pass over the string's characters. A test checks it against the former
+  definition on 7 000 generated strings
+  (`ntriples-test/iri-problem-agrees-with-its-definition`). Measured: 0.3 ms.
+- **The mapping rules** each indexed all the record's attestations, even the
+  rules that match nothing on it; the index is now built on the first
+  match. The gain is small (7.9 → 7.8 ms for the rule phases).
+
+End to end, the minimum of five runs, without instruments:
+
+| target | before | after |
+|---|---:|---:|
+| N-Triples | 19.8 ms a record | 16.5 ms a record |
+| Linked Art | 19.1 ms a record | 17.8 ms a record |
+
+(This machine runs the stream faster than the one of the 25 to 30 ms above;
+the ratio is what carries over.)
+
+Not done, and the next step if a LIDO stream must go faster: validation
+prints each record back to XML (2.7 ms) to hand it to the schema validator.
+Validating the record's own bytes, cut out of the document as it streams,
+would save that printing; it needs the reader to keep the record's text, which
+the event reader does not.
+
 ## Bilan
 
-- **Done.** Per-record conversion is stateless and streams in constant working set
+- **Done.** Per-record conversion of the streamable sources (no identity claim) is
+  stateless and streams in constant working set
   (100 000 records folded in a 512 MB heap), and the **input** now streams too for the
   MARC family: a 97 MB flat dump converts in ~33 MB via the CLI where the eager path
   OOMs. The id-collision design is what makes the whole pipeline stream — the converter

@@ -107,7 +107,7 @@
     (is (= :rule/a (get-in (first (:assertions out)) [:provenance :rule]))
         "the first occurrence wins; provenance is preserved")
     (is (= [{:rule :rule/b}] (get-in (first (:assertions out)) [:provenance :also]))
-        "the second derivation is kept as an alternative justification (audit S09)")))
+        "the second derivation is kept as an alternative justification")))
 
 (deftest alternative-justifications-are-recorded-once
   (let [a  (fn [rule] (model/assertion {:subject :r/d :predicate :canon/p :value 1
@@ -326,7 +326,7 @@
         (is (= 55 (count fired-rules)))))))
 
 (deftest one-entity-id-with-two-iris-is-a-collision-not-a-merge
-  (testing "audit S36: the first entity is kept and an :entity-id-collision error recorded"
+  (testing "the first entity is kept and an :entity-id-collision error recorded"
     (let [e1  (model/entity {:id :ent/F1_Work.0000000000000000 :kind :lrmoo/F1_Work :iri "http://a/w"})
           e2  (model/entity {:id :ent/F1_Work.0000000000000000 :kind :lrmoo/F1_Work :iri "http://b/w"})
           out (rt/merge-productions (book :r/e) [{:kind :entity :value e1} {:kind :entity :value e2}])]
@@ -337,6 +337,18 @@
     (let [e  (model/entity {:id :ent/F1_Work.1 :kind :lrmoo/F1_Work})
           out (rt/merge-productions (book :r/e) [{:kind :entity :value e} {:kind :entity :value e}])]
       (is (= [e] (:entities out)))
+      (is (empty? (:diagnostics out)))))
+  (testing "ADR 0066: one id minted from two keys is a collision too"
+    (let [e1  (model/entity {:id :ent/F1_Work.0 :kind :lrmoo/F1_Work :key ["a"]})
+          e2  (model/entity {:id :ent/F1_Work.0 :kind :lrmoo/F1_Work :key ["b"]})
+          out (rt/merge-productions (book :r/e) [{:kind :entity :value e1} {:kind :entity :value e2}])]
+      (is (= [e1] (:entities out)))
+      (is (= [:entity-id-collision] (map :code (:diagnostics out))))))
+  (testing "a re-mint that brings the key the first lacked keeps it"
+    (let [e1  (model/entity {:id :ent/F1_Work.0 :kind :lrmoo/F1_Work})
+          e2  (model/entity {:id :ent/F1_Work.0 :kind :lrmoo/F1_Work :key ["a"]})
+          out (rt/merge-productions (book :r/e) [{:kind :entity :value e1} {:kind :entity :value e2}])]
+      (is (= [e2] (:entities out)))
       (is (empty? (:diagnostics out))))))
 
 (deftest a-merge-keeps-the-score-a-duplicate-brings

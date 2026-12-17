@@ -1,5 +1,5 @@
 (ns palomar.agent-events
-  "Typed events as contrary evidence on a person's identity (lot M7, ADR 0018
+  "Typed events as contrary evidence on a person's identity (ADR 0018
    amendment M7): what a record says a person did, and when, typed by what
    the source says it was, and whether it can be the life of an authority.
 
@@ -11,7 +11,7 @@
    **Where the kinds come from.** Palomar already types both sources' events;
    this namespace reads those types, it does not decide them again:
    - **LIDO** (`lido-kind`, `lido-date`, read for each actor by
-     `palomar.mentions`, lot N1): the importer's `:lido/event` (its `:kind`,
+     `palomar.mentions`): the importer's `:lido/event` (its `:kind`,
      `palomar.plugins.lido/event-kinds`) and `:lido/actor` (its
      `:responsibility`, creator or participant, by `creator?` and the
      attribution qualifier, ADR 0054, K2). A production or a design an actor
@@ -78,7 +78,7 @@
 
 (def birth-margin
   "Years a creation may end before the birth of who it names and still be
-   no evidence (lot M7, review): a creation dated by the source before its
+   no evidence: a creation dated by the source before its
    maker's birth is rarely the maker's, but a date read from a model, a
    plate or a design may precede a namesake's birth by a few years; 10, not
    the 2 years of `agent-dates/tolerance`."
@@ -117,7 +117,7 @@
 (def ^:private undated
   "A display date that says there is none: its earliest and latest, when
    given, are the museum's derivation (from the artist's life), circular
-   as evidence on who the artist is (lot M7, review)."
+   as evidence on who the artist is."
   #"(?i)^\W*(?:undated|undatiert|n\.\s?d\.?|o\.\s?j\.?|s\.\s?d\.?|ohne jahr|sans date|no date)\W*$")
 
 (defn- two-dates?
@@ -263,6 +263,12 @@
 ;; Compatibility
 ;; ---------------------------------------------------------------------------
 
+(defn- checked?
+  "Whether event `e` says something of its person's birth: dated, of a kind
+   `constraints` names, and of no group."
+  [e]
+  (boolean (and (= :not-before-birth (constraints (:kind e))) (:date e) (not (:group? e)))))
+
 (defn compatibility
   "Whether the typed `events` of a mention can be those of a person whose
    life dates are `profile` (`agent-dates`):
@@ -275,8 +281,7 @@
   [events profile]
   (let [birth  (:birth profile)
         checks (vec (for [e     events
-                          :when (and (= :not-before-birth (constraints (:kind e))) (:date e)
-                                     (not (:group? e)) birth)]
+                          :when (and (checked? e) birth)]
                       {:event    (select-keys e [:kind :role :date :source])
                        :compared [(:kind e) :birth]
                        :a        (:date e)
@@ -288,11 +293,19 @@
                     :else                 :incompatible)
      :checks  checks}))
 
+(defn birth-bound
+  "The latest year a person who has the typed `events` can be born in, or
+   nil when they bound no birth: the earliest end of a checked creation,
+   plus `birth-margin`. `compatibility` finds `events` incompatible with a
+   profile exactly when its birth begins after this bound."
+  [events]
+  (some->> events (filter checked?) (keep (comp :to :date)) seq (apply min) (+ birth-margin)))
+
 (defn consistent-events
   "The `events` that do not contradict the mention's own stated life `own`
    (a profile, nil when it states none): a record that dates its actor's
    creation long before the birth it states for them contradicts itself,
-   and its event is no evidence on anyone (lot M7, review)."
+   and its event is no evidence on anyone."
   [events own]
   (if (dates/dated? own)
     (vec (remove #(= :incompatible (:verdict (compatibility [%] own))) events))

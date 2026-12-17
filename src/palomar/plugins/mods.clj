@@ -235,7 +235,7 @@
 
 (defn- record-id-of [opts mods]
   (or (:record-id opts)
-      ;; injective: a slugged identifier gets a digest suffix (audit S20)
+      ;; injective: a slugged identifier gets a digest suffix
       (when-let [ri (record-identifier mods)] (record-id/from-identifier "mods" "r" ri))
       (when-let [id (some-> (child-named mods "identifier") text-of)]
         (record-id/from-identifier "mods" "r" id))

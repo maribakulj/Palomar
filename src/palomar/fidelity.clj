@@ -1,5 +1,5 @@
 (ns palomar.fidelity
-  "Occurrence-level fidelity audit of a conversion (audit S11/S12, test 15).
+  "Occurrence-level fidelity audit of a conversion.
 
    The loss report (`palomar.loss-report`) aggregates what each component
    *declares* it lost. That is not evidence of preservation: an exporter that
@@ -17,15 +17,29 @@
    `:unaccounted`. Values are compared whitespace-insensitively (XML text is
    trimmed by the mappings). The check is by value: a value that happens to occur elsewhere
    in the output counts as present, so this can miss a loss (false negative) but
-   never invents one. Turtle has no decoder here and is reported as unchecked.
+   never invents one. A target with no decoder here is reported as unchecked.
 
-   Strings are not all a graph says. For the N-Triples family (`relation-targets`)
+   Strings are not all a graph says. For the RDF targets (`relation-targets`:
+   N-Triples, CRM, CRM-only, N-Quads, and Turtle, TriG and JSON-LD read back by
+   `palomar.plugins.lrmoo.rdf-read`)
    the audit also checks every relation (ADR 0033): each reference assertion the
    RDF view expresses must survive as the triple `iri(subject) —p→ iri(object)`,
    `p` its predicate or the CIDOC-CRM super-property a pure-CRM export writes in
    its place. A Work the export leaves unlinked from its Expression keeps every
    title, so no string check sees it; this one does. The relations are reported
-   apart, under `:relations`, with the same three classes."
+   apart, under `:relations`, with the same three classes.
+
+   A string found in a DC, MODS or MARC21 output does not say under which
+   field it was written: an author written as a subject keeps its string. For
+   these targets (`reimport-targets`) the output is read back by Palomar's own
+   reader for the format and its canonical facts compared, field by field,
+   under `:roles`; what the re-import states that the record
+   never did is `:invented`. A Linked Art output is not rendered from the
+   RDF view and its context is remote, so it is read by its structure:
+   the roles of its museum object (production actors and
+   techniques, materials, types, keeper, owner, what its visual content
+   represents and is about) are compared with the CIDOC-CRM paths the record
+   states, under `:roles` and `:invented` too."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
             [palomar.convert :as convert]
@@ -35,17 +49,22 @@
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.crm :as crm]
+            [palomar.plugins.lrmoo.dataset :as dataset]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.ntriples :as nt]
+            [palomar.plugins.lrmoo.rdf-read :as rr]
             [palomar.xml :as rx]))
 
 ;; --- decoders: every string value a document carries -------------------------
 
-(defn- nt-strings [doc]
-  (into #{} (mapcat (fn [[s _ o]] (keep #(or (:lit %) (:iri %)) [s o]))) (nt/parse doc)))
+(defn- rdf-strings
+  "The decoder of an RDF syntax read by `parse`: the IRIs and literals of its
+   subjects and objects."
+  [parse]
+  (fn [doc] (into #{} (mapcat (fn [[s _ o]] (keep #(or (:lit %) (:iri %)) [s o]))) (parse doc))))
 
-(defn- nq-strings [doc]
-  (into #{} (mapcat (fn [[s _ o]] (keep #(or (:lit %) (:iri %)) [s o]))) (nt/parse-quads doc)))
+(def ^:private nt-strings (rdf-strings nt/parse))
+(def ^:private nq-strings (rdf-strings nt/parse-quads))
 
 (defn- json-values [x]
   (cond
@@ -76,7 +95,8 @@
   {:ntriples   nt-strings
    :crm        nt-strings
    :crm-only   nt-strings
-   :jsonld     json-strings
+   :turtle     (rdf-strings rr/parse-turtle)
+   :jsonld     (rdf-strings rr/parse-jsonld)
    :linked-art json-strings
    :iiif       json-strings
    :dc         xml-strings
@@ -87,7 +107,8 @@
    :marc21-object   xml-strings
    :mods       xml-strings
    :prov       nt-strings
-   :nquads     nq-strings})
+   :nquads     nq-strings
+   :trig       (rdf-strings rr/parse-trig)})
 
 (defn decodable-targets
   "The targets whose output this audit can decode."
@@ -107,9 +128,9 @@
    — or, for a qualifier coord, names a field it qualifies (a dropped title takes
    its language with it, `export-coverage/coord-bases`). A part of a
    structured value (`field` of `whole`) is reported only by a loss that names
-   that field or that value, or names neither (post-audit 4, F5 review): one
+   that field or that value, or names neither: one
    field lost does not account for the others; a loss naming one string
-   value accounts for that value only (post-audit 5, G1).
+   value accounts for that value only.
 
    A native value is also reached through the canonical fields a spoke mapping
    lifts it to (`export-coverage/native-targets`), but only by a loss naming
@@ -158,7 +179,12 @@
 (def ^:private relation-parsers
   "The targets whose relations this audit checks, with the parser of their
    output into `[s p o …]` terms."
-  {:ntriples nt/parse :crm nt/parse :crm-only nt/parse :nquads nt/parse-quads})
+  {:ntriples nt/parse :crm nt/parse :crm-only nt/parse :nquads nt/parse-quads
+   :turtle rr/parse-turtle :jsonld rr/parse-jsonld :trig rr/parse-trig})
+
+(def ^:private dataset-targets
+  "The targets that write a dataset (named graphs, ADR 0029)."
+  #{:nquads :trig})
 
 (defn relation-targets
   "The targets whose relations (reference assertions) this audit checks."
@@ -213,6 +239,104 @@
      :reported    (count (:reported klass))
      :unaccounted (vec (:unaccounted klass))}))
 
+(def ^:private string-predicates
+  "The predicates whose string the RDF view writes on an appellation the
+   entity is identified by (`P1` → `E41` → `P190`, ADR 0022), not on the entity."
+  #{:lrmoo/R33_has_string :crm/P190_has_symbolic_content})
+
+(defn- term
+  "An object term of an output triple as a comparable key: an IRI, or a
+   literal compared whitespace-insensitively (its language and datatype aside)."
+  [o]
+  (if (:iri o) [:iri (:iri o)] [:lit (norm (:lit o))]))
+
+(defn- classes-of
+  "The classes an RDF target may type an entity of `kind` with: its own term,
+   and the CIDOC-CRM super-classes the CRM views write for it."
+  [kind]
+  (let [own (try (export/term-iri kind) (catch Exception _ nil))]
+    (cond-> (set (keep identity [own]))
+      (crm/replaced-classes kind) (conj (str crm/crm-base (crm/replaced-classes kind)))
+      (crm/also-typed kind)       (into (map #(str crm/crm-base %) (crm/also-typed kind))))))
+
+(defn- iri-of
+  "Entity id → the IRI an RDF view writes for it: its authority `:iri`, else
+   the minted one."
+  [record]
+  (let [idx (into {} (keep (fn [e] (when-let [i (:iri e)] [(:id e) i]))) (:entities record))]
+    #(or (get idx %) (export/entity-iri %))))
+
+(defn- forms
+  "The ways the RDF view may write assertion `a`, built from the assertion,
+   not from the exporter: a seq of alternatives, each the triples `[s p term]`
+   that together say it. A reference is `s —p→ o`, `p` any IRI the predicate
+   may be written as (`predicate-iris`); an entity's string hangs on its
+   appellation; any other value is `s —p→ \"v\"`. Empty for an assertion the
+   view does not express."
+  [iri {:keys [subject predicate value]}]
+  (when (export/viewable-predicate? predicate)
+    (let [s (iri subject)]
+      (cond
+        (model/reference-value? value)
+        (for [p (predicate-iris predicate)] [[s p [:iri (iri (:value/target value))]]])
+
+        (and (string? value) (string-predicates predicate))
+        (let [n (export/appellation-iri s value)]
+          [[[s export/identified-by [:iri n]]
+            [n export/rdf-type [:iri export/appellation-class]]
+            [n export/symbolic-content [:lit (norm value)]]]])
+
+        (or (string? value) (number? value) (boolean? value))
+        (for [p (predicate-iris predicate)] [[s p [:lit (norm value)]]])))))
+
+(defn- expected-triples
+  "Every triple the RDF view of `record`'s assertions `as` may write (the set
+   `forms` allows), and each entity typed by one of its classes."
+  [record as]
+  (let [iri (iri-of record)]
+    (into (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
+          (comp (mapcat #(forms iri %)) cat)
+          as)))
+
+(defn- in-scope
+  "The assertions of `record` an RDF `doc`'s graph `g` may state: for a dataset
+   each graph its status's (ADR 0029); otherwise those the audited export
+   writes (`audit-record`'s policy: proposals included, out of force only for
+   a history target)."
+  [to record g]
+  (let [as (:assertions record)]
+    (cond
+      (= g dataset/facts-graph)     (filter model/in-force? as)
+      (= g dataset/proposals-graph) (filter model/pending? as)
+      (= g dataset/history-graph)   (filter model/out-of-force? as)
+      (convert/keeps-history? to)   as
+      :else                         (remove model/out-of-force? as))))
+
+(defn- invention-audit
+  "The triples of an RDF `doc` of target `to` that no assertion of `record`
+   explains (`expected-triples`): a fact the export invented, or one it wrote
+   in a graph its status does not belong to. A dataset's default graph may
+   only type its named graphs. Its provenance graph, the PROV-O record the
+   `:prov` target is audited for, is not read here."
+  [to record doc]
+  (if (str/blank? doc)
+    []
+    (let [quads   ((relation-parsers to) doc)
+          by-g    (group-by #(:iri (nth % 3 nil)) quads)
+          dataset? (contains? dataset-targets to)]
+      (vec (for [[g qs] by-g
+                 :when (not (and dataset? (= g dataset/provenance-graph)))
+                 :let  [ok (if (and dataset? (nil? g))
+                             ;; the default graph only says what each named graph is
+                             (set (for [[n c] dataset/graph-classes]
+                                    [n export/rdf-type [:iri (str export/vocab-base c)]]))
+                             (expected-triples record (in-scope to record g)))]
+                 [s p o] qs
+                 :let  [t [(:iri s) (:iri p) (term o)]]
+                 :when (not (contains? ok t))]
+             (cond-> {:subject (:iri s) :predicate (:iri p) :object (or (:iri o) (:lit o))}
+               g (assoc :graph g)))))))
+
 (defn- literals-by-subject
   "For an RDF `doc` of target `to`: subject IRI → the normalised literals it
    carries, directly or through an appellation it is identified by (`P1` →
@@ -260,6 +384,171 @@
                    :when (and l v)]
                [s [(norm l) (norm v)]]))))
 
+;; --- re-import: DC, MODS, MARC21 ------------------------------
+
+(def ^:private reimport-opts
+  "The XML targets whose output the audit re-imports with Palomar's own reader
+   for that format, with the options it is read with."
+  {:dc {:record-id :fidelity/reimport} :mods {} :marc21 {}})
+
+(defn reimport-targets
+  "The targets whose output the audit re-imports to check each value's role."
+  []
+  (set (keys reimport-opts)))
+
+(defn- canonical-facts
+  "The `[field value]` canonical facts of assertions `as`: each string value
+   of a `:canon/*` field (an agent's name, a title, a date, a note…),
+   normalised. A role-bearing agent counts by its name: the importers state the
+   name as `:canon/agent` whether or not a role came with it."
+  [as]
+  (into #{}
+        (keep (fn [{:keys [predicate value]}]
+                (when (and (= "canon" (namespace predicate)) (string? value)) [predicate (norm value)])))
+        as))
+
+(defn- fact-reported?
+  "True when a loss in `losses`, about one of `subjects`, names canonical
+   `fact`'s field and its very value. A value-less loss on the field (a role
+   the format does not carry) says the role is gone, not that the name may be
+   written under another field."
+  [losses subjects [field value]]
+  (some #(and (contains? subjects (:subject %))
+              (= field (dx/loss-source-field %))
+              (let [v (get-in % [:detail :loss/value])] (and (string? v) (= value (norm v)))))
+        losses))
+
+(defn- reimport-audit
+  "Read `output` of XML target `to` back, and compare its canonical facts with
+   those of `record` (decision 6): a string match cannot tell an author from a
+   subject, a field of the format can. Checked are the canonical facts of the
+   record whose value the output writes (`seen`; a value it does not write is
+   the string audit's). Each is `:present` when the re-import states it in the
+   same field, `:reported` when a loss names that field and that value, else
+   `:unaccounted`:
+   the value is written, under the wrong role. A canonical fact of the
+   re-import whose value the record never states is `:invented`. Returns
+   `{:roles {…} :invented […]}`, or `{:roles {:unchecked reason}}` when the
+   output cannot be read back."
+  [to record output seen losses]
+  (let [back (when-not (str/blank? output)
+               (try (mapcat :assertions (:records (convert/to-wemi to (reimport-opts to) output)))
+                    (catch clojure.lang.ExceptionInfo e {:unchecked (ex-message e)})))]
+    (if (map? back)
+      {:roles back :invented []}
+      (let [got      (canonical-facts back)
+            stated   (into #{} (keep #(when (string? (:value %)) (norm (:value %)))) (:assertions record))
+            subjects (into #{(:id record)} (map :subject) (:assertions record))
+            checked  (sort (filter (fn [[_ v]] (contains? seen v))
+                                   (canonical-facts (remove model/out-of-force? (:assertions record)))))
+            klass    (group-by (fn [fact]
+                                 (cond (contains? got fact)                                                    :present
+                                       (fact-reported? losses subjects fact)                                    :reported
+                                       :else                                                                   :unaccounted))
+                               checked)
+            as-map   (fn [[f v]] {:predicate f :value v})]
+        {:roles    {:checked     (count checked)
+                    :present     (count (:present klass))
+                    :reported    (count (:reported klass))
+                    :unaccounted (mapv as-map (:unaccounted klass))}
+         :invented (vec (for [[_ v :as fact] (sort got) :when (not (contains? stated v))] (as-map fact)))}))))
+
+;; --- Linked Art: roles read from the structure ----------------
+
+(defn- la-labels
+  "The `_label`s of a Linked Art reference or array of references."
+  [x]
+  (keep #(when (map? %) (get % "_label")) (if (map? x) [x] x)))
+
+(defn- linked-art-roles
+  "What a Linked Art `output` (one JSON document per line) says of its museum
+   object, role by role, read from the structure alone: `{role #{label …}}`,
+   labels normalised. Each role is a path of the Linked Art model, not a
+   rule of the exporter: the production's actors and techniques (its parts'
+   too), the object's materials, types, keeper and owner, and what its visual
+   content represents and is about. Empty for an output with no object."
+  [output]
+  (let [docs  (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))
+        hmo   (some #(when (= "HumanMadeObject" (get % "type")) %) docs)
+        vis   (filter #(= "VisualItem" (get % "type")) docs)
+        prods (when-let [pb (get hmo "produced_by")] (cons pb (get pb "part")))
+        roles {:carried-out-by (mapcat #(la-labels (get % "carried_out_by")) prods)
+               :technique      (mapcat #(la-labels (get % "technique")) prods)
+               :made-of        (la-labels (get hmo "made_of"))
+               :classified-as  (la-labels (get hmo "classified_as"))
+               :custodian      (la-labels (get hmo "current_custodian"))
+               :owner          (la-labels (get hmo "current_owner"))
+               :represents     (mapcat #(la-labels (get % "represents")) vis)
+               :about          (mapcat #(la-labels (get % "about")) vis)}]
+    (if hmo (update-vals roles #(into #{} (map norm) %)) {})))
+
+(def ^:private la-role-paths
+  "Each Linked Art role as a path of CIDOC-CRM properties from the object to a
+   node whose `P190` is the label: the same facts, as the record states them."
+  {:carried-out-by [:crm/P108i_was_produced_by :crm/P14_carried_out_by]
+   :technique      [:crm/P108i_was_produced_by :crm/P32_used_general_technique]
+   :made-of        [:crm/P45_consists_of]
+   :classified-as  [:crm/P2_has_type]
+   :custodian      [:crm/P50_has_current_keeper]
+   :owner          [:crm/P52_has_current_owner]
+   :represents     [:crm/P62_depicts]
+   :about          [:crm/P65_shows_visual_item :crm/P129_is_about]})
+
+(defn- record-roles
+  "The labels `record` gives its museum object, role by role (`la-role-paths`),
+   from its in-force and pending assertions: `{role #{label …}}`. The object is
+   the subject a production or a material is stated of."
+  [record]
+  (let [as      (remove model/out-of-force? (:assertions record))
+        out     (group-by (juxt :subject :predicate) as)
+        targets (fn [s p] (keep #(when (model/reference-value? (:value %)) (:value/target (:value %))) (out [s p])))
+        label   (fn [s] (keep #(when (string? (:value %)) (norm (:value %))) (out [s :crm/P190_has_symbolic_content])))
+        objects (into #{} (keep #(when (#{:crm/P108i_was_produced_by :crm/P45_consists_of :crm/P62_depicts
+                                          :crm/P65_shows_visual_item :crm/P50_has_current_keeper}
+                                        (:predicate %))
+                                   (:subject %)))
+                      as)]
+    (into {}
+          (for [[role path] la-role-paths]
+            [role (into #{} (mapcat label)
+                        (reduce (fn [nodes p] (mapcat #(targets % p) nodes)) objects path))]))))
+
+(defn- label-reported?
+  "True when a loss in `losses`, about one of `subjects`, names `label`: as
+   its string value, or as the label, name or content of its structured value
+   (a LIDO material or subject the export could not name by a URI). The loss
+   names the very value; which native field it came from does not matter."
+  [losses subjects label]
+  (some #(and (contains? subjects (:subject %))
+              (let [v (get-in % [:detail :loss/value])
+                    s (if (map? v) (or (:label v) (:name v) (:content v)) v)]
+                (and (string? s) (= label (norm s)))))
+        losses))
+
+(defn- linked-art-audit
+  "Compare the roles of a museum object's Linked Art `output` with those its
+   `record` states (decision 7): a label the output writes must be written in
+   its own role (`:roles`, as `reimport-audit`), and no role may hold a label
+   the record never states (`:invented`). Labels the output does not write at
+   all are the string audit's."
+  [record output seen losses]
+  (let [got      (linked-art-roles output)
+        want     (record-roles record)
+        stated   (into #{} (keep #(when (string? (:value %)) (norm (:value %)))) (:assertions record))
+        subjects (into #{(:id record)} (map :subject) (:assertions record))
+        checked  (for [[role vs] (sort want) v (sort vs) :when (contains? seen v)] [role v])
+        klass    (group-by (fn [[role v]]
+                             (cond (contains? (get got role) v)                                     :present
+                                   (label-reported? losses subjects v)                                :reported
+                                   :else                                                           :unaccounted))
+                           checked)
+        as-map   (fn [[role v]] {:role role :value v})]
+    {:roles    {:checked     (count checked)
+                :present     (count (:present klass))
+                :reported    (count (:reported klass))
+                :unaccounted (mapv as-map (:unaccounted klass))}
+     :invented (vec (for [[role vs] (sort got) v (sort vs) :when (not (contains? stated v))] (as-map [role v])))}))
+
 (defn audit-record
   "Audit one WEMI `record` exported to `to`, against the loss diagnostics it
    carries, the export's own losses and the extra `losses` (e.g. the import edge).
@@ -292,20 +581,29 @@
            rdf?    (contains? relation-parsers to)
            seen    (if (str/blank? output) #{} (into #{} (map norm) (decode output)))
            ;; an RDF output is checked node by node: a value counts as present
-           ;; only on its own subject (post-audit: the right text on the wrong
+           ;; only on its own subject (the right text on the wrong
            ;; resource is a loss); and the strings the view derives (a WEMI
            ;; title) are checked too, since an exporter can misplace them
            idx     (into {} (keep (fn [e] (when-let [i (:iri e)] [(:id e) i]))) (:entities record))
            on      (when (and rdf? (not (str/blank? output))) (literals-by-subject to output))
-           here?   (fn [{:keys [subject value]}]
-                     (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value)))
+           ;; a value of the RDF view is present only as its own triple: its
+           ;; subject, its predicate (or one it may be written as), its value
+           ;; a value outside the view (a native kept by a loss-free
+           ;; target) only on its own node, as before
+           facts   (when (and rdf? (not (str/blank? output)))
+                     (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) ((relation-parsers to) output)))
+           view-iri (iri-of record)
+           here?   (fn [{:keys [subject value] :as a}]
+                     (if-let [alts (seq (forms view-iri a))]
+                       (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
+                       (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))))
            all     (concat loss losses)
            ;; a value of an event is looked for where the export wrote that
            ;; event, when it says where (`convert/scopes-of`): the production's
-           ;; actor in the production, not on the object (post-audit 5, G5)
+           ;; actor in the production, not on the object
            scopes  (when-let [f (convert/scopes-of to)] (f record output))
            ;; a structured native's source values are checked as its predicate's
-           ;; values, as a string native's are (post-audit 4, F5)
+           ;; values, as a string native's are
            checked (distinct
                     (for [a (:assertions record)
                           :when (and (or (convert/keeps-history? to) (not (model/out-of-force? a)))
@@ -346,7 +644,10 @@
                 :present     (count (:present klass))
                 :reported    (count (:reported klass))
                 :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))}
-         (relation-parsers to) (assoc :relations (relation-audit to record output all))))
+         (relation-parsers to) (assoc :relations (relation-audit to record output all)
+                                      :invented (invention-audit to record output))
+         (reimport-opts to)    (merge (reimport-audit to record output seen all))
+         (= :linked-art to)    (merge (linked-art-audit record output seen all))))
      {:target to :unchecked true})))
 
 (defn audit
@@ -357,20 +658,80 @@
    read into the source, and which no rule declares (ADR 0055)."
   [{:keys [from to source opts] :or {opts {}}}]
   (if-not (decoders to)
-    {:target to :unchecked true}
+    {:target to :from from :unchecked true}
     (let [{:keys [records ingest]} (convert/to-wemi from opts source)
           per (map #(audit-record to % ingest) records)]
       (cond-> {:target      to
+               :from        from
                ;; what was stated without the source saying it in so many
-               ;; words, and what no rule declares (post-audit 7, I3)
+               ;; words, and what no rule declares
                :inferences  {:inferred (inferences/inferred records) :undeclared (inferences/undeclared records)}
                :records     (count records)
                :checked     (reduce + (map :checked per))
                :present     (reduce + (map :present per))
                :reported    (reduce + (map :reported per))
                :unaccounted (vec (mapcat :unaccounted per))}
+        (or (relation-parsers to) (reimport-opts to) (= :linked-art to))
+        (assoc :invented (vec (mapcat :invented per)))
+
+        (or (reimport-opts to) (= :linked-art to))
+        (assoc :roles (let [rs (map :roles per) unchecked (keep :unchecked rs)]
+                        (cond-> {:checked     (reduce + (keep :checked rs))
+                                 :present     (reduce + (keep :present rs))
+                                 :reported    (reduce + (keep :reported rs))
+                                 :unaccounted (vec (mapcat :unaccounted rs))}
+                          (seq unchecked) (assoc :unchecked (vec (distinct unchecked))))))
+
         (relation-parsers to)
-        (assoc :relations {:checked     (reduce + (map (comp :checked :relations) per))
-                           :present     (reduce + (map (comp :present :relations) per))
-                           :reported    (reduce + (map (comp :reported :relations) per))
-                           :unaccounted (vec (mapcat (comp :unaccounted :relations) per))})))))
+        (assoc
+         :relations {:checked     (reduce + (map (comp :checked :relations) per))
+                     :present     (reduce + (map (comp :present :relations) per))
+                     :reported    (reduce + (map (comp :reported :relations) per))
+                     :unaccounted (vec (mapcat (comp :unaccounted :relations) per))})))))
+
+;; --- the verdict and its rendering (ADR 0065) ------------------------------
+
+(defn verdict
+  "The verdict of `audit`'s result: `:unchecked` when the target, or a part of
+   the check (a re-import), could not be read; `:flagged` when anything is
+   unaccounted (a value, a relation, a role) or invented; else `:faithful`. A
+   flag wins over an unchecked part: what was seen wrong is wrong."
+  [{:keys [unchecked unaccounted invented relations roles]}]
+  (cond
+    (or (seq unaccounted) (seq invented) (seq (:unaccounted relations)) (seq (:unaccounted roles))) :flagged
+    (or unchecked (:unchecked roles))                                                             :unchecked
+    :else                                                                                         :faithful))
+
+(defn- count-line [label {:keys [checked present reported unaccounted]}]
+  (str "\n  " label "checked " checked ", present " present ", reported " reported
+       ", unaccounted " (count unaccounted)))
+
+(defn- examples [label xs]
+  (apply str (for [x (take 5 xs)] (str "\n    " label ": " (pr-str x)))))
+
+(defn format-audit
+  "Human-readable rendering of `audit`'s result, both ways (ADR 0065): what the
+   output lost (values, relations, roles) and what it invented, with up to five
+   examples of each, then the verdict. Never prints."
+  [{:keys [target from records unchecked unaccounted invented relations roles] :as a}]
+  (let [head (str "Fidelity audit — " (if from (str (name from) " → ") "") (name target)
+                  (when records (str ", " records (if (= 1 records) " record" " records"))))
+        v    (verdict a)]
+    (if unchecked
+      (str head ": unchecked (no reader for this target's output)\nVerdict: unchecked")
+      (str head
+           (count-line "values:    " a)
+           (examples "unaccounted value" unaccounted)
+           (when relations (str (count-line "relations: " relations)
+                                (examples "unaccounted relation" (:unaccounted relations))))
+           (when roles (if (and (:unchecked roles) (not (:checked roles)))
+                         (str "\n  roles:     unchecked — " (str/join "; " (flatten [(:unchecked roles)])))
+                         (str (count-line "roles:     " roles)
+                              (examples "misplaced" (:unaccounted roles))
+                              (when (:unchecked roles)
+                                (str "\n    unchecked: " (str/join "; " (flatten [(:unchecked roles)])))))))
+           (when invented (str "\n  invented: " (count invented) (examples "invented" invented)))
+           "\nVerdict: " (case v
+                           :faithful  "faithful — every value written or reported, nothing invented"
+                           :flagged   "not faithful — a value lost or misplaced unreported, or a value invented"
+                           :unchecked "unchecked — a part of the output could not be read back")))))

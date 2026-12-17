@@ -123,7 +123,7 @@
         (finally (.delete (java.io.File. path)))))))
 
 (deftest an-sru-page-streams-like-a-flat-dump
-  (testing "nested SRU records stream (audit S30): the same records as the batch parse"
+  (testing "nested SRU records stream: the same records as the batch parse"
     (doseq [[from path] [[:unimarc "test/fixtures/documentary/unimarc/sru/bnf-sru-verne-unimarc.xml"]
                          [:intermarc "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-flaubert-madame-bovary-start1-max30.xml"]]]
       (let [batch    (:records (convert/to-wemi from {} (slurp path)))
@@ -153,7 +153,7 @@
       (is (seq (:assertions (first strm)))))))
 
 (deftest a-lido-dump-streams-as-it-converts
-  (testing "a LIDO lidoWrap streams record by record, to the same output and loss report as batch (post-audit 5, G7)"
+  (testing "a LIDO lidoWrap streams record by record, to the same output and loss report as batch"
     (let [src (slurp "test/fixtures/documentary/lido/staedel-lido-wrap.xml")]
       (doseq [to [:ntriples :linked-art :marc21-object :dc]]
         (let [batch (convert/convert {:from :lido :to to :source src})
@@ -197,7 +197,7 @@
        "<lido:lido><lido:lidoRecID>BAD</lido:lidoRecID><lido:frobnicate/></lido:lido></lido:lidoWrap>"))
 
 (deftest an-invalid-record-can-stop-a-conversion
-  (testing "a conversion says how many records are not valid; asked to, it fails on one, batch and stream alike (post-audit 6, H3)"
+  (testing "a conversion says how many records are not valid; asked to, it fails on one, batch and stream alike"
     (is (= 1 (get-in (convert/convert {:from :lido :to :ntriples :source invalid-lido}) [:invalid :records])))
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not valid"
                           (convert/convert {:from :lido :to :ntriples :source invalid-lido :fail-on-invalid? true})))
@@ -214,7 +214,7 @@
                        [:invalid :records]))))))
 
 (deftest a-stream-names-the-document-it-read
-  (testing "the same LIDO, batch and streamed to PROV-O: the same document digest, the same provenance (post-audit 7, I2)"
+  (testing "the same LIDO, batch and streamed to PROV-O: the same document digest, the same provenance"
     (let [f     "test/fixtures/documentary/lido/staedel-lido-wrap.xml"
           batch (set (str/split-lines (:output (convert/convert {:from :lido :to :prov :source (slurp f)}))))
           strm  (let [docs (atom [])]
@@ -226,3 +226,44 @@
       (is (some #(str/includes? % "vocab#sha256") batch) "batch names its document")
       (is (= (set (filter #(str/includes? % "sha256") batch)) (set (filter #(str/includes? % "sha256") strm))))
       (is (= batch strm) "the same provenance graph"))))
+
+(deftest a-stream-refuses-an-identity-claim-it-cannot-check
+  ;; the identity check an export runs is across the
+  ;; records it writes (`identity-check`, ADR 0061); one record at a time it
+  ;; can find no conflict, so a stream refuses a record holding such a claim
+  ;; rather than write owl:sameAs unchecked. No streamable source produces one
+  ;; today: the claim is put on the pivot here.
+  (let [project (get @#'convert/to-pivots :marc21)
+        claim   {:subject :ent/agent.x :predicate :palomar/matchesAuthority
+                 :value {:value/kind :reference :value/target :ent/authority.y} :status :accepted}]
+    (testing "the setting: the streamable sources state no identity claim"
+      (is (not-any? #(= :palomar/matchesAuthority (:predicate %))
+                    (mapcat :assertions (:records (convert/to-wemi :marc21 {} marc-src))))))
+    (with-redefs [convert/to-pivots {:marc21 (fn [r] (update (project r) :assertions conj claim))}]
+      (testing "an in-force identity claim on a streamed record: refused, with the record's number"
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"record 1 .*identity claim"
+                              (convert/convert-stream {:from :marc21 :to :ntriples :records (take 2 raw)} (fn [_])))))
+      (testing "a pending one is never owl:sameAs, so it streams, with proposals or without"
+        (with-redefs [convert/to-pivots {:marc21 (fn [r] (update (project r) :assertions conj (assoc claim :status :proposed)))}]
+          (is (= 2 (:records (convert/convert-stream {:from :marc21 :to :ntriples :records (take 2 raw)} (fn [_])))))
+          (is (= 2 (:records (convert/convert-stream {:from :marc21 :to :ntriples :with-proposals? true :records (take 2 raw)} (fn [_]))))))))))
+
+(deftest a-stream-counts-then-refuses-an-unsourced-fact
+  ;; a stream checks the provenance of each record's
+  ;; facts as batch does; under :require-provenance? it stops at the record
+  (let [project (get @#'convert/to-pivots :marc21)
+        bare    {:subject :ent/x.y :predicate :canon/title :value "no provenance" :status :asserted}]
+    (with-redefs [convert/to-pivots {:marc21 (fn [r] (update (project r) :assertions conj bare))}]
+      (testing "counted in the streamed report"
+        (is (= {:records 2 :facts 2}
+               (:unsourced-facts (:loss (convert/convert-stream {:from :marc21 :to :ntriples :records (take 2 raw)} (fn [_])))))))
+      (testing "refused at the first record under :require-provenance?, nothing emitted"
+        (let [emitted (atom 0)]
+          (is (thrown-with-msg? clojure.lang.ExceptionInfo #"record 1: .*no provenance"
+                                (convert/convert-stream {:from :marc21 :to :ntriples :require-provenance? true
+                                                         :records (take 2 raw)}
+                                                        (fn [_] (swap! emitted inc)))))
+          (is (zero? @emitted)))))
+    (testing "the real records stream under :require-provenance?"
+      (is (= 2 (:records (convert/convert-stream {:from :marc21 :to :ntriples :require-provenance? true
+                                                  :records (take 2 raw)} (fn [_]))))))))

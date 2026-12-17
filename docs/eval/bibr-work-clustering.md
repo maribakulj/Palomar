@@ -90,9 +90,14 @@ resolves unambiguously.
   (0.775 → 0.823 here), not just hypothesised. The floor still cannot invent a
   grouping the source did not carry — where the uniform title is inconsistent or
   absent, recall stops.
-- **Bounded by the data, not by the model.** The residual recall gap is the
-  catalogue's own uniform-title inconsistency; the 65 % join coverage is a property
-  of aligning two catalogues with no shared identifier. An id-aligned gold, or
-  cleaner uniform titles, would raise both — neither is a projection limitation.
+- **What limits the figures is not settled.** The residual recall gap is, at
+  least in part, the catalogue's own uniform-title inconsistency, and the 65 % join
+  coverage comes from aligning two catalogues with no shared identifier. But the
+  key is the title, and the titles left out are the ambiguous ones (§3): a
+  matcher that also read dates, responsibilities, translations or edition
+  relations might recall more, and a title key might lose precision on the
+  titles excluded. So this measures a conservative strategy on the joinable
+  subset; it does not show the limit is the data's rather than the model's
+  (corrected in the audit of 2026-12-14).
 - **Data credit.** BIB-R (bib-r.github.io), CC BY-NC; used here for non-commercial
   evaluation with attribution.

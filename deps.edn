@@ -22,11 +22,16 @@
  ;; draft-2020-12 conformance eval (palomar.eval.linked-art-conformance-test). It
  ;; is a *test-only* dependency — the conversion engine never depends on it. Added
  ;; to every alias whose :extra-paths include test/unit so the eval ns compiles.
+ ;;
+ ;; org.apache.jena/jena-arq (Maven Central) is the reference RDF parser the
+ ;; Turtle, TriG and JSON-LD readers of palomar.plugins.lrmoo.rdf-read are
+ ;; checked against (palomar.rdf-read-test). Test-only as well, on the same aliases.
  :aliases
  {:dev
   {:extra-paths ["test/unit" "test/property" "test/integration"]
    :extra-deps  {org.clojure/test.check {:mvn/version "1.1.1"}
-                 com.networknt/json-schema-validator {:mvn/version "3.0.3"}}}
+                 com.networknt/json-schema-validator {:mvn/version "3.0.3"}
+                 org.apache.jena/jena-arq {:mvn/version "5.2.0"}}}
 
   ;; Run the CLI: clojure -M:run convert <file> --from <fmt> --to <fmt>
   ;; (in the restricted sandbox prepend :sandbox — clojure -M:sandbox:run …).
@@ -37,6 +42,7 @@
   {:extra-paths ["test/unit" "test/property" "test/integration"]
    :extra-deps  {org.clojure/test.check        {:mvn/version "1.1.1"}
                  com.networknt/json-schema-validator {:mvn/version "3.0.3"}
+                 org.apache.jena/jena-arq {:mvn/version "5.2.0"}
                  io.github.cognitect-labs/test-runner
                  {:git/tag "v0.5.1" :git/sha "dfb30dd"}}
    :main-opts   ["-m" "cognitect.test-runner"]}
@@ -45,6 +51,7 @@
   {:extra-paths ["test/unit"]
    :extra-deps  {org.clojure/test.check        {:mvn/version "1.1.1"}
                  com.networknt/json-schema-validator {:mvn/version "3.0.3"}
+                 org.apache.jena/jena-arq {:mvn/version "5.2.0"}
                  io.github.cognitect-labs/test-runner
                  {:git/tag "v0.5.1" :git/sha "dfb30dd"}}
    :main-opts   ["-m" "cognitect.test-runner" "--dir" "test/unit"]}
@@ -70,8 +77,17 @@
   {:extra-paths ["test/junit" "test/unit" "test/property" "test/integration"]
    :extra-deps  {org.clojure/test.check         {:mvn/version "1.1.1"}
                  com.networknt/json-schema-validator {:mvn/version "3.0.3"}
+                 org.apache.jena/jena-arq {:mvn/version "5.2.0"}
                  org.clojure/tools.namespace    {:mvn/version "1.5.0"}}
    :main-opts   ["-m" "palomar.junit-runner"]}
+
+  ;; The installable artefact (remediation 2026-12, C4): build.clj, run as a
+  ;; tool. clojure -T:build uber writes target/palomar-<v>-standalone.jar, its
+  ;; .sha256 and a CycloneDX SBOM (in the sandbox: :aliases '[:sandbox]).
+  :build
+  {:deps       {io.github.clojure/tools.build {:git/tag "v0.10.14" :git/sha "1176afd38dc39cb1880bd990d85718d4a61e194d"}
+                org.clojure/data.json         {:mvn/version "2.5.1"}}
+   :ns-default build}
 
   :lint
   {:replace-deps {clj-kondo/clj-kondo {:mvn/version "2024.11.14"}}
@@ -99,6 +115,7 @@
   {:extra-paths ["test/unit" "test/property" "test/integration"]
    :extra-deps  {org.clojure/test.check        {:mvn/version "1.1.1"}
                  com.networknt/json-schema-validator {:mvn/version "3.0.3"}
+                 org.apache.jena/jena-arq {:mvn/version "5.2.0"}
                  cloverage/cloverage           {:mvn/version "1.2.4"}}
    :main-opts   ["-m" "cloverage.coverage"
                  "--src-ns-path" "src"

@@ -60,20 +60,16 @@
    by `=` here, which is what the digest stands for, without hashing on every
    merge. Status, provenance and confidence are excluded: they say who claims a
    fact, how and how firmly, not which fact. The same fact derived twice is one
-   assertion, whatever status each derivation gave it (`merge-status` picks the
-   one it keeps)."
+   assertion, whatever status each derivation gave it (`merge-status` joins
+   them, ADR 0064)."
   [a]
   [(:subject a) (:predicate a) (:value a)])
 
-(def ^:private status-rank
-  "Which status a merged fact keeps (ADR 0027): a decision — a curator's verdict,
-   or a supersession or retraction — outranks any machine status, so re-deriving
-   a rejected claim does not bring it back; among machine statuses `:asserted`
-   outranks `:proposed`. Higher wins; a tie keeps the existing one."
-  {:accepted 3 :rejected 3 :superseded 3 :retracted 3 :needs-review 2 :asserted 1 :proposed 0})
-
-(defn- merge-status [existing incoming]
-  (if (> (status-rank incoming -1) (status-rank existing -1)) incoming existing))
+(defn- merge-status
+  "The status a merged fact keeps: the join of its claims' statuses
+   (`model/status-join`, ADR 0064), so it does not depend on their order."
+  [existing incoming]
+  (model/status-join existing incoming))
 
 (defn diagnostic-identity
   "Identity key for diagnostic deduplication: subject + code + severity
@@ -107,7 +103,7 @@
    `merge-status` picks, and `a`'s provenance, when it is a justification not yet
    recorded, joins the first's `[:provenance :also]`; `a`'s confidence, when the
    first has none, becomes its. Two rules deriving one fact
-   give one assertion with both paths of proof (audit S09)."
+   give one assertion with both paths of proof."
   ([record a] (merge-assertion record a nil))
   ([record a index]
    (let [as  (vec (:assertions record))
@@ -140,27 +136,34 @@
 
 (defn- merge-entity
   "Append entity `e` unless its id is already there (a re-mint, ADR 0016). When
-   the two carry different `:iri`s the same id names two things — a hash
-   collision or a modelling defect — so the first is kept and an
-   `:entity-id-collision` error is recorded instead of merging silently
-   (audit S36). A re-mint carrying an `:iri` the first lacked adds it."
+   the two carry different `:iri`s, or were minted from different `:key`s, the
+   same id names two things — a hash collision or a modelling defect — so the
+   first is kept and an `:entity-id-collision` error is recorded instead of
+   merging silently (ADR 0066). A re-mint carrying an `:iri` or a
+   `:key` the first lacked adds it."
   [record e]
   (if-let [prev (some #(when (= (:id e) (:id %)) %) (:entities record))]
-    (cond
-      (and (:iri prev) (:iri e) (not= (:iri prev) (:iri e)))
-      (dedup-append record :diagnostics
-                    (model/diagnostic {:severity :error
-                                       :code     :entity-id-collision
-                                       :subject  (:id e)
-                                       :message  (str "entity id " (:id e) " names both " (:iri prev)
-                                                      " and " (:iri e))})
-                    diagnostic-identity)
+    (let [clash (fn [k] (and (k prev) (k e) (not= (k prev) (k e))))]
+      (cond
+        (or (clash :iri) (clash :key))
+        (let [k (if (clash :iri) :iri :key)
+              show (if (= k :iri) str pr-str)]
+          (dedup-append record :diagnostics
+                        (model/diagnostic {:severity :error
+                                           :code     :entity-id-collision
+                                           :subject  (:id e)
+                                           :message  (str "entity id " (:id e) " names both " (show (k prev))
+                                                          " and " (show (k e)))})
+                        diagnostic-identity))
 
-      ;; a re-mint that brings the authority iri the first one lacked keeps it
-      (and (:iri e) (not (:iri prev)))
-      (update record :entities (partial mapv #(if (= (:id e) (:id %)) (assoc % :iri (:iri e)) %)))
+        ;; a re-mint that brings the authority iri, or the key, the first one
+        ;; lacked keeps it
+        (some #(and (% e) (not (% prev))) [:iri :key])
+        (update record :entities (partial mapv #(if (= (:id e) (:id %))
+                                                  (merge % (select-keys e (filter (fn [k] (and (k e) (not (k %)))) [:iri :key])))
+                                                  %)))
 
-      :else record)
+        :else record))
     (update record :entities (fnil conj []) e)))
 
 (defn- merge-production [record production]
@@ -179,7 +182,7 @@
    the record. Returns the enriched record."
   [record productions]
   ;; the record's assertions and entities indexed once, not scanned for each
-  ;; production (post-audit 8, K4): a rule slice of hundreds of productions
+  ;; production: a rule slice of hundreds of productions
   ;; merged into a record of hundreds of assertions was most of a phase's time
   (let [record (cond-> record (:assertions record) (update :assertions vec))
         index  (volatile! (reduce (fn [m [i a]] (let [k (assertion-identity a)] (if (contains? m k) m (assoc m k i))))

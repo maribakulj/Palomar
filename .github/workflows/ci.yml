@@ -39,9 +39,9 @@ jobs:
       - name: Setup Clojure
         uses: DeLaGuardo/setup-clojure@13.5
         with:
-          cli: "latest"
-          clj-kondo: "latest"
-          cljfmt: "latest"
+          cli: "1.12.8.1686"
+          clj-kondo: "2024.11.14"
+          cljfmt: "0.13.0"
 
       - name: Cache Clojure deps
         uses: actions/cache@v6
@@ -61,6 +61,57 @@ jobs:
 
       - name: Run tests
         run: clojure -M:test
+
+  jar:
+    name: Installable jar
+    runs-on: ubuntu-latest
+    # The artefact a user installs (remediation 2026-12, C4): built with
+    # tools.build, then run with `java -jar` from outside the checkout under a
+    # POSIX locale, its checksum and SBOM checked (dev/release/jar-smoke.sh).
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the dev version counts the commits
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Clojure
+        uses: DeLaGuardo/setup-clojure@13.5
+        with:
+          cli: "1.12.8.1686"
+
+      - name: Cache Clojure deps
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+            ~/.deps.clj
+          key: cljdeps-jar-${{ hashFiles('deps.edn') }}
+          restore-keys: cljdeps-jar-
+
+      - name: Build the uberjar, its checksum and SBOM
+        run: clojure -T:build uber
+
+      - name: Run the jar outside the checkout
+        run: dev/release/jar-smoke.sh target/palomar-*-standalone.jar
+
+      - name: Upload the jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: palomar-jar
+          path: |
+            target/palomar-*-standalone.jar
+            target/palomar-*-standalone.jar.sha256
+            target/palomar-*.cdx.json
+          retention-days: 14
+          if-no-files-found: error
 
   junit:
     name: JUnit XML report
@@ -89,7 +140,7 @@ jobs:
       - name: Setup Clojure
         uses: DeLaGuardo/setup-clojure@13.5
         with:
-          cli: "latest"
+          cli: "1.12.8.1686"
 
       - name: Cache Clojure deps
         uses: actions/cache@v6
@@ -144,7 +195,7 @@ jobs:
       - name: Setup Clojure
         uses: DeLaGuardo/setup-clojure@13.5
         with:
-          cli: "latest"
+          cli: "1.12.8.1686"
 
       - name: Cache Clojure deps
         uses: actions/cache@v6

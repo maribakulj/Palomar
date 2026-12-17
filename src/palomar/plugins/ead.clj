@@ -167,7 +167,7 @@
                         (keep-indexed (fn [i n] (when-let [t (text n)] (nat :ead/scopecontent t (step "scopecontent" i))))
                                       (children el "scopecontent"))
                         (map (fn [[h x]] (nat :ead/dao h (str did-x x))) (first-at first (dao-hrefs did)))
-                        ;; notes on the unit, without their heading (post-audit 3, E3)
+                        ;; notes on the unit, without their heading
                         (for [nm ["bioghist" "accessrestrict"]
                               [i n] (map-indexed vector (children el nm))
                               :let [t (some->> (remove #(= "head" (local (:tag %))) (children n)) (keep text) seq (str/join " "))]
@@ -197,7 +197,7 @@
 (defn- unit-id
   "A unit's record id (ADR 0044, ADR 0047): the finding aid's identity and the
    unit's `unitid` — never a digest of the document, so editing a note changes
-   no id (post-audit test 10). A `unitid` the document gives `rank` (1-based,
+   no id. A `unitid` the document gives `rank` (1-based,
    in document order) units carries that rank from the second on, so the
    first keeps the id it had before a duplicate was added. A unit with no
    `unitid` is named by its position. Each part is `model/encode-name`d and
@@ -212,7 +212,7 @@
   "An `:under-specified` loss for each unit whose id is not durable (ADR 0047):
    one with no `unitid`, named by its position, and every unit of a `unitid`
    several share, the first included: its id holds only while no unit with the
-   same `unitid` is inserted before it (post-audit 4, F6)."
+   same `unitid` is inserted before it."
   [units]
   (let [shared (set (keep #(when (< 1 (:rank %)) (:uid %)) units))]
     (for [{:keys [id uid rank]} units
@@ -297,10 +297,12 @@
   {"persname" :rico/Person "corpname" :rico/CorporateBody "famname" :rico/Family})
 
 (defn- unit-of
-  "The RiC-O node of unit record `rid`: a Record for an item, else a RecordSet."
+  "The RiC-O node of unit record `rid`, `[id kind key]`: a Record for an item,
+   else a RecordSet."
   [rid level]
-  (let [kind (if (= "item" level) :rico/Record :rico/RecordSet)]
-    [(model/mint-entity-id kind [(str rid)]) kind]))
+  (let [kind (if (= "item" level) :rico/Record :rico/RecordSet)
+        key  [(str rid)]]
+    [(model/mint-entity-id kind key) kind key]))
 
 (defn- runner
   "A unit's RiC-O view (ADR 0045): its Record or RecordSet, with its title,
@@ -313,19 +315,19 @@
         as     (:assertions record)
         firsts (fn [p] (filter #(and (= p (:predicate %)) (not (model/out-of-force? %))) as))
         level  (some :value (firsts :ead/level))
-        [u k]  (unit-of rid level)
+        [u k uk] (unit-of rid level)
         parent (some :value (firsts :ead/parent))
         prov   (fn [a] (cond-> {:pass :infer :rule :rule.ead/project :derivation [rid]}
                          (seq (model/evidence-of a)) (assoc :evidence (model/evidence-of a))))
         claim  (fn [s p v a] {:kind :assertion :value (model/assertion {:subject s :predicate p :value v :status :asserted
                                                                         :provenance (model/provenance (prov a))})})
-        entity (fn [id kind & [iri]] {:kind :entity :value (model/entity (cond-> {:id id :kind kind
-                                                                                  :provenance (model/provenance (prov nil))}
-                                                                           iri (assoc :iri iri)))})
+        entity (fn [id kind key & [iri]] {:kind :entity :value (model/entity (cond-> {:id id :kind kind :key key
+                                                                                      :provenance (model/provenance (prov nil))}
+                                                                               iri (assoc :iri iri)))})
         copy   (fn [from to] (for [a (firsts from) :when (string? (:value a))] (claim u to (:value a) a)))
         rst    (get record-set-types level)]
     (concat
-     [(entity u k)]
+     [(entity u k uk)]
      (copy :ead/unittitle :rico/title)
      (copy :ead/unitid :rico/identifier)
      (copy :ead/unitdate :rico/date)
@@ -336,18 +338,19 @@
      (copy :ead/physdesc :rico/recordResourceExtent)
      (when (and rst (= k :rico/RecordSet))
        (let [t (model/mint-entity-id :rico/RecordSetType [rst])]
-         [(entity t :rico/RecordSetType (str rst-base rst))
+         [(entity t :rico/RecordSetType [rst] (str rst-base rst))
           (claim u :rico/hasRecordSetType (model/reference t) nil)]))
      (when parent
-       (let [[pu pk] (unit-of parent nil)]
-         [(entity pu pk)
+       (let [[pu pk pkey] (unit-of parent nil)]
+         [(entity pu pk pkey)
           (claim u :rico/isOrWasIncludedIn (model/reference pu) (first (firsts :ead/parent)))]))
      ;; a creator is named, not identified: scoped to the unit (ADR 0041)
      (mapcat (fn [a]
                (let [{:keys [name element]} (:value/fields (:value a))
                      kind (get agent-kinds element :rico/Agent)
-                     ag   (model/mint-entity-id kind [(str rid) name])]
-                 [(entity ag kind)
+                     akey [(str rid) name]
+                     ag   (model/mint-entity-id kind akey)]
+                 [(entity ag kind akey)
                   (claim ag :rico/name name a)
                   (claim u :rico/hasCreator (model/reference ag) a)]))
              (filter #(model/structured-value? (:value %)) (firsts :ead/creator)))

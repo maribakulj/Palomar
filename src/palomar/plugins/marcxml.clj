@@ -8,7 +8,7 @@
    supplies those three policies. Extracted when MARC21 became the second MARC
    parser, so the field/subfield logic lives once (audit R1's drift lesson).
 
-   Two layers come out of a record (audit S06). The flat one, `:ns/fTAG_CODE`
+   Two layers come out of a record. The flat one, `:ns/fTAG_CODE`
    (one assertion per subfield) plus `:ns/leader`, is what the mappings read.
    It loses which subfields belong to the same field and the indicators, so
    every field occurrence whose tag is alphanumeric (every MARC tag; a malformed
@@ -218,7 +218,7 @@
    descent into other elements is itself lazy, so an SRU page
    (`searchRetrieveResponse/records/record/recordData/record`) streams like a flat
    dump; before, only the root's direct children were read, and an SRU page
-   streamed zero records (audit S30).
+   streamed zero records.
 
    The caller MUST keep `readable` open for the whole consumption (e.g. via
    `with-open`) and must not retain the seq head (a `reduce`/`run!` is fine).

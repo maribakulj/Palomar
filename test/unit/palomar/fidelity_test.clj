@@ -1,5 +1,5 @@
 (ns palomar.fidelity-test
-  "The occurrence-level fidelity audit (audit S11/S12, test 15): every value a
+  "The occurrence-level fidelity audit: every value a
    conversion does not write must be reported, and a silent omission is caught."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
@@ -35,6 +35,44 @@
         (is (empty? unaccounted)
             (str from " -> " to ": silent loss of " (pr-str (take 5 unaccounted))))
         (is (<= present checked))))))
+
+(deftest no-honest-rdf-export-invents
+  (testing "every triple an RDF export of a fixture writes is explained by an assertion of its record"
+    (doseq [from (keys fixtures)
+            to   (sort (fidelity/relation-targets))
+            :when (convert/accepts? to (convert/source-resource-type from))]
+      (let [{:keys [invented]} (audit from to)]
+        (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))
+
+(deftest an-honest-xml-export-keeps-every-role
+  (testing "B4: DC, MODS and MARC21 outputs are re-imported; each canonical fact the
+            output writes comes back under its own field, and nothing comes back
+            that the record never said"
+    (doseq [from (keys fixtures)
+            to   (sort (fidelity/reimport-targets))
+            :when (convert/accepts? to (convert/source-resource-type from))]
+      (let [{:keys [roles invented]} (audit from to)]
+        (if (= [:intermarc-ng :marc21] [from to])
+          ;; its MARC21 output has no 001, which the MARC21 reader requires
+          (is (:unchecked roles) (str from " -> " to))
+          (do (is (pos? (:checked roles)) (str from " -> " to ": no role checked"))
+              (is (empty? (:unaccounted roles)) (str from " -> " to ": misplaced " (pr-str (take 3 (:unaccounted roles)))))
+              (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))))
+
+(deftest an-honest-linked-art-export-keeps-every-role
+  (testing "B5: on every LIDO fixture (YCBA included), each label the Linked Art
+            output writes is in its own role, read from the structure, or a loss
+            names it; no role holds a label the record never states"
+    (doseq [[from f] [[:lido "staedel-lido-wrap.xml"] [:oai "museum-digital-hessen-lido.xml"]
+                      [:oai "museum-digital-westfalen-lido.xml"] [:oai "staedel-oai-lido-graphics.xml"]
+                      [:oai "staedel-oai-lido-sample.xml"] [:oai "ycba-oai-lido.xml"]]]
+      (let [{:keys [roles invented unaccounted]}
+            (fidelity/audit {:from from :to :linked-art :source (slurp (str "test/fixtures/documentary/lido/" f))
+                             :opts (if (= :oai from) {:metadata-prefix "lido"} {})})]
+        (is (pos? (:checked roles)) f)
+        (is (= (:checked roles) (+ (:present roles) (:reported roles))) (str f " " (pr-str (take 3 (:unaccounted roles)))))
+        (is (empty? invented) (str f " " (pr-str (take 3 invented))))
+        (is (empty? unaccounted) f)))))
 
 (defn- iiif-variant
   "A one-canvas manifest with `extra` top-level keys, `canvas-extra` Canvas
@@ -154,8 +192,17 @@
       (is (seq unaccounted))
       (is (every? #(contains? #{:canon/note :dc/description} (:predicate %)) unaccounted)))))
 
-(deftest turtle-is-reported-as-unchecked
-  (is (:unchecked (audit :dc :turtle))))
+(deftest turtle-trig-and-jsonld-are-checked-as-graphs
+  (testing "B3: Turtle, TriG and JSON-LD are read back, values and relations alike"
+    (doseq [to [:turtle :trig :jsonld]]
+      (let [r (audit :intermarc to)]
+        (is (not (:unchecked r)) (str to))
+        (is (contains? (fidelity/relation-targets) to) (str to))
+        (is (pos? (:checked (:relations r))) (str to))
+        (is (empty? (:unaccounted r)) (str to))))))
+
+(deftest a-target-with-no-decoder-is-reported-as-unchecked
+  (is (:unchecked (audit :dc :edn))))
 
 (deftest the-prov-audit-checks-out-of-force-assertions-too
   (testing "PROV must record a rejected claim, so the audit counts it and finds it present"
@@ -163,7 +210,9 @@
           rejected (update rec :assertions
                            (partial mapv #(if (= :dc/date (:predicate %)) (assoc % :status :rejected) %)))
           strict   (fidelity/audit-record :prov rejected)
-          plain    (fidelity/audit-record :jsonld rejected)]
+          ;; the same record without the rejected claim: PROV counts one value less
+          plain    (fidelity/audit-record :prov (update rec :assertions
+                                                        (partial filterv #(not= :dc/date (:predicate %)))))]
       (is (empty? (:unaccounted strict)))
       (is (> (:checked strict) (:checked plain))))))
 
@@ -197,7 +246,7 @@
     (is (empty? unaccounted))))
 
 (deftest the-right-text-on-the-wrong-node-is-caught
-  (testing "an exporter that writes a Work's title on the Manifestation's node fails the RDF audit (post-audit)"
+  (testing "an exporter that writes a Work's title on the Manifestation's node fails the RDF audit"
     (let [real   @#'convert/exporters
           moved  (fn [r] (let [doc   ((get-in real [:ntriples :render]) r)
                                work  (some #(when (= :lrmoo/F1_Work (:kind %)) (export/entity-iri (:id %))) (:entities r))
@@ -211,7 +260,7 @@
       (is (every? #(= :lrmoo/R33_has_string (:predicate %)) unaccounted)))))
 
 (deftest a-silent-loss-inside-a-structured-value-is-caught
-  (testing "an exporter that writes an actor's name but not its life dates, and says nothing, fails the audit (post-audit 4, F5)"
+  (testing "an exporter that writes an actor's name but not its life dates, and says nothing, fails the audit"
     (let [src (slurp (fixtures :lido))
           ok  (fidelity/audit {:from :lido :to :linked-art :source src})
           bad (with-redefs [cov/unwritten-fields (constantly [])]
@@ -268,7 +317,7 @@
           "a birth year dropped from 100 $d is not found inside the inventory number 16345"))))
 
 (deftest a-value-on-the-wrong-event-is-caught
-  (testing "an actor's name moved off its own node, onto the object's, is not present (post-audit 5, G5)"
+  (testing "an actor's name moved off its own node, onto the object's, is not present"
     (let [xml    (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>M-5</lido:lidoRecID><lido:descriptiveMetadata>"
                       "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
                       "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
@@ -289,7 +338,7 @@
       (is (empty? (:unaccounted ok)))
       (is (some #(= "Zyx Painter" (:value %)) (:unaccounted name-m)) "the name is not on its actor")
       (is (some #(= "1650" (:value %)) (:unaccounted date-m)) "the date is not on its event's time-span")))
-  (testing "in Linked Art, an actor or a date of the production is looked for in the production, not anywhere (post-audit 5, G5)"
+  (testing "in Linked Art, an actor or a date of the production is looked for in the production, not anywhere"
     (let [xml    (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>M-6</lido:lidoRecID><lido:descriptiveMetadata>"
                       "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
                       "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"

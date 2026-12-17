@@ -1,5 +1,5 @@
 (ns palomar.plugins.export-coverage
-  "What an exporter does not write, reported rather than left silent (audit S11).
+  "What an exporter does not write, reported rather than left silent.
 
    Each floor exporter (DC, MARC21, MODS, IIIF) writes a known set of canonical
    fields and qualifier coords. A record can carry more: a canonical field the
@@ -63,7 +63,7 @@
    from the source: a rank, an event's kind, an actor's responsibility, the
    element a name was read in. They are bookkeeping, not values, so the
    fidelity audit does not look for them in the output; every other string
-   field of a structured value it does (post-audit 4, F5)."
+   field of a structured value it does."
   {:ead/creator   #{:element}
    :eac/relation  #{:element}
    :lido/event    #{:index :kind}
@@ -94,7 +94,7 @@
    writes of them) of the structured natives of `record`: one
    `:under-specified` loss per predicate whose in-force values hold another
    source field (a type, a role, life dates…), naming them, and for those
-   fields only (post-audit 4, F5)."
+   fields only."
   [record written edge-note]
   (for [[p fields] written
         :let [extra (->> (:assertions record)
@@ -157,7 +157,7 @@
 
 (defn occurrence-losses
   "One `:ambiguity-collapsed` export loss per name and role the source gives
-   more often than the canonical floor holds it (lot O3 review): two
+   more often than the canonical floor holds it: two
    identical `dc:creator` \"Martin, Jean\" are two occurrences (two local
    agents, two Linked Art actors) but one floor value, so a floor export
    (DC, MODS, MARC21) writes one name. A name the floor does not carry at

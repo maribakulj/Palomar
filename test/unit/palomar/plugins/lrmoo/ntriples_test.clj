@@ -74,3 +74,26 @@
   (is (= "http://ex/s" (nt/term-key {:iri "http://ex/s"})))
   (is (= "_:b0" (nt/term-key {:bnode "b0"})))
   (is (nil? (nt/term-key {:lit "x"}))))
+
+(defn- reference-iri-problem
+  "`iri-problem` as it was written before it was made a single pass:
+   the definition the fast one must agree with."
+  [iri]
+  (let [bad? (fn [c] (or (<= (int c) 0x20) (#{\< \> \" \{ \} \| \^ \` \\} c)))]
+    (cond
+      (not (string? iri))                             "not a string"
+      (not (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:" iri)) "not an absolute IRI (no scheme)"
+      (some bad? iri)                                 (str "holds " (pr-str (first (filter bad? iri)))
+                                                           ", which an IRI may not"))))
+
+(deftest iri-problem-agrees-with-its-definition
+  (let [alphabet (vec (concat "aZ09+.-:/#%_~" [(char 0xE9) (char 0) (char 0x20) (char 0x21) (char 9) (char 10)]
+                              [\< \> \" \{ \} \| \^ \` \\] [(str (char 0xD83D) (char 0xDE00))]))
+        rnd      (java.util.Random. 20261214)
+        gen      (fn [] (apply str (repeatedly (.nextInt rnd 12) #(alphabet (.nextInt rnd (count alphabet))))))
+        cases    (concat [nil 42 "" ":" "a:" "1a:b" "http://x/y" "urn:palomar:ent:x" "http://x/a b" "h ttp://x" "é:x"
+                          "http://x/\u0000" "a+b-c.d:x" "a_b:x"]
+                         (repeatedly 5000 gen)
+                         (map #(str "http://x/" %) (repeatedly 2000 gen)))]
+    (doseq [c cases]
+      (is (= (reference-iri-problem c) (nt/iri-problem c)) (pr-str c)))))

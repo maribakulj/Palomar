@@ -78,7 +78,7 @@
        :spec      (get-in field-events [ns tag])
        :locator   (locs fid)
        ;; every occurrence of a code, in order: a 260 may name two places and
-       ;; two publishers, and each is part of the event (post-audit test 06)
+       ;; two publishers, and each is part of the event
        :subfields (reduce (fn [m {:keys [code value ev]}] (update m code (fnil conj []) [value ev]))
                           {} hs)})))
 
@@ -96,9 +96,10 @@
         claim  (fn [s p v ev] {:kind  :assertion
                                :value (model/assertion {:subject s :predicate p :value v :status :asserted
                                                         :provenance (model/provenance (prov ev))})})
-        entity (fn [id kind] {:kind :entity :value (model/entity {:id id :kind kind
-                                                                  :provenance (model/provenance (prov nil))})})
-        event  (model/mint-entity-id :lrmoo/F30_Manifestation_Creation [manif fragment])
+        entity (fn [id kind key] {:kind :entity :value (model/entity {:id id :kind kind :key key
+                                                                      :provenance (model/provenance (prov nil))})})
+        ekey   [manif fragment]
+        event  (model/mint-entity-id :lrmoo/F30_Manifestation_Creation ekey)
         named  (fn [k] (distinct (for [[v ev] (get subfields (get spec k))
                                        :let [c (clean v)]
                                        :when (and c (not-empty (text/norm c)))]
@@ -107,17 +108,19 @@
                                :let [d (some-> v str/trim not-empty)]
                                :when d]
                            [d ev]))
-        ts     (when (seq dates) (model/mint-entity-id :crm/E52_Time-Span [event (mapv first dates)]))
+        tkey   [event (mapv first dates)]
+        ts     (when (seq dates) (model/mint-entity-id :crm/E52_Time-Span tkey))
         node   (fn [kind link [n ev]]
-                 (let [id (model/mint-entity-id kind [manif (text/norm n)])]
-                   [(entity id kind)
+                 (let [k  [manif (text/norm n)]
+                       id (model/mint-entity-id kind k)]
+                   [(entity id kind k)
                     (claim event link (model/reference id) ev)
                     (claim id :crm/P190_has_symbolic_content n ev)]))]
     (concat
-     [(entity event :lrmoo/F30_Manifestation_Creation)
+     [(entity event :lrmoo/F30_Manifestation_Creation ekey)
       (claim event :lrmoo/R24_created (model/reference manif) nil)]
      (when ts
-       (into [(entity ts :crm/E52_Time-Span)
+       (into [(entity ts :crm/E52_Time-Span tkey)
               (claim event :crm/P4_has_time-span (model/reference ts) (second (first dates)))]
              (for [[d ev] dates] (claim ts :crm/P82_at_some_time_within d ev))))
      (mapcat #(node :crm/E53_Place :crm/P7_took_place_at %) (named :place))

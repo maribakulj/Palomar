@@ -28,14 +28,14 @@
 
 (def ^:private pal export/vocab-base)
 
-(def ^:private graph-classes
+(def graph-classes
   "What each graph holds, stated in the default graph."
   {facts-graph      "FactGraph"
    proposals-graph  "ProposalGraph"
    history-graph    "HistoryGraph"
    provenance-graph "ProvenanceGraph"})
 
-(defn- in-force-or-unstated? [a] (or (nil? (:status a)) (model/in-force? a)))
+(defn- in-force-or-unstated? [a] (model/in-force? a))
 
 (defn graphs
   "`[[graph-iri triples] …]` for `record`: the default graph (nil) describing

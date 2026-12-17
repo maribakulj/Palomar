@@ -14,20 +14,20 @@
    The output is the agent *store* — distinct agents, each with the records that
    mention it. `apply-agent-links` is the rewrite step: it links the local
    agent of each occurrence an accepted, certifiable link names to the
-   authority (lot O3, ADR 0063: the local agent keeps its node, the authority
+   authority (ADR 0063: the local agent keeps its node, the authority
    is never typed the person), so `reconcile-agents` sees the records'
-   agents as one person through the authority (audit S29).
+   agents as one person through the authority.
 
    The fuzzy tier (ADR 0018 decisions 3/4) is `propose-agent-links`: for agents
    that have only a *name* (no authority id), it proposes equivalences to an
    authority pool by name similarity, or by a Fellegi-Sunter score given a
-   model (lot M4, `palomar.agent-match`) — always `:proposed` (never
+   model (`palomar.agent-match`) — always `:proposed` (never
    `:asserted`, D7), scored and revisable. A match is `:certifiable?` only when the
    authority entry carries a determinate id; a perfect name match to an id-less
    entry (the Victor Hugo *metro station*) can never be promoted.
 
    Grouping the agents into persons across records, from these alignments,
-   is `palomar.agent-cluster` (lot M5, ADR 0057): a constrained clustering,
+   is `palomar.agent-cluster` (ADR 0057): a constrained clustering,
    never a closure through the authority."
   (:require [clojure.set :as set]
             [clojure.string :as str]
@@ -45,7 +45,7 @@
 
 (def agent-kinds
   "The CRM classes of an identified agent: a Person, or a Group — a corporate
-   body or a family (C7, the post-audit plan)."
+   body or a family."
   agents/identified-kinds)
 
 (defn agent-kind
@@ -59,7 +59,7 @@
 (defn- record-agents
   "`{:iri :id :label :record}` for each identified agent entity of `record`,
    labelled with the name it identifies (`agents/identified`): two identified
-   creators of one record keep two names (post-audit 2, D1)."
+   creators of one record keep two names."
   [record]
   (for [{:keys [id iri name]} (agents/identified record)]
     {:iri iri :id id :label name :record (:id record)}))
@@ -122,7 +122,7 @@
   "A mention as the matcher reads it: `{:name :dates :record :events}`, from
    a plain name or a map whose `:dates` is a life-dates string (parsed) or a
    parsed profile, whose `:record` (optional) is the record it was read in,
-   and whose `:events` (optional, lot M7) are the typed events the record
+   and whose `:events` (optional) are the typed events the record
    says it took part in (`palomar.agent-events`)."
   [m]
   (if (map? m)
@@ -132,12 +132,12 @@
       (cond-> {:name (:name m) :dates ds}
         (:record m) (assoc :record (:record m))
         (seq es)    (assoc :events es)
-        ;; the kind the source states (lot N1): the local node's class
+        ;; the kind the source states: the local node's class
         (:kind m)   (assoc :kind (:kind m))))
     {:name m :dates nil}))
 
 (defn- relational-mention
-  "A mention as the relational matcher reads it (lot M8, only with
+  "A mention as the relational matcher reads it (only with
    anchors): `mention`'s, and its `:id`, `:role`, `:event` and `:works`.
    Without anchors these are not read, so a mention is M4's."
   [m]
@@ -163,8 +163,8 @@
 (defn matcher-key
   "The `:mention` that `agent-candidates` (no anchors) puts on every
    proposal, rejection and abstention it makes for mention `m`: what the
-   matcher read of it. Mentions with one key were scored as one (lot N2,
-   `palomar.reconciliation`, which finds each mention's decisions by it)."
+   matcher read of it. Mentions with one key were scored as one
+   (`palomar.reconciliation`, which finds each mention's decisions by it)."
   [m]
   (mention-key (mention m)))
 
@@ -177,9 +177,9 @@
 
 (defn- events-evidence
   "The events verdict of a mention's typed events against a candidate's life
-   dates (lot M7), nil when the mention carries no events. A group candidate
+   dates, nil when the mention carries no events. A group candidate
    (a corporate body or a family by its `:entity-type`) has no life: no
-   check. A candidate typed a person is checked (lot N2 review: any
+   check. A candidate typed a person is checked (any
    `:entity-type` used to skip the check, so no authority file's person was
    ever constrained by events)."
   [mention-events candidate]
@@ -192,7 +192,7 @@
 
 (defn- kind-evidence
   "The kinds of a mention and a candidate when both state one and they
-   differ (lot N2 review): a person is not a corporate body nor a family. Nil
+   differ: a person is not a corporate body nor a family. Nil
    otherwise."
   [mention-kind candidate]
   (let [ck (entity-kinds (:entity-type candidate))]
@@ -213,10 +213,10 @@
 
 (defn prepare
   "What the matcher reads of the whole pool `authority`, computed once per
-   run (lot O6, ADR 0060 amendment) instead of once per call of
+   run (ADR 0060 amendment) instead of once per call of
    `agent-candidates`: `{:surname-counts :tf-mean :pool-size
    :pool-fingerprint}` (`agent-match/surname-counts`, `tf-mean`, the count,
-   `pool-fingerprint`). With `{:model m :anchors a}` (lot M8), also
+   `pool-fingerprint`). With `{:model m :anchors a}`, also
    `:relations-fingerprint` and the pool's stated relations resolved to its
    entries. Pass it as `agent-candidates`' or `candidates/rank`'s
    `:prepared`: the result is the one computed without it.
@@ -267,7 +267,7 @@
   prepared)
 
 (defn- scored-candidates
-  "The Fellegi-Sunter path of `agent-candidates` (lot M4): every entry whose
+  "The Fellegi-Sunter path of `agent-candidates`: every entry whose
    name level is above `:none` is compared (`fs/compare-pair`, the surname
    frequencies and their mean read from `authority`, the pool matched
    against), rejected when its dates are incompatible, else weighed under
@@ -275,16 +275,16 @@
    thresholds, proposed outright above — but only when it is the mention's
    one candidate at or above the review threshold; with several, all of them
    go to review (`:review-reason :competing`). With a gap G in the model's
-   thresholds (lot O4, `fs/competing-gap`), only the candidates less than G
+   thresholds (`fs/competing-gap`), only the candidates less than G
    bits below the top one compete; with none, the top one is decided on its
    own thresholds, and any other candidate above propose is for review
    (`:review-reason :outranked`). A proposal carries
    `:confidence` and its `:calibration-proof` only when the model is
-   calibrated on this pool for its decision (`fs/confidence`). With `block`
-   (lot M6), a mention is compared with the entries `(block name)` returns
+   calibrated on this pool for its decision (`fs/confidence`). With `block`,
+   a mention is compared with the entries `(block name)` returns
    instead of every entry; the surname frequencies, the pool size and the
    pool's fingerprint are still the whole pool's. An entry whose id is in
-   `unnamed` (lot N5: a candidate another lane than the name brought) is
+   `unnamed` (a candidate another lane than the name brought) is
    compared and weighed even when no name level agrees."
   [mentions authority model block anchors unnamed prepared]
   (when (and (some? anchors) (not (relations/frozen? anchors)))
@@ -294,7 +294,7 @@
                  (prepared-for! prepared authority model anchors)
                  (prepare authority {:model model :anchors anchors}))
         rel-fp (when anchors (:relations-fingerprint pp))
-        ;; stated relations resolved to pool entries (lot M8)
+        ;; stated relations resolved to pool entries
         resolved (when anchors (::resolved pp))
         fp     (:pool-fingerprint pp)
         pool   (select-keys pp [:surname-counts :pool-size ::fs/tf-mean])
@@ -306,7 +306,7 @@
                        :let [evs (events-evidence (:events m) cand)
                              kx  (kind-evidence (:kind m) cand)
                              blocked? (or kx (= :incompatible (:dates lv)) (= :incompatible (:verdict evs)))
-                             ;; lot M8: relational evidence, from the frozen
+                             ;; relational evidence, from the frozen
                              ;; anchors only, when it says anything
                              rc (when (and anchors (not blocked?))
                                   (let [rc (relations/compare-relations anchors m cand)]
@@ -332,14 +332,14 @@
                      (nil? p)            (assoc :reason (or (rejection ev) :incompatible-dates))
                      (mention-key m)     (assoc :mention (mention-key m))
                      (:entity-type cand) (assoc :entity-type (:entity-type cand)))))
-        ;; lot N5: a candidate no name agrees with (only `unnamed` admits
+        ;; a candidate no name agrees with (only `unnamed` admits
         ;; one) is for review at most, and never competes with one a name
         ;; agrees with; without `unnamed` every candidate is named
         named? #(not= :none (get-in % [:evidence :comparison :name]))
         cap    #(if (and (not (named? %)) (= :propose (:decision %)))
                   (assoc % :decision :review :review-reason :no-name-agreement)
                   %)
-        ;; lot O4: with a gap G (`fs/competing-gap`), only a candidate
+        ;; with a gap G (`fs/competing-gap`), only a candidate
         ;; less than G bits below the top competes; the top, with no close
         ;; competitor, is decided on its own thresholds, and any other
         ;; candidate is for review at most (`:outranked`)
@@ -364,7 +364,7 @@
         all    (mapcat (comp support one) per-m)
         by-w   #(vec (sort-by (comp - :match-weight) %))
         ;; relational evidence is a confidence only when the calibration
-        ;; measured these weights on this anchor set (lot M8)
+        ;; measured these weights on this anchor set
         rel-ok (fn [c] (or (nil? (get-in c [:evidence :relations]))
                            (= rel-fp (get-in model [:calibration :relations]))))
         conf   (fn [c] (if-some [x (when (rel-ok c) (fs/confidence model fp (:score c) (:decision c)))]
@@ -376,7 +376,7 @@
      :abstained (by-w (filter #(= :abstain (:decision %)) all))}))
 
 (defn agent-candidates
-  "Fuzzy tier (ADR 0018 d.3/4, amended by lots M3 and M4): for each free agent
+  "Fuzzy tier (ADR 0018 d.3/4): for each free agent
    mention — a name, or `{:name :dates :record}` whose dates are a life-dates
    string or a profile (`palomar.agent-dates`) and whose optional `:record` is
    the record it was read in — the entries of the `authority` pool —
@@ -397,11 +397,10 @@
    `:decision` `:propose` (at or above the model's `:propose` threshold, and
    the mention's only candidate at or above `:review`) or `:review` (between
    the thresholds, or one of several candidates above `:review`:
-   `:review-reason :competing`; with a gap G in the model's thresholds, lot
-   O4, only those less than G bits below the top one compete, and another
+   `:review-reason :competing`; with a gap G in the model's thresholds,
+   only those less than G bits below the top one compete, and another
    candidate above propose is `:review-reason :outranked`), and its
-   `:evidence` adds the `:comparison`
-   levels and the `:weights`. A candidate below the `:review` threshold is not
+   `:evidence` adds the `:comparison` levels and the `:weights`. A candidate below the `:review` threshold is not
    proposed: it is listed under `:abstained`, with its evidence. The proposal
    carries `:confidence` (and its `:calibration-proof`) only when the model's
    calibration was measured on this pool and meets its bar for that decision
@@ -451,7 +450,7 @@
    posterior is a confidence only when the model's calibration measured
    these relational weights on this anchor set.
 
-   **Kinds** (lot N2 review), on the Fellegi-Sunter path: when the mention
+   **Kinds**, on the Fellegi-Sunter path: when the mention
    states its kind (`:person`, `:group`, `:family`) and the candidate its
    `:entity-type` (\"person\", \"corporateBody\", \"family\") and they
    differ, the candidate is rejected before it is weighed, `:reason
@@ -479,7 +478,7 @@
    or events carries it under `:mention` (`{:name :dates :record :events}`), so `align-agents`
    keeps each proposal with the mention that made it.
 
-   Every proposal is `:proposed` — never `:asserted` (D7). `:certifiable?` is
+   Every proposal is `:proposed` — never `:asserted`. `:certifiable?` is
    true only when the matched entry has a determinate `:id`; a high-scoring
    match to an id-less entry can never be promoted (the metro-station guard)."
   ([mentions authority] (agent-candidates mentions authority 0.5))
@@ -520,7 +519,7 @@
    reports it under `:rejected`, with the reason. With plain names, or
    undated entries, nothing is rejected and the proposals are those of the
    name match alone. With `{:model m}`, the proposals are the Fellegi-Sunter
-   ones (lot M4): a candidate the model abstains on is not among them."
+   ones: a candidate the model abstains on is not among them."
   ([names authority] (propose-agent-links names authority 0.5))
   ([names authority opts]
    (:proposals (agent-candidates names authority opts))))
@@ -548,7 +547,7 @@
 (defn- exact?
   "Whether a proposal is put forward as an identity claim
    (`palomar:matchesAuthority`, ADR 0061): certifiable and
-   proposed outright (`:decision :propose`, lot M4). Anything else — a
+   proposed outright (`:decision :propose`). Anything else — a
    proposal for review, a name-only proposal (which no model decided,
    whatever its score) — is a close match (ADR 0057): an exact match a
    curator has not made is only ever a matcher's outright decision. A
@@ -558,17 +557,17 @@
 
 (defn- named-agent
   "The local agent entity standing for the name `nm` on record `r`, not yet
-   identified: the node `palomar.mentions/local-agent` names (lot N1, one rule
+   identified: the node `palomar.mentions/local-agent` names (one rule
    for both) — scoped to the record (two records' homonyms are not the same
    person by name alone, ADR 0041), of the class the proposal's mention
    states (`:mention :kind`), else the authority's `entity-type`, else a
    Person; a LIDO actor's the rules' node. Nil when the record cannot tell
    which actor of that name it is."
   [r nm p]
-  (when-let [{:keys [id kind]} (mentions/local-agent r nm {:kind        (get-in p [:mention :kind])
-                                                           :entity-type (:entity-type p)
-                                                           :mention     (get-in p [:mention :id])})]
-    (model/entity {:id id :kind kind})))
+  (when-let [{:keys [id kind key]} (mentions/local-agent r nm {:kind        (get-in p [:mention :kind])
+                                                               :entity-type (:entity-type p)
+                                                               :mention     (get-in p [:mention :id])})]
+    (model/entity {:id id :kind kind :key key})))
 
 (defn- evidence-bindings
   "A proposal's evidence as the bindings of its mapping's provenance: the
@@ -583,7 +582,7 @@
     (cond-> {}
       authority-label             (assoc '?label authority-label)
       name-score                  (assoc '?name-score name-score)
-      ;; a scored proposal (lot M4): its posterior, weight, decision and levels
+      ;; a scored proposal: its posterior, weight, decision and levels
       match-weight                (assoc '?posterior score '?match-weight match-weight '?decision decision)
       comparison                  (assoc '?name-level (:name comparison) '?form (:form comparison)
                                          '?dates-level (:dates comparison))
@@ -591,12 +590,12 @@
       (:mention dates)            (assoc '?dates (:verdict dates))
       (text (:mention dates))     (assoc '?mention-dates (text (:mention dates)))
       (and (:mention dates) (text (:candidate dates))) (assoc '?authority-dates (text (:candidate dates)))
-      ;; a mention that carried typed events (lot M7): their verdict
+      ;; a mention that carried typed events: their verdict
       events                      (assoc '?events (:verdict events))
-      ;; relational evidence (lot M8): its levels
+      ;; relational evidence: its levels
       relations                   (assoc '?role-level (get-in relations [:levels :role])
                                          '?neighbours-level (get-in relations [:levels :neighbours]))
-      ;; what an anchor made of this claim needs (lot M8): the mention, its
+      ;; what an anchor made of this claim needs: the mention, its
       ;; role, and the mentions its decision read
       (some? (get-in p [:mention :id])) (assoc '?mention (get-in p [:mention :id]))
       (get-in p [:mention :role])       (assoc '?role (get-in p [:mention :role]))
@@ -605,7 +604,7 @@
 (defn- proposals-for
   "The proposals among `ps` (one name's) that record `rid` takes, as groups,
    one per mention: those of each mention made in it (`:mention :record`)
-   when there are some, each to its own occurrence's local agent (lot O3);
+   when there are some, each to its own occurrence's local agent;
    else those of the one mention that names no record. A record that cannot
    tell which of several unscoped mentions of its name it is takes none:
    one mention's candidates and evidence never reach another's record."
@@ -620,7 +619,7 @@
 (def unplaced-code
   "The diagnostic of a proposal `align-agents` puts on no local agent: the
    record gives its name twice or more, and no valid occurrence id says
-   which (review of lot O3)."
+   which."
   :reconcile/unplaced-proposal)
 
 (defn align-agents
@@ -636,7 +635,7 @@
    decision and levels); its `:confidence` is the proposal's `:confidence`
    only when the proposal carries a calibration proof that holds
    (`fs/proven-confidence`: a calibrated model's report, on the pool matched
-   against, for its decision; lot M4, ADR 0005 L2): a Jaccard, an
+   against, for its decision; ADR 0005 L2): a Jaccard, an
    uncalibrated posterior or a confidence a caller put on a proposal is never
    written as a confidence. The authority is
    the mapping's target, not an identified person: it is no `:crm/E21_Person`
@@ -644,9 +643,9 @@
    `owl:sameAs` (an export may write one for an accepted claim, by
    `identity/export-rule`), and a rejected alignment stays in the record's history.
 
-   A proposal stays with the mention that made it (`:mention`, lot M3): a
+   A proposal stays with the mention that made it (`:mention`): a
    record takes the proposals of each mention scoped to it (`:record`), each
-   on that occurrence's own local agent (lot O3: two occurrences of one name
+   on that occurrence's own local agent (two occurrences of one name
    are two local agents), else of the one unscoped mention of its name; when
    several unscoped mentions of one name could be its own, it takes none,
    and a name-only proposal reaches no record that gives the name twice
@@ -665,7 +664,7 @@
                      [nm p])
              hits  (for [[nm p] cands :when (named-agent r nm p)] p)
              ;; a proposal no occurrence of the record takes is reported, never
-             ;; put on another (review of lot O3)
+             ;; put on another
              lost  (distinct
                     (for [[nm p] cands
                           :when (and (nil? (named-agent r nm p)) (not (#{:lido :eac-cpf} (mentions/source-format r))))
@@ -685,7 +684,7 @@
                   ;; the authority as the alignment's target only: not an E21,
                   ;; since a proposal must not make an identified person
                   auth  (model/entity (cond-> {:id (model/mint-entity-id :reconcile/authority authority-id)
-                                               :kind :reconcile/authority :iri authority-id}
+                                               :kind :reconcile/authority :iri authority-id :key authority-id}
                                         ;; the type the authority states, which the export checks (ADR 0061)
                                         (string? (:entity-type p)) (assoc :entity-type (:entity-type p))))
                   prov  (model/provenance {:pass :infer :rule :reconcile/propose-agent-link :derivation [rid]})
@@ -713,14 +712,14 @@
    are alike, not the same. Each link is scoped to the record it was accepted
    in (`:records #{rid}`, ADR 0041): that this record's \"Gustave Flaubert\" is
    the authority says nothing of another record's, and to the local agent
-   it is about (`:local`, lot O3): nor of another occurrence of the name in
+   it is about (`:local`): nor of another occurrence of the name in
    the same record. A link carries the
    `:dates` its mention was matched with, when the alignment states them.
    A curator's confirmed review candidate (`confirm-identity`) is an
    accepted exact match like any other.
 
    Each link also carries what `agent-relations/freeze-anchors` reads, so a
-   curated link is an anchor (lot M8): `:id` (the claim's `assertion-id`),
+   curated link is an anchor: `:id` (the claim's `assertion-id`),
    `:record`, `:mention` (the matcher's mention id, `?mention`, else the
    local agent), `:role` (`?role`) and `:support` (`?support`, the mentions
    the proposal's decision read; empty when none)."
@@ -737,9 +736,9 @@
               :when (and auth (:iri auth) (names (:subject a)))]
           (cond-> {:name (names (:subject a)) :authority-id (:iri auth) :certifiable? true :status :accepted
                    :records #{(:id r)}
-                   ;; the occurrence's local agent the claim is about (lot O3)
+                   ;; the occurrence's local agent the claim is about
                    :local (:subject a)
-                   ;; what `agent-relations/freeze-anchors` reads (lot M8)
+                   ;; what `agent-relations/freeze-anchors` reads
                    :id (model/assertion-id a) :record (:id r)
                    :mention (let [m (get-in a [:provenance :bindings '?mention])] (if (some? m) m (:subject a)))
                    :support (set (get-in a [:provenance :bindings '?support]))}
@@ -751,7 +750,7 @@
 
 (def apply-conflict-code
   "The diagnostic of accepted claims `apply-agent-links` refuses as a
-   conflict (lot O3): two links to one authority whose mentions' dates
+   conflict: two links to one authority whose mentions' dates
    cannot be one person's, or whose local agents the clustering keeps
    apart. Named by `identity/conflict-codes`, so neither
    claim is `owl:sameAs` nor identifies its agent."
@@ -766,14 +765,14 @@
     (if (some #(= id (model/assertion-id %)) (:assertions r)) r (update r :assertions (fnil conj []) a))))
 
 (defn- authority-entity [iri entity-type]
-  (model/entity (cond-> {:id (model/mint-entity-id :reconcile/authority iri) :kind :reconcile/authority :iri iri}
+  (model/entity (cond-> {:id (model/mint-entity-id :reconcile/authority iri) :kind :reconcile/authority :iri iri :key iri}
                   (string? entity-type) (assoc :entity-type entity-type))))
 
 (defn- retract-legacy
   "`r` without the nodes `ids` an older `apply-agent-links` made of an
    authority (an `E21_Person` or `E74_Group` whose `:iri` is the authority's,
    ADR 0061's known inconsistency), now that an in-force claim from a local
-   agent covers it (review of lot O3): the entity is removed, so no export
+   agent covers it: the entity is removed, so no export
    types the authority's IRI as the person, and the claims about it are
    `:retracted`, kept in the record's history."
   [r ids]
@@ -788,7 +787,7 @@
    `propose-agent-links` proposals that a curator has accepted (`:status
    :accepted`, or `:asserted`; `accepted-links` reads them from records).
 
-   **Three levels** (lot O3, ADR 0063). The occurrence is a mention; its
+   **Three levels** (ADR 0063). The occurrence is a mention; its
    local agent a hypothetical person or group of the record, one per
    occurrence (`mentions/local-agent`); the entity the person the authority
    identifies. An applied link is an in-force `identity/authority-match`
@@ -808,8 +807,8 @@
    Only to the records it is scoped to (ADR 0041): its `:records`, a set of
    record ids, or `:all`, a curator's explicit decision that the name is one
    person across the corpus. In a record that holds the claim already: in
-   force, it is applied as it is; otherwise it is never decided by a link
-   (review of lot O3): pending, it is `:skipped` `:pending-here`; for
+   force, it is applied as it is; otherwise it is never decided by a link:
+   pending, it is `:skipped` `:pending-here`; for
    review, `:needs-review`; rejected, `:rejected-here`; superseded or
    retracted, `:out-of-force-here`. A claim the link adds is `:accepted`,
    unsigned, so never `owl:sameAs` by itself. Once a claim to an authority
@@ -826,7 +825,7 @@
    accepted for several authority ids) or `:conflict` (two links to one
    authority whose mentions' `:dates` cannot be one person's, ADR 0057, or
    whose local agents the clustering is given as a cannot-link: a rejected
-   `palomar:sameAgentAs`, review of lot O3; neither is applied, each names
+   `palomar:sameAgentAs`, neither is applied, each names
    the other under `:conflict` with `:because`, and each claim a record
    holds of them gets an `apply-conflict-code` diagnostic, restated on
    every run). A usable link a record does not take is listed under
@@ -852,7 +851,7 @@
                                   candidates))
         profile     #(let [d (:dates %)] (if (string? d) (dates/parse-life-dates d) d))
         ;; two local agents the clustering keeps apart: a cannot-link it is
-        ;; given (a rejected `sameAgentAs`, review of lot O3), `{#{a b} reason}`
+        ;; given (a rejected `sameAgentAs`), `{#{a b} reason}`
         apart       (into {} (for [{:keys [a b reason]} (:cannot-link (ac/clustering-input records))
                                    :when (not= a b)]
                                [#{a b} reason]))
@@ -924,7 +923,7 @@
                                          (and (stated name authority-id) (not held)) {:record record :applied applied :skipped (conj skipped (skip :already-identified))}
                                          other                   {:record record :applied applied :skipped (conj skipped (skip :already-identified))}
                                          ;; a claim a curator has not decided is never decided
-                                         ;; by a link (review of lot O3)
+                                         ;; by a link
                                          (and held (not (model/in-force? held)))
                                          {:record record :applied applied
                                           :skipped (conj skipped (skip (case (:status held)
@@ -936,7 +935,7 @@
                                          (let [r1 (cond
                                                     held record
                                                     :else (-> record
-                                                              (add-entity (model/entity {:id (:id local) :kind (:kind local)}))
+                                                              (add-entity (model/entity (select-keys local [:id :kind :key])))
                                                               (add-entity auth)
                                                               (add-claim (model/assertion {:subject (:id local) :predicate :crm/P190_has_symbolic_content
                                                                                            :value name :status :asserted :provenance prov}))
@@ -972,7 +971,7 @@
    two (`curate/supersede`), with `reason` and the curator `context`. A
    pending close match is first accepted (the curator read it), then
    superseded; both decisions are in its history. The exact match keeps the
-   close match's provenance bindings (its evidence; lot M8, the mention,
+   close match's provenance bindings (its evidence; the mention,
    role and support an anchor needs). Returns `{:record :transitions}`. Clustering and `accepted-links` read the accepted exact
    match: an accepted close match alone joins nothing."
   ([record close reason] (confirm-identity record close reason {}))
@@ -983,7 +982,7 @@
          exact (assoc close :predicate identity/authority-match)
          {r2 :record t2 :transitions} (curate/supersede r1 (assoc close :status :accepted) exact reason context)
          ;; the exact match keeps what the close match's provenance stated (its
-         ;; evidence, and for lot M8 its mention, role and support)
+         ;; evidence, and its mention, role and support)
          bs    (get-in close [:provenance :bindings])
          xid   (model/assertion-id exact)
          r3    (if (seq bs)
@@ -995,11 +994,11 @@
      {:record r3 :transitions (into t1 t2)})))
 
 (def same-agent-rule
-  "The rule that proposes two occurrences of one record one agent (lot O3)."
+  "The rule that proposes two occurrences of one record one agent."
   ac/same-agent-rule)
 
 (def propose-same-agents
   "Two occurrences of one name in one record proposed one agent:
    `agent-cluster/propose-same-agents`, which `agent-cluster/cluster-records`
-   runs first (review of lot O3)."
+   runs first."
   ac/propose-same-agents)

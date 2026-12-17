@@ -43,8 +43,10 @@
 ;; ---------------------------------------------------------------------------
 
 (def machine-statuses  #{:asserted :proposed :retracted :superseded})
-(def workflow-statuses #{:accepted :rejected :needs-review})
+(def workflow-statuses #{:accepted :rejected :needs-review :conflicted})
 (def statuses          (into machine-statuses workflow-statuses))
+
+(def ^:private out-of-force-status? #{:rejected :superseded :retracted})
 
 (defn machine-status? [s] (contains? machine-statuses s))
 (defn workflow-status? [s] (contains? workflow-statuses s))
@@ -103,7 +105,7 @@
    (e.g. for hand-constructed test data). `:bindings` is the rule match that
    produced the item (variable → value). `:also` lists the other provenances
    that derived the same fact: the runtime keeps one assertion per fact
-   (ADR 0008) but every path of proof (audit S09). `:evidence` lists where the
+   (ADR 0008) but every path of proof. `:evidence` lists where the
    value is attested in its sources (ADR 0031) — the documentary provenance, as
    opposed to the transformation one the other keys describe."
   [:map
@@ -153,6 +155,13 @@
    ;; \"family\", or the authority's own term): on a `:reconcile/authority`
    ;; entity, what the export of an identity claim checks (ADR 0061).
    [:entity-type {:optional true} :string]
+   ;; Optional input the id was minted from, `[kind key]` (`mint-entity-id`'s
+   ;; arguments: the kind minted under, which a projection may later refine,
+   ;; and the canonical key, a string or a vector of parts). Kept so that the
+   ;; id can be computed again under another scheme (ADR 0066); absent on an
+   ;; entity whose id was not minted from a key (an IRI kept as is, an id read
+   ;; from an older document).
+   [:key {:optional true} [:tuple :keyword [:or [:string {:min 1}] [:vector {:min 1} :any]]]]
    [:provenance {:optional true} Provenance]])
 
 ;; ---------------------------------------------------------------------------
@@ -291,6 +300,14 @@
                 (pr-str (canonical x)))
               n))
 
+(def assertion-id-hex
+  "The hex digits of an assertion id's digest: 16, 64 bits. An assertion id
+   is matched within one record (its curation decisions, its duplicates),
+   where 64 bits keep a collision out of reach; across records it only names
+   a statement in a PROV export (a collision among 10⁷ statements: ~3·10⁻⁶).
+   Widening it would rewrite every decision's `:about` (ADR 0066)."
+  16)
+
 (defn assertion-id
   "The content-derived id of assertion `a`: `:asr/h<16 hex>` over its canonical
    subject, predicate and value (ADR 0027). Status, confidence and provenance are
@@ -299,7 +316,7 @@
    assertion; recompute it. The `h` keeps the name from starting with a digit,
    which no EDN reader would read back (ADR 0034)."
   [a]
-  (keyword "asr" (str "h" (content-digest [(:subject a) (:predicate a) (:value a)] 16))))
+  (keyword "asr" (str "h" (content-digest [(:subject a) (:predicate a) (:value a)] assertion-id-hex))))
 
 (defn encode-name
   "`s` as a keyword-name segment that reads back as EDN and decodes back
@@ -331,16 +348,39 @@
 (defn tuple-key
   "An unambiguous string for the tuple `parts` (strings, keywords, numbers): its
    printed EDN vector, so `[\"a|b\" \"c\"]` and `[\"a\" \"b|c\"]` stay apart, as
-   `\"1\"` and `1` do (C1, the post-audit plan). Joining parts with a separator,
+   `\"1\"` and `1` do. Joining parts with a separator,
    as keys once did, made distinct tuples one key. It always starts with `[`."
   [parts]
   (binding [*print-namespace-maps* false *print-length* nil *print-level* nil]
     (pr-str (vec parts))))
 
+(def entity-id-scheme
+  "The entity id scheme `mint-entity-id` mints (ADR 0066): 2, a 128-bit digest
+   (32 hex digits). Scheme 1, a 64-bit digest (16 hex), is the first half of
+   the digest of the same input: `mint-entity-id-v1` still computes it, so a
+   document written under scheme 1 can be mapped onto scheme 2
+   (`palomar.ids`)."
+  2)
+
+(def entity-id-hex
+  "The hex digits of an entity id's digest, by scheme."
+  {1 16 2 32})
+
+(defn- mint-entity-id*
+  [scheme kind key]
+  (when-not (keyword? kind)
+    (throw (ex-info "mint-entity-id requires a keyword kind" {:kind kind})))
+  (when-not (or (and (string? key) (seq key) (not (str/starts-with? key "[")))
+                (and (vector? key) (seq key)))
+    (throw (ex-info "mint-entity-id requires a non-empty string key not starting with [, or a vector of parts"
+                    {:key key})))
+  (keyword "ent" (str (name kind) "." (sha256-hex (pr-str [kind (if (vector? key) (tuple-key key) key)])
+                                                  (entity-id-hex scheme)))))
+
 (defn mint-entity-id
   "Construct a content-based identifier for a synthesized entity. Returns a
    keyword in the `:ent` namespace whose name is the entity `kind` followed by a
-   stable 64-bit hash of the canonical key — see ADR 0016 / 0017.
+   stable 128-bit hash of the canonical key — see ADR 0016 / 0017 / 0066.
 
    Unlike `mint-fragment-id` (which encodes a source locator), an entity id is a
    pure function of *content*: `kind` plus an opaque, plugin-supplied canonical
@@ -348,32 +388,59 @@
    of parts, encoded by `tuple-key`; a string key may not start with `[`, so
    the two forms never meet. Two records that imply the same entity therefore mint the same
    id independently — no shared state — and collapse by id at merge (ADR 0008).
-   The core does not interpret `kind` or `key`; it only hashes them.
+   The core does not interpret `kind` or `key`; it only hashes them. The entity
+   keeps its key (`entity`'s `:key`), so that its id can be computed again
+   under another scheme.
 
    Example:
 
      (mint-entity-id :lrmoo/work [\"flaubert\" \"madame bovary\"])
-     ;; => :ent/work.<16 hex chars>
+     ;; => :ent/work.<32 hex chars>
 
    `kind` must be a keyword; `key` a non-empty string or a non-empty vector.
 
-   Collision policy (audit S36). The hash is the first 64 bits of SHA-256, and
-   the kind is part of both the hashed input and the id, so ids collide only
-   between two keys of one kind. For n entities of a kind the chance of any
-   collision is about n²/2⁶⁵: ~3·10⁻⁶ for 10⁷, ~3·10⁻² for 10⁹. The key is not
-   stored on the entity, so a collision cannot be detected afterwards from the
-   id alone; the runtime does flag the detectable case, one id with two
-   different `:iri`s (`:entity-id-collision`). A corpus approaching 10⁹
-   entities of one kind should widen the digest, which changes every id (a
-   migration, not a silent switch)."
+   Collision policy (ADR 0066). The hash is the first 128 bits of
+   SHA-256, and the kind is part of both the hashed input and the id, so ids
+   collide only between two keys of one kind. For n entities of a kind the
+   chance of any collision is about n²/2¹²⁹: ~10⁻²⁰ for 10⁹. Scheme 1 (64 bits,
+   `mint-entity-id-v1`) gave ~3·10⁻² for 10⁹: one silent merge of two Works in
+   a large union catalogue was a real risk. The runtime still flags the
+   detectable case, one id with two different `:iri`s or two different `:key`s
+   (`:entity-id-collision`)."
   [kind key]
-  (when-not (keyword? kind)
-    (throw (ex-info "mint-entity-id requires a keyword kind" {:kind kind})))
-  (when-not (or (and (string? key) (seq key) (not (str/starts-with? key "[")))
-                (and (vector? key) (seq key)))
-    (throw (ex-info "mint-entity-id requires a non-empty string key not starting with [, or a vector of parts"
-                    {:key key})))
-  (keyword "ent" (str (name kind) "." (sha256-hex (pr-str [kind (if (vector? key) (tuple-key key) key)]) 16))))
+  (mint-entity-id* entity-id-scheme kind key))
+
+(defn mint-entity-id-v1
+  "The id `mint-entity-id` minted under scheme 1 (64 bits, 16 hex digits), for
+   mapping a document written then onto the current scheme (ADR 0066)."
+  [kind key]
+  (mint-entity-id* 1 kind key))
+
+(defn minted-entity-id?
+  "True if `id` has the shape of a minted entity id under `scheme`: an `:ent`
+   keyword whose name ends in `.` and the scheme's hex digits."
+  [scheme id]
+  (and (keyword? id) (= "ent" (namespace id))
+       (boolean (re-matches (re-pattern (str ".+\\.[0-9a-f]{" (entity-id-hex scheme) "}")) (name id)))))
+
+(defn remint
+  "The id of entity `e` computed again from its `:key` under `scheme` (default
+   the current one), or nil when it has none (ADR 0066)."
+  ([e] (remint entity-id-scheme e))
+  ([scheme e]
+   (when-let [[kind key] (:key e)]
+     (mint-entity-id* scheme kind key))))
+
+(defn entity-id-v1
+  "Scheme 2 entity id `id` cut to scheme 1's width: the same kind, the first
+   16 hex digits of its digest. That is the entity's scheme 1 id when its key
+   names no other entity (a key holding an id holds the scheme's own:
+   `palomar.ids` computes those from `:key`, ADR 0066). nil for an id that is
+   not a scheme 2 minted id."
+  [id]
+  (when (minted-entity-id? 2 id)
+    (let [n (name id)]
+      (keyword "ent" (subs n 0 (- (count n) 16))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Value
@@ -535,6 +602,31 @@
 
 (defn explain-record     [x] (m/explain Record x))
 (defn explain-assertion  [x] (m/explain Assertion x))
+
+(defn sourced?
+  "True when assertion `a` carries its provenance: a `:provenance` that names
+   the `:pass` it entered the pivot by (ingest, a rule pass…). The evidence
+   of where in the source it was read (ADR 0031) is more, and not required."
+  [a]
+  (some? (get-in a [:provenance :pass])))
+
+(def PublishableAssertion
+  "An assertion a target may state as a fact: an `Assertion`
+   that is `sourced?`. The IR keeps provenance optional, for hand-made and test
+   data; a fact export checks this profile (`:export/unsourced-fact`), and
+   refuses a fact outside it under `:require-provenance?`."
+  [:and Assertion
+   [:fn {:error/message "a fact must carry its provenance: a :provenance naming its :pass"} sourced?]])
+
+(defn publishable?
+  "True when `x` is a `PublishableAssertion`."
+  [x]
+  (m/validate PublishableAssertion x))
+
+(defn explain-publishable
+  "Why `x` is not a `PublishableAssertion` (malli explanation), or nil."
+  [x]
+  (m/explain PublishableAssertion x))
 (defn explain-diagnostic [x] (m/explain Diagnostic x))
 (defn explain-value      [x] (m/explain Value x))
 
@@ -591,13 +683,16 @@
     raw     (assoc :raw raw)))
 
 (defn entity
-  "Construct a synthesized Entity. Required: :id, :kind. :iri and :provenance
-   optional. `id` is normally produced by `mint-entity-id`; `:kind` is a plugin
-   keyword (e.g. :lrmoo/work); `:iri` is the external authority IRI when known.
-   See ADR 0017."
-  [{:keys [id kind iri entity-type provenance]}]
+  "Construct a synthesized Entity. Required: :id, :kind. :iri, :key and
+   :provenance optional. `id` is normally produced by `mint-entity-id`; `:kind`
+   is a plugin keyword (e.g. :lrmoo/work); `:iri` is the external authority IRI
+   when known. `:key` is the canonical key `id` was minted from, under
+   `:mint-kind` (default `:kind`): the entity keeps them as `[mint-kind key]`,
+   so that `remint` computes its id again (ADR 0066). See ADR 0017."
+  [{:keys [id kind iri entity-type key mint-kind provenance]}]
   (cond-> {:id id :kind kind}
     iri        (assoc :iri iri)
+    key        (assoc :key [(or mint-kind kind) key])
     entity-type (assoc :entity-type entity-type)
     provenance (assoc :provenance provenance)))
 
@@ -688,19 +783,51 @@
 (def accepted?     (status= :accepted))
 (def rejected?     (status= :rejected))
 (def needs-review? (status= :needs-review))
+(def conflicted?   (status= :conflicted))
 
 (defn in-force?
-  "Assertions the pipeline treats as currently true: :asserted or :accepted."
+  "Assertions the pipeline treats as currently true: :asserted or :accepted.
+   An assertion with no status is asserted (ADR 0064): the one reading an
+   export, an inference and a merge share."
   [x]
   (let [s (:status x)]
-    (or (= :asserted s) (= :accepted s))))
+    (or (nil? s) (= :asserted s) (= :accepted s))))
 
 (defn pending?
   "Assertions that represent unresolved proposals awaiting human action
-   or further machine processing."
+   or further machine processing: proposed, flagged for review, or in
+   conflict between two decisions (ADR 0064)."
   [x]
   (let [s (:status x)]
-    (or (= :proposed s) (= :needs-review s))))
+    (or (= :proposed s) (= :needs-review s) (= :conflicted s))))
+
+(def ^:private status-rank
+  "Where a status stands in the order merging reads (ADR 0064): a machine
+   proposal, then a fact, then a claim flagged for review, then a decision.
+   The decisions that take a claim out of force agree with each other and
+   are ordered (a curator's rejection over a retraction over a
+   supersession); an acceptance is ordered against none of them. A conflict
+   is above everything."
+  {:proposed 0 :asserted 1 :needs-review 2 :superseded 3 :retracted 4 :rejected 5 :accepted 5 :conflicted 6})
+
+(defn status-join
+  "The status of one fact claimed with statuses `a` and `b` (ADR 0064): the
+   higher of the two, an absent status read as `:asserted`; an acceptance
+   and a decision that takes the claim out of force are `:conflicted`. A
+   join: commutative, associative and idempotent, so the status a merged
+   fact keeps does not depend on the order its claims arrive in."
+  [a b]
+  (let [a  (or a :asserted)
+        b  (or b :asserted)
+        ra (status-rank a -1)
+        rb (status-rank b -1)]
+    (cond
+      (= a b)                                   a
+      (= 5 ra rb)                               :conflicted
+      (and (= :accepted a) (out-of-force-status? b)) :conflicted
+      (and (= :accepted b) (out-of-force-status? a)) :conflicted
+      (> rb ra)                                 b
+      :else                                     a)))
 
 (def out-of-force-statuses
   "Statuses of assertions that no longer hold (ADR 0005): a curator rejected the

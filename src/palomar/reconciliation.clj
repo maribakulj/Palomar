@@ -1,10 +1,10 @@
 (ns palomar.reconciliation
   "A reconciliation run: one engine over a batch of records and an
-   authority pool (lot N2, ADR 0058 amendment). `palomar.api` and the CLI
+   authority pool (ADR 0058 amendment). `palomar.api` and the CLI
    `reconcile` verb both call it, so the two decide alike.
 
    **Engines.**
-   - `:historical` (the default) is `reconcile` as it was before this lot:
+   - `:historical` (the default) is `reconcile` as it was before this engine:
      the distinct names of the canonical floor (`agents/occurrences`)
      matched by token-set similarity at 0.5 (`reconcile/propose-agent-links`),
      beside the reconciliation by authority id (`reconcile/reconcile-agents`).
@@ -27,11 +27,11 @@
    `:index` when read from an authority index), or a plain vector of
    entries. The name lane reads the index's postings; a pool with a
    `:block` and no `:index` keeps its block, whose entries are the name
-   lane's (a hand-made block, honoured as before lot O6).
+   lane's (a hand-made block, honoured as before the lanes).
 
-   **Lanes** (lot O6, ADR 0060 amendment): the probabilistic engine ranks
+   **Lanes** (ADR 0060 amendment): the probabilistic engine ranks
    the candidates `palomar.candidates` generates (`:lanes`, default the
-   name lane, whose decisions are lot N2's), the pool's statistics
+   name lane, whose decisions are those it made before the lanes), the pool's statistics
    prepared once (`reconcile/prepare`). Lanes asked are stated in the
    result, and `explain` names the lanes that found each candidate.
 
@@ -60,8 +60,7 @@
 (def default-engine :historical)
 
 (def lane-names
-  "The candidate lanes a probabilistic run may name (lot O6,
-   `palomar.candidates`)."
+  "The candidate lanes a probabilistic run may name (`palomar.candidates`)."
   (set lanes/lane-order))
 
 (def historical-model
@@ -81,8 +80,8 @@
 
 (defn- check-model!
   "`model`, refused unless its prior is in (0, 1), its thresholds are
-   0 < review <= propose < 1 (lot N2 review), and its gap (lot O4,
-   `agent-match/competing-gap`) is absent or a finite number above 0."
+   0 < review <= propose < 1, and its gap (`agent-match/competing-gap`)
+   is absent or a finite number above 0."
   [{:keys [prior thresholds] :as model}]
   (let [{:keys [propose review gap]} thresholds]
     (when-not (or (nil? gap) (and (number? gap) (Double/isFinite (double gap)) (pos? gap)))
@@ -147,14 +146,14 @@
   "The model of a parameter file, `{:model m :version {:sha256 :weights
    :path :source}}`: the shipped one (`default-model`, from the classpath),
    or the one `path` names. A path under `models-prefix` (such as
-   `palomar/models/agent-match-n3.edn`, lot N4) names a model shipped on
+   `palomar/models/agent-match-n3.edn`) names a model shipped on
    the classpath when there is one; any other path is a file. `:source`
    says which was read, `:classpath` or `:file`. Refused: a classpath path
    with a `..` segment, and a file on disk that shadows a shipped model at
    the same path (name the file `./palomar/models/...` to read it). The
    parameters are those `agent-match/model` takes from counts (`:m-counts`
    and `:u-counts` for every feature; `:prior`; `:thresholds`, with an
-   optional `:gap`; `:bar`; `:rules`, lot O4, the N4 rules when absent),
+   optional `:gap`; `:bar`; `:rules`, `agent-match/n4-rules` when absent),
    plus an optional `:provenance` and `:calibration` report; anything else
    is refused (`check-params!`, `check-model!`). The version is
    `model-version`'s; `:path` is for information only."
@@ -183,7 +182,7 @@
      or as `read-authorities` does);
    - any model, on one of the source files `sources` its provenance names
      (`:data`, by their SHA-256);
-   - a model fitted on one split of a benchmark (lot N4, `:train-keys`, the
+   - a model fitted on one split of a benchmark (`:train-keys`, the
      persons and no-match names of that split), on a mention whose split
      key is one of `keys`. Its pool is not refused: every split of the
      benchmark is matched against it."
@@ -211,7 +210,7 @@
 
 (defn- dump-file?
   "Whether `f` looks like an authority dump, which a reconciliation never
-   reads (a dump is indexed first, lot M6): a compressed file (`.gz`,
+   reads (a dump is indexed first): a compressed file (`.gz`,
    `.bz2`, `.xz`, `.zst`, `.zip`), or JSON — a first character, after a
    byte-order mark and blank lines, that opens a JSON object with a key or
    an array. Only the first 4096 characters are read."
@@ -225,8 +224,8 @@
 
 (defn read-authorities
   "The pool of authority file `path`: `{:entries :block :manifest}`, an
-   authority index read with its blocking lookup (lot M6) and the index
-   itself (`:index`, whose postings the name lane reads, lot O6), else an
+   authority index read with its blocking lookup and the index
+   itself (`:index`, whose postings the name lane reads), else an
    authority file (MADS or SKOS as RDF/XML or N-Triples, EAC-CPF, BnF
    INTERMARC authority records) read whole; `:manifest` what the run
    manifest says of it. A dump is refused: it is indexed first."
@@ -301,10 +300,10 @@
    ..]`, `reports` what the lanes reported of the mention. The
    candidates are those `lanes` generate (default the name lane), ranked by
    `candidates/rank-each` with the pool's statistics prepared once
-   (`reconcile/prepare`, lot O6). The name lane reads the pool's authority
+   (`reconcile/prepare`). The name lane reads the pool's authority
    index when it was read from one; else a pool's own `:block`, when it
    has one (its entries, in pool order); else the entries indexed in
-   memory. By the name lane alone, the decisions are lot N2's."
+   memory. By the name lane alone, the decisions are those made before the lanes."
   [records pool model ls]
   (let [ms (mentions/batch records)
         _  (when-let [[id] (first (filter #(< 1 (val %)) (frequencies (map :id ms))))]
@@ -385,7 +384,7 @@
 
 (defn same-agent-proposals
   "The proposals that two occurrences of one name in one record of
-   `records` are one agent (`mentions/same-agent-proposals`, lot O3), as
+   `records` are one agent (`mentions/same-agent-proposals`), as
    `reconcile` shows them: `[{:record :name :occurrences [id id] :evidence}
    ..]`. They are proposals for a curator; `agent-cluster/cluster-records`
    writes them into the records."
@@ -410,12 +409,12 @@
       :abstained n :rejected n}
 
    `:confidence` only where the calibration proof holds. Both engines also
-   give `:same-agent-proposals` (`same-agent-proposals`, review of lot O3):
+   give `:same-agent-proposals` (`same-agent-proposals`):
    two occurrences of one name in one record that may be one agent. `opts`:
    `:engine`, `:model` (`read-model`'s result, default the shipped model),
-   `:lanes` (lot O6): the candidate lanes of the probabilistic engine
+   `:lanes`: the candidate lanes of the probabilistic engine
    (`palomar.candidates`, `[:name]`, `[:identifier]` or both; default the
-   name lane, whose decisions are lot N2's). Lanes asked are stated under
+   name lane, whose decisions are those it made before the lanes). Lanes asked are stated under
    `:lanes`, in `candidates/lane-order`, and each decision then carries
    its mention's `:reports` (`candidates/identifier-lane`); none asked,
    neither is stated. The
@@ -511,7 +510,7 @@
    the candidates proposed first, then abstained, then rejected (these with
    their `:reason` and the `:dates` compared, never weighed). `:total` is
    the sum of the field weights; the posterior adds the prior's weight to
-   it. With `:lanes` (lot O6, as `reconcile`), each candidate also says
+   it. With `:lanes` (as `reconcile`), each candidate also says
    which lanes found it and the keys that matched (`:generated-by`, `[{:lane
    :keys ..}]`), and the result states `:lanes` and the mention's
    `:reports` (what the identifier lane reports: an id several entries
@@ -578,8 +577,8 @@
       :conflicts  [..]}
 
    the provenance of a cluster its members' occurrences (record, field,
-   occurrence, evidence) and the decisions that joined them. `:lanes` (lot
-   O6) as `reconcile`'s: the result states them when asked."
+   occurrence, evidence) and the decisions that joined them. `:lanes`
+   as `reconcile`'s: the result states them when asked."
   ([records pool] (clusters records pool {}))
   ([records pool opts]
    (let [ls      (lanes-of opts)
@@ -600,7 +599,7 @@
                                               (dates/dated? (:dates m)) (assoc :dates (:dates m))
                                               (seq (:events m))         (assoc :events (:events m)))])))
          ;; two occurrences of one name in one record that may be one agent
-         ;; (lot O3): a candidate merge for a curator, never a join
+         ;; a candidate merge for a curator, never a join
          same    (vec (for [{[x y] :occurrences} (same-agent-proposals records)
                             :when (and (ms x) (ms y))]
                         {:a x :b y :basis :review :same-agent? true}))
@@ -628,7 +627,7 @@
 
 (defn manifest-entry
   "What a run manifest says of a reconciliation `result`: its engine, its
-   model's version and, when asked (lot O6), its candidate lanes."
+   model's version and, when asked, its candidate lanes."
   [result]
   (select-keys result [:engine :model :provenance :lanes]))
 
@@ -692,8 +691,8 @@
 
 (defn format-reconciliation
   "The text of a `reconcile` result. The historical engine's is what
-   `palomar reconcile` wrote before lot N2, byte for byte, when no record
-   gives one name twice; else the same-agent proposals follow (lot O3)."
+   `palomar reconcile` wrote before the probabilistic engine, byte for byte, when no record
+   gives one name twice; else the same-agent proposals follow."
   [{:keys [engine agents pool? same-agent-proposals] :as result}]
   (str (case engine
          :historical    (str (reconcile/format-agent-reconciliation agents)

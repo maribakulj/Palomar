@@ -1,5 +1,5 @@
 (ns palomar.candidates
-  "Candidate generation, apart from ranking (lot N5, ADR 0060).
+  "Candidate generation, apart from ranking (ADR 0060).
 
    Reconciling a mention is two steps. **Generation** says which authority
    records may be its person. **Ranking** (`reconcile/agent-candidates`,
@@ -84,10 +84,10 @@
   "The `:name` lane: the entries of `idx` sharing a blocking key with the
    mention's name, in index order, each with the keys it shares. The
    entries are exactly `authority-index/block`'s. With a hand-made block
-   (`:name-block f` on the index, lot O6 review: a pool `{:entries :block}`
+   (`:name-block f` on the index, a pool `{:entries :block}`
    read from no index), the entries are those `(f name)` returns, in index
    order, each with the blocking keys it shares (none, perhaps), as the
-   matcher was given them before lot O6."
+   matcher was given them before the lanes."
   [{:keys [entries postings name-block]} m]
   (let [nm   (mention-name m)
         hits (reduce (fn [acc k] (reduce (fn [acc i] (update acc i (fnil conj []) k)) acc (get postings k)))
@@ -205,7 +205,7 @@
   (let [idx    (index (or (:index opts) authority))
         ls     (or (:lanes opts) default-lanes)
         model? (some? (:model opts))
-        ;; the pool's statistics, once per run (lot O6): never per mention
+        ;; the pool's statistics, once per run: never per mention
         ropts  (cond-> (dissoc opts :lanes :index)
                  (and model? (nil? (:prepared opts)))
                  (assoc :prepared (reconcile/prepare authority (select-keys opts [:model :anchors])))
@@ -240,7 +240,7 @@
    too (`:score-unnamed`): every candidate a lane other than the name lane
    found, so that a name key whose name level is `:none` hides none.
    With a model, the pool's statistics are computed once for the run
-   (`reconcile/prepare`, lot O6), or taken from `:prepared`.
+   (`reconcile/prepare`), or taken from `:prepared`.
    Mentions are deduplicated as `agent-candidates` does: with a model, the
    mentions the matcher reads alike (`reconcile/mention`) are scored once,
    their ids telling them apart when the identifier lane runs; name-only,
@@ -274,7 +274,7 @@
    mention alone (its items `agent-candidates`' order, with
    `:generated-by`). With a model, the mentions the matcher and the lanes
    read alike are scored once and share their result. What a
-   reconciliation run decides each mention by (lot O6): unlike `rank`'s
+   reconciliation run decides each mention by: unlike `rank`'s
    batch, two mentions read alike keep their own `:mention`."
   [mentions authority opts]
   (let [ls     (or (:lanes opts) default-lanes)
@@ -299,7 +299,7 @@
   "Per mention of `mentions`, the candidates of each of `lane-names` and of
    their union in `idx` (anything `index` takes): `[{:mention m :lanes {lane
    [id ..]} :union [id ..] :reports [..]}]`, ids in index order. What the
-   hard benchmark (lot N3) or a ranking study (lot N4) needs per lane."
+   hard benchmark or a ranking study needs per lane."
   [idx mentions lane-names]
   (let [idx (index idx)]
     (vec (for [m mentions

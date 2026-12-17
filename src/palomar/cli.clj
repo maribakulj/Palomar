@@ -8,6 +8,7 @@
      palomar convert       <input-file> --from <fmt> --to <fmt> [--record-id <id>] [--out <file>]
      palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]
      palomar report        <input-file> --from <fmt> --to <fmt> [--record-id <id>]
+     palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]
      palomar inspect       <input-file> --from <fmt> [--record-id <id>]
      palomar reconcile     <input-file> --from <fmt> [--authorities <file|index>] [--engine historical|probabilistic] [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
@@ -15,32 +16,41 @@
      palomar authorities index <dump> --out <index> [--built YYYY-MM-DD]
      palomar apply-repairs <input-file> --from <fmt> [--policy <p>] [--to <fmt>] [--by <curator>] [--record-id <id>]
      palomar conformance   <input-file> --from <fmt> --profile <p> [--policy <p>] [--record-id <id>]
+     palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]
+     palomar carry-decisions <curated-ir-file> <reimported-ir-file>
      palomar formats
      palomar ir-schema
      palomar --help
 
    - `report`        — the X→Y loss report alone (the auditor's view), no document.
+   - `audit`         — the X→Y fidelity audit, both ways: what the output lost
+                       and what it invented (ADR 0065); exit 0 faithful, 1
+                       flagged, 3 not checkable.
    - `inspect`       — what the source parses to: the canonical floor + minted
                        WEMI/agent entities (the developer's view).
    - `reconcile`     — cross-record agent reconciliation by authority id (ADR 0018),
                        and against an authority pool by `--engine`: `historical`
                        (the default, the floor's names) or `probabilistic` (every
-                       mention, a Fellegi-Sunter score, lot N2); `reconcile explain`
+                       mention, a Fellegi-Sunter score); `reconcile explain`
                        says why one mention was decided so, `reconcile clusters`
                        groups the mentions into persons.
    - `authorities index` — prepare an authority dump (lobid GND JSON lines) once
                        into a local index that `reconcile --authorities` reads
-                       offline (lot M6, ADR 0038).
+                       offline (ADR 0038).
    - `apply-repairs` — curate the `:proposed` claims a pipeline run emits (ADR 0005):
                        accept / reject / flag-for-review the inferred WEMI proposals.
                        With `--to`, export the curated records (rejected claims are
                        never emitted) to stdout; the curation outcome goes to stderr.
+   - `carry-decisions` — carry a curated IR document's decisions onto its
+                       re-import, each on the claim its fingerprint finds once
+                       (ADR 0067); exit 1 when one is not applied.
    - `conformance`   — check the WEMI projection against an institutional profile
                        (WP-6); exits non-zero under the acceptance-threshold policy.
 
    `run` is pure — it parses args, does the work and returns `{:exit :out :err}`
    without printing or exiting — so tests drive it directly; `-main` is the thin
    shell that prints the streams and calls `System/exit`."
+  (:gen-class)
   (:require [clojure.data.json :as json]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -50,12 +60,16 @@
             [palomar.convert :as convert]
             [palomar.curate :as curate]
             [palomar.diagnostics :as dx]
+            [palomar.fidelity :as fidelity]
             [palomar.authority-index :as index]
+            [palomar.ids :as ids]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
             [palomar.manifest :as manifest]
             [palomar.paths :as paths]
+            [palomar.plugins.lrmoo.export :as export]
             [palomar.reconciliation :as reconciliation]
+            [palomar.reimport :as reimport]
             [palomar.validate :as validate]))
 
 (def ^:private usage
@@ -64,10 +78,13 @@
    ["palomar — documentary-metadata conversion through the LRMoo pivot"
     ""
     "Usage:"
-    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--manifest <file>] [--record-id <id>] [--out <file>]"
+    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--require-provenance] [--base-iri <iri>] [--manifest <file>] [--record-id <id>] [--out <file>]"
     "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
+    "  palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
+    "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]"
+    "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
     "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
     "                        [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
@@ -104,6 +121,10 @@
     "  --metadata-prefix  convert --from oai: the OAI metadata format (oai_dc, marcxml, mods; default oai_dc)"
     "  --out         write the output to a file instead of stdout (convert)"
     "  --stream      convert in bounded memory, streaming a large MARC dump or LIDO lidoWrap to --out (WP-7)"
+    "  --base-iri    convert: the IRI prefix (ending in / or #) the minted nodes are named under, instead of"
+    "                urn:palomar:, in every RDF target and in Linked Art"
+    "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
+    "                provenance; without it, the loss report counts such facts"
     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
     "                    (one that carries an error: today a LIDO record its XSD rejects; the wrap is not checked)"
     "  --with-proposals  convert: also state the proposed claims (uncurated inferences) as facts; by default a"
@@ -111,11 +132,19 @@
     "  --manifest    convert: write the run manifest (versions, digests, options, loss) as EDN;"
     "                reconcile: the same, naming each authority file or index matched against, the engine and its model"
     "  --format      report output: text (default), edn or json (the raw loss-report map, ADR 0015);"
+    "                audit: text (default), edn or json (the raw audit map, ADR 0065);"
     "                reconcile, explain, clusters: text (default) or edn (the result map palomar.api returns)"
     ""
     "convert writes the document to stdout, the loss report to stderr;"
     "validate writes the diagnostics report to stderr and exits non-zero on failure;"
     "report writes the X→Y loss report to stdout (no document; --format edn|json for the raw map);"
+    "audit writes the X→Y fidelity audit to stdout, both ways (lost, invented; ADR 0065):"
+    "  exit 0 faithful, 1 flagged, 3 when the output could not be read back (--format edn|json for the raw map);"
+    "ids-map writes the map of entity ids between schemes (ADR 0066) to stdout, as TSV: of one IR document's ids"
+    "  onto scheme 1, or of an old (scheme 1) document's ids onto a re-import's; --same-as as owl:sameAs N-Triples,"
+    "  --migrate as the old document moved onto the new ids, its curation decisions with it (exit 1 if any id is unmapped);"
+    "carry-decisions writes the re-imported IR document with the curated one's decisions to stdout, each on the claim"
+    "  its fingerprint finds once (ADR 0067); the counts to stderr; exit 1 if a decision is not applied;"
     "inspect writes what the source parses to (the canonical floor + minted entities) to stdout;"
     "reconcile writes the cross-record agent reconciliation (by authority id, then the engine's decisions) to stdout;"
     "reconcile explain writes why one mention was decided so; reconcile clusters, the mentions grouped into persons;"
@@ -138,6 +167,9 @@
           (#{"--facts-only"} a)     (recur (rest as) (assoc-in m [:flags "facts-only"] true)) ; boolean, now the default
           (#{"--with-proposals"} a) (recur (rest as) (assoc-in m [:flags "with-proposals"] true)) ; boolean
           (#{"--fail-on-invalid"} a) (recur (rest as) (assoc-in m [:flags "fail-on-invalid"] true)) ; boolean
+          (#{"--require-provenance"} a) (recur (rest as) (assoc-in m [:flags "require-provenance"] true)) ; boolean
+          (#{"--same-as"} a)        (recur (rest as) (assoc-in m [:flags "same-as"] true)) ; boolean
+          (#{"--migrate"} a)        (recur (rest as) (assoc-in m [:flags "migrate"] true)) ; boolean
           (str/starts-with? a "--") (recur (drop 2 as) (assoc-in m [:flags (subs a 2)] (second as)))
           (:command m)              (recur (rest as) (update m :positional (fnil conj []) a))
           :else                     (recur (rest as) (assoc m :command a)))))))
@@ -179,7 +211,7 @@
 
 (defn- manifest-edn
   "The run manifest of a `convert` (ADR 0030), as EDN. An input that is no
-   regular file (a pipe) is not read again (post-audit 8, K6 review)."
+   regular file (a pipe) is not read again."
   [{:keys [from to input out result opts started-at]}]
   (manifest/->edn
    (manifest/manifest {:from        from
@@ -192,7 +224,7 @@
                        :finished-at (java.util.Date.)})))
 
 (defn- invalid-note
-  "The report's line on the records that are not valid, or nil (post-audit 6, H3)."
+  "The report's line on the records that are not valid, or nil."
   [{n :records es :errors}]
   (when (pos? (or n 0))
     (str "\n(" n " record" (when (not= 1 n) "s") " not valid: " (:message (first es))
@@ -200,11 +232,18 @@
 
 (defn- refused-or-error
   "The exit of a conversion that threw: 1 when it refused invalid records
-   (`--fail-on-invalid`), as `validate` fails on them; 2 for any other error."
+   (`--fail-on-invalid`), as `validate` fails on them, or a fact with no
+   provenance (`--require-provenance`); 2 for any other error."
   [e]
-  (if (and (:records (ex-data e)) (:errors (ex-data e)))
+  (cond
+    (:unsourced (ex-data e))
+    {:exit 1 :out "" :err (str "UNSOURCED: " (.getMessage e) "\n"
+                               (str/join "\n" (map #(str "  " (:subject %) " " (:predicate %)) (:facts (ex-data e)))))}
+
+    (and (:records (ex-data e)) (:errors (ex-data e)))
     {:exit 1 :out "" :err (str "INVALID: " (.getMessage e) "\n"
                                (str/join "\n" (map #(str "  " (:subject %) " " (:message %)) (:errors (ex-data e)))))}
+    :else
     {:exit 2 :out "" :err (str "error: " (.getMessage e) " " (pr-str (ex-data e)))}))
 
 (declare replace-file!)
@@ -218,7 +257,7 @@
 
 (defn- path-collision
   "The refusal of a run of `command` one of whose written paths names the
-   same file as another of its paths, read or written, or nil (lot O1).
+   same file as another of its paths, read or written, or nil.
    `roles` is what the command declares: `{:reads [[label path] ..] :writes
    [[label path] ..]}`, a role absent (stdin, stdout) having no path. Two
    paths are one file by `paths/same-file?`: the file system's identity
@@ -243,7 +282,7 @@
                          "); choose another path")}))))
 
 (def ^:dynamic *checked*
-  "What `run` found of a command's paths when it checked them (lot O1):
+  "What `run` found of a command's paths when it checked them:
    `{:reads [{:label :identity}] :absent #{path}}`, the identity of each
    read file and the absolute written paths at which nothing was there.
    Each written path is checked against it again just before it is
@@ -378,6 +417,8 @@
                                        :source (slurp (io/file input))
                                        :with-proposals? (boolean with-proposals)
                                        :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
+                                       :require-provenance? (boolean (get flags "require-provenance"))
+                                       :base-iri (get flags "base-iri")
                                        :opts   opts})
               mpath  (get flags "manifest")
               ;; written beside their paths, then moved: the manifest names
@@ -387,7 +428,10 @@
                        (doto (staging mpath "palomar-manifest-") (#(swap! tmps conj (:tmp %)))
                              (#(spit (:tmp %) (manifest-edn {:from (keyword from) :to (keyword to) :input input :out out
                                                              :result (cond-> result o (assoc :output (:tmp o))) :started-at started
-                                                             :opts (cond-> opts with-proposals (assoc :with-proposals? true))})))))
+                                                             :opts (cond-> opts
+                                                                     with-proposals (assoc :with-proposals? true)
+                                                                     (get flags "require-provenance") (assoc :require-provenance? true)
+                                                                     (get flags "base-iri") (assoc :base-iri (get flags "base-iri")))})))))
               report (str (lr/format-conversion-report (:loss result))
                           "\n(" (:records result) " record"
                           (when (not= 1 (:records result)) "s") " converted)"
@@ -519,7 +563,7 @@
                                " (streamable: " (str/join " " (map name (convert/streamable-sources))) ")")}
 
     ;; the stream is read while --out is written: the same file would be replaced
-    ;; by the output at the end, losing the source (audit S40); nor may the
+    ;; by the output at the end, losing the source; nor may the
     ;; manifest name either (L1). `run` refuses such paths before this (O1).
     :else
     ;; Stream to a sibling temp file and atomically rename on success, so a
@@ -544,8 +588,10 @@
                                {:from fromk :to (keyword to)
                                 :with-proposals? (boolean (get flags "with-proposals"))
                                 :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
+                                :require-provenance? (boolean (get flags "require-provenance"))
+                                :base-iri (get flags "base-iri")
                                 ;; one more read, in constant memory: the same
-                                ;; document digest as batch (post-audit 7, I2);
+                                ;; document digest as batch;
                                 ;; a pipe can be read but once (I2 review)
                                 :source-sha256 sha
                                 :records (convert/stream-source fromk opts r)}
@@ -553,7 +599,7 @@
                       (when close (.write w close) (.write w "\n"))
                       res))]
           ;; the run manifest, as batch writes it: the output is the file
-          ;; written, fingerprinted as it is read (post-audit 8, K6). It is
+          ;; written, fingerprinted as it is read. It is
           ;; written beside its path first, so a manifest that cannot be
           ;; written leaves --out as it was (K6 review)
           (when-let [mpath (get flags "manifest")]
@@ -615,6 +661,79 @@
                                                      :escape-slash false) "\n")
                          "text" (str report "\n(" records " record" (when (not= 1 records) "s") ")"))
                  :err  ""})))))
+
+(defn- do-audit
+  "The fidelity audit of a conversion, both ways (ADR 0065): what the output
+   lost (values, relations, roles) and what it invented. `--format text`
+   (default), `edn` or `json` for the raw audit map. Exit 0 when the output is
+   faithful, 1 when anything is flagged, 3 when the output, or a part of the
+   check, could not be read back: an audit that could not look is not a pass."
+  [{:strs [from to record-id] :as flags} input]
+  (let [{:keys [err] :as r} (read-source from input record-id "audit")
+        fmt (or (get flags "format") "text")]
+    (cond
+      err      {:exit 2 :out "" :err err}
+      (not to) {:exit 2 :out "" :err (str "audit needs --to <fmt>\n\n" usage)}
+      (not (some #{(keyword to)} (convert/target-formats)))
+      {:exit 2 :out "" :err (str "unknown format: --to " to "; one of " (str/join " " (sort (map name (convert/target-formats)))))}
+      (not (#{"text" "edn" "json"} fmt))
+      {:exit 2 :out "" :err (str "audit --format must be 'text', 'edn' or 'json' (got " (pr-str fmt) ")")}
+      :else
+      (guard #(let [a (fidelity/audit (assoc r :to (keyword to)))]
+                {:exit (case (fidelity/verdict a) :faithful 0 :flagged 1 :unchecked 3)
+                 :out  (case fmt
+                         "edn"  (with-out-str (pprint/pprint a))
+                         "json" (str (json/write-str (jsonable a) :escape-slash false) "\n")
+                         "text" (str (fidelity/format-audit a) "\n"))
+                 :err  ""})))))
+
+(defn- do-ids-map
+  "The map of entity ids between schemes (ADR 0066, `palomar.ids`): of one IR
+   document's ids onto scheme 1, or, given two, of the first (scheme 1)
+   document's onto the second's (a re-import under scheme 2). TSV by default;
+   `--same-as` writes `owl:sameAs` N-Triples (under `--base-iri`); `--migrate`
+   writes the first document moved onto the new ids, its curation decisions
+   with it. Exit 1 when an old id maps to nothing, after the output; 2 on a
+   usage error."
+  [flags [old new :as positional]]
+  (let [same-as? (get flags "same-as")
+        migrate? (get flags "migrate")
+        base     (get flags "base-iri")]
+    (cond
+      (or (nil? old) (< 2 (count positional)))
+      {:exit 2 :out "" :err (str "ids-map needs one or two IR files\n\n" usage)}
+      (and same-as? migrate?)
+      {:exit 2 :out "" :err "ids-map: --same-as and --migrate are exclusive"}
+      (and migrate? (nil? new))
+      {:exit 2 :out "" :err "ids-map --migrate needs the new IR file the ids are mapped onto"}
+      (and base (not same-as?))
+      {:exit 2 :out "" :err "ids-map: --base-iri goes with --same-as"}
+      (some-> base export/base-iri-problem)
+      {:exit 2 :out "" :err (str "--base-iri " (pr-str base) " cannot prefix an IRI: " (export/base-iri-problem base))}
+      :else
+      (guard #(let [olds (ir/read-records (slurp old))
+                    news (some-> new slurp ir/read-records)
+                    m    (if news (ids/ids-map olds news) (ids/ids-map olds))]
+                {:exit (if (seq (:unmapped m)) 1 0)
+                 :out  (cond
+                         same-as? (ids/->same-as (:pairs m) base)
+                         migrate? (ir/->edn (ids/migrate olds (:pairs m) news))
+                         :else    (ids/->tsv (:pairs m)))
+                 :err  (str (ids/summary m) "\n")})))))
+
+(defn- do-carry-decisions
+  "A curated IR document's decisions carried onto its re-import (ADR 0067,
+   `palomar.reimport`): the re-imported document, each decision on the claim
+   its fingerprint finds once, to stdout; the counts to stderr. Exit 1 when
+   a decision is not applied (no claim, or several, answer it), after the
+   output; 2 on a usage error."
+  [_ [old new :as positional]]
+  (if (or (nil? new) (< 2 (count positional)))
+    {:exit 2 :out "" :err (str "carry-decisions needs the curated IR file and the re-imported one\n\n" usage)}
+    (guard #(let [{:keys [records report]} (reimport/carry-records (ir/read-records (slurp old)) (ir/read-records (slurp new)))]
+              {:exit (if (some (comp #{:orphaned} :outcome) report) 1 0)
+               :out  (ir/->edn records)
+               :err  (str (reimport/summary report) "\n")}))))
 
 (defn- canon-floor
   "The record's own `:canon/*` string assertions, grouped by predicate."
@@ -720,11 +839,11 @@
 (defn- do-reconcile
   "Cross-record agent reconciliation (ADR 0018) to stdout. By authority id
    (ISNI) always; with `--authorities`, the agents are matched against an
-   authority file or index (lot M6: an index is looked up by its blocking
+   authority file or index (an index is looked up by its blocking
    keys, offline) by `--engine`: `historical` (the default, the canonical
    floor's names by token-set similarity, its output unchanged) or
-   `probabilistic` (every mention, scored by a Fellegi-Sunter model, lot
-   N2). `--lanes` (lot O6) names the probabilistic engine's candidate
+   `probabilistic` (every mention, scored by a Fellegi-Sunter model).
+   `--lanes` names the probabilistic engine's candidate
    lanes (`palomar.candidates`); the historical engine refuses any but
    `name`. `reconcile explain --mention <id>` says why one mention was decided
    as it was, `reconcile clusters` groups the mentions into persons; both
@@ -785,7 +904,7 @@
 
 (defn- do-authorities
   "`authorities index <dump> --out <index> [--built YYYY-MM-DD]`: build the
-   authority index of a dump (lot M6, `palomar.authority-index/build!`), once,
+   authority index of a dump (`palomar.authority-index/build!`), once,
    before any reconciliation reads it. The build date defaults to today
    (UTC); the index is otherwise a function of the dump alone."
   [{:strs [out built]} [sub dump]]
@@ -888,7 +1007,7 @@
   "The commands of the CLI, by name: `:run`, called with the flags and the
    positionals, and `:roles`, what files it reads and writes, as `(roles
    flags positional)` → `{:label :reads [[label path] ..] :writes [[label
-   path] ..]}` (lot O1), `:label` naming the command as typed in a
+   path] ..]}`, `:label` naming the command as typed in a
    refusal. `run` checks the roles of every command before it runs
    it, so no command reads or writes before its paths are known to be
    distinct, and a command that declares no roles is not run. A command
@@ -908,6 +1027,11 @@
                                (do-convert flags (first positional))))}
    "validate"      {:roles input-only :run (fn [flags positional] (do-validate flags (first positional)))}
    "report"        {:roles input-only :run (fn [flags positional] (do-report flags (first positional)))}
+   "audit"         {:roles input-only :run (fn [flags positional] (do-audit flags (first positional)))}
+   "carry-decisions" {:roles (fn [_ [old new]] {:reads [["the curated IR file" old] ["the re-imported IR file" new]] :writes []})
+                      :run   (fn [flags positional] (do-carry-decisions flags positional))}
+   "ids-map"       {:roles (fn [_ [old new]] {:reads [["the IR file" old] ["the new IR file" new]] :writes []})
+                    :run   (fn [flags positional] (do-ids-map flags positional))}
    "inspect"       {:roles input-only :run (fn [flags positional] (do-inspect flags (first positional)))}
    "reconcile"     {:roles (fn [{:strs [authorities model manifest]} positional]
                              (let [[sub input] (reconcile-args positional)]
@@ -927,7 +1051,7 @@
   "Pure CLI core: parse `args`, run the command, return `{:exit :out :err}`.
    Never prints, never exits. Before the command reads or writes a file,
    its declared roles are checked: a written path that names the same file
-   as another of its paths is refused, exit 2 (lot O1)."
+   as another of its paths is refused, exit 2."
   [args]
   (let [{:keys [command help? flags positional]} (parse-args args)
         {:keys [roles] :as cmd} (get commands command)]
@@ -943,8 +1067,18 @@
         (or refusal
             (binding [*checked* checked] ((:run cmd) flags positional)))))))
 
+(defn emit!
+  "Write a run's `out` to stdout and its `err` to stderr, both in UTF-8: the
+   documents Palomar writes are UTF-8 by their formats, whatever the locale
+   (under a POSIX locale the JVM's own stdout encoding is ASCII, and every
+   non-ASCII character would be written `?`)."
+  [{:keys [out err]}]
+  (doseq [[^String s ^java.io.PrintStream stream] [[out System/out] [err System/err]]
+          :when (seq s)]
+    (.write stream (.getBytes s "UTF-8"))
+    (.flush stream)))
+
 (defn -main [& args]
-  (let [{:keys [exit out err]} (run (vec args))]
-    (when (seq out) (print out) (flush))
-    (when (seq err) (binding [*out* *err*] (print err) (flush)))
+  (let [{:keys [exit] :as r} (run (vec args))]
+    (emit! r)
     (System/exit exit)))

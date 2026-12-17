@@ -1,6 +1,6 @@
 (ns palomar.plugins.lrmoo.ntriples
   "An RDF 1.1 N-Triples reader (https://www.w3.org/TR/n-triples/), for RDF that
-   Palomar did not write itself (audit S16).
+   Palomar did not write itself.
 
    It follows the W3C grammar rather than a regular expression over Palomar's own
    output: IRIs (`<…>`, with `\\u`/`\\U` escapes), blank nodes (`_:label`),
@@ -33,7 +33,10 @@
   (loop [i i]
     (if (and (< i (count s)) (#{\space \tab} (.charAt ^String s i))) (recur (inc i)) i)))
 
-(defn- iri-forbidden? [c] (or (<= (int c) 0x20) (#{\< \> \" \{ \} \| \^ \` \\} c)))
+(defn- iri-forbidden? [c]
+  (let [c (char c)]
+    (or (<= (int c) 0x20)
+        (case c (\< \> \" \{ \} \| \^ \` \\) true false))))
 
 (defn iri-problem
   "Why string `iri` cannot be written as an N-Triples/Turtle IRIREF, or nil when
@@ -41,11 +44,30 @@
    forbids (controls, space, `<>\"{}|^`\\`). Writers call this so an IRI from
    a caller never corrupts their output."
   [iri]
-  (cond
-    (not (string? iri))                             "not a string"
-    (not (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:" iri)) "not an absolute IRI (no scheme)"
-    (some iri-forbidden? iri)                       (str "holds " (pr-str (first (filter iri-forbidden? iri)))
-                                                         ", which an IRI may not")))
+  ;; one pass over the chars, no regex, no seq: every IRI of every triple a
+  ;; writer emits comes through here (it was 7% of a
+  ;; LIDO record's conversion)
+  (if-not (string? iri)
+    "not a string"
+    (let [^String s iri
+          n         (.length s)
+          letter?   (fn [c] (or (<= (int \a) (int c) (int \z)) (<= (int \A) (int c) (int \Z))))
+          scheme?   (and (pos? n) (letter? (.charAt s 0))
+                         (loop [i 1]
+                           (when (< i n)
+                             (let [c (.charAt s i)]
+                               (cond (= c \:)                                       true
+                                     (or (letter? c) (<= (int \0) (int c) (int \9))
+                                         (= c \+) (= c \.) (= c \-))             (recur (inc i))
+                                     :else                                          false)))))]
+      (if-not scheme?
+        "not an absolute IRI (no scheme)"
+        (loop [i 0]
+          (when (< i n)
+            (let [c (.charAt s i)]
+              (if (iri-forbidden? c)
+                (str "holds " (pr-str c) ", which an IRI may not")
+                (recur (inc i))))))))))
 
 (defn- read-iri
   "Read an IRIREF at `i` (on `<`). Returns `[iri next-i]`. A character an IRI

@@ -92,7 +92,7 @@
 
 (defn- any-form?
   "True for an `(any [clause…] [clause…] …)` match clause: the rows each
-   branch makes, a disjunction (post-audit 8, K4)."
+   branch makes, a disjunction."
   [clause]
   (and (seq? clause) (= 'any (first clause))))
 
@@ -153,7 +153,7 @@
 (defn plan-rule
   "`rule` with its `:match` reordered so that each guard and `not` comes
    right after the last clause before it that binds, or may bind, one of
-   its variables (post-audit 8, K4 and its review). It only moves up: past a
+   its variables. It only moves up: past a
    clause that binds nothing it needs, never past one that may bind a
    variable it reads (an `optional`, an `any` branch, which bind it in some
    rows only), and never down, where a variable free at its place would be
@@ -230,7 +230,7 @@
 (def ^:private last-view
   "The triple view of the last record matched, indexed by predicate: a phase
    runs every rule against the same record, which builds it once, not once a
-   rule (post-audit 8, rules study). A single slot, compared by identity."
+   rule. A single slot, compared by identity."
   (atom nil))
 
 (defn- triple-view
@@ -240,7 +240,7 @@
     (if (identical? r record)
       v
       ;; an assertion's triple carries its evidence, as a fourth element, so a
-      ;; rule's production cites what its match read (post-audit 8, K5)
+      ;; rule's production cites what its match read
       (let [asr (into [] (comp (remove model/out-of-force?)
                                (map (fn [a] [(:subject a) (:predicate a) (:value a) (seq (model/evidence-of a))])))
                       (:assertions record))
@@ -532,7 +532,7 @@
    `:timestamp` are preserved; engine fields (`:rule`, `:pass`) always
    win to keep the trace honest. `:bindings` records the match that fired
    the rule (variable → value), so each production can be traced back to
-   the exact facts that triggered it (audit S27)."
+   the exact facts that triggered it."
   [template-prov rule-id phase bindings]
   ;; the evidence of what the match read and the record it read, in place of
   ;; the structured values it bound, which that evidence cites (K5)
@@ -600,7 +600,7 @@
    - `(or x…)` — the first part that is bound and not nil;
    - `(lookup :table key)` — the value lookup table `:table` (data, under
      resources/palomar/vocab) maps `key` to, else its `:default`, else
-     unbound (post-audit 8, K4)."
+     unbound."
   #{'mint 'ref 'norm 'str 'or 'lookup})
 
 (def ^:dynamic ^:private *mints*
@@ -636,7 +636,7 @@
               (if (every? #(and (string? %) (str/blank? %)) parts)
                 ::unbound
                 ;; a mint of one absolute IRI is that authority's node (K5)
-                (cond-> {::mint (mint-id kind parts) ::kind kind}
+                (cond-> {::mint (mint-id kind parts) ::kind kind ::key parts}
                   ;; an absolute IRI, of any scheme (urn:nbn:…), not a local key (K5 review)
                   (and (= 1 (count parts)) (string? (first parts)) (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:[^\s/|][^\s|]*$|^https?://\S+$" (first parts)))
                   (assoc ::iri (first parts)))))))
@@ -655,7 +655,7 @@
     (seq? t) (throw (ex-info "Unknown construct term" {:term t :supported term-stdlib}))
     :else    t))
 
-(defn- minted [v] (when (map? v) (when-let [id (::mint v)] (cond-> {:id id :kind (::kind v)} (::iri v) (assoc :iri (::iri v))))))
+(defn- minted [v] (when (map? v) (when-let [id (::mint v)] (cond-> {:id id :kind (::kind v) :key (::key v)} (::iri v) (assoc :iri (::iri v))))))
 
 (defn- run-construct
   "A `:construct` template (ADR 0035) under one binding row: an assertion per
@@ -682,8 +682,8 @@
                      (when-let [e (minted v)] {:mints [e]}))))
         ents   (distinct (mapcat :mints (remove nil? rows)))]
     (concat
-     (for [{:keys [id kind iri]} ents]
-       {:kind :entity :value (model/entity (cond-> {:id id :kind kind :provenance prov} iri (assoc :iri iri)))})
+     (for [{:keys [id kind iri key]} ents]
+       {:kind :entity :value (model/entity (cond-> {:id id :kind kind :key key :provenance prov} iri (assoc :iri iri)))})
      (keep :prod rows))))
 
 (def ^:private action-runners
@@ -749,7 +749,7 @@
     #(and (= 4 (count %)) (variable? (second %)) (keyword? (nth % 2)))]])
 
 (def AnyForm
-  "`(any [clause…] [clause…] …)`: the rows each branch makes (post-audit 8, K4)."
+  "`(any [clause…] [clause…] …)`: the rows each branch makes."
   [:and
    [:fn {:error/message "must be an (any [clause…] …) form"} any-form?]
    [:fn {:error/message "any holds branches, each a vector of match clauses"}

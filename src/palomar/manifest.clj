@@ -11,13 +11,13 @@
    output, the options, the compiled rule ids, the loss summary, and the times
    the caller supplies. `diff` names what changed between two manifests.
 
-   A reconciliation's manifest (lot M6) also names each authority file it
+   A reconciliation's manifest also names each authority file it
    matched against under `:authorities`: its path and fingerprint and, for an
    authority index (`palomar.authority-index/manifest-entry`), the dump it
    was built from (its name and fingerprint, as the index header records
    them), the build date, the format, the blocking scheme and the entry
    count. A changed index is a changed `:authorities`. It names its engine
-   and model under `:reconcile` (lot N2): `{:engine :historical :model {:name
+   and model under `:reconcile`: `{:engine :historical :model {:name
    :threshold}}`, or `{:engine :probabilistic :model {:sha256 :weights :path}
    :provenance {..}}`, the model by its version (the SHA-256 of its
    parameters, the fingerprint of its weights; `reconciliation/model-version`)
@@ -31,6 +31,7 @@
             [clojure.java.io :as io]
             [clojure.pprint :as pprint]
             [clojure.string :as str]
+            [palomar.ir :as ir]
             [palomar.model :as model]
             [palomar.ontology :as ontology]
             [palomar.plugins.canonical :as canonical]
@@ -41,12 +42,21 @@
    (`:files`) and names the runtime and the dependencies."
   2)
 
+(defn identifiers
+  "The identifier schemes a run mints under: the entity id scheme and its
+   digest width, the assertion id's width, the IR version (ADR 0066)."
+  []
+  {:entity-scheme         model/entity-id-scheme
+   :entity-digest-bits    (* 4 (model/entity-id-hex model/entity-id-scheme))
+   :assertion-digest-bits (* 4 model/assertion-id-hex)
+   :ir-version            ir/version})
+
 (defn build-info
   "Palomar's version and commit, from the `palomar/build.edn` resource a release
    build writes (`{:version :commit}`), else `{:version \"dev\"}`."
   []
   (if-let [r (io/resource "palomar/build.edn")]
-    (read-string (slurp r))
+    (edn/read-string (slurp r))
     {:version "dev"}))
 
 (defn sources-digest
@@ -79,7 +89,7 @@
       (throw (ex-info "manifest: cannot read the engine's sources" {:url (str url)})))))
 
 (defn code-fingerprint
-  "The code that can run (post-audit test 09, post-audit 2 D6): the SHA-256 of
+  "The code that can run: the SHA-256 of
    every Palomar source file of the engine's classpath root, with their count.
    It digests the source tree, not the namespaces loaded so far, so loading
    one more namespace does not change it, and a changed exporter, mapping or
@@ -112,7 +122,7 @@
   [content]
   (if (instance? java.io.File content)
     ;; a file is read as a stream, in constant memory: a streamed dump's
-    ;; output may be larger than the heap (post-audit 8, K6)
+    ;; output may be larger than the heap
     (let [md (java.security.MessageDigest/getInstance "SHA-256")
           n  (with-open [in (java.security.DigestInputStream. (io/input-stream content) md)]
                (let [buf (byte-array 65536)]
@@ -149,7 +159,7 @@
 (defn- vocabularies
   "The vocabularies and lookup tables the rules and the code decide by, each
    fingerprinted by its bytes and named by its classpath path: data now, so
-   part of what a run ran (post-audit 8, K6). Listed from the source tree or
+   part of what a run ran. Listed from the source tree or
    from the jar that carries them (review of 2026-11-09, L3), and each read
    as the code reads it, by its path on the classpath: a file another root
    puts first is the one fingerprinted (L3 review)."
@@ -190,12 +200,15 @@
              :plugins          (mapv plugin-entry (keep identity [(spokes/plugin from) canonical/plugin]))
              :ontologies       (vec onto)
              ;; an input that is no regular file (a pipe, stdin) is read but
-             ;; once: it is named, not fingerprinted (post-audit 8, K6 review)
+             ;; once: it is named, not fingerprinted
              :inputs           (mapv #(if (some? (:content %))
                                         (assoc (fingerprint (:content %)) :path (:path %))
                                         {:path (:path %) :fingerprinted? false})
                                      inputs)
              :outputs          (mapv #(assoc (fingerprint (:content %)) :path (:path %)) outputs)
+             ;; how the output's ids were minted, so that two runs' ids are
+             ;; known comparable, or mapped (`palomar.ids`, ADR 0066)
+             :identifiers      (identifiers)
              :options          (or opts {})}
       (seq rules)  (assoc :rules (vec (sort rules)))
       (seq vocabs) (assoc :vocabularies vocabs)
@@ -213,7 +226,7 @@
 (defn- informational
   "`m` without what names a run's files but not what they hold: the path of
    a reconciliation's model file and whether it was read from the classpath
-   or a file (its version is its content, lot N2; `:source`, lot N4)."
+   or a file (its version is its content, `:source`)."
   [m]
   (cond-> m (map? (get-in m [:reconcile :model])) (update-in [:reconcile :model] dissoc :path :source)))
 

@@ -57,7 +57,7 @@
    number with characters outside `[A-Za-z0-9]` (e.g. a space in
    \"CF 91000008\") is slugged and gets a digest suffix, so two distinct control
    numbers share an id only on a 40-bit digest collision
-   (`palomar.plugins.record-id`, audit S20)."
+   (`palomar.plugins.record-id`)."
   [control-number]
   (record-id/from-identifier "marc" "r" control-number))
 

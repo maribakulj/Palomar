@@ -18,6 +18,97 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A template and a disagreement guide for an independently annotated
+  corpus** (remediation 2026-12, E3). `docs/eval/annotation/`: the protocol
+  (two annotators who never built an engine, blind to every engine's
+  output, across a library, a museum and archives; an adjudicator after
+  both files are committed), the TSV template, and the guide's nine rules
+  and five kinds of disagreement. `palomar.eval.annotation` reads a file,
+  checks each row and compares two annotators (agreement by kind, Cohen's
+  kappa, authority agreement). The annotation itself is human work, not
+  done.
+
+- **Curation decisions survive a re-import** (remediation 2026-12, E2; ADR
+  0067). A decision is about a claim by its id, and an edit of the source
+  record can change a local agent's id and so every claim's (ADR 0063,
+  scenario B). `palomar.reimport/carry` (`api/carry-decisions`, `palomar
+  carry-decisions <curated-ir> <reimported-ir>`) takes each decision of the
+  curated record onto the re-import: kept by its claim's id, else
+  re-anchored on the one claim with the same fingerprint (the record, the
+  content of the local agent's occurrence without its ordinal, the
+  predicate, the target), else kept about the old claim and reported by a
+  `:curation/orphan-decision` warning, never guessed. A re-anchored or kept
+  claim takes the decision's status; the CLI exits 1 when one is not
+  applied.
+
+- **O5 in an open world: protocol and harness** (remediation 2026-12, E1).
+  `docs/eval/person-reconciliation-open-world.md` pre-registers a replay of
+  the external test against O5's pool enlarged by a GND extract chosen by
+  record type alone, with an adjudication rule for links to extract entries
+  (BnF `sameAs`, else a blind hand) and decision rules that include the
+  promotion policy's safety criteria. The harness
+  (`palomar.eval.person-reconciliation-open-world`) reads the extract from a
+  local authority index; it is tested on synthetic distractors. The
+  protocol is frozen; the run, which needs the network, is described step by
+  step and not done.
+
+- **A written policy for promoting an engine or a model to a default**
+  (remediation 2026-12, D4). `docs/eval/model-promotion.md` states what a
+  candidate must show: a pre-registered external test, enough persons and
+  mentions, person-cluster intervals for safety, gain and robustness, an
+  open-world pool, the curation cost, and a recorded review. It places the
+  shipped candidates against it: the N3 model is the nearest, held back by
+  the closed world of O5 and the missing review. No default changes.
+
+- **An installable jar** (remediation 2026-12, C4). `clojure -T:build uber`
+  (tools.build) writes `target/palomar-<version>-standalone.jar`, which runs
+  the CLI with `java -jar`, its `.sha256` and a minimal SBOM of the resolved
+  libraries in CycloneDX JSON. The jar carries `palomar/build.edn` (version,
+  commit, libraries), so a run manifest names them without a Clojure CLI
+  basis. A CI job builds the jar and runs it outside the checkout under a
+  POSIX locale (`dev/release/jar-smoke.sh`); a release tag builds it under
+  the tag's version and attaches the jar, its checksum and its SBOM. The CI
+  pins its tools: Clojure CLI 1.12.8.1686, clj-kondo 2024.11.14, cljfmt
+  0.13.0.
+- **A map between entity id schemes, and a migration that keeps the
+  curation** (remediation 2026-12, C3; ADR 0066). `palomar ids-map <ir>
+  [<new-ir>]` writes, as TSV, each entity id of one document with its id
+  under the other scheme, or each id of an old document (scheme 1) with the
+  id a re-import of the same sources gives it. `--same-as` writes
+  `owl:sameAs` N-Triples between the entity IRIs (under `--base-iri`), and
+  `--migrate` writes the old document moved onto the new ids, its curation
+  decisions re-pointed to their claims' new ids. The run exits 1 when an id
+  maps to nothing. API: `palomar.ids` (`ids-map`, `migrate`, `->tsv`,
+  `->same-as`). Every minted entity keeps the key it was minted from
+  (`:key`, `model/remint`), and the run manifest names the schemes
+  (`:identifiers`).
+- **An institution's base IRI for the minted nodes** (remediation 2026-12,
+  C2). `:base-iri` (API `export`/`convert`/`convert-stream`) and
+  `convert --base-iri <iri>` name the nodes Palomar mints (entities,
+  records, fragments, appellations) `<base>ent/F1_Work.…` instead of
+  `urn:palomar:ent:F1_Work.…`, in every RDF target and in Linked Art, so an
+  output can be published as is. The base must be an absolute IRI ending in
+  `/` or `#`, else the conversion is refused. The default is unchanged; the
+  run manifest records the base. The provenance machinery's own nodes
+  (statements, activities, evidence, graphs) keep their `urn:palomar:` names.
+- **A fact must carry its provenance to be published** (remediation 2026-12,
+  C1). `model/PublishableAssertion` is an assertion whose `:provenance`
+  names the `:pass` it entered by (`model/sourced?`, `publishable?`,
+  `explain-publishable`); the IR keeps provenance optional. A fact export
+  gives an `:export/unsourced-fact` warning per record stating such a fact
+  (`:unsourced-facts` in the conversion report, one line in its text), and
+  `:require-provenance? true` / `convert --require-provenance` refuses it:
+  exit 1, nothing written, the first facts named. A history target states no
+  fact and is not checked. Every spoke's fixtures pass: their facts all carry
+  a pass, though some carry no source evidence (a MARC leader, an
+  INTERMARC-NG record), which this profile does not require.
+- **`palomar audit`: the fidelity audit both ways, with a verdict**
+  (remediation 2026-12, B6, ADR 0065). `palomar audit <file> --from X --to Y
+  [--format text|edn|json]` reports what the output lost (values, relations,
+  roles) and what it invented, and exits 0 when it is faithful, 1 when
+  anything is flagged, 3 when the output or a part of the check could not be
+  read back. `palomar.api/audit-verdict` and `format-audit` give the verdict
+  and the text; `api/audit` documents `:roles` and `:invented`.
 - **Candidate lanes in the API and the CLI; pool statistics prepared once**
   (lot O6, ADR 0060 amendment). `palomar reconcile`, `reconcile explain`
   and `reconcile clusters` take `--lanes name,identifier`; the API takes
@@ -486,6 +577,97 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **One authority claimed for thousands of agents** (remediation 2026-12, D2).
+  The export's identity check compared every two claims to one authority
+  IRI: 2 000 agents on one authority took 5.6 s, 8 000 about 90 s. The first
+  claim in conflict with each is now found by bounds on the group's life
+  years and event dates (`agent-events/birth-bound`), and the cannot-links
+  are indexed by agent: O(k log k), 8 000 agents in 0.7 s, 20 000 in 1.7 s,
+  with the same conflicts, reasons and `:with` as comparing every pair.
+  The test pins the scaling, not the machine: four times the agents (2 000 →
+  8 000) under eight times the time, and 8 000 under a 30 s cap that a
+  coverage run's instrumentation still meets.
+
+- **A LIDO record converts about 17 % faster to N-Triples** (remediation
+  2026-12, D1). A profile of a streamed LIDO record (`docs/eval/scale.md`)
+  puts the rule phases first (36 %, no single hot spot), then building the
+  record (20 %) and the export (19 %). The IRI check of every triple written
+  was 37 % of the export; it is now one pass over the string (19.8 → 16.5 ms
+  a record). A mapping rule no longer indexes a record's attestations when
+  nothing matches it.
+
+- **The CLI writes UTF-8 whatever the locale** (remediation 2026-12, C4).
+  Under a POSIX locale the JVM's stdout encoding is ASCII, and the CLI wrote
+  every non-ASCII character of a document, or of its loss report, as `?`.
+  `cli/emit!` now writes both streams as UTF-8 bytes. The jar smoke test
+  found it.
+
+- **The fidelity audit checks predicates, and inventions** (remediation
+  2026-12, B1-B2). A harness wraps each exporter in a mutation and asks
+  the audit to see it. For the N-Triples family a value is now present only
+  as its own triple, predicate included, and every output triple must be
+  explained by an assertion of the record (`:invented`), a dataset's graphs
+  each by the assertions of its status. Before, a value moved to another
+  predicate on its node, or a fact the exporter invented, went unseen.
+- **Linked Art is audited by its structure** (remediation 2026-12, B5). The
+  fidelity audit reads a museum object's roles from the Linked Art model's
+  paths (`produced_by/carried_out_by`, `technique`, `made_of`,
+  `classified_as`, `current_custodian`, `current_owner`, a VisualItem's
+  `represents` and `about`) and compares them with the CIDOC-CRM paths the
+  record states, under `:roles` and `:invented`. A material written as a
+  technique, a type moved to what the object represents, or an invented
+  actor passed before, the strings being there. A label the exporter could
+  not write in its role (no URI) is accounted for by the loss that names it.
+  On the six LIDO fixtures (YCBA included), every label is in its role or
+  reported, and none is invented.
+- **DC, MODS and MARC21 outputs are read back to check each value's role**
+  (remediation 2026-12, B4). The fidelity audit re-imports these outputs
+  with Palomar's own readers and compares canonical facts (an agent's name,
+  a title, a date, a note…) field by field, under `:roles`; a canonical fact
+  of the re-import the record never stated is `:invented`. Before, an
+  author written as a subject (`dc:creator` ↔ `dc:subject`, a MODS name
+  moved under `<subject>`, MARC 100 → 600) passed, since the string was
+  there. Only a loss naming the field and the value accounts for a
+  misplaced one. An output that cannot be read back is reported as
+  `:unchecked` (intermarc-ng → MARC21: no 001).
+- **Turtle, TriG and JSON-LD are audited as graphs; two Turtle writer bugs**
+  (remediation 2026-12, B3). `palomar.plugins.lrmoo.rdf-read` reads back
+  a stated subset of Turtle, TriG and compacted JSON-LD, and refuses the
+  rest with its position; the fidelity audit checks these three outputs
+  triple by triple, as the N-Triples family (before, Turtle and TriG were
+  unchecked and JSON-LD only searched for strings, so a dropped or moved
+  value went unseen). Apache Jena 5.2.0, a test-only dependency, is the
+  reference: on every fixture record and on generated triples, rendering
+  then reading gives the triples back with both readers. The generated
+  triples found two writer bugs, now fixed: an IRI under a known namespace
+  was compacted even when its local name is not Turtle (`crm:-x`), and a
+  subject's prefix was not declared.
+
+- **The IR refuses an inconsistent record** (remediation 2026-12, A3):
+  reading or writing a record whose claim or diagnostic names a subject it
+  does not carry now throws, with the offending claims.
+- **A stream refuses an identity claim it cannot check** (remediation
+  2026-12, A4): `convert-stream` throws on a record holding an in-force
+  identity claim, which only a batch export can check against the other
+  records. No streamable source states one; the documentation that called
+  per-record conversion free of cross-record state is corrected
+  (`docs/eval/scale.md`, A5), and so is the BIB-R claim that its limit is
+  the data's, not the model's.
+
+- **The status of a merged fact no longer depends on arrival order**
+  (remediation 2026-12, A2, ADR 0064). An acceptance and a rejection of
+  one fact merged to whichever came first; a duplicate proposal demoted a
+  status-less fact. Merging statuses is now a join, and two decisions that
+  disagree make a new pending status, `:conflicted`, which a curator
+  resolves. An assertion with no status is asserted everywhere.
+
+- **The export's identity check is linear in the batch** (remediation
+  2026-12, A1). A batch conversion to an RDF target or Linked Art checked
+  its records' identity claims with a scan of the batch per record and a
+  scan of the alignments per agent: 20 000 curated records took 97 s, a
+  million would have taken days. Both lookups are indexed once; 20 000
+  records take 1.4 s. `palomar.identity-check-scale-test`.
+
 - **No command writes over a file it reads** (lot O1, ADR 0030 amendment):
   `palomar reconcile --authorities a.edn --manifest a.edn` replaced the
   authority file with the manifest and exited 0, as `--manifest` naming
@@ -572,6 +754,26 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   rule binds a falsey value) and guarded against regression by a behavioural test.
 
 ### Changed
+
+- **Docstrings and comments describe the code, not its history**
+  (remediation 2026-12, D3). `CONTRIBUTING.md` states the convention: a
+  docstring in the present tense, with no reference to an audit, a
+  remediation item or a work lot; those belong to the ADRs and this file.
+  The references in `src/` (about 450 lines: `post-audit N, Kx`, `lot M7`,
+  `remediation C1`, `audit S08`) are removed or replaced by the ADR they
+  stood for; `palomar.docstring-convention-test` keeps them out. One
+  diagnostic message changes with them: the LIDO natural-object warning no
+  longer ends with `(post-audit 6, H2)`.
+
+- **Entity ids are 128 bits (scheme 2) and the IR is version 2**
+  (remediation 2026-12, C3; ADR 0066). `mint-entity-id` keeps 32 hex digits
+  of the digest instead of 16, so two entities of one kind collide with a
+  probability of about 10⁻²⁰ among 10⁹, not 3·10⁻². Every entity id changes
+  once. `mint-entity-id-v1` still computes the old ids. The IR is written as
+  version 2 and versions 1 and 2 are read; an older Palomar refuses a
+  version 2 document rather than mixing its ids with its own. One id minted
+  from two keys is an `:entity-id-collision` error, as one id with two IRIs
+  already was. Assertion ids stay at 64 bits (ADR 0066 says why).
 
 - **A local agent per occurrence; an applied link keeps it** (lot O3, ADR
   0063; ADR 0058 and 0041 amended; revised after a contradictory review).

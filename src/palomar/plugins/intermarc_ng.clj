@@ -143,12 +143,12 @@
         subject-by-ark (into {} (map (juxt :ark identity)) subjects)
         entities (concat
                   (for [c wemi]
-                    (model/entity {:id (:id c) :kind (:kind c) :iri (ark->iri (:ark c)) :provenance prov}))
+                    (model/entity {:id (:id c) :kind (:kind c) :key (:ark c) :iri (ark->iri (:ark c)) :provenance prov}))
                   (for [p persons]
-                    (model/entity (cond-> {:id (:id p) :kind :crm/E21_Person :provenance prov}
+                    (model/entity (cond-> {:id (:id p) :kind :crm/E21_Person :key (:ark p) :provenance prov}
                                     (:iri p) (assoc :iri (:iri p)))))
                   (for [s subjects]
-                    (model/entity {:id (:id s) :kind (:kind s) :iri (ark->iri (:ark s)) :provenance prov})))
+                    (model/entity {:id (:id s) :kind (:kind s) :key (:ark s) :iri (ark->iri (:ark s)) :provenance prov})))
         labels (for [c wemi
                      :let [lbl (first-sub (:elem c) (label-tag (:kind c)) "a")] :when lbl]
                  (model/assertion {:subject (:id c) :predicate :lrmoo/R33_has_string

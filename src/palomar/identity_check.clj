@@ -1,6 +1,6 @@
 (ns palomar.identity-check
   "The identity conflicts an export finds itself, over the records it
-   writes together (lot O2 review, ADR 0061 §3).
+   writes together (ADR 0061 §3).
 
    The export rule writes `owl:sameAs` (or Linked Art's `equivalent`) only
    for an identity claim in no conflict. The conflicts the last clustering
@@ -19,7 +19,7 @@
    - **two agents kept apart, one authority**: two local agents the
      clustering is given as a cannot-link (a rejected `palomar:sameAgentAs`,
      `agent-cluster/clustering-input`), each with an in-force claim to one
-     authority IRI (`:rejected-same-agent`, review of lot O3);
+     authority IRI (`:rejected-same-agent`);
    - **one agent, two authorities**: one local agent with in-force claims
      to two authority IRIs (`:two-authorities`). Whether two authority
      records are one entity (ADR 0059) is the clustering's to say; the
@@ -77,35 +77,114 @@
       (or (against x y) (against y x))
       :incompatible-events)))
 
+;; ---------------------------------------------------------------------------
+;; One authority's group, by bounds
+;; ---------------------------------------------------------------------------
+
+(defn- first-below
+  "Over `xs` (numbers, nil for none), `(f s thr)`: the first index from `s`
+   whose number is below `thr`, or nil. A sparse table of minima answers
+   each call in O(log n), after O(n log n) to build it."
+  [xs]
+  (let [n   (count xs)
+        tbl (loop [tbl [(double-array (map #(if % (double %) Double/POSITIVE_INFINITY) xs))] w 1]
+              (if (> (* 2 w) n)
+                tbl
+                (let [^doubles p (peek tbl)
+                      a          (double-array (inc (- n (* 2 w))))]
+                  (dotimes [i (alength a)] (aset a i (Math/min (aget p i) (aget p (+ i w)))))
+                  (recur (conj tbl a) (* 2 w)))))
+        lo  (fn [l r] (let [j          (- 31 (Integer/numberOfLeadingZeros (int (inc (- r l)))))
+                            ^doubles a (tbl j)]
+                        (Math/min (aget a l) (aget a (inc (- r (bit-shift-left 1 j)))))))]
+    (fn [s thr]
+      (when (and thr (< s n) (< (lo s (dec n)) thr))
+        (loop [l s r (dec n)]
+          (if (= l r)
+            l
+            (let [m (quot (+ l r) 2)]
+              (if (< (lo s m) thr) (recur l m) (recur (inc m) r)))))))))
+
+(defn- same-authority
+  "`[claim-id {:reason :with}]` for each claim of one authority's group `xs`
+   (in order) whose agent cannot be another claim's (`incompatible`),
+   `:with` the first such claim in the group's order; `life` gives a
+   claim's `{:dates :events}`.
+
+   Each way two lives fail `agent-dates/compatibility` is one year above
+   another plus `tolerance`: a birth's start above a birth's end, a death's
+   end or an activity's end; a death's start above a death's end; an
+   activity's start above a death's end. Their events fail when a birth
+   starts after `agent-events/birth-bound` of the other's. So the first
+   claim in conflict with `x` is the first whose end falls below `x`'s
+   start, or whose start rises above `x`'s end, minus or plus the
+   tolerance: a few searches of the group's minima, O(k log k) for `k`
+   claims where comparing every two is O(k²)."
+  [xs life]
+  (let [t    dates/tolerance
+        v    (mapv (fn [c]
+                     (let [{ds :dates es :events} (life c)
+                           year                   (fn [r k] (get-in ds [r k]))]
+                       {:id (:id c) :key [(:record c) (:agent c)]
+                        :bf (year :birth :from) :bt (year :birth :to) :df (year :death :from) :dt (year :death :to)
+                        :af (year :active :from) :at (year :active :to)
+                        :bound (events/birth-bound (events/consistent-events es ds))}))
+                   xs)
+        low  (fn [k] (first-below (map k v)))
+        high (fn [k] (first-below (map #(some-> (k %) -) v)))
+        [bt dt at bound] (map low [:bt :dt :at :bound])
+        [bf df af]       (map high [:bf :df :af])
+        least    (fn [& ns] (some->> (keep identity ns) seq (apply min)))
+        most     (fn [& ns] (some->> (keep identity ns) seq (apply max)))
+        above    (fn [n] (some-> n (+ t) -))]
+    (keep (fn [x]
+            (let [other (fn [[f thr]]
+                          (loop [s 0]
+                            (when-let [i (f s thr)]
+                              (if (= (:key x) (:key (v i))) (recur (inc i)) i))))
+                  d     (apply least (map other [[bt (some-> (:bf x) (- t))]
+                                                 [dt (some-> (most (:df x) (:bf x) (:af x)) (- t))]
+                                                 [at (some-> (:bf x) (- t))]
+                                                 [bf (above (least (:bt x) (:dt x) (:at x)))]
+                                                 [df (above (:dt x))]
+                                                 [af (above (:dt x))]]))
+                  e     (apply least (map other [[bf (some-> (:bound x) -)]
+                                                 [bound (:bf x)]]))
+                  i     (least d e)]
+              (when i
+                [(:id x) {:reason (if (= i d) :incompatible-dates :incompatible-events) :with (:id (v i))}])))
+          v)))
+
 (defn conflicts
   "`{claim-id {:reason :with}}`: the in-force identity claims of `records`
    in conflict (see the ns doc), `:with` the other claim's id or the
    authority's IRI."
   [records]
   (let [cs     (vec (claims records))
-        evs    (memoize (fn [rid] (events-of (first (filter #(= rid (:id %)) records)))))
+        by-id  (into {} (map (juxt :id clojure.core/identity)) records)
+        evs    (memoize (fn [rid] (events-of (by-id rid))))
         life   (fn [c] {:dates (:dates c) :events (get (evs (:record c)) (:agent c))})
-        same   (for [[_ xs] (group-by :iri cs)
-                     x xs y xs
-                     :when (not= [(:record x) (:agent x)] [(:record y) (:agent y)])
-                     :let [why (incompatible (life x) (life y))]
-                     :when why]
-                 [(:id x) {:reason why :with (:id y)}])
+        same   (mapcat (fn [[_ xs]] (same-authority xs life)) (group-by :iri cs))
         auth   (for [c cs
                      :let [why (incompatible (life c) {:dates (:authority-dates c)})]
                      :when why]
                  [(:id c) {:reason why :with (:iri c)}])
         ;; two local agents the clustering keeps apart (a rejected
-        ;; `sameAgentAs`, review of lot O3), each with an in-force claim to
+        ;; `sameAgentAs`), each with an in-force claim to
         ;; one authority: both claims are in conflict
         apart  (into {} (for [{:keys [a b reason]} (:cannot-link (ac/clustering-input records)) :when (not= a b)]
                           [#{a b} reason]))
+        ;; each agent's partners kept apart from it; in a group, the first
+        ;; claim of a partner is the first claim `x` is in conflict with
+        partner (reduce (fn [m [ab _]] (let [[a b] (seq ab)] (-> m (update a (fnil conj []) b) (update b (fnil conj []) a))))
+                        {} apart)
         kept   (for [[_ xs] (group-by :iri cs)
-                     x xs y xs
-                     :when (not= (:agent x) (:agent y))
-                     :let [why (apart (hash-set (:agent x) (:agent y)))]
-                     :when why]
-                 [(:id x) {:reason why :with (:id y)}])
+                     :let [pos (reduce-kv (fn [m i c] (if (contains? m (:agent c)) m (assoc m (:agent c) i))) {} xs)]
+                     x xs
+                     :let [i (some->> (partner (:agent x)) (keep pos) seq (apply min))]
+                     :when i
+                     :let [y (xs i)]]
+                 [(:id x) {:reason (apart (hash-set (:agent x) (:agent y))) :with (:id y)}])
         two    (for [[_ xs] (group-by (juxt :record :agent) cs)
                      :when (< 1 (count (distinct (map :iri xs))))
                      x xs]

@@ -303,7 +303,7 @@
         (finally (.delete (java.io.File. path)))))))
 
 (deftest a-streamed-marcxml-is-one-document
-  (testing "the stream writes its collection element once, around every record (post-audit 3, E1)"
+  (testing "the stream writes its collection element once, around every record"
     (let [path (str (System/getProperty "java.io.tmpdir") "/palomar-stream-" (System/nanoTime) ".xml")]
       (try
         (let [{:keys [exit]} (cli/run ["convert" marc21 "--from" "marc21" "--to" "marc21" "--stream" "--out" path])
@@ -410,7 +410,7 @@
       (is (= (:out plain) (:out facts)) "--facts-only, once the opt-in, is the default"))))
 
 (deftest an-invalid-record-fails-a-conversion-on-demand
-  (testing "convert --fail-on-invalid exits 1 and writes nothing, batch and stream; without it the report says how many (post-audit 6, H3)"
+  (testing "convert --fail-on-invalid exits 1 and writes nothing, batch and stream; without it the report says how many"
     (let [f   (java.io.File/createTempFile "palomar-invalid-" ".xml")
           out (java.io.File/createTempFile "palomar-out-" ".nt")]
       (.delete out)
@@ -427,7 +427,7 @@
       (.delete f))))
 
 (deftest a-streamed-conversion-names-its-document-as-batch-does
-  (testing "convert --stream to PROV-O writes the provenance a batch conversion writes, document digest included (post-audit 7, I2)"
+  (testing "convert --stream to PROV-O writes the provenance a batch conversion writes, document digest included"
     (let [f    "test/fixtures/documentary/lido/staedel-lido-wrap.xml"
           out1 (java.io.File/createTempFile "palomar-batch-" ".nt")
           out2 (java.io.File/createTempFile "palomar-stream-" ".nt")]
@@ -441,7 +441,7 @@
       (.delete out2))))
 
 (deftest a-piped-stream-is-read-once
-  (testing "convert --stream reads a named pipe once: it converts, and says no record names its document (post-audit 7, I2 review)"
+  (testing "convert --stream reads a named pipe once: it converts, and says no record names its document"
     (let [dir  (.toFile (java.nio.file.Files/createTempDirectory "palomar-fifo-" (make-array java.nio.file.attribute.FileAttribute 0)))
           fifo (java.io.File. dir "in.xml")
           out  (java.io.File. dir "out.nt")]
@@ -455,7 +455,7 @@
       (run! #(.delete ^java.io.File %) (reverse (file-seq dir))))))
 
 (deftest a-streamed-conversion-writes-its-manifest
-  (testing "convert --stream --manifest writes the run manifest, its output fingerprinted, and the vocabularies the run read (post-audit 8, K6)"
+  (testing "convert --stream --manifest writes the run manifest, its output fingerprinted, and the vocabularies the run read"
     (let [f   "test/fixtures/documentary/lido/staedel-lido-wrap.xml"
           out (java.io.File/createTempFile "palomar-stream-" ".nt")
           man (java.io.File/createTempFile "palomar-manifest-" ".edn")]
@@ -470,7 +470,7 @@
       (.delete out) (.delete man))))
 
 (deftest a-manifest-that-cannot-be-written-leaves-the-output-as-it-was
-  (testing "a streamed --manifest into no directory fails before --out is replaced (post-audit 8, K6 review)"
+  (testing "a streamed --manifest into no directory fails before --out is replaced"
     (let [f   "test/fixtures/documentary/lido/staedel-lido-wrap.xml"
           out (java.io.File/createTempFile "palomar-stream-" ".nt")]
       (spit out "before")
@@ -574,3 +574,18 @@
           (is (= 0 (:exit (run fifo))))
           (is (str/includes? (deref got 60000 "") "<") "the reader of the pipe has the output")
           (is (not (java.nio.file.Files/isRegularFile (.toPath (java.io.File. fifo)) (make-array java.nio.file.LinkOption 0))) "the pipe is a pipe still"))))))
+
+(deftest the-cli-writes-utf-8-whatever-the-locale
+  ;; under a POSIX locale the JVM's stdout encoding
+  ;; is ASCII, and a document's every non-ASCII character became `?`
+  (let [ascii (fn [^java.io.ByteArrayOutputStream b] (java.io.PrintStream. b true "US-ASCII"))
+        out   (java.io.ByteArrayOutputStream.)
+        err   (java.io.ByteArrayOutputStream.)
+        [o e] [System/out System/err]]
+    (try
+      (System/setOut (ascii out))
+      (System/setErr (ascii err))
+      (cli/emit! {:out "Éléonore — «titre»\n" :err "perte — champ\n"})
+      (finally (System/setOut o) (System/setErr e)))
+    (is (= "Éléonore — «titre»\n" (String. (.toByteArray out) "UTF-8")))
+    (is (= "perte — champ\n" (String. (.toByteArray err) "UTF-8")))))

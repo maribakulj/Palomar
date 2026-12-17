@@ -87,8 +87,7 @@
 (defn- identified-agent?
   "Every creator is authority-identified (`agents/identified`: an agent entity
    with an `:iri` that names it) — the D7-certified, reconcilable creator (ADR
-   0018). One identified creator of two leaves the other a bare name (post-audit
-   2, D1)."
+   0018). One identified creator of two leaves the other a bare name."
   [record]
   (let [known (set (keep :name (agents/identified record)))]
     (every? known (agents/creators record))))
@@ -105,7 +104,7 @@
   "Linked Art (Louvre) — the museum target's requirement set, grounded in the
    public Linked Art object model. Two hard requirements (a Manifestation to
    export as the root LinguisticObject — the text of an edition, not a physical
-   object, audit S01 — with a name), three richness warnings (the embodied
+   object — with a name), three richness warnings (the embodied
    Expression, its Work, an identified creator), one identifier hint. The
    acceptance threshold is the caller's `policy`."
   {:id    :linked-art

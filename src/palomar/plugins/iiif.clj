@@ -39,7 +39,7 @@
    (the spec is explicit they are not machine-actionable), so they map to notes,
    not to structured agent/date.
 
-   Rights are read at their levels (lot M1): the manifest's `rights` is the
+   Rights are read at their levels: the manifest's `rights` is the
    record's `:canon/rights`, scoped to the digital surrogate (they are the
    manifest's, not the work's); a painted Image body's `rights` and its
    Canvas's qualify that image, each apart, so each goes back where it was.
@@ -166,7 +166,7 @@
 
 (defn- repeated-image-losses
   "One `:dropped` loss per painting of an image already painted earlier in the
-   manifest (post-audit test 05): the floor keeps the image once, with its first
+   manifest: the floor keeps the image once, with its first
    canvas, so the later canvas, and its region, is not carried."
   [rid m]
   (let [occ (painting-occurrences m)]
@@ -384,7 +384,7 @@
 (defn- record-id-of
   "`:iiif/m-<label>-h<digest>`: the label alone drops the host and most of the
    path, so two manifests ending in the same segment would collide; the digest
-   of the full URI keeps the id injective (audit S20)."
+   of the full URI keeps the id injective."
   [opts m]
   (or (:record-id opts)
       (when-let [id (get m "id")] (record-id/from-uri "iiif" "m-" (label id) id))
@@ -452,7 +452,7 @@
     :mapping/transform [:trim] :mapping/qualifier {:from :iiif/lang :as :canon/lang}}
    {:mapping/id :map/iiif-metadata :mapping/from :iiif/metadata :mapping/to :canon/note
     :mapping/transform [:trim]}
-   ;; rights at their levels, the attribution and the provider (lot M1)
+   ;; rights at their levels, the attribution and the provider
    ;; a manifest's rights are the digital surrogate's, not the work's
    {:mapping/id :map/iiif-rights :mapping/from :iiif/rights :mapping/to :canon/rights
     :mapping/transform [:trim] :mapping/qualifier {:value :digital-surrogate :as :canon/rights-scope}}

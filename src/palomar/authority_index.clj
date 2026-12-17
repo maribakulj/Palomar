@@ -1,5 +1,5 @@
 (ns palomar.authority-index
-  "Authority snapshots (lot M6, ADR 0038 amendment): a large authority dump,
+  "Authority snapshots (ADR 0038 amendment): a large authority dump,
    prepared once into a local index file, then read offline and
    deterministically by reconciliation.
 

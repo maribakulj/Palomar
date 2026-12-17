@@ -1,14 +1,14 @@
 (ns palomar.agent-cluster
-  "Constrained, revisable clustering of agents into persons (lot M5, ADR 0057).
+  "Constrained, revisable clustering of agents into persons (ADR 0057).
 
-   **What it replaces.** Before this lot Palomar grouped agents across records
+   **What it replaces.** Before it, Palomar grouped agents across records
    in one way only: through an authority. `reconcile-agents` groups identified
    agents by their authority IRI, `apply-agent-links` gave every record whose
    accepted link names an authority that authority's node, and the eval's
    `:top-1` rules group mentions by their top proposal. Each is a closure
    through the authority with no check: two mentions linked to one authority
-   are one person, whatever else is known of them. And until lot O2 the
-   alignments were `skos:exactMatch`, which SKOS makes transitive (SKOS
+   are one person, whatever else is known of them. And the alignments were
+   first `skos:exactMatch`, which SKOS makes transitive (SKOS
    Reference S45; symmetric, S44; a sub-property of `closeMatch`, S42), so a
    consumer closing them got the same closure. They are now Palomar's own
    relations (`palomar.identity`, ADR 0061), declared nothing a reasoner
@@ -21,22 +21,22 @@
      person nodes a curator accepted memberships in;
    - `:links`, `[{:a :b :basis :weight}]`: the pairwise decisions. `:basis`
      is `:accepted` (a curator accepted the alignment, or the membership),
-     `:propose` (the matcher proposed it outright, `:decision :propose`, lot
-     M4) or `:review` (for review, a close match, a name-only proposal);
+     `:propose` (the matcher proposed it outright, `:decision :propose`)
+     or `:review` (for review, a close match, a name-only proposal);
      `:weight` is the match weight of a proposal;
    - `:cannot-link`, `[{:a :b :reason}]`: pairs that are never one person.
      Besides those given (an M3 date rejection, a rejected alignment), two
      are derived, item by item, when two clusters would merge:
      `:distinct-authorities` (two different authority records, unless
-     their records state one entity: lot N6, ADR 0059) and
+     their records state one entity: ADR 0059) and
      `:incompatible-dates` (both dated, `agent-dates/compatibility`
-     `:incompatible`), and `:incompatible-events` (lot M7: an item's typed
+     `:incompatible`), and `:incompatible-events` (an item's typed
      events, `palomar.agent-events`, that the other's life dates cannot
      hold — a creation it carried out before their birth or after their
      death). Two items' events alone are no constraint: no life is known.
      A mention accepted for one authority therefore never
      joins another's: the two authorities cannot be one cluster.
-   Two mentions in one record are two local agents (lot O3, ADR 0063): a
+   Two mentions in one record are two local agents (ADR 0063): a
    local agent is minted per occurrence. They are joined only by an
    accepted `palomar:sameAgentAs` (`reconcile/propose-same-agents` proposes
    it when one name is given twice), or through the person they are each
@@ -103,7 +103,7 @@
 
 (def default-join
   "The link bases that may join clusters: a curator's acceptance (a hard
-   must-link), an equivalence the authority records state (lot N6, ADR
+   must-link), an equivalence the authority records state (ADR
    0059) and an outright proposal. A link for review never does."
   #{:accepted :equivalence :propose})
 
@@ -139,9 +139,9 @@
 (defn cannot-link-reason
   "The reason `x` and `y` cannot be one person, or nil: a given constraint
    (`index`, `constraint-index`), two different authorities — unless the
-   records state they are one entity (lot N6, ADR 0059) —, dates that
+   records state they are one entity (ADR 0059) —, dates that
    cannot be one person's, or one's typed events the other's dates cannot
-   hold (lot M7)."
+   hold."
   [items index x y]
   (when (not= x y)
     (let [ix (items x) iy (items y)]
@@ -217,7 +217,7 @@
 
    Every item of `:items` or of a link is in exactly one cluster.
 
-   **Stated equivalences** (lot N6, ADR 0059): an authority item may carry
+   **Stated equivalences** (ADR 0059): an authority item may carry
    what its record states of its entity — `:iri`, `:isni`, `:same-as`
    (`palomar.agent-equivalence`). Two authorities the records state one
    entity are not cannot-linked as two authorities, and a link `{:basis
@@ -242,7 +242,7 @@
                        :let [vs (inner-violations items index ms)]
                        :when (seq vs)]
                    [ls (group-by #(= :incompatible-events (:reason %)) vs)])
-        ;; an events constraint never overrides a curator (lot M7, review):
+        ;; an events constraint never overrides a curator:
         ;; the accepted links are applied, the constraint reported
         conflict (vec (for [[ls by] comps :when (seq (by false))] {:links ls :violations (by false)}))
         ev-confl (vec (for [[ls by] comps :when (and (empty? (by false)) (seq (by true)))]
@@ -335,20 +335,20 @@
 
 (def events-conflict-code
   "The diagnostic code of accepted claims kept although a mention's typed
-   events cannot be the life they join (lot M7, review): the curator wins,
+   events cannot be the life they join: the curator wins,
    the constraint is reported."
   (identity/conflict-codes :reconcile/identity-events-conflict))
 
 (def equivalence-conflict-code
   "The diagnostic code of authority records whose stated equivalences are
-   refused (lot N6, ADR 0059: an ISNI clash through a chain, a pseudonym
+   refused (ADR 0059: an ISNI clash through a chain, a pseudonym
    and its real identity made one): the component is used for nothing,
    and reported."
   :reconcile/equivalence-conflict)
 
 (def equivalence-warning-code
   "The diagnostic code of what the authority records' statements say
-   against each other without a refusal (lot N6, ADR 0059): a direct
+   against each other without a refusal (ADR 0059): a direct
    `sameAs` against disjoint ISNIs, disjoint ids of another scheme, a
    duplicate in one file, an invalid ISNI, an equivalence that life dates
    refuse."
@@ -356,7 +356,7 @@
 
 (def person-nodes-conflict-code
   "The diagnostic code of a cluster that holds accepted memberships to two
-   person nodes (lot N6): a curator accepted two persons the evidence now
+   person nodes: a curator accepted two persons the evidence now
    makes one; neither is superseded."
   :reconcile/person-nodes-conflict)
 
@@ -366,12 +366,17 @@
   [records]
   (model/content-digest (vec (sort (map (comp str :id) records))) 12))
 
+(defn- person-key
+  "The key `person-id` mints a cluster's person node from."
+  [[kind k batch]]
+  (cond-> [(name kind) (str k)] batch (conj batch)))
+
 (defn person-id
   "The person node of a cluster keyed by an authority's IRI (`[:authority
    iri batch]`) or a local agent's id (`[:agent id batch]`), `batch` a
    `batch-fingerprint`."
-  [[kind k batch]]
-  (model/mint-entity-id :reconcile/person (cond-> [(name kind) (str k)] batch (conj batch))))
+  [ck]
+  (model/mint-entity-id :reconcile/person (person-key ck)))
 
 (defn- target [a] (when (model/reference-value? (:value a)) (:value/target (:value a))))
 
@@ -392,7 +397,7 @@
         membs (for [r records a (:assertions r)
                     :when (and (= identity/cluster-membership (:predicate a)) (= :reconcile/person (kind (target a))))]
                 (assoc a ::record (:id r)))
-        ;; two occurrences of one record proposed one agent (lot O3)
+        ;; two occurrences of one record proposed one agent
         same  (for [r records a (:assertions r)
                     :when (and (= identity/same-agent (:predicate a)) (ents (:subject a)) (ents (target a)))]
                 (assoc a ::record (:id r)))]
@@ -423,20 +428,20 @@
 (defn clustering-input
   "The `cluster` input `records` state, with `extra`: `:dates`, `{agent-id
    dates}` (a string or a profile) known beyond what the alignments
-   compared, `:events`, `{agent-id [typed event ..]}` (lot M7, an agent's
+   compared, `:events`, `{agent-id [typed event ..]}` (an agent's
    events as `palomar.agent-events` types them), and `:cannot-link`, more
    `[{:a :b :reason}]`, and `:authorities`, authority entries (a pool's
-   `[{:id :isni :same-as :pseudonym :real-identity :relations} ..]`, lot
-   N6): an authority whose IRI names an entry's `:id` (in any spelling,
+   `[{:id :isni :same-as :pseudonym :real-identity :relations} ..]`):
+   an authority whose IRI names an entry's `:id` (in any spelling,
    `eq/identifier-key`) carries what that record states of its entity
    (`eq/stated`). A local agent's
    dates are those its alignments' provenance states (`?mention-dates`), an
    authority's those it was compared with (`?authority-dates`); a rejected
    alignment is a cannot-link (`:rejected-alignment`); two local agents of
-   one record proposed one (`identity/same-agent`, lot O3) are an accepted
+   one record proposed one (`identity/same-agent`) are an accepted
    link once a curator accepts that claim alone (`identity/curated-claims`;
-   a policy's acceptance over a batch is a link for review, review of lot
-   O3), a link for review while it is pending,
+   a policy's acceptance over a batch is a link for review),
+   a link for review while it is pending,
    a cannot-link (`:rejected-same-agent`) once rejected; an accepted
    membership is an accepted link from the local agent to its person node
    (an item `:person? true`), and, when the cluster it was accepted in was
@@ -446,9 +451,16 @@
   ([records extra]
    (let [{:keys [ents alignments same-agents locals memberships]} (batch-view records)
          curated  (into {} (for [r records] [(:id r) (identity/curated-claims r)]))
-         dates-of (fn [k id] (some #(when (= id (if (= k '?mention-dates) (:subject %) (target %)))
-                                      (parse-dates (bound % k)))
-                                   alignments))
+         ;; the first dates an alignment of `id` states, in order: indexed once
+         ;; by subject and by target, so each lookup is constant (linear export)
+         first-dates (fn [key-fn k]
+                       (reduce (fn [m a] (let [id (key-fn a)]
+                                           (if (contains? m id) m
+                                               (if-let [d (parse-dates (bound a k))] (assoc m id d) m))))
+                               {} alignments))
+         by-mention   (first-dates :subject '?mention-dates)
+         by-authority (first-dates target '?authority-dates)
+         dates-of (fn [k id] (get (if (= k '?mention-dates) by-mention by-authority) id))
          auths    (distinct (map target alignments))
          accepted (filter model/in-force? (mapcat val memberships))
          items    (merge
@@ -464,14 +476,18 @@
          items    (reduce-kv (fn [m id d] (if (contains? m id) (assoc-in m [id :dates] (parse-dates d)) m))
                              items (:dates extra))
          items    (reduce-kv (fn [m id es] (if (and (contains? m id) (seq es)) (assoc-in m [id :events] (vec es)) m))
-                             items (:events extra))]
+                             items (:events extra))
+         ;; an authority item by its IRI (the first, in item order), for the
+         ;; anchors of accepted memberships: one lookup each, not a scan
+         by-iri   (reduce (fn [m [id it]] (if (and (:authority? it) (not (contains? m (:iri it)))) (assoc m (:iri it) id) m))
+                          {} items)]
      {:items       items
       :links       (-> (vec (keep link-of alignments))
-                       ;; two local agents of one record proposed one (lot O3):
+                       ;; two local agents of one record proposed one:
                        ;; accepted, a must-link; pending, a candidate for review
                        ;; a must-link only for a curator's decision on that claim
                        ;; alone (`identity/curated-claims`); a policy's
-                       ;; acceptance is a link for review (review of lot O3)
+                       ;; acceptance is a link for review
                        (into (for [a same-agents
                                    :when (or (model/in-force? a) (model/pending? a))
                                    :let [id  (model/assertion-id a)
@@ -487,13 +503,12 @@
                        ;; (its `?cluster`) holds that authority too
                        (into (distinct
                               (for [a accepted
-                                    :let [x (some (fn [[id it]] (when (and (:authority? it) (= (:iri it) (bound a '?cluster))) id))
-                                                  items)]
+                                    :let [x (by-iri (bound a '?cluster))]
                                     :when x]
                                 {:a (target a) :b x :basis :accepted :anchor? true}))))
       :cannot-link (-> (vec (for [a alignments :when (model/rejected? a)]
                               {:a (:subject a) :b (target a) :reason :rejected-alignment}))
-                       ;; a curator who rejects two occurrences one agent keeps them apart (lot O3)
+                       ;; a curator who rejects two occurrences one agent keeps them apart
                        (into (for [a same-agents :when (model/rejected? a)]
                                {:a (:subject a) :b (target a) :reason :rejected-same-agent}))
                        (into (:cannot-link extra)))})))
@@ -516,7 +531,7 @@
 
 (defn- node-plan
   "The person node of each cluster holding a local agent: `{cluster-key
-   node-id}`. An existing node (one a membership in force or pending names)
+   [node-id mint-key]}`, `mint-key` nil for a node not minted here. An existing node (one a membership in force or pending names)
    goes, in order of preference, to the cluster that holds it as an item
    (an accepted membership), that holds its anchor (the authority, then
    the agent, its memberships' `?cluster` names), or that holds most of the
@@ -547,9 +562,11 @@
           (for [{:keys [key members authority]} (:clusters result)
                 :let [ls (sort-by str (filter (comp :record items) members))]
                 :when (seq ls)]
-            [key (or (first (map first (sort-by (juxt (comp first second) (comp str first)) (get claimed key))))
-                     (let [m (person-id (if authority [:authority (:iri (items authority)) batch] [:agent (first ls) batch]))]
-                       (if (existing m) (person-id [:agent (first ls) batch]) m)))]))))
+            [key (if-let [n (first (map first (sort-by (juxt (comp first second) (comp str first)) (get claimed key))))]
+                   [n nil]
+                   (let [ck (if authority [:authority (:iri (items authority)) batch] [:agent (first ls) batch])
+                         ck (if (existing (person-id ck)) [:agent (first ls) batch] ck)]
+                     [(person-id ck) (person-key ck)]))]))))
 
 (defn- flag-refused
   "`records` with each refused alignment that is still pending put to
@@ -627,9 +644,9 @@
   "`records` with their conflict diagnostics restated: those of an earlier
    run removed, one per record and conflict added, naming the pairs, the
    reason and the accepted claims involved; one per record and refused
-   equivalence, or equivalence warning (lot N6), for each record aligning
+   equivalence, or equivalence warning, for each record aligning
    one of its authorities; and one per record whose accepted membership
-   names one of two person nodes a cluster holds (lot N6)."
+   names one of two person nodes a cluster holds."
   [records result input]
   (let [items (:items input)
         iri   (fn [id] (or (:iri (items id)) (str id)))
@@ -703,7 +720,7 @@
                                        :bindings bindings)}))
 
 (def same-agent-rule
-  "The rule that proposes two occurrences of one record one agent (lot O3)."
+  "The rule that proposes two occurrences of one record one agent."
   :reconcile/propose-same-agent)
 
 (defn- add-claim
@@ -722,40 +739,41 @@
    It is never a fact by itself: a curator accepts it, claim by claim, and
    the clustering then joins the two; rejected, it keeps them apart.
    `cluster-records` runs it first, so every clustering of records makes
-   the proposals (review of lot O3). A record that holds the claim already,
+   the proposals. A record that holds the claim already,
    whatever its status, is not changed. Returns the records."
   [records]
   (mapv
    (fn [r]
-     (reduce
-      (fn [r {:keys [a b name kind occurrences evidence]}]
-        (let [[s o] (sort-by str [a b])
-              prov  (model/provenance {:pass :infer :rule same-agent-rule :derivation [(:id r)]})
-              named (fn [r id] (add-claim r (model/assertion {:subject id :predicate :crm/P190_has_symbolic_content
-                                                              :value name :status :asserted :provenance prov})))]
-          (-> r
-              (add-entity (model/entity {:id a :kind kind}))
-              (add-entity (model/entity {:id b :kind kind}))
-              (named a)
-              (named b)
-              (add-claim (model/assertion {:subject s :predicate identity/same-agent :value (model/reference o)
-                                           :status :proposed
-                                           :provenance (assoc prov :bindings {'?record      (:id r)
-                                                                              '?name        name
-                                                                              '?occurrences occurrences
-                                                                              '?roles       (:roles evidence)
-                                                                              '?relators    (:relators evidence)
-                                                                              '?name-parts  (:name-parts evidence)
-                                                                              '?dates       (:dates evidence)
-                                                                              '?date-texts  (:date-texts evidence)})})))))
-      r (mentions/same-agent-proposals r)))
+     (let [ks (mentions/local-keys r)]
+       (reduce
+        (fn [r {:keys [a b name kind occurrences evidence]}]
+          (let [[s o] (sort-by str [a b])
+                prov  (model/provenance {:pass :infer :rule same-agent-rule :derivation [(:id r)]})
+                named (fn [r id] (add-claim r (model/assertion {:subject id :predicate :crm/P190_has_symbolic_content
+                                                                :value name :status :asserted :provenance prov})))]
+            (-> r
+                (add-entity (model/entity {:id a :kind kind :key (get ks a)}))
+                (add-entity (model/entity {:id b :kind kind :key (get ks b)}))
+                (named a)
+                (named b)
+                (add-claim (model/assertion {:subject s :predicate identity/same-agent :value (model/reference o)
+                                             :status :proposed
+                                             :provenance (assoc prov :bindings {'?record      (:id r)
+                                                                                '?name        name
+                                                                                '?occurrences occurrences
+                                                                                '?roles       (:roles evidence)
+                                                                                '?relators    (:relators evidence)
+                                                                                '?name-parts  (:name-parts evidence)
+                                                                                '?dates       (:dates evidence)
+                                                                                '?date-texts  (:date-texts evidence)})})))))
+        r (mentions/same-agent-proposals r))))
    records))
 
 (defn cluster-records
   "Cluster the agents `records` align (`clustering-input`, with `extra`'s
    `:dates`, `:cannot-link` and `:join`) and write the result into the
    records (see the ns doc). It first proposes two occurrences of one name
-   in one record one agent (`propose-same-agents`, lot O3):
+   in one record one agent (`propose-same-agents`):
    - a local agent with an accepted membership is left as it is (a pending
      membership of it naming neither one of its accepted nodes nor its
      cluster's is rejected);
@@ -791,7 +809,7 @@
                            (str (first (sort-by str (filter (comp :record items) (by-key k)))))))
          revise  (fn [{:keys [record transitions]} local]
                    (let [k     (c-of local)
-                         node  (plan k)
+                         [node nkey] (plan k)
                          ms    (get memberships local)
                          in    (filter model/in-force? ms)
                          pend  (filter model/pending? ms)
@@ -815,7 +833,7 @@
                            (not want?) {:record r1 :transitions []}
                            old         (curate/reopen r1 (dissoc old ::record) "re-clustered: in this cluster again" ctx)
                            :else       {:record      (-> r1
-                                                         (add-entity (model/entity {:id node :kind :reconcile/person}))
+                                                         (add-entity (model/entity {:id node :kind :reconcile/person :key nkey}))
                                                          (update :assertions (fnil conj [])
                                                                  (membership local node (cond-> {'?cluster (pkey k) '?members (size k)}
                                                                                           (seq (eqs k)) (assoc '?equivalence (eqs k))))))

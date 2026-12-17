@@ -1,6 +1,6 @@
 (ns palomar.cli-paths-test
   "No command of the CLI writes over a file it reads, or over another file it
-   writes (lot O1). Every command declares its file roles, what it reads and
+   writes. Every command declares its file roles, what it reads and
    what it writes; one guard, run before the command, refuses a written path
    that names the same file as any other path of the run: by the same or
    another spelling, a symbolic link or a hard link. A refusal changes no
@@ -29,6 +29,9 @@
    "convert"       {:reads #{"the input file"} :writes #{"--out" "--manifest"}}
    "validate"      {:reads #{"the input file"} :writes #{}}
    "report"        {:reads #{"the input file"} :writes #{}}
+   "audit"         {:reads #{"the input file"} :writes #{}}
+   "ids-map"       {:reads #{"the IR file" "the new IR file"} :writes #{}}
+   "carry-decisions" {:reads #{"the curated IR file" "the re-imported IR file"} :writes #{}}
    "inspect"       {:reads #{"the input file"} :writes #{}}
    "reconcile"     {:reads #{"the input file" "--authorities" "--model"} :writes #{"--manifest"}}
    "authorities"   {:reads #{"the dump"} :writes #{"--out"}}
@@ -165,7 +168,7 @@
 
 (deftest a-written-path-that-names-a-read-or-written-file-is-refused
   (testing "for every command that writes, every (read, write) and (write, write) pair of its roles, by the same path,
-            another spelling, a symbolic link and a hard link: exit 2, and every file keeps its bytes (lot O1)"
+            another spelling, a symbolic link and a hard link: exit 2, and every file keeps its bytes"
     (doseq [sc scenarios
             pair (pairs sc)
             kind [:same :spelling :symlink :hardlink]]
@@ -176,7 +179,7 @@
     (is (= 1 (count (pairs (last scenarios)))))))
 
 (deftest reconcile-never-replaces-its-authority-file-or-its-model
-  (testing "the reported case: reconcile --authorities autorites.edn --manifest autorites.edn (lot O1)"
+  (testing "the reported case: reconcile --authorities autorites.edn --manifest autorites.edn"
     (let [d (scratch-dir)
           input (str d "/notices.xml")
           auth  (str d "/autorites.edn")]
@@ -203,7 +206,7 @@
         (is (= before (snapshot d)) "the model keeps its bytes")))))
 
 (deftest two-outputs-not-yet-written-are-one-file-by-their-canonical-path
-  (testing "--out and --manifest, neither there yet, one by another spelling or through a linked directory (lot O1)"
+  (testing "--out and --manifest, neither there yet, one by another spelling or through a linked directory"
     (doseq [stream? [false true]
             mk [(fn [d] (str d "/sub/../new.nt"))
                 (fn [d] (java.nio.file.Files/createSymbolicLink (.toPath (java.io.File. (str d "/linked")))
@@ -222,7 +225,7 @@
         (is (= before (snapshot d)) "nothing written")))))
 
 (deftest distinct-paths-still-run
-  (testing "the guard refuses only what names one file: distinct files run as before (lot O1)"
+  (testing "the guard refuses only what names one file: distinct files run as before"
     (let [d (scratch-dir)
           f (str d "/notices.xml")]
       (spit f (slurp bib))

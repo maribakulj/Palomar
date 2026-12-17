@@ -39,17 +39,34 @@
                  ch
                  (apply str (map #(format "%%%02X" (bit-and % 0xff)) (.getBytes (str ch) "UTF-8")))))))
 
+(def ^:dynamic *base-iri*
+  "The IRI prefix the nodes Palomar mints are named under, or
+   nil for the default `urn:palomar:` names. Bound by `convert/export-records`
+   from its `:base-iri` option, which `base-iri-problem` checks first."
+  nil)
+
+(defn base-iri-problem
+  "Why `base` cannot prefix a minted node's IRI, or nil when it can: it must be
+   an absolute IRI (`ntriples/iri-problem`) ending in `/` or `#`, so that a
+   minted name is a segment or a fragment of it."
+  [base]
+  (or (nt/iri-problem base)
+      (when-not (re-find #"[/#]$" base) "does not end in / or #")))
+
 (defn entity-iri
   "Fallback IRI for an entity id, used when the entity carries no authority
-   `:iri`. A keyword (the minted `:ent/*` case) becomes a `urn:palomar:` IRI,
-   its namespace and name percent-encoded where they hold a character an IRI may
-   not; a string id is assumed to be an IRI already and passes through (the
-   writers refuse it if it is not one, `checked`)."
+   `:iri`. A keyword (a minted `:ent/*` node, a record, a fragment) becomes a
+   `urn:palomar:` IRI, or with `*base-iri*` bound the base followed by
+   `namespace/name`, its namespace and name percent-encoded where they hold a
+   character an IRI may not; a string id is assumed to be an IRI already and
+   passes through (the writers refuse it if it is not one, `checked`)."
   [id]
   (cond
-    (keyword? id) (str "urn:palomar:" (pct-encode (namespace id)) ":" (pct-encode (name id)))
+    (keyword? id) (if *base-iri*
+                    (str *base-iri* (pct-encode (namespace id)) "/" (pct-encode (name id)))
+                    (str "urn:palomar:" (pct-encode (namespace id)) ":" (pct-encode (name id))))
     (string? id)  id
-    :else         (str "urn:palomar:" (pct-encode id))))
+    :else         (str (or *base-iri* "urn:palomar:") (pct-encode id))))
 
 (defn- check-iri! [iri]
   (when-let [problem (nt/iri-problem iri)]
@@ -141,9 +158,11 @@
 
 (defn appellation-iri
   "A deterministic IRI for the appellation carrying string `s` of the entity at
-   `entity-iri`: the same title of the same entity always names the same node."
+   `entity-iri`: the same title of the same entity always names the same node,
+   under `*base-iri*` when it is bound."
   [entity-iri s]
-  (str "urn:palomar:appellation:" (model/sha256-hex (str entity-iri "|" s) 16)))
+  (str (if *base-iri* (str *base-iri* "appellation/") "urn:palomar:appellation:")
+       (model/sha256-hex (str entity-iri "|" s) 16)))
 
 (defn- string-triples
   "The RDF for an entity's string `v` (`:lrmoo/R33_has_string` or
@@ -176,7 +195,7 @@
   "String → language tag for the record's language-qualified canonical titles: a
    `:canon/title` or `:canon/uniform-title` fragment carrying a well-formed
    `:canon/lang` (`language-tag`). An entity string equal to such a title takes
-   its language (audit S31); a string with two different languages takes none."
+   its language; a string with two different languages takes none."
   [record]
   (let [hits (for [p     [:canon/title :canon/uniform-title]
                    {:keys [value coord]} (qualified/values record p :canon/lang)
@@ -199,7 +218,7 @@
    `identity/rdf-predicate` says (`owl:sameAs`, its own relation, or not at
    all), never as a SKOS mapping (ADR 0061).
 
-   With `{:certified-only? true}` (D7), only `:asserted` assertions are emitted —
+   With `{:certified-only? true}`, only `:asserted` assertions are emitted —
    the proof-backed subgraph an institution can ship with no fabricated identity —
    and only the entities those certified claims reference are typed."
   ([record] (triples record {}))
@@ -276,7 +295,7 @@
 
 (defn ->ntriples
   "Render `record`'s LRMoo triples as N-Triples. Returns \"\" for a record with no
-   LRMoo content. `opts` may carry `:certified-only?` (D7) to emit only the
+   LRMoo content. `opts` may carry `:certified-only?` to emit only the
    proof-backed (`:asserted`) subgraph."
   ([record] (->ntriples record {}))
   ([record opts] (render-ntriples (triples record opts))))
@@ -294,26 +313,37 @@
    "rdf"   "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
    "skos"  "http://www.w3.org/2004/02/skos/core#"})
 
-(defn- compact-iri
-  "`prefix:local` if `iri` sits under a known namespace, else nil."
-  [iri]
-  (some (fn [[pfx ns]] (when (str/starts-with? iri ns) (str pfx ":" (subs iri (count ns)))))
-        rdf-prefixes))
+(def ^:private plain-local
+  "A local name every Turtle reader takes unescaped, and JSON-LD reads as the
+   suffix of a compact IRI: ASCII letters, digits and `_`, with `-` and `.`
+   inside (PN_LOCAL holds more, but only escaped)."
+  #"(?:[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_-])?)?")
 
 (defn- compact-prefix
-  "The prefix name of `iri` if it is compactable, else nil."
+  "The prefix name of `iri` if it is compactable, else nil: it sits under a
+   known namespace and the rest is a plain local name, so `prefix:local` reads
+   back as the same IRI (B3: an IRI such as `crm:-x` is not Turtle)."
   [iri]
-  (some (fn [[pfx ns]] (when (str/starts-with? iri ns) pfx)) rdf-prefixes))
+  (some (fn [[pfx ns]] (when (and (str/starts-with? iri ns) (re-matches plain-local (subs iri (count ns)))) pfx))
+        rdf-prefixes))
+
+(defn- compact-iri
+  "`prefix:local` if `iri` is compactable (see `compact-prefix`), else nil."
+  [iri]
+  (when-let [pfx (compact-prefix iri)]
+    (str pfx ":" (subs iri (count (rdf-prefixes pfx))))))
 
 (defn- ttl-iri [iri] (or (compact-iri iri) (str "<" iri ">")))
 (defn- ttl-term [o] (if (:iri o) (ttl-iri (:iri o)) (str "\"" (nt-escape (:lit o)) "\"" (literal-suffix o))))
 
 (defn- turtle-prefixes
-  "The `@prefix` lines for the namespaces `triples` use."
+  "The `@prefix` lines for the namespaces `triples` use, in subject,
+   predicate or object position."
   [triples]
   (let [used (into (sorted-set)
-                   (comp (mapcat (fn [[_ p o]]
-                                   [(when (not= p rdf-type) (compact-prefix p))
+                   (comp (mapcat (fn [[s p o]]
+                                   [(compact-prefix s)
+                                    (when (not= p rdf-type) (compact-prefix p))
                                     (when (:iri o) (compact-prefix (:iri o)))]))
                          (remove nil?))
                    triples)]
@@ -395,13 +425,13 @@
 
 (defn ->turtle
   "Render `record`'s LRMoo triples as Turtle (\"\" when empty). `opts` may carry
-   `:certified-only?` (D7)."
+   `:certified-only?`."
   ([record] (->turtle record {}))
   ([record opts] (or (render-turtle (triples record opts)) "")))
 
 (defn ->jsonld
   "Render `record`'s LRMoo triples as compacted JSON-LD (\"\" when empty). `opts`
-   may carry `:certified-only?` (D7)."
+   may carry `:certified-only?`."
   ([record] (->jsonld record {}))
   ([record opts] (or (render-jsonld (triples record opts)) "")))
 
@@ -426,7 +456,7 @@
 (defn exporter
   "ADR 0007 exporter: render the LRMoo view of `records` as one N-Triples
    document, and report what the target cannot express as export-edge loss
-   (ADR 0015). `opts` may carry `:certified-only?` (D7) to ship only the
+   (ADR 0015). `opts` may carry `:certified-only?` to ship only the
    proof-backed subgraph. `(fn [opts records] -> {:output String :diagnostics [...]})`."
   [opts records]
   {:output      (->> records

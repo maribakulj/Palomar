@@ -1,6 +1,6 @@
 (ns palomar.agent-match
-  "A Fellegi-Sunter score for a name mention against an authority entry (lot
-   M4, ADR 0018 amendment). Pure functions of plain maps: no clock, no
+  "A Fellegi-Sunter score for a name mention against an authority entry (ADR 0018 amendment).
+   Pure functions of plain maps: no clock, no
    randomness, no dependency; the same comparisons and parameters give the
    same weights, to the bit (`StrictMath`).
 
@@ -41,7 +41,7 @@
    - `:dates :unknown` weighs 0 by rule: missing dates are no evidence (M3);
    - along `name-levels`, weights never increase, and a disagreeing level
      (`disagreeing-levels`) never weighs more than 0.
-   Under `o4-rules` (lot O4, ADR 0062), the chain runs over the measured
+   Under `o4-rules` (ADR 0062), the chain runs over the measured
    levels only (`level-measured?`): an unmeasured level caps none below it;
    it weighs 0, or, for a level that says the surnames agree
    (`surname-levels`), the next measured weight below it when that is above
@@ -65,7 +65,7 @@
    **Decision.** The total weight w and the prior λ give a posterior
    1/(1+2^-(w + log2(λ/(1-λ)))) (`posterior`); `decide` proposes above
    `:propose`, abstains below `:review`, and flags for review between.
-   With a gap G (`competing-gap`, lot O4), a second candidate competes with
+   With a gap G (`competing-gap`), a second candidate competes with
    the top one only when it weighs less than G bits below it
    (`competes?`).
 
@@ -244,7 +244,7 @@
    pool's `:surname-counts` and `:pool-size`, the pool the mention is matched
    against), only when the name level is a surname agreement and the pool is
    given. The pool's mean, when `reconcile/prepare` computed it once for
-   the run (lot O6), is read from `::tf-mean`, which only `prepare` sets;
+   the run, is read from `::tf-mean`, which only `prepare` sets;
    a plain `:tf-mean` is never read. An explicit nil `::tf-mean` beside
    surname counts is refused: such a pool has a mean."
   ([mention candidate] (compare-pair mention candidate nil))
@@ -340,7 +340,7 @@
 
 (defn level-measured?
   "Whether a level observed `mc` times among `mn` same-person pairs and `uc`
-   times among `un` different-person pairs was measured (lot O4): at least
+   times among `un` different-person pairs was measured: at least
    `min-observed` (5) pairs on both sides, or on one side with a bound that
    proves something (`measured-weight` not 0). A level seen fewer than 5
    times on both sides, or on one side only with a bound that proves
@@ -358,7 +358,7 @@
   [m u] (if (and m u (pos? m) (pos? u)) (weight m u) 0.0))
 
 (def o4-rules
-  "The rules of lot O4 (ADR 0062), which a model follows when its
+  "The rules ADR 0062 sets, which a model follows when its
    parameters state them (`:rules`):
    - `:form :exact-name`: the form (heading or variant) weighs only when the
      name level is `:exact` (`form-weighed-levels`); below, it weighs 0;
@@ -369,13 +369,13 @@
      measured weight below it when that is above 0; never more than the
      measured level above it.
 
-   `n4-rules` are the rules up to lot N4: the form at every level, the chain
+   `n4-rules` are the rules before ADR 0062: the form at every level, the chain
    over every level, an unmeasured level read as 0 and capping every level
-   below it. Parameters that state no `:rules` predate O4 and follow them."
+   below it. Parameters that state no `:rules` predate ADR 0062 and follow them."
   {:form :exact-name :chain :measured-levels})
 
 (def n4-rules
-  "The rules up to lot N4 (see `o4-rules`), those of parameters that state
+  "The rules before ADR 0062 (see `o4-rules`), those of parameters that state
    none."
   {:form :every-level :chain :every-level})
 
@@ -412,7 +412,7 @@
    `measured` (a set of levels), only over those: an unmeasured level weighs
    0, or, if it is one of `surname-levels`, the next measured weight below
    it when that is above 0; never more than the measured level above it.
-   Without, over every level (the N4 rule)."
+   Without, over every level (`n4-rules`)."
   [nw measured]
   (if (nil? measured)
     (zipmap name-levels (reductions min (map #(get nw % 0.0) name-levels)))
@@ -540,8 +540,8 @@
         :else          :abstain))
 
 (defn competing-gap
-  "The gap G, in bits, of `model`'s relative competing rule (lot O4,
-   `:thresholds :gap`), or nil: the N4 rule, where every other candidate at
+  "The gap G, in bits, of `model`'s relative competing rule (`:thresholds :gap`),
+   or nil: as under `n4-rules`, where every other candidate at
    or above review competes."
   [model]
   (get-in model [:thresholds :gap]))
@@ -549,7 +549,7 @@
 (defn competes?
   "Whether a candidate of weight `w` competes with the mention's top
    candidate, of weight `top-w`, both at or above the review threshold: when
-   `gap` is nil, always (the N4 rule); else when its weight is less than
+   `gap` is nil, always (as under `n4-rules`); else when its weight is less than
    `gap` bits below the top's. A tie always competes, whatever the gap. A candidate that does
    not compete leaves the top to be decided on its own thresholds."
   [gap top-w w]
@@ -598,7 +598,7 @@
   "The fingerprint of `model` as a calibration report names it: of the
    model without its `:calibration` and its relational weights (`:relations`,
    which a report names apart, by `agent-relations/relations-fingerprint`).
-   A report proves the posterior of that model, no other (lot N2 review)."
+   A report proves the posterior of that model, no other."
   [model]
   (fingerprint (dissoc model :calibration :relations)))
 
@@ -660,8 +660,8 @@
    counts are distinct pairs, distinct true mentions and distinct pairs in
    the review band `:band` [review, propose) — by default that of
    `default-thresholds`, [0.5, 0.95); a model's own thresholds when given
-   (lot N4) — which the report states. With
-   `:relations` (lot M8, `agent-relations/relations-fingerprint`), the report
+   — which the report states. With
+   `:relations` (`agent-relations/relations-fingerprint`), the report
    says the predictions were scored with that relational evidence: the
    relational weights and the anchor set they read. With `:model`
    (`model-fingerprint`), it names the model whose posteriors `preds` are:
@@ -736,7 +736,7 @@
    report that meets the proof's bar (made no laxer than `default-bar`), on the
    pool the proposal was matched against and on the model that scored it,
    for its decision (a `:review` one needs the band covered), the confidence being its `:score`, and, when
-   the proposal's evidence holds relational evidence (lot M8), a report
+   the proposal's evidence holds relational evidence, a report
    measured with the same relational weights and anchors (its `:relations`
    fingerprint) — else nil."
   [{:keys [confidence score decision calibration-proof evidence]}]
@@ -747,7 +747,7 @@
                (= pool (:pool report))
                ;; the report measured the model that scored the proposal
                model (= model (:model report))
-               ;; relational evidence (lot M8): the report measured it, with
+               ;; relational evidence: the report measured it, with
                ;; these weights and this anchor set
                (or (nil? (:relations evidence)) (and rel (= rel (:relations report))))
                (= confidence score)

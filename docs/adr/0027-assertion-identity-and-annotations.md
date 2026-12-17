@@ -1,6 +1,6 @@
 # 0027 — An assertion is identified by its content; statements about it are annotations
 
-- Status: Accepted
+- Status: Accepted (the status a merged fact keeps amended by [ADR 0064](./0064-merging-statuses-is-a-join.md))
 - Date: 2026-10-25
 - Amends: [ADR 0008](./0008-idempotency-at-merge.md) (assertion identity)
 

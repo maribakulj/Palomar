@@ -1,5 +1,5 @@
 (ns palomar.agent-cluster-test
-  "Constrained, revisable clustering of agents into persons (lot M5, ADR 0057):
+  "Constrained, revisable clustering of agents into persons (ADR 0057):
    the constraints, the chain case, ties, the policy (only accepted links and
    outright proposals join; a curator's acceptance is a hard must-link),
    revision through curation in the IR, conflicts recorded in the IR, batches
@@ -147,7 +147,7 @@
           :when (and (= kx ky) (neg? (compare (str x) (str y))))
           :let [ix (get items x) iy (get items y)]
           :when (or (given [x y]) (given [y x])
-                    ;; two authorities, unless both state one ISNI (lot N6)
+                    ;; two authorities, unless both state one ISNI
                     (and (:authority? ix) (:authority? iy)
                          (not (and (:isni ix) (= (:isni ix) (:isni iy)))))
                     (and (:dates ix) (:dates iy)
@@ -230,7 +230,7 @@
           (is (= [:palomar/inCluster :proposed person] [(:predicate m) (:status m) (get-in m [:value :value/target])]))
           (is (= :reconcile/cluster-agents (get-in m [:provenance :rule])))
           (is (= {'?cluster dumas-iri '?members 3} (get-in m [:provenance :bindings])))
-          (is (some #(= {:id person :kind :reconcile/person} %) (:entities r))))))
+          (is (some #(= {:id person :kind :reconcile/person} (select-keys % [:id :kind])) (:entities r))))))
     (testing "the records stay valid and consistent"
       (is (every? model/valid-record? out))
       (is (every? model/record-consistent? out)))

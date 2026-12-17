@@ -36,7 +36,7 @@
    reads back to recover WEMI classes."
   {:lrmoo/F30_Manifestation_Creation "E12_Production"})
 
-(def ^:private also-typed
+(def also-typed
   "The further CRM classes a class of `event-superclass` falls under, which a
    pure-CRM type must also state for its properties' domains: F30 is an E65
    Creation as well as an E12 Production (the domain of P94)."

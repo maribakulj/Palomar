@@ -25,6 +25,7 @@
             [palomar.manifest :as manifest]
             [palomar.model :as model]
             [palomar.reconciliation :as reconciliation]
+            [palomar.reimport :as reimport]
             [palomar.validate :as validate]))
 
 ;; --- formats -----------------------------------------------------------------
@@ -58,13 +59,19 @@
 (defn export
   "Write pivot `records` to target `to`: `{:output string :loss [loss…]}`.
    `opts`: `:with-proposals? true` also states the proposed claims; by
-   default a target that states facts gets facts only (ADR 0042)."
+   default a target that states facts gets facts only (ADR 0042).
+   `:require-provenance? true` refuses (throws) when a stated fact carries no
+   provenance; without it `:loss` holds an `:export/unsourced-fact` warning
+   per such record. `:base-iri` names the minted nodes under
+   an institution's IRI prefix (ending in `/` or `#`) instead of
+   `urn:palomar:`."
   ([to records] (convert/export-records to records))
   ([to records opts] (convert/export-records to records opts)))
 
 (defn convert
   "Read and write in one call. `request`: `{:from :to :source :opts
-   :with-proposals?}`. Returns `{:output string :records n :loss report :deleted [id…] :invalid {:records n :errors [...]}}`."
+   :with-proposals? :fail-on-invalid? :require-provenance? :base-iri}`; the report's
+   `:unsourced-facts` counts the facts stated with no provenance. Returns `{:output string :records n :loss report :deleted [id…] :invalid {:records n :errors [...]}}`."
   [request]
   (convert/convert request))
 
@@ -106,6 +113,14 @@
   ([records decide] (curate/curate records decide))
   ([records decide context] (curate/curate records decide context)))
 
+(defn carry-decisions
+  "The curation decisions of `curated` (records) carried onto `reimported`,
+   a re-import of their sources (ADR 0067): each on the claim its
+   fingerprint finds once, else reported. Returns `{:records [..] :report
+   [..]}`."
+  [curated reimported]
+  (reimport/carry-records curated reimported))
+
 (defn supersede
   "Replace the in-force claim `old` of `record` by `new`, for `reason`.
    Returns `{:record record' :transitions [..]}`."
@@ -136,11 +151,24 @@
   (model/explain-record x))
 
 (defn audit
-  "Observe a conversion's output, value by value and relation by relation:
-   `{:from :to :source :opts}` → `{:checked :present :reported :unaccounted
-   :relations}`."
+  "Observe a conversion's output both ways (ADR 0065): what it lost, value by
+   value, relation by relation and role by role, and what it invented.
+   `{:from :to :source :opts}` → `{:target :from :records :checked :present
+   :reported :unaccounted :relations :roles :invented}` (`:relations` for the
+   RDF targets, `:roles` for DC, MODS, MARC21 and Linked Art, `:invented` for
+   both), or `{:target :unchecked true}` for a target the audit cannot read."
   [request]
   (fidelity/audit request))
+
+(defn audit-verdict
+  "`:faithful`, `:flagged` or `:unchecked`: the verdict of an `audit` result."
+  [result]
+  (fidelity/verdict result))
+
+(defn format-audit
+  "The human-readable rendering of an `audit` result, ending with its verdict."
+  [result]
+  (fidelity/format-audit result))
 
 (defn loss-report
   "The loss report of a set of loss diagnostics (`:by-edge`, `:by-aspect`, …)."
@@ -152,7 +180,7 @@
   [run]
   (manifest/manifest run))
 
-;; --- reconciliation (lot N2, ADR 0058 amendment) ---------------------------
+;; --- reconciliation (ADR 0058 amendment) ---------------------------
 
 (defn read-authorities
   "The authority pool of file `path`, `{:entries :block :manifest}`: an
@@ -175,7 +203,7 @@
    as before) or `:probabilistic` (every mention of the batch, read from
    the source by `palomar.mentions`, scored by a Fellegi-Sunter model and
    decided at its thresholds); `:model`, a `reconciliation-model` result
-   (default the shipped one); `:lanes` (lot O6), the probabilistic
+   (default the shipped one); `:lanes`, the probabilistic
    engine's candidate lanes (`[:name]`, the default, `[:identifier]` or
    both; the historical engine refuses any but `[:name]`). Returns `{:engine :model :pool? :agents
    :decisions [..]}`; a probabilistic decision is one per mention, and

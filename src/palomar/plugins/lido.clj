@@ -22,7 +22,7 @@
    record (`missing-required`); LIDO-MC's own rules are not checked.
    Whatever it does not read is reported, occurrence by occurrence: every
    element holding text whose value no native was read from (related works,
-   for one), not a list of names it knows (post-audit 4, F3).
+   for one), not a list of names it knows.
 
    Terms come in several languages; each is a native string, and each concept
    is also kept whole (`{:uri :label}`, the English label else the first) for
@@ -76,7 +76,7 @@
 (def ^:private id-schemes
   "The authority sources a record may name an id by, with its code
    (`resources/palomar/vocab/lido/id-sources.edn`): source name or URI →
-   `{:prefix :code}` (post-audit 8, K1)."
+   `{:prefix :code}`."
   (delay
     (let [{:keys [schemes]} (edn/read-string (slurp (io/resource "palomar/vocab/lido/id-sources.edn")))]
       (into {} (for [{:keys [names uris prefix code]} schemes
@@ -84,7 +84,7 @@
                  [k {:prefix prefix :code (re-pattern code)}])))))
 
 (defn- normal-iri
-  "An IRI as the id sources write it (lot N7 review): a Wikidata page or
+  "An IRI as the id sources write it: a Wikidata page or
    entity URL, `https://www.wikidata.org/wiki/Q90`, is the entity
    `http://www.wikidata.org/entity/Q90`; an Iconclass notation's spaces
    (`61BB2(JANAUSCHEK, Fanny)1`) are percent-encoded, so it is an IRI."
@@ -159,7 +159,7 @@
 (defn- vocab?
   "True when some `; `-joined part of `term` names `concept` in vocabulary
    `table`: the words that decide are data, under resources/palomar/vocab,
-   read here as by the rules (post-audit 8, K5)."
+   read here as by the rules."
   [table term concept]
   (boolean (some #(contains? % concept) (rules/vocab-concepts table term))))
 
@@ -212,10 +212,9 @@
    its production; an acquisition changes its ownership."
   {"production" :production "creation" :production "execution_of_design" :production
    ;; a design is no production: it creates the design a production used
-   ;; (post-audit 6, H2)
    "designing" :design "work_conception" :design
    "carrier_production" :production "acquisition" :acquisition
-   ;; what changes the object without making it (post-audit 5, G1)
+   ;; what changes the object without making it
    "restoration" :modification "modification" :modification "part_addition" :modification
    "part_removal" :modification "unspecified_event" :unspecified})
 
@@ -225,11 +224,11 @@
    "creation" :production "acquisition" :acquisition "erwerb" :acquisition "erwerbung" :acquisition
    "zugang" :acquisition "designing" :design "design" :design "entwurf" :design "entworfen" :design
    "conception" :design "produktion" :production "fabrication" :production "hergestellt" :production
-   ;; museum-digital's: an event of no stated kind (post-audit 5, G6)
+   ;; museum-digital's: an event of no stated kind
    "event (non-specified)" :unspecified "event (unspecified)" :unspecified "unspecified event" :unspecified "restoration" :modification "restauration" :modification "restaurierung" :modification
    "conservation" :modification "konservierung" :modification "modification" :modification
    "veränderung" :modification
-   ;; museum-digital's other portals: English, Hungarian (post-audit 6, H3)
+   ;; museum-digital's other portals: English, Hungarian
    "created" :production "made" :production "produced" :production "készítés" :production
    "felvétel készítése" :production "restored" :modification "restaurálás" :modification})
 
@@ -275,9 +274,9 @@
    made the work, by `resources/palomar/vocab/lido/attribution-qualifiers.edn`:
    `:former`, `:related` (an unnamed hand related to the actor), `:influence`
    (made after the actor's work), `:uncertain`, `:later-making` (a posthumous
-   cast, a restrike, a replica, a reproduction, a version, a forgery: lot M7),
+   cast, a restrike, a replica, a reproduction, a version, a forgery),
    `:maker-role`, `:other-role`,
-   or nil when it says none of these (post-audit 8, K2)."
+   or nil when it says none of these."
   [qualifier]
   (when-let [q (some-> qualifier str/trim not-empty)]
     (let [cs (reduce into #{} (rules/vocab-concepts :lido/attribution-qualifiers q))]
@@ -287,7 +286,7 @@
   "True when an actor of a production, in role `terms` and `uris`, with
    attribution qualifier `q`, made the object: a qualifier that says another
    made it, or that the actor only took part, outweighs the roles; one that
-   names the maker's role is one (post-audit 8, K2)."
+   names the maker's role is one."
   [terms uris q]
   (case (attribution q)
     (:former :related :influence :uncertain :later-making :other-role) false
@@ -344,7 +343,7 @@
 
 (defn- unread
   "`{local-name count}` of the text elements under `node` whose value no
-   native was read from (post-audit 4, F3): the check is on the occurrences
+   native was read from: the check is on the occurrences
    the importer consumed, by their path, not on a list of element names it
    knows, so a known element it skips (a `rightsHolder`) is reported too."
   [node natives]
@@ -356,12 +355,14 @@
    (Städel). Not written as what a dimension measures (L4 review)."
   #{"dimensions" "dimension" "measurements" "maße" "masse" "abmessungen"})
 
+(defn- extent-key [rid extent] [(str rid) "extent" extent])
+
 (defn extent-node
   "The node of what a dimension of record `rid` measures, `extent` (the frame,
    the sheet): a type of its own, minted apart from the record's types named
    by a label only, which the CIDOC CRM view and Linked Art both name (L4)."
   [rid extent]
-  (model/mint-entity-id :crm/E55_Type [(str rid) "extent" extent]))
+  (model/mint-entity-id :crm/E55_Type (extent-key rid extent)))
 
 (defn number-value
   "The measurement `s` as a decimal number with a dot, or nil when it is none:
@@ -399,7 +400,7 @@
         events  (descend dm "eventWrap" "eventSet" "event")]
     (concat
      (strings :lido/rec-id (kids node "lidoRecID"))
-     ;; whose id it is: the institution its lido:source names (post-audit 5, G3)
+     ;; whose id it is: the institution its lido:source names
      (for [r (take 1 (kids node "lidoRecID")) :let [s (some-> (attr r "source") str/trim not-empty)] :when s]
        [:lido/rec-id-source s (str (second r) "/@*[local-name()='source']")])
      (strings :lido/object-id (kids node "objectPublishedID"))
@@ -413,7 +414,7 @@
        (concat
         (strings :lido/title (descend ident "titleWrap" "titleSet" "appellationValue"))
         ;; each title in its language: its own, else its set's, else the
-        ;; descriptive metadata's (post-audit 4, F7)
+        ;; descriptive metadata's
         (for [ts (descend ident "titleWrap" "titleSet")
               t  (kids ts "appellationValue")
               ;; an empty xml:lang says no language (F7 review)
@@ -431,7 +432,7 @@
                        id (some id-iri (descend r "repositoryName" "legalBodyID"))]
                  :when nm]
              ;; a repository set may be a former one (`lido:type`, LIDO's
-             ;; "current" or "former"): it is no current keeper (post-audit 7, I3)
+             ;; "current" or "former"): it is no current keeper
              [:lido/keeper (model/structured (cond-> {:name nm} id (assoc :uri id) (former? r) (assoc :former true))) (second r)])
            (for [w (mapcat #(kids % "workID") repos) :let [t (text w)] :when t]
              [(if (inventory? w) :lido/inventory-number :lido/work-id) t (second w)])
@@ -499,7 +500,7 @@
                                    (when-let [c (concept m)]
                                      ;; its type on it, as LIDO has it, or on its conceptID,
                                      ;; as the Yale Center gives it, but not an id's type, uri or
-                                     ;; local, which is no role (post-audit 8, K3 and its review)
+                                     ;; local, which is no role
                                      [[:lido/material (model/structured (assoc c :event n :role (or (term-name (or (attr m "type") (some #(let [t (attr % "type")] (when-not (re-find #"(?i)identifier|^(?:uri|url|local|purl)$" (str t)) t))
                                                                                                                                          (kids m "conceptID"))))
                                                                                                     "material")))
@@ -526,7 +527,6 @@
                             :when nm]
                         ;; its position in the event: an actor is this occurrence, and
                         ;; two of one name are two until an authority says otherwise
-                        ;; (post-audit 8)
                         [:lido/actor (model/structured (cond-> {:event n :name nm :position (str (inc ei) "." (inc ai))
                                                                 :type (or (term-name (attr a "type")) "")
                                                                 :responsibility (if (and (#{:production :design} kind) (maker? rterms ruris q))
@@ -561,7 +561,7 @@
       events)
      ;; subjects
      ;; each concept with the type of its subject (`lido:type`): what the
-     ;; work depicts, or what it means (post-audit 8)
+     ;; work depicts, or what it means
      (mapcat (fn [s]
                (let [st (some-> (attr s "type") str/trim not-empty)]
                  (mapcat (fn [c] (concat (terms :lido/subject c)
@@ -577,7 +577,7 @@
              (cnodes "objectRelationWrap" "subjectWrap" "subjectSet" "subject"))
      ;; the persons and places a work represents, each with the type of its
      ;; subject (`lido:type`), as its concepts: what the rules decide it
-     ;; depicts or means (lot N7, ADR 0056 amendment)
+     ;; depicts or means (ADR 0056 amendment)
      (mapcat (fn [s]
                (let [st (some-> (attr s "type") str/trim not-empty)]
                  (concat
@@ -708,7 +708,7 @@
   (let [natives (vec (object-natives node))
         rec-id  (some-> (kid node "lidoRecID") text)
         ;; a local id is unique only within its source: the institution the
-        ;; lidoRecID's lido:source names is part of the key (post-audit 4, F6)
+        ;; lidoRecID's lido:source names is part of the key
         src     (some-> (kid node "lidoRecID") (attr "source") str/trim not-empty)
         rid     (keyword "lido" (cond
                                   (and rec-id src) (str (model/encode-name src) "_-" (model/encode-name rec-id))
@@ -720,8 +720,8 @@
                                                                    :evidence [{:selector {:type :xpath :value path}}]})}))]
     ;; its source identifier is the lidoRecID as written (F6 review); what the
     ;; LIDO schema requires and the record lacks is a warning on the record,
-    ;; which `validate` reports (post-audit 4, F7), and a record that is not
-    ;; valid an error (post-audit 5, G6)
+    ;; which `validate` reports, and a record that is not
+    ;; valid an error
     {:record (model/record {:id rid :kind :lido/object :source (or rec-id (name rid)) :assertions (vec as)
                             :diagnostics (concat
                                           (for [m (missing-required node)]
@@ -744,7 +744,7 @@
 (defn- duplicate
   "`record` flagged as one whose id another record of the same document
    already has: two records of one source with one `lidoRecID` would merge
-   into one object (post-audit 6, H1)."
+   into one object."
   [record]
   (update record :diagnostics (fnil conj [])
           (model/diagnostic {:severity :warning :code :lido/duplicate-id :subject (:id record)
@@ -756,7 +756,7 @@
   "ADR 0007 importer: one record per `lido:lido` of `source` (see the ns doc).
    Each is validated against the LIDO schema (`lido-schema`) unless
    `:validate?` is false in `opts`: a record that is not valid carries an
-   `:error` diagnostic, `:lido/schema-invalid` (post-audit 5, G6)."
+   `:error` diagnostic, `:lido/schema-invalid`."
   [opts source]
   (let [s     (if (string? source) source (slurp source))
         root  (rx/parse-str s)
@@ -774,7 +774,7 @@
      :diagnostics (vec (mapcat :losses out))}))
 
 (defn stream
-  "Streaming importer (WP-7, post-audit 5, G7): a **lazy** seq of the records
+  "Streaming importer (WP-7): a **lazy** seq of the records
    of a LIDO document `readable` (a `lidoWrap`, or a bare `lido`), in memory
    bounded by one record at a time: events are read, and only one `lido:lido`
    at a time is built as a tree, imported, validated (unless `:validate?` is
@@ -810,7 +810,7 @@
           ;; (G7 review); the wrap's end ends the records
           ;; `seen`: the ids streamed so far, to flag a duplicate as batch does;
           ;; the one state that grows with the dump, a 64-bit digest an id,
-          ;; some 16 bytes (`digest-set`, post-audit 7, I3). A lazy cell is
+          ;; some 16 bytes (`digest-set`). A lazy cell is
           ;; realised once, so each record is added once, in order
           (records [evs prefix version k seen]
             (lazy-seq
@@ -862,14 +862,13 @@
 (defn production-keys
   "The keys of the events, among the structured `events`, that make the
    object (a production, a creation, an execution of a design; a design is
-   no production, `design-keys`): their materials are the object's
-   (post-audit 5, G1 review)."
+   no production, `design-keys`): their materials are the object's."
   [events]
   (set (keep #(when (= "production" (:kind %)) (:index %)) events)))
 
 (defn design-keys
   "The keys of the designing events among the structured `events`: each
-   created the design a production used (post-audit 6, H2)."
+   created the design a production used."
   [events]
   (set (keep #(when (= "design" (:kind %)) (:index %)) events)))
 
@@ -917,12 +916,12 @@
   "True when `record` says its object was made: it has a production, which
    outweighs a natural term, or a work type or classification that names an
    artefact while none names a natural object. A design alone does not say
-   it: what was designed may never have been made (post-audit 7, I1). A
+   it: what was designed may never have been made. A
    record that says neither (a fossil, a mineral, a specimen) is not said to
-   be human-made (post-audit 5, G4)."
+   be human-made."
   [record]
   ;; a production attested outweighs a natural term (a cast of a fossil was
-  ;; made); a natural term vetoes only an artefact term (post-audit 6, H2)
+  ;; made); a natural term vetoes only an artefact term
   (boolean (or (some #(and (= :lido/event (:predicate %)) (not (model/out-of-force? %)) (= "production" (:kind (fields %))))
                      (:assertions record))
                (and (not (natural? record))
@@ -934,7 +933,7 @@
    materials (where aggregators such as museum-digital put an object's
    materials). One that has an actor, a date, a place or a description is
    something that happened (a cleaning, a restoration unnamed): its
-   materials are its own, never the object's (post-audit 5, G1, G6 review)."
+   materials are its own, never the object's."
   [record]
   (let [as     (remove model/out-of-force? (:assertions record))
         busy   (into #{} (concat (keep #(when (= :lido/actor (:predicate %)) (:event (fields %))) as)
@@ -963,7 +962,7 @@
    time-span, `P32` its techniques, and `P45` the object's materials), keeper
    (`P50` → the repository's `E74_Group`), a restoration or other
    modification (`P31i` → `E11_Modification`, `P126` the materials it
-   employed: never the object's, post-audit 5, G1), images
+   employed: never the object's), images
    (`P138i_has_representation` → `E36_Visual_Item`) and rights (`P104`), all
    `:asserted`: the record's own statements. What the object shows, its
    concepts and the persons and places it represents, is the rules'
@@ -977,25 +976,31 @@
         claim  (fn [s p v a] {:kind :assertion :value (model/assertion {:subject s :predicate p :value v :status :asserted
                                                                         :provenance (model/provenance (prov a))})})
         ;; what the record does not say, only suggests: a proposal, which a
-        ;; plain export withholds (ADR 0042; post-audit 7, I1)
+        ;; plain export withholds (ADR 0042)
         propose (fn [s p v a rule conf]
                   {:kind :assertion :value (model/assertion {:subject s :predicate p :value v :status :proposed :confidence conf
                                                              :provenance (model/provenance (assoc (prov a) :rule rule))})})
-        entity (fn [id kind & [iri]] {:kind :entity :value (model/entity (cond-> {:id id :kind kind :provenance (model/provenance (prov nil))}
-                                                                           iri (assoc :iri iri)))})
+        ;; every id this runner mints, with what it was minted from, so that
+        ;; its entity keeps its key (ADR 0066)
+        minted (volatile! {})
+        mint   (fn [kind key] (let [id (model/mint-entity-id kind key)] (vswap! minted assoc id [kind key]) id))
+        entity (fn [id kind & [iri]] (let [[mk key] (get @minted id)]
+                                       {:kind :entity :value (model/entity (cond-> {:id id :kind kind :provenance (model/provenance (prov nil))}
+                                                                             key (assoc :key key :mint-kind mk)
+                                                                             iri (assoc :iri iri)))}))
         ;; a human-made object only when the record says it was made; else
-        ;; a physical object, and that is reported (post-audit 5, G4)
+        ;; a physical object, and that is reported
         made?  (human-made? record)
         okind  (if made? :crm/E22_Human-Made_Object :crm/E19_Physical_Object)
         ;; its id is the record's, whatever its class: an E19 enriched into an
-        ;; E22 is the same node, its type alone changes (post-audit 6, H1)
-        obj    (model/mint-entity-id :lido/object [(str rid)])
+        ;; E22 is the same node, its type alone changes
+        obj    (mint :lido/object [(str rid)])
         unsaid (fn [p msg] (for [a (of p)]
                              {:kind :diagnostic
                               :value (dx/loss (cond-> {:category :dropped :subject rid :edge :projection :source-field p :message msg}
                                                 (fields a) (assoc :value (fields a))))}))
         typed  (fn [s p kind a {:keys [uri label]}]
-                 (let [t (model/mint-entity-id kind (if uri uri [(str rid) label]))]
+                 (let [t (mint kind (if uri uri [(str rid) label]))]
                    (concat [(entity t kind uri) (claim s p (model/reference t) a)]
                            (when label [(claim t :crm/P190_has_symbolic_content label a)]))))
         events (into {} (for [a (of :lido/event) :let [f (fields a)]] [(:index f) [f a]]))
@@ -1005,7 +1010,7 @@
      (when (and made? (natural? record))
        [{:kind :diagnostic
          :value (dx/loss {:category :under-specified :subject rid :edge :projection :source-field :lido/object :aspect :class
-                          :message "a type names a natural object, but the record attests a production: an E22_Human-Made_Object (post-audit 6, H2)"})}])
+                          :message "a type names a natural object, but the record attests a production: an E22_Human-Made_Object"})}])
      (when-not made?
        [{:kind :diagnostic
          :value (dx/loss {:category :under-specified :subject rid :edge :projection :source-field :lido/object :aspect :class
@@ -1013,13 +1018,13 @@
      (for [a (of :lido/title)] (claim obj :crm/P190_has_symbolic_content (:value a) a))
      (mapcat #(typed obj :crm/P2_has_type :crm/E55_Type % (fields %)) (of :lido/work-type-concept))
      (mapcat #(typed obj :crm/P2_has_type :crm/E55_Type % (fields %)) (of :lido/classification-concept))
-     (mapcat (fn [a] (let [i (model/mint-entity-id :crm/E42_Identifier [(str rid) (:value a)])]
+     (mapcat (fn [a] (let [i (mint :crm/E42_Identifier [(str rid) (:value a)])]
                        [(entity i :crm/E42_Identifier) (claim obj :crm/P1_is_identified_by (model/reference i) a)
                         (claim i :crm/P190_has_symbolic_content (:value a) a)]))
              (of :lido/inventory-number))
      (mapcat (fn [a]
                (let [{:keys [type value unit extent]} (fields a)
-                     d (model/mint-entity-id :crm/E54_Dimension [(str rid) (str (some-> (model/evidence-of a) first :selector :value))])]
+                     d (mint :crm/E54_Dimension [(str rid) (str (some-> (model/evidence-of a) first :selector :value))])]
                  ;; P90 takes a number (E60); a value that is none is said as text
                  (if-let [n (number-value value)]
                    (concat [(entity d :crm/E54_Dimension) (claim obj :crm/P43_has_dimension (model/reference d) a)
@@ -1029,7 +1034,7 @@
                            ;; what is measured, the frame, the sheet: a type of the dimension
                            ;; too, a node of its own, apart from the label-only types (L4 review)
                            (when extent
-                             (let [t (extent-node rid extent)]
+                             (let [t (mint :crm/E55_Type (extent-key rid extent))]
                                [(entity t :crm/E55_Type) (claim d :crm/P2_has_type (model/reference t) a)
                                 (claim t :crm/P190_has_symbolic_content extent a)])))
                    [(claim obj :crm/P3_has_note (str/join " " (remove nil? [(some-> extent (str ":")) (some-> type (str ":")) value unit])) a)])))
@@ -1047,14 +1052,14 @@
               ;; an event of an activity type, or one that used a technique, is
               ;; an E7_Activity, carried out (P14) by its actors; any other is an
               ;; E5_Event, which its actors took part in (P11): an actor named in
-              ;; a loss or a find did not carry it out (post-audit 5, G2)
+              ;; a loss or a find did not carry it out
               activity? (or (#{"production" "acquisition" "modification" "design"} (:kind f))
                             (some #(= "technique" (:role (fields %))) (in :lido/material))
                             ;; by its type, or any of its terms in any language
                             (activity-type? f (for [t (of :lido/event-type) :when (= n (event-key t))] (:value t))))
               terms     (for [t (of :lido/event-type) :when (= n (event-key t))] (:value t))
               ;; the object did not exist yet: it was not present at its own
-              ;; commissioning or planning (post-audit 7, I3)
+              ;; commissioning or planning
               prior?    (and (not (#{"production" "acquisition" "modification" "design"} (:kind f))) (prior-type? f terms))
               ;; a commission or a planning is something someone does (I3 review)
               activity? (or activity? prior?)
@@ -1068,8 +1073,8 @@
                            (cond prior?    [:crm/E7_Activity nil]
                                  activity? [:crm/E7_Activity :crm/P12i_was_present_at]
                                  :else     [:crm/E5_Event :crm/P12i_was_present_at]))
-              e  (model/mint-entity-id kind [(str rid) n])
-              ts (model/mint-entity-id :crm/E52_Time-Span [(str rid) n])]
+              e  (mint kind [(str rid) n])
+              ts (mint :crm/E52_Time-Span [(str rid) n])]
           (concat
            [(entity e kind)]
            (when via [(claim obj via (model/reference e) a)])
@@ -1078,13 +1083,13 @@
                :value (dx/loss {:category :under-specified :subject rid :edge :projection :source-field :lido/event :aspect :relation :value f
                                 :message "an event that precedes the object (its commissioning, its planning): the object was not present at it, and no fact links them"})}])
            (when (= "design" (:kind f))
-             (let [d     (model/mint-entity-id :crm/E29_Design_or_Procedure [(str rid) n])
+             (let [d     (mint :crm/E29_Design_or_Procedure [(str rid) n])
                    prods (keep (fn [[pn [pf]]] (when (= "production" (:kind pf)) pn)) events)]
                (concat [(entity d :crm/E29_Design_or_Procedure) (claim e :crm/P94_has_created (model/reference d) a)]
                        ;; LIDO links no event to another: that a production
                        ;; used this design is a guess, one per production
                        (for [pn prods]
-                         (propose (model/mint-entity-id :crm/E12_Production [(str rid) pn]) :crm/P33_used_specific_technique (model/reference d) a
+                         (propose (mint :crm/E12_Production [(str rid) pn]) :crm/P33_used_specific_technique (model/reference d) a
                                   ;; below any promotion threshold: a guess,
                                   ;; however few the productions (I1 review)
                                   :rule.lido/design-used-by-production (/ 0.5 (count prods))))
@@ -1101,8 +1106,8 @@
                      (when (:date f) [(claim ts :crm/P82_at_some_time_within (:date f) a)])
                      (when (:earliest f) [(claim ts :crm/P82a_begin_of_the_begin (:earliest f) a)])
                      (when (:latest f) [(claim ts :crm/P82b_end_of_the_end (:latest f) a)])))
-           ;; who did what in the event is the rules' (palomar.plugins.lido-rules,
-           ;; post-audit 8, K5); the code reports only what they do not say:
+           ;; who did what in the event is the rules' (palomar.plugins.lido-rules);
+           ;; the code reports only what they do not say:
            ;; that an unnamed hand related to an actor made the work
            (for [a (in :lido/actor)
                  :let [{:keys [name attribution qualifier]} (fields a)]
@@ -1113,7 +1118,7 @@
                                :message (str "made by an unnamed hand, \"" qualifier "\" " (pr-str name) ": who made it is not stated, only that it follows " name)})})
            ;; a material is what the object consists of only when its
            ;; production used it; a modification employed it; of any other
-           ;; event, nothing is said of it (post-audit 5, G1)
+           ;; event, nothing is said of it
            (mapcat (fn [a] (let [f (fields a)]
                              (cond
                                (= "technique" (:role f))      (typed e :crm/P32_used_general_technique :crm/E55_Type a f)
@@ -1134,7 +1139,7 @@
       (sort-by (comp event-order key) events))
      (for [a (of :lido/materials) :when (production-event? events mkeys (event-key a))] (claim obj :crm/P3_has_note (:value a) a))
      (mapcat (fn [a] (let [{:keys [name uri]} (fields a)
-                           g (model/mint-entity-id :crm/E74_Group (or uri [(str rid) name]))]
+                           g (mint :crm/E74_Group (or uri [(str rid) name]))]
                        [(entity g :crm/E74_Group uri)
                         (claim obj (if (:former (fields a)) :crm/P49_has_former_or_current_keeper :crm/P50_has_current_keeper) (model/reference g) a)
                         (claim g :crm/P190_has_symbolic_content name a)]))
@@ -1174,12 +1179,12 @@
                 (unsaid :lido/subject-person "a person depicted by an object not said to be human-made: P62_depicts takes an E24, not projected")
                 (unsaid :lido/subject-place "a place depicted by an object not said to be human-made: P62_depicts takes an E24, not projected"))))
      (mapcat (fn [a] (let [{:keys [url]} (fields a)
-                           v (model/mint-entity-id :crm/E36_Visual_Item url)]
+                           v (mint :crm/E36_Visual_Item url)]
                        [(entity v :crm/E36_Visual_Item url) (claim obj :crm/P138i_has_representation (model/reference v) a)]))
              (of :lido/resource))
      (mapcat #(typed obj :crm/P104_is_subject_to :crm/E30_Right % (fields %)) (of :lido/rights-work-type))
      ;; who did what in each event, and what a made object shows: rules and
-     ;; vocabularies, data (palomar.plugins.lido-rules, post-audit 8, K5)
+     ;; vocabularies, data (palomar.plugins.lido-rules)
      (mapcat #(rules/apply-rule % record) lido-rules/compiled))))
 
 (def rule

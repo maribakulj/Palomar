@@ -251,8 +251,8 @@ superseded as the plan by [`docs/roadmap-2026-2027.md`](./docs/roadmap-2026-2027
 - **WP-0…WP-5, WP-8 done** — design lock + WEMI-derivation spike, substrate
   extensions, the LRMoo pivot + derived view, WEMI derivation (cross-record Work
   clustering by id-collision, plus uniform-title bridging), the loss-aware report,
-  and the full CLI (`convert · validate · report · inspect · reconcile ·
-  apply-repairs · conformance · formats · ir-schema`), and `palomar.api`, the
+  and the full CLI (`convert · validate · report · audit · inspect · reconcile ·
+  apply-repairs · conformance · ids-map · carry-decisions · formats · ir-schema`), and `palomar.api`, the
   stable library surface (ADR 0034).
 - **WP-4 spokes** — ten importers (the MARC family + INTERMARC-NG + DC/MODS/IIIF
   + EAD/EAC-CPF, the archives in RiC-O, + LIDO, museum objects in CIDOC CRM),
@@ -291,6 +291,23 @@ against its own output. What is guaranteed, and what is not, is listed in
 pins it.
 
 ---
+
+## Installation
+
+A release attaches `palomar-<version>-standalone.jar`, its `.sha256` and its
+SBOM (`palomar-<version>.cdx.json`, CycloneDX: the libraries the jar holds).
+It needs only Java 21+:
+
+```bash
+sha256sum -c palomar-<version>-standalone.jar.sha256
+java -jar palomar-<version>-standalone.jar convert record.xml --from marc21 --to ntriples
+```
+
+Every verb of the CLI below runs the same way. Its output is UTF-8 whatever
+the locale. A run manifest (`--manifest`) names the jar's version, commit and
+libraries. To build the jar from a checkout: `clojure -T:build uber` (in a
+sandbox that cannot reach Clojars: `clojure -T:build uber :aliases
+'[:sandbox]'`); `dev/release/jar-smoke.sh` checks it as CI does.
 
 ## Development
 

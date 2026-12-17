@@ -41,7 +41,7 @@
 
 (defn identified
   "`record`'s identified agents, as `[{:id :iri :name :via}]`, each with the
-   name it identifies. Two ways (lot O3, ADR 0063):
+   name it identifies. Two ways (ADR 0063):
    - `:via :source`: an agent entity the source identifies, carrying an
      authority `:iri` (the INTERMARC ISNI of the 100 main entry; a record an
      older Palomar's `apply-agent-links` wrote), named by the string written
@@ -52,7 +52,7 @@
      which no conflict diagnostic of the record names
      (`identity/conflicted-claims`): the agent keeps its own node (`:id`),
      the authority is `:iri`, the name is the one written on the agent.
-   `:name` is nil when it cannot be told (post-audit 2, D1: one name never
+   `:name` is nil when it cannot be told (one name never
    stands for several agents)."
   [record]
   (let [ents    (into {} (map (juxt :id identity)) (:entities record))

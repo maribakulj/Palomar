@@ -1,6 +1,6 @@
 (ns palomar.identity
   "Palomar's own identity relations between agents, and the one rule that
-   says what each export writes for them (lot O2, ADR 0061).
+   says what each export writes for them (ADR 0061).
 
    **Why not SKOS.** SKOS makes `skos:exactMatch` and `skos:closeMatch`
    sub-properties of `skos:mappingRelation`, itself a sub-property of
@@ -17,12 +17,12 @@
      the identity claim, and `authority-candidate`
      (`palomar:resemblesAuthority`), a candidate for review that says alike,
      not the same;
-   - (b) two authority records that state one entity (lot N6, ADR 0059):
+   - (b) two authority records that state one entity (ADR 0059):
      `same-entity` (`palomar:sameEntityAs`). It names the clustering's
      equivalence links; the statement itself stays in the authority files;
    - (c) the clustering's result: `cluster-membership`
      (`palomar:inCluster`), from a local agent to its batch's person node;
-   - (d) two occurrences of one record that may be one agent (lot O3, ADR
+   - (d) two occurrences of one record that may be one agent (ADR
      0063): `same-agent` (`palomar:sameAgentAs`), between two local agents.
 
    Each is a claim of the IR like any other: a status (`:asserted`,
@@ -34,7 +34,7 @@
    decides it. The status policy upstream still applies first
    (`convert/export-records`): a plain export states no proposal.
 
-   **Old records** (`upgrade`): a record written before this lot states
+   **Old records** (`upgrade`): a record written before these relations states
    the same claims as `:skos/exactMatch` and `:skos/closeMatch`. `upgrade`
    rewrites them, and moves the curation decisions about them to the new
    claims. `palomar.ir/read-records` applies it, so an old IR document,
@@ -64,8 +64,8 @@
   :palomar/inCluster)
 
 (def same-agent
-  "(d) Two local agents, two occurrences of one record, are one agent (lot
-   O3, ADR 0063): proposed by `reconcile/propose-same-agents` when one name
+  "(d) Two local agents, two occurrences of one record, are one agent (ADR 0063):
+   proposed by `reconcile/propose-same-agents` when one name
    is given twice, and a fact only once a curator accepts it."
   :palomar/sameAgentAs)
 
@@ -169,9 +169,9 @@
 
 (def conflict-codes
   "The diagnostics that name identity claims which cannot all hold:
-   accepted claims the last clustering found in conflict (ADR 0057; lot
-   M7), those the export finds itself (`palomar.identity-check`), and
-   those `reconcile/apply-agent-links` refuses (lot O3). `owl:sameAs`
+   accepted claims the last clustering found in conflict (ADR 0057),
+   those the export finds itself (`palomar.identity-check`), and
+   those `reconcile/apply-agent-links` refuses. `owl:sameAs`
    would close them."
   #{:reconcile/identity-conflict :reconcile/identity-events-conflict :reconcile/export-identity-conflict
     :reconcile/apply-identity-conflict})
@@ -281,7 +281,7 @@
   (into #{} (keep identity) [(relation-iris p) (get-in export-rule [:rdf p :fact])]))
 
 ;; ---------------------------------------------------------------------------
-;; Records written before this lot
+;; Records written before these relations
 ;; ---------------------------------------------------------------------------
 
 (def ^:private legacy
