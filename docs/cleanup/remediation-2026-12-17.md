@@ -54,8 +54,8 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 | A2 | **Campagne** `dev/campaign/run.clj` | Pour chaque corpus et chaque cible acceptée : conversion, audit, verdict, rétention, temps, exceptions, une ligne EDN par notice ; équivalence batch/stream pour MARC et LIDO | ✅ | `dev/campaign/run.clj` ; la base est rejouée depuis un worktree figé à `41ca536`, pour que les corrections ne contaminent pas l'« avant ». Équivalence batch/stream reportée à A5 |
 | A3 | **Oracle indépendant** `dev/campaign/oracle.py` | Rétention des éléments cœur par couple source → cible, lue sans Palomar ; matrice de désaccord audit / oracle | ✅ | `dev/campaign/oracle.py` (lxml, rdflib) |
 | A4 | **Banc de mutations systématique** | Les mutations de `mutations.clj` étendues en opérateurs par famille de cible (rôle, duplication, champ, date, langue, nœud), appliqués aux corpus réels ; score de mutation par cible | ✅ | `dev/campaign/mutate.clj` : 27 opérateurs sur 6 cibles |
-| A5 | **Rapport de campagne** `docs/eval/campaign-2026-12.md` | Chiffres de A2–A4, défauts classés (plantage, perte silencieuse, faux positif, faux négatif, coût), liste des candidats de la phase D | ⬜ | |
-| A✓ | Porte de phase A | Suite complète verte | ⬜ | |
+| A5 | **Rapport de campagne** `docs/eval/campaign-2026-12.md` | Chiffres de A2–A4, défauts classés (plantage, perte silencieuse, faux positif, faux négatif, coût), liste des candidats de la phase D | ✅ | Trois corpus complets (6 000 notices × 13 cibles : 0 plantage) ; lot = flux sur MARC21 et LIDO (`dev/campaign/stream.clj`). Les huit autres corpus, relancés après un recyclage du conteneur (LIDO plafonné à 300), complètent le rapport à leur arrivée et entrent dans E1 |
+| A✓ | Porte de phase A | Suite complète verte | ✅ | Verte au même code qu'en C✓ (1 449 tests) ; A5 n'ajoute que de l'outillage `dev/` et un rapport |
 
 ### Phase B — Rendre l'audit sensible
 
@@ -79,7 +79,15 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
-| D… | rempli à la fin de A5, un défaut par ligne, le plus grave d'abord | extrait réel en fixture, test rouge puis vert | | |
+| D1 | HAL → MARC21 / MODS : relation de même valeur qu'un identifiant perdue sans déclaration ; identifiant URL écrit en MARC 010 (LCCN) | extrait HAL en fixture ; audit fidèle ; aucune URL en 010 | ⬜ | 2 000/2 000 notices signalées |
+| D2 | Linked Art : éditeur à ponctuation ISBD écrit nettoyé ou omis sans déclaration | extrait loc en fixture ; audit fidèle | ⬜ | 677/2 000 notices loc signalées |
+| D3 | Audit RDF : titre et date écrits comptés comme déclarés perdus (texte de B5 faux) | Bovary → Turtle : titres et dates présents | ⬜ | faux positif |
+| D4 | Audit DC : une perte sans valeur excuse tout agent déplacé | mutation créateur → contributeur signalée sur notices réelles | ⬜ | 0/90 loc, 0/150 HAL |
+| D5 | Lecteur MODS : `titleInfo type="alternative"` lu comme titre propre | mutation titre → alternatif signalée | ⬜ | 0/148 |
+| D6 | Audit Linked Art aveugle à un agent ajouté en sujet et à un type retiré | mutations `maker-also-about`, `drop-one-type` signalées | ⬜ | 0 partout |
+| D7 | DNB → DC : titre uniforme (240) écrit en `dc:title` sans déclaration | extrait DNB en fixture ; audit fidèle | ⬜ | 66/2 000 |
+| D8 | Linked Art bibliographique : date de publication jamais « en rôle » pour l'oracle | défaut d'exporteur corrigé, ou oracle corrigé et la raison écrite | ⬜ | à trancher par la fixture |
+| D9 | L'auteur reste absent du RDF publié des notices réelles (Œuvre seulement proposée ; C1 en hérite le statut) | décision de l'utilisateur, puis test sur extrait BnF | ⬜ | le plus grave, placé en dernier parce qu'il attend une décision de conception ; 1/500 notices INTERMARC porte l'auteur |
 
 ### Phase E — Clore
 
