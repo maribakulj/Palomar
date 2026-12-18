@@ -782,11 +782,20 @@
            ;; (an F27, F28 or F30, or the CRM class it is written as): its name
            ;; on the actor's appellation, without its ISBD punctuation (ADR 0069)
           makers  (when facts (creation-actor-names facts))
+           ;; the floor's title is written on the record's WEMI entities'
+           ;; appellations, its date on its events' time-spans (ADR 0036)
+          on-kind (fn [kinds] (into #{} (comp (filter #(kinds (:kind %)))
+                                              (mapcat #(get on (view-iri (:id %)))))
+                                    (:entities record)))
+          titles  (when on (on-kind #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation}))
+          dates   (when on (on-kind #{:crm/E52_Time-Span}))
           here?   (fn [{:keys [subject predicate value] :as a}]
                     (if-let [alts (seq (forms view-iri a))]
                       (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
                       (or (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))
-                          (and (= :canon/agent predicate) (string? value) (heads? makers (bare value))))))
+                          (and (= :canon/agent predicate) (string? value) (heads? makers (bare value)))
+                          (and (= :canon/title predicate) (string? value) (some #(contains? titles %) [(norm value) (bare value)]))
+                          (and (= :canon/date predicate) (string? value) (contains? dates (norm value))))))
           all     (concat loss losses)
            ;; a value of an event is looked for where the export wrote that
            ;; event, when it says where (`convert/scopes-of`): the production's

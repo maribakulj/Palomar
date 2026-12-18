@@ -447,3 +447,15 @@
                              :export {:with-proposals? false}})]
       (is (empty? (:unaccounted a)) (pr-str (:unaccounted a)))
       (is (= :faithful (fidelity/verdict a))))))
+
+(deftest an-rdf-view-writes-the-title-and-the-date-it-declares-nothing-of
+  (testing "D3: the LRMoo view writes the title on the Manifestation's
+            appellation and the date on its publication's time-span; the
+            audit counts them present, and the verdict names no title or
+            date lost"
+    (doseq [to [:turtle :crm]]
+      (let [a (fidelity/audit {:from :intermarc :to to :source (slurp (fixtures :intermarc))
+                               :export {:with-proposals? false}})
+            lost (set (map :predicate (:core-lost a)))]
+        (is (not (contains? lost :canon/title)) (str to))
+        (is (not (contains? lost :canon/date)) (str to))))))

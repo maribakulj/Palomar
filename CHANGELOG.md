@@ -577,6 +577,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The audit sees the title and the date an RDF view writes** (remediation
+  2026-12-17, D3). The floor's title is written on the record's Work,
+  Expression and Manifestation appellations, its date on its publication's
+  time-span; the audit looked for them on the record's own node, counted
+  them lost, and the verdict of ADR 0068 named them. Bovary to Turtle now
+  names the 2 authors really lost, not 30 titles and 30 dates.
 - **A name written without its ISBD punctuation is present** (remediation
   2026-12-17, D2). Linked Art names a publisher "Heinemann Educational
   Books" where MARC transcribes "Heinemann Educational Books ;"; the audit
