@@ -436,3 +436,14 @@
                                  :export {:with-proposals? false}})]
           (is (empty? (get-in a [:roles :unaccounted])) (str to " " (pr-str (get-in a [:roles :unaccounted]))))
           (is (= :faithful (fidelity/verdict a)) (str to)))))))
+
+(deftest a-value-written-without-its-isbd-punctuation-is-present
+  (testing "D2: a real Library of Congress record (SRU, public domain) names two
+            publishers with the ISBD punctuation that ends them
+            (\"Heinemann Educational Books ;\"); Linked Art names each group
+            without it. The name is written, not lost"
+    (let [a (fidelity/audit {:from :marc21 :to :linked-art
+                             :source (slurp "test/fixtures/documentary/marc21/marcxml/loc_isbd_publishers.xml")
+                             :export {:with-proposals? false}})]
+      (is (empty? (:unaccounted a)) (pr-str (:unaccounted a)))
+      (is (= :faithful (fidelity/verdict a))))))

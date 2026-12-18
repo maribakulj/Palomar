@@ -824,7 +824,9 @@
           paired? (fn [{:keys [subject predicate]}]
                     (and (contains? attribs subject) (contains? attribution-predicates predicate)))
           klass   (group-by #(cond (if (paired? %) (contains? pairs (attribs (:subject %)))
-                                       (if (:part? %) (part-in %) (if rdf? (here? %) (present? seen (:predicate %) (:value %))))) :present
+                                       (if (:part? %) (part-in %) (if rdf? (here? %) (or (present? seen (:predicate %) (:value %))
+                                                                                          ;; written without the ISBD punctuation that ends it
+                                                                                         (contains? seen (bare (:value %))))))) :present
                                    (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                    (reported? all (:id record) %)                               :reported
                                    :else                                                        :unaccounted)

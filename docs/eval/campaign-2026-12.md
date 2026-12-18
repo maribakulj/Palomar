@@ -149,9 +149,11 @@ positif* (l'audit signale ce qui est juste, ou déclare perdu ce qui est
    politique WEMI du socle) : **décision à prendre avec l'utilisateur.**
 2. **HAL → MARC21 / MODS : une relation de même valeur qu'un identifiant est
    perdue sans déclaration**, et l'identifiant URL est écrit en MARC 010
-   (LCCN).
+   (LCCN). *Vérifié en D1 : la relation est déclarée perdue ; l'audit la
+   croyait déplacée (faux positif). Le 010 reste (D10).*
 3. **Linked Art : un éditeur à ponctuation ISBD est écrit nettoyé ou pas du
-   tout, sans déclaration** (677/2 000 notices loc signalées).
+   tout, sans déclaration** (677/2 000 notices loc signalées). *Vérifié en
+   D2 : écrit nettoyé ; faux positif de l'audit.*
 4. **Audit RDF : titre et date écrits comptés comme perdus** ; le verdict de
    B5 les annonce à tort.
 5. **Audit DC : une perte sans valeur (« rôle non exprimable ») excuse tout
@@ -166,6 +168,11 @@ positif* (l'audit signale ce qui est juste, ou déclare perdu ce qui est
 9. **Linked Art bibliographique : date de publication jamais « en rôle »
    pour l'oracle** — défaut de l'exporteur ou de l'oracle, à trancher par la
    fixture.
+
+Observé après D1–D2, hors liste faute de place : le `$b` d'un 264 de
+distribution (deuxième indicateur 2), que la lecture ne relève pas comme
+éditeur, disparaît de DC, MARC21 et MODS sans déclaration (4 notices sur 500
+loc-marc21).
 
 Hors périmètre de ce plan (une fonctionnalité, pas un défaut, et la règle du
 plan exclut d'en ajouter) : **les sujets**. Aucun `:canon/subject` n'existe ;

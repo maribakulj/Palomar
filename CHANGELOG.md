@@ -577,6 +577,11 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A name written without its ISBD punctuation is present** (remediation
+  2026-12-17, D2). Linked Art names a publisher "Heinemann Educational
+  Books" where MARC transcribes "Heinemann Educational Books ;"; the audit
+  looked for the transcription and flagged a third of the Library of
+  Congress records. 500 of 500 now read faithful.
 - **A value written for another field is not misplaced** (remediation
   2026-12-17, D1). A HAL record gives one URL as an identifier and as a
   relation; MARC21 and MODS write the identifier and drop the relation,
