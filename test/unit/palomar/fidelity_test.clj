@@ -423,3 +423,16 @@
     (testing "a conversion that loses no core value reads faithful"
       (let [a (audit :marc21 :marc21)]
         (is (empty? (:core-lost a)) (pr-str (take 3 (:core-lost a))))))))
+
+(deftest a-value-written-for-another-field-is-not-misplaced
+  (testing "D1: a real HAL record (OAI-PMH oai_dc, Etalab Licence Ouverte) gives
+            the same URL as an identifier and as a relation (dc:source); MARC21
+            and MODS write it as the identifier and drop the relation, declared.
+            The value in the output is the identifier's, not a misplaced
+            relation's: the relation is reported, not unaccounted"
+    (let [src "test/fixtures/documentary/dublin-core/hal-oai-dc-one-record.xml"]
+      (doseq [to [:marc21 :mods]]
+        (let [a (fidelity/audit {:from :oai :to to :source (slurp src) :opts {:metadata-prefix "oai_dc"}
+                                 :export {:with-proposals? false}})]
+          (is (empty? (get-in a [:roles :unaccounted])) (str to " " (pr-str (get-in a [:roles :unaccounted]))))
+          (is (= :faithful (fidelity/verdict a)) (str to)))))))

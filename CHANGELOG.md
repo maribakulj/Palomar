@@ -577,6 +577,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A value written for another field is not misplaced** (remediation
+  2026-12-17, D1). A HAL record gives one URL as an identifier and as a
+  relation; MARC21 and MODS write the identifier and drop the relation,
+  declared. The audit took the URL in the output for a misplaced relation
+  and flagged every HAL record (2 000 of 2 000); it now reports the relation
+  as not written.
 - **The RDF views name the author** (ADR 0069, remediation 2026-12-17, C1).
   A record's creators were left out of the LRMoo and CRM graphs and declared
   "not expressible", which LRMoo is not: thirty INTERMARC *Madame Bovary*

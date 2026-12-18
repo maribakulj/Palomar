@@ -79,15 +79,16 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
-| D1 | HAL → MARC21 / MODS : relation de même valeur qu'un identifiant perdue sans déclaration ; identifiant URL écrit en MARC 010 (LCCN) | extrait HAL en fixture ; audit fidèle ; aucune URL en 010 | ⬜ | 2 000/2 000 notices signalées |
+| D1 | HAL → MARC21 / MODS : relation de même valeur qu'un identifiant comptée « déplacée » | extrait HAL en fixture ; audit fidèle | ✅ | Faux positif de l'audit, pas perte silencieuse : la relation n'est pas écrite (déclaré), sa valeur est dans la sortie au titre de l'identifiant. `fidelity-test/a-value-written-for-another-field-is-not-misplaced` ; HAL réel → MARC21/MODS 500/500 fidèles (base : 2 000/2 000 signalées) ; score DC inchangé (749/899). Le 010 devient D10 |
 | D2 | Linked Art : éditeur à ponctuation ISBD écrit nettoyé ou omis sans déclaration | extrait loc en fixture ; audit fidèle | ⬜ | 677/2 000 notices loc signalées |
 | D3 | Audit RDF : titre et date écrits comptés comme déclarés perdus (texte de B5 faux) | Bovary → Turtle : titres et dates présents | ⬜ | faux positif |
-| D4 | Audit DC : une perte sans valeur excuse tout agent déplacé | mutation créateur → contributeur signalée sur notices réelles | ⬜ | 0/90 loc, 0/150 HAL |
+| D4 | Audit : une perte sans valeur sur `:canon/agent` excuse tout agent déplacé ou supprimé (DC, MARC21) | mutations créateur → contributeur (DC) et entrée secondaire supprimée (MARC21) signalées sur notices réelles | ⬜ | 0/90 loc, 0/150 HAL ; MARC21 `drop-one-added-entry` 36/150 sur HAL |
 | D5 | Lecteur MODS : `titleInfo type="alternative"` lu comme titre propre | mutation titre → alternatif signalée | ⬜ | 0/148 |
 | D6 | Audit Linked Art aveugle à un agent ajouté en sujet et à un type retiré | mutations `maker-also-about`, `drop-one-type` signalées | ⬜ | 0 partout |
 | D7 | DNB → DC : titre uniforme (240) écrit en `dc:title` sans déclaration | extrait DNB en fixture ; audit fidèle | ⬜ | 66/2 000 |
 | D8 | Linked Art bibliographique : date de publication jamais « en rôle » pour l'oracle | défaut d'exporteur corrigé, ou oracle corrigé et la raison écrite | ⬜ | à trancher par la fixture |
 | D9 | L'auteur reste absent du RDF publié des notices réelles (Œuvre seulement proposée ; C1 en hérite le statut) | décision de l'utilisateur, puis test sur extrait BnF | ⬜ | le plus grave, placé en dernier parce qu'il attend une décision de conception ; 1/500 notices INTERMARC porte l'auteur |
+| D10 | Export MARC21 : tout identifiant écrit en 010 (LCCN), une URL ou un DOI compris | identifiant écrit dans un champ qui ne lui attribue pas un type faux (024 8_), relu comme identifiant | ⬜ | demande les indicateurs à l'export et la lecture du 024 |
 
 ### Phase E — Clore
 

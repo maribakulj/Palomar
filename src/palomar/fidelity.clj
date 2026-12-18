@@ -494,8 +494,11 @@
    value it does not write is the string audit's). Each is `:present` when
    the re-import states it in the same field and role, `:reported` when a loss
    names that field and that value, or when it is read back with no role and
-   a loss says the format drops that field's roles, else `:unaccounted`: the
-   value is written, under the wrong field or role. A fact of the re-import is
+   a loss says the format drops that field's roles, or when it is not read
+   back in its field at all, the record states the same value in another
+   field that is (an identifier that is also a relation), and a loss says
+   its field is not written; else `:unaccounted`: the value is written, under
+   the wrong field or role. A fact of the re-import is
    `:invented` when the record states no fact of that field and role with that
    value (a fact read back with no role is explained by the same field and
    value under any role), and so is every value the re-import's reader had to
@@ -514,12 +517,19 @@
             subjects (into #{(:id record)} (map :subject) (:assertions record))
             checked  (sort-by str (filter (fn [[_ _ v]] (contains? seen v)) mine))
             any-role (into #{} (map (fn [[f _ v]] [f v])) got)
+            mine-fv  (into #{} (map (fn [[f _ v]] [f v])) mine)
+            ;; the value is in the output because the record also states it
+            ;; in another field, which the re-import reads back there: this
+            ;; fact was not written at all, which a loss on its field reports
+            elsewhere? (fn [f v] (some (fn [[g w]] (and (= w v) (not= g f) (contains? mine-fv [g w]))) any-role))
             klass    (group-by (fn [[f r v :as fact]]
                                  (cond (contains? got fact)                                           :present
                                        ;; a role the source never stated may be written as any
                                        (and (nil? r) (contains? any-role [f v]))                      :present
                                        (fact-reported? losses subjects fact)                          :reported
                                        (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported
+                                       (and (not (contains? any-role [f v])) (elsewhere? f v)
+                                            (role-reported? losses subjects f))                       :reported
                                        :else                                                          :unaccounted))
                                checked)
             explained? (fn [[f r v :as fact]]
