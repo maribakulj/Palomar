@@ -85,11 +85,11 @@
 (defn- dc-wemi [] (:records (cv/to-wemi :dc {:record-id :dc/x} (src :dc))))
 
 (deftest a-rejected-claim-is-never-exported
-  (testing "after rejecting the inferred WEMI links, no target emits them"
+  (testing "after rejecting the inferred WEMI links (the Work's: the record's own Expression is stated, ADR 0070), no target emits them"
     (let [rejected (:records (curate/curate (dc-wemi) curate/reject-all))
           accepted (:records (curate/curate (dc-wemi) curate/accept-all))]
-      (is (not (str/includes? (:output (cv/export-records :ntriples rejected)) "R4_embodies")))
-      (is (str/includes? (:output (cv/export-records :ntriples accepted)) "R4_embodies"))
+      (is (not (str/includes? (:output (cv/export-records :ntriples rejected)) "R3_is_realised_in")))
+      (is (str/includes? (:output (cv/export-records :ntriples accepted)) "R3_is_realised_in"))
       (testing "the entities themselves (not claims) are still typed"
         (is (str/includes? (:output (cv/export-records :ntriples rejected)) "lrmoo/F3_Manifestation"))))))
 
@@ -100,36 +100,37 @@
       (is (cv/keeps-history? :prov))
       (is (not (cv/keeps-history? :ntriples)))
       (is (str/includes? prov "\"rejected\""))
-      (is (str/includes? prov "R4_embodies"))
-      (is (not (str/includes? (:output (cv/export-records :ntriples rejected)) "R4_embodies"))))))
+      (is (str/includes? prov "R3_is_realised_in"))
+      (is (not (str/includes? (:output (cv/export-records :ntriples rejected)) "R3_is_realised_in"))))))
 
 (deftest a-fact-export-states-no-uncurated-inference
   (testing "by default the :proposed WEMI chain is withheld from a fact export until accepted (post-audit test 11, ADR 0042)"
     (let [uncurated (dc-wemi)
           accepted  (:records (curate/curate (dc-wemi) curate/accept-all))
           plain     (cv/export-records :ntriples uncurated)]
-      (is (not (str/includes? (:output plain) "R4_embodies")))
+      (is (not (str/includes? (:output plain) "R3_is_realised_in")))
       (is (pos? (:withheld plain)) "and says how many claims it withheld")
-      (is (str/includes? (:output (cv/export-records :ntriples accepted)) "R4_embodies"))
+      (is (str/includes? (:output (cv/export-records :ntriples accepted)) "R3_is_realised_in"))
       (is (zero? (:withheld (cv/export-records :ntriples accepted))))))
   (testing ":with-proposals? states them too; a dataset keeps them in their graph"
-    (is (str/includes? (:output (cv/export-records :ntriples (dc-wemi) {:with-proposals? true})) "R4_embodies"))
-    (is (str/includes? (:output (cv/export-records :trig (dc-wemi))) "R4_embodies")))
+    (is (str/includes? (:output (cv/export-records :ntriples (dc-wemi) {:with-proposals? true})) "R3_is_realised_in"))
+    (is (str/includes? (:output (cv/export-records :trig (dc-wemi))) "R3_is_realised_in")))
   (testing "the report says what was withheld and how to get it"
     (let [r (cv/convert-report {:from :dc :to :ntriples :source (src :dc) :opts {:record-id :dc/x}})]
       (is (pos? (get-in r [:loss :withheld-proposals])))
       (is (str/includes? (:report r) "--with-proposals")))))
 
 (deftest an-entity-that-only-a-rejected-claim-made-is-not-exported
-  (testing "after reject-all, the inferred Expression is neither linked nor typed"
+  (testing "after reject-all, the inferred Work is neither linked nor typed"
     (let [rejected (:records (curate/curate (dc-wemi) curate/reject-all))
           nt       (:output (cv/export-records :ntriples rejected))]
-      (is (not (str/includes? nt "lrmoo/F2_Expression")))
-      (is (str/includes? nt "lrmoo/F3_Manifestation"))))     ; the record's own Manifestation stays
-  (testing "with :in-force-only? an uncurated Work and Expression are not typed"
+      (is (not (str/includes? nt "lrmoo/F1_Work")))
+      (is (str/includes? nt "lrmoo/F2_Expression"))          ; the record's own Expression stays (ADR 0070)
+      (is (str/includes? nt "lrmoo/F3_Manifestation"))))     ; and its Manifestation
+  (testing "with :in-force-only? an uncurated Work is not typed"
     (let [nt (:output (cv/export-records :ntriples (dc-wemi) {:in-force-only? true}))]
       (is (not (str/includes? nt "lrmoo/F1_Work")))
-      (is (not (str/includes? nt "lrmoo/F2_Expression"))))))
+      (is (str/includes? nt "lrmoo/F2_Expression")))))
 
 (deftest a-stating-target-reports-the-provenance-it-leaves-out
   (testing "MARC values are anchored in their source; only a history target writes the anchors (ADR 0033)"

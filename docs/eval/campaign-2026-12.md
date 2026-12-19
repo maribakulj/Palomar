@@ -147,6 +147,10 @@ positif* (l'audit signale ce qui est juste, ou déclare perdu ce qui est
    l'Expression n'y sont que proposées, et la création de C1 en hérite le
    statut. Correction de conception (affirmer la création, ou revoir la
    politique WEMI du socle) : **décision à prendre avec l'utilisateur.**
+   *Tranché en D9 (option B, ADR 0070) : en INTERMARC, sans 145 aucune
+   Expression n'existait ; l'Expression de la notice est désormais affirmée
+   et l'auteur porte sa création. Auteur en rôle dans le N-Triples publié :
+   loc 0,0 % → 98,6 %, BnF 0,3 % → 86,4 %.*
 2. **HAL → MARC21 / MODS : une relation de même valeur qu'un identifiant est
    perdue sans déclaration**, et l'identifiant URL est écrit en MARC 010
    (LCCN). *Vérifié en D1 : la relation est déclarée perdue ; l'audit la

@@ -577,6 +577,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The published graph names the author** (remediation 2026-12-17, D9;
+  ADR 0070). Of 200 BnF INTERMARC records, 90 name their author and none
+  had a Work or an Expression without a 145 Work link; the floor proposed
+  every WEMI link, so the author of 0.0% of Library of Congress records was
+  in role in the published N-Triples. The Expression a Manifestation embodies
+  is now the record's own, its R4 stated, and the creators carry out its
+  creation (F28), stated; the Work, which clusters editions, stays proposed.
+  A record that names a translator keeps the author's creation on the Work.
 - **MARC21 writes an identifier with no type it may not have** (remediation
   2026-12-17, D10). The floor keeps an identifier without its MARC tag, and
   the export wrote every one in 010, an LCCN, a URL or a DOI included. It

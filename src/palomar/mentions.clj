@@ -738,6 +738,17 @@
         (when (= :marc21 (get-in m [:source :format]))
           (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
 
+(def ^:private translator-relators
+  "The relator code that names a translator, by MARC format."
+  {:marc21 "trl" :intermarc "0680" :unimarc "730"})
+
+(defn translator?
+  "Whether occurrence `m` states its agent translated what the record
+   carries (`relator-set`: a code, or a MARC21 `$e` term)."
+  [m]
+  (let [code (translator-relators (get-in m [:source :format]))]
+    (boolean (and code (contains? (relator-set m) code)))))
+
 (defn- field-of
   "The field roles are compared within: a MARC tag, a DC element; for LIDO,
    the event (two actors of one event are two actors of one act)."

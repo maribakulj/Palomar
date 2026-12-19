@@ -52,18 +52,21 @@
     {:lrmoo/R16_created
      "the record's creators created the Work its Expression realises: the record names who made what it carries, not which Work that is"
      :lrmoo/R17_created
-     "the record's creators created the Expression its Manifestation embodies, when no Work is known"}}
+     "the record's creators created the Expression its Manifestation embodies, the record's own, when no Work is stated and no translator named (ADR 0070)"}}
 
-   ;; the LRMoo floor proposes its WEMI links, it states none
+   ;; the LRMoo floor proposes its Work, and states only the record's own
+   ;; Expression
    :rule.lrmoo/project
-   {}
+   {:infers
+    {:lrmoo/R4_embodies
+     "the record's manifestation embodies an expression, as every manifestation does; it is the record's own, not identified with another record's (ADR 0070)"}}
 
    :rule.intermarc/derive-wemi
    {:infers
     {:lrmoo/R3_is_realised_in
      "the Work is Palomar's, minted from the author's authority (100 $3) and the uniform title (145): the record identifies no Work, it realises one"
      :lrmoo/R4_embodies
-     "the record's manifestation embodies the one expression of the Work its 145 names (ADR 0013)"}}})
+     "the record's manifestation embodies the one expression of the Work its 145 names (ADR 0013), else an expression of its own (ADR 0070)"}}})
 
 (def declared
   "Rule → `{:transcribes #{predicate…} :infers {predicate reason}}`: the

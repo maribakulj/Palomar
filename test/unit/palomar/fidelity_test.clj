@@ -404,12 +404,12 @@
   (testing "remediation 2026-12-17, B5 (ADR 0068): the audit says how much was
             written, why the rest was declared lost, and does not read
             `faithful` alone when a title, an agent or a date is lost"
-    (let [a (audit :intermarc :turtle)
+    (let [a (audit :marc21 :turtle)
           {:keys [inexpressible unimplemented unclassified]} (:declared a)]
       (is (== (:retention a) (double (/ (:present a) (+ (:checked a) (:ingest-lost a))))))
       (is (= (:reported a) (+ inexpressible unimplemented unclassified)) "every declared loss has a cause")
       (is (pos? unimplemented) "the LRMoo view does not write the agents it could write")
-      (is (some #(= :canon/agent (:predicate %)) (:core-lost a)) "Flaubert is declared lost")
+      (is (some #(= :canon/agent (:predicate %)) (:core-lost a)) "a contributor (700) is declared lost")
       (is (= :faithful (fidelity/verdict a)) "the verdict keeps its meaning")
       (let [text (fidelity/format-audit a)]
         (is (str/includes? text "retention"))

@@ -16,7 +16,9 @@
      projecting from the floor.
    - WEMI needs an Expression to connect Work and Manifestation (LRMoo has no
      direct Work–Manifestation link); canonical gives nothing to characterise it
-     (language/form), so a minimal Expression is minted to carry the chain.
+     (language/form), so a minimal Expression is minted to carry the chain: the
+     record's own, its R4 stated, since every Manifestation embodies one
+     (ADR 0070); only the Work, which clusters editions, is proposed.
    - Loss (ADR 0015, projection edge — ADR 0033): unrepresented `:canon/*` fields are `:dropped`;
      >=2 distinct languages (parallel-language titles = multiple Expressions) make
      the floor's single Expression `:under-specified` (ADR 0013 graceful
@@ -129,24 +131,25 @@
         agent      (first (agents/creators record))]
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov)]
       ;; the Manifestation's own *transcribed* title is transcription -> certified
-      ;; the Work/Expression below are string-key inference -> :proposed, and
-      ;; key on the uniform title when present.
+      ;; the Expression it embodies is its own (ADR 0070): keyed by the record,
+      ;; R4 stated; the Work below is string-key inference -> :proposed, and
+      ;; keys on the uniform title when present.
       title      (conj (assert-prod manif :lrmoo/R33_has_string title (with-evidence-of prov record title) :asserted))
-      ;; with no creator, nothing but the title keys the Expression, and a title
-      ;; is no identity (\"Correspondance\", \"Poems\"): it is scoped to the
-      ;; record (ADR 0041); the Work needs a creator anyway
-      work-title (into (let [wkey (if agent [agent (text/norm work-title)] [:record rid (text/norm work-title)])
-                             ;; a single stated language belongs to the Expression's
-                             ;; identity, not the Work's: an original and its
-                             ;; translation are one Work, two Expressions
+      ;; the Expression is the record's own (ADR 0041, 0070): which other
+      ;; record carries the same one, the floor cannot say; the Work, keyed by
+      ;; creator and title, is what clusters editions, proposed
+      work-title (into (let [wkey (when agent [agent (text/norm work-title)])
+                             ;; a single stated language belongs to the Expression,
+                             ;; not the Work: an original and its translation are
+                             ;; one Work, two Expressions
                              lang (let [ls (distinct-langs record)] (when (= 1 (count ls)) (first ls)))
-                             ekey (cond-> wkey lang (conj lang))
+                             ekey (cond-> [:record rid (text/norm work-title)] lang (conj lang))
                              expr (model/mint-entity-id :lrmoo/F2_Expression ekey)
                              work (when agent (model/mint-entity-id :lrmoo/F1_Work wkey))]
                          ;; F1 and F2 minted from the same key are distinct ids: the
                          ;; kind is part of the content hash (`mint-entity-id`).
                          (cond-> [(entity-prod expr :lrmoo/F2_Expression ekey prov)
-                                  (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov)
+                                  (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)
                                   (assert-prod expr :lrmoo/R33_has_string work-title (with-evidence-of prov record work-title))]
                            work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
                                        (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov)

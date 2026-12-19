@@ -122,20 +122,33 @@
      :statuses (set (map :status as))}))
 
 (deftest the-creator-carries-out-the-creation-of-what-the-record-carries
-  (testing "ADR 0069: a MARC21 100 is the actor of the creation of the record's
-            Work, as sure as the links from the Manifestation to that Work"
+  (testing "ADR 0069, 0070: a MARC21 100 is the actor of the creation of the
+            Expression the record's Manifestation embodies, stated: the record
+            says who made the content it carries; which Work that is, across
+            records, stays proposed"
     (let [r (pivot (marcxml "10" (field "100" " " "a" "Breton, André," "e" "author.")
                             (field "260" " " "a" "Paris :" "b" "Gallimard," "c" "1928.")))
           {:keys [kind created names statuses]} (creation-of r)
           link (fn [p] (some #(when (= p (:predicate %)) (:status %)) (:assertions r)))]
-      (is (= :lrmoo/F27_Work_Creation kind))
-      (is (= (:id (first (view/works r))) created))
+      (is (= :lrmoo/F28_Expression_Creation kind))
+      (is (= (:id (first (view/expressions r))) created))
       (is (= #{"Breton, André"} names) "the name, without its ISBD punctuation")
-      (is (= #{(if (= :asserted (link :lrmoo/R4_embodies) (link :lrmoo/R3_is_realised_in)) :asserted :proposed)} statuses))
-      (testing "and the RDF view writes it, with proposals"
-        (let [out (:output (convert/export-records :turtle [r] {:with-proposals? true}))]
-          (is (str/includes? out "F27_Work_Creation"))
+      (is (= #{:asserted} statuses))
+      (is (= :asserted (link :lrmoo/R4_embodies)) "the record's Expression is its own")
+      (is (= :proposed (link :lrmoo/R3_is_realised_in)) "its Work is the string key's guess")
+      (testing "and the published RDF view writes it"
+        (let [out (:output (convert/export-records :turtle [r] {:with-proposals? false}))]
+          (is (str/includes? out "F28_Expression_Creation"))
+          (is (str/includes? out "lrmoo:R4_embodies"))
           (is (str/includes? out "\"Breton, André\""))))))
+  (testing "a translator stated: the Expression is the translator's; the
+            author's creation is the Work's, proposed as the Work is"
+    (let [r (pivot (marcxml "12" (field "100" " " "a" "Breton, André," "e" "author.")
+                            (field "245" " " "a" "Nadja")
+                            (field "700" " " "a" "Howard, Richard," "e" "translator.")))
+          {:keys [kind statuses]} (creation-of r)]
+      (is (= :lrmoo/F27_Work_Creation kind))
+      (is (= #{:proposed} statuses))))
   (testing "a contributor (700) carries out no creation"
     (let [r (pivot (marcxml "11" (field "700" " " "a" "Soupault, Philippe")))]
       (is (nil? (:kind (creation-of r))))))
@@ -143,7 +156,10 @@
             the identified Person, who is named; stated, as its Work is"
     (let [r  (->> (convert/to-wemi :intermarc {} (slurp "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-flaubert-madame-bovary-start1-max30.xml"))
                   :records
-                  (filter #(seq (of-kind % :crm/E21_Person)))
+                  ;; one whose Work the source states (145 $3, 100 $3)
+                  (filter #(and (seq (of-kind % :crm/E21_Person))
+                                (some (fn [a] (and (= :lrmoo/R3_is_realised_in (:predicate a)) (= :asserted (:status a))))
+                                      (:assertions %))))
                   first)
           [p] (of-kind r :crm/E21_Person)
           {:keys [kind created actors names statuses]} (creation-of r)]
@@ -155,3 +171,19 @@
       (let [out (:output (convert/export-records :turtle [r] {:with-proposals? false}))]
         (is (str/includes? out "lrmoo:R16_created"))
         (is (str/includes? out "\"Flaubert, Gustave\"") "the published graph names the author")))))
+
+(deftest the-author-of-a-record-without-a-work-link-is-published
+  (testing "D9: a real BnF INTERMARC record (Licence Ouverte) whose 100 names
+            its author but which carries no 145 Work link: its Manifestation
+            embodies an Expression of its own, which the author created,
+            stated; the published graph names the author"
+    (let [r (first (:records (convert/to-wemi :intermarc {} (slurp "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-bnf-1680-author-without-work.xml"))))
+          {:keys [kind created names statuses]} (creation-of r)
+          out (:output (convert/export-records :ntriples [r] {:with-proposals? false}))]
+      (is (= 1 (count (view/expressions r))))
+      (is (= :lrmoo/F28_Expression_Creation kind))
+      (is (= (:id (first (view/expressions r))) created))
+      (is (= #{"Dares Phrygius"} names))
+      (is (= #{:asserted} statuses))
+      (is (str/includes? out "R17_created"))
+      (is (str/includes? out "\"Dares Phrygius\"")))))

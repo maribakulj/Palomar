@@ -47,11 +47,16 @@
         (is (= [e] (view/expressions-of r w)))
         (is (= [w] (view/work-of r e)))))))
 
-(deftest fallback-record-gets-manifestation-only
-  (testing "a record without f145 yields a Manifestation but no Expression (bridging is future)"
-    (let [r (wemi/derive-wemi (first (remove has-145? records)))]
+(deftest a-record-without-a-work-link-embodies-its-own-expression
+  (testing "a record without f145 still embodies an Expression, its own, stated; its Work,
+            from the author and the transcribed title, is proposed (ADR 0070)"
+    (let [r  (wemi/derive-wemi (first (remove has-145? records)))
+          st (fn [p] (set (keep #(when (= p (:predicate %)) (:status %)) (:assertions r))))]
       (is (= 1 (count (view/manifestations r))))
-      (is (empty? (view/expressions r))))))
+      (is (= 1 (count (view/expressions r))))
+      (is (= #{:asserted} (st :lrmoo/R4_embodies)))
+      (is (<= (count (view/works r)) 1))
+      (is (every? #{:proposed} (st :lrmoo/R3_is_realised_in))))))
 
 (deftest wemi-derivation-is-idempotent
   (testing "re-running mints nothing new (ADR 0008)"

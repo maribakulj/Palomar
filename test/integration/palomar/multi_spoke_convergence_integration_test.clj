@@ -131,7 +131,8 @@
        "</mods>"))
 
 (deftest floor-formats-content-converge-on-the-same-work
-  (testing "DC, MARC21 and MODS records of the same creator+title mint the SAME Work + Expression"
+  (testing "DC, MARC21 and MODS records of the same creator+title mint the SAME Work, each its own
+            Expression (ADR 0070)"
     (let [works (fn [w] (:id (first (view/works w))))
           exprs (fn [w] (:id (first (view/expressions w))))
           manis (fn [w] (:id (first (view/manifestations w))))
@@ -141,6 +142,6 @@
       (is (some? (works dc-w)))
       (testing "one Work id across all three floor formats (content-addressed identity)"
         (is (= (works dc-w) (works m21-w) (works mds-w)))
-        (is (= (exprs dc-w) (exprs m21-w) (exprs mds-w))))
+        (is (= 3 (count (distinct [(exprs dc-w) (exprs m21-w) (exprs mds-w)])))))
       (testing "...yet three distinct Manifestations (distinct source records)"
         (is (= 3 (count (distinct [(manis dc-w) (manis m21-w) (manis mds-w)]))))))))

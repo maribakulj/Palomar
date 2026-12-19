@@ -197,33 +197,34 @@
 ;; --- apply-repairs (curate the inferred :proposed claims, ADR 0005) ----------
 
 (deftest apply-repairs-curates-the-proposed-claims
-  (testing "DC --policy accept: the four string-key WEMI proposals are accepted"
+  (testing "DC --policy accept: the three string-key WEMI proposals (the Work and the names; the record's own Expression is stated, ADR 0070) are accepted"
     (let [{:keys [exit out]} (cli/run ["apply-repairs" dc "--from" "dc" "--policy" "accept"])]
       (is (= 0 exit))
-      (is (str/includes? out "4 proposals curated"))
-      (is (str/includes? out "4 accepted"))
+      (is (str/includes? out "3 proposals curated"))
+      (is (str/includes? out "3 accepted"))
       (is (str/includes? out "proposed → accepted"))))
   (testing "the default policy is the conservative flag (route to needs-review, none accepted)"
     (let [{:keys [exit out]} (cli/run ["apply-repairs" dc "--from" "dc"])]
       (is (= 0 exit))
       (is (str/includes? out "(flag)"))
-      (is (str/includes? out "4 needs-review"))))
-  (testing "MARC21 (two records, added entries only — no Work): four WEMI proposals; the
-            publication events are transcription, asserted, nothing to curate (ADR 0042)"
+      (is (str/includes? out "3 needs-review"))))
+  (testing "MARC21 (two records, added entries only — no Work): two WEMI proposals, the
+            Expressions' names; their R4 and the publication events are stated,
+            nothing to curate (ADR 0042, 0070)"
     (let [{:keys [exit out]} (cli/run ["apply-repairs" marc21 "--from" "marc21" "--policy" "reject"])]
       (is (= 0 exit))
-      (is (str/includes? out "4 proposals curated"))
-      (is (str/includes? out "4 rejected")))))
+      (is (str/includes? out "2 proposals curated"))
+      (is (str/includes? out "2 rejected")))))
 
 (deftest apply-repairs-exports-the-curated-records
   (testing "--to exports the curated records; the curation outcome moves to stderr"
     (let [rej (cli/run ["apply-repairs" dc "--from" "dc" "--policy" "reject" "--to" "ntriples"])
           acc (cli/run ["apply-repairs" dc "--from" "dc" "--policy" "accept" "--to" "ntriples"])]
       (is (= 0 (:exit rej)))
-      (is (str/includes? (:err rej) "4 rejected"))
+      (is (str/includes? (:err rej) "3 rejected"))
       (is (str/includes? (:out rej) "lrmoo/F3_Manifestation"))
-      (is (not (str/includes? (:out rej) "R4_embodies")))     ; a rejected claim is not exported
-      (is (str/includes? (:out acc) "R4_embodies"))))
+      (is (not (str/includes? (:out rej) "R3_is_realised_in")))     ; a rejected claim is not exported
+      (is (str/includes? (:out acc) "R3_is_realised_in"))))
   (testing "an unknown --to exits 2"
     (is (= 2 (:exit (cli/run ["apply-repairs" dc "--from" "dc" "--to" "bogus"]))))))
 
@@ -404,9 +405,9 @@
     (let [plain (cli/run ["convert" dc "--from" "dc" "--to" "ntriples"])
           props (cli/run ["convert" dc "--from" "dc" "--to" "ntriples" "--with-proposals"])
           facts (cli/run ["convert" dc "--from" "dc" "--to" "ntriples" "--facts-only"])]
-      (is (not (str/includes? (:out plain) "R4_embodies")))
+      (is (not (str/includes? (:out plain) "R3_is_realised_in")))
       (is (str/includes? (:err plain) "withheld"))
-      (is (str/includes? (:out props) "R4_embodies"))
+      (is (str/includes? (:out props) "R3_is_realised_in"))
       (is (= (:out plain) (:out facts)) "--facts-only, once the opt-in, is the default"))))
 
 (deftest an-invalid-record-fails-a-conversion-on-demand

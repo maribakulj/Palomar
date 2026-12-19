@@ -5,11 +5,11 @@
 
    - the Manifestation is minted from the record id and carries the
      transcribed title, `:asserted` (it is transcription);
-   - the Expression is keyed by the creator (or nothing) and the matching form
-     of the uniform title, else the title; it carries that string, and the
-     Manifestation embodies it;
-   - the Work, only when there is a creator, is keyed the same way, carries the
-     string and is realised in the Expression.
+   - the Expression is the record's own (ADR 0070), keyed by the record and
+     the matching form of the uniform title, else the title; it carries that
+     string, and the Manifestation embodies it, `:asserted`;
+   - the Work, only when there is a creator, is keyed by the creator and that
+     form, carries the string and is realised in the Expression.
 
    A creator is an agent whose role is `:creator`, or, when no agent has that
    role, an agent with no role: the second rule says so with `(not …)`.
@@ -28,11 +28,13 @@
    transcribed one."
   '(or ?ut ?t))
 
+(def ^:private expression
+  "The record's own Expression."
+  (list 'mint :lrmoo/F2_Expression :record '?r (list 'norm key-title)))
+
 (def ^:private chain
-  "Expression and Work for a record whose creator is `?agent`."
-  [['(mint :lrmoo/F3_Manifestation (str ?r)) :lrmoo/R4_embodies (list 'mint :lrmoo/F2_Expression '?agent (list 'norm key-title))]
-   [(list 'mint :lrmoo/F2_Expression '?agent (list 'norm key-title)) :lrmoo/R33_has_string key-title]
-   [(list 'mint :lrmoo/F1_Work '?agent (list 'norm key-title)) :lrmoo/R3_is_realised_in (list 'mint :lrmoo/F2_Expression '?agent (list 'norm key-title))]
+  "The Work of a record whose creator is `?agent`."
+  [[(list 'mint :lrmoo/F1_Work '?agent (list 'norm key-title)) :lrmoo/R3_is_realised_in expression]
    [(list 'mint :lrmoo/F1_Work '?agent (list 'norm key-title)) :lrmoo/R33_has_string key-title]])
 
 (def ^:private titled
@@ -52,9 +54,16 @@
     :produce {:construct ['(mint :lrmoo/F3_Manifestation (str ?r))
                           ['(mint :lrmoo/F3_Manifestation (str ?r)) :lrmoo/R33_has_string '?t {:status :asserted}]]}}
 
+   {:id      :rule.lrmoo.wemi/expression
+    :phase   :infer
+    :doc     "A titled record's Manifestation embodies an Expression of its own (ADR 0070): keyed by the record and the title, which identifies nothing across records (ADR 0041); stated, as every Manifestation embodies one."
+    :match   (into ['[?r :meta/id ?r]] titled)
+    :produce {:construct [['(mint :lrmoo/F3_Manifestation (str ?r)) :lrmoo/R4_embodies expression {:status :asserted}]
+                          [expression :lrmoo/R33_has_string key-title]]}}
+
    {:id      :rule.lrmoo.wemi/stated-creator
     :phase   :infer
-    :doc     "A Work and Expression keyed by the agent whose role is :creator."
+    :doc     "A Work keyed by the agent whose role is :creator, realised in the record's Expression."
     :match   (into ['[?r :meta/id ?r]] (concat titled ['[?r :canon/agent (ref ?f)] '[?f :canon/role :creator]
                                                        '[?f :canon/agent ?agent] '(string? ?agent)]))
     :produce {:construct chain}}
@@ -63,16 +72,7 @@
     :phase   :infer
     :doc     "With no agent of role :creator, an agent of no stated role keys the Work."
     :match   (into ['[?r :meta/id ?r]] (concat titled ['[?r :canon/agent ?agent] '(string? ?agent) stated-creator]))
-    :produce {:construct chain}}
-
-   {:id      :rule.lrmoo.wemi/no-creator
-    :phase   :infer
-    :doc     "With no creator, the Expression is keyed by the record and the title (a title alone identifies nothing, ADR 0041), and there is no Work."
-    :match   (into ['[?r :meta/id ?r]]
-                   (concat titled [stated-creator
-                                   '(not [?r :canon/agent ?a] (string? ?a))]))
-    :produce {:construct [['(mint :lrmoo/F3_Manifestation (str ?r)) :lrmoo/R4_embodies (list 'mint :lrmoo/F2_Expression :record '?r (list 'norm key-title))]
-                          [(list 'mint :lrmoo/F2_Expression :record '?r (list 'norm key-title)) :lrmoo/R33_has_string key-title]]}}])
+    :produce {:construct chain}}])
 
 (def compiled
   "`rules`, compiled."

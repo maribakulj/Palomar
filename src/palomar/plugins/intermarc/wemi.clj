@@ -11,9 +11,10 @@
      R4_embodies                               Manifestation -> Expression
 
    So manifestations sharing an `f145_3` collapse to one Expression by id alone
-   (ADR 0008) — lookup-based clustering, no batch state. The Work level (R3,
-   from author + uniform title) and the fuzzy fallback for records without
-   `f145` are a later slice (the spike showed the fallback needs bridging).
+   (ADR 0008) — lookup-based clustering, no batch state. A record without
+   `f145` embodies an Expression of its own, stated (ADR 0070): every
+   Manifestation embodies one; its Work, keyed by the author and the
+   transcribed title, is proposed.
    Commit policy (ADR 0014/0016): claims resting on a determinate identifier
    (the ARK, the `145 $3` link) are `:asserted` (certified); the Work whose
    creator is only a name string stays `:proposed`. The string-key floor
@@ -63,7 +64,8 @@
 
 (defn- wemi-productions
   "WEMI entity and link productions for one INTERMARC record (see ns doc).
-   Manifestation always; Expression + Work when the embedded link is present.
+   Manifestation always; Expression + Work when the embedded link is present;
+   without it, an Expression of the record's own and a proposed Work.
 
    Commit policy (ADR 0014/0016): everything here rests on a determinate
    identifier — the Manifestation is the record itself (ARK), the Expression and
@@ -80,6 +82,20 @@
         m245  (field record :intermarc/f245_a)]
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov miri)]
       m245 (conj (assert-prod manif :lrmoo/R33_has_string m245 prov :asserted))
+      ;; no 145 link: the Manifestation still embodies an Expression, its own
+      ;; (ADR 0070), keyed as the floor projection keys it; the Work, keyed by
+      ;; author and transcribed title, is a guess
+      (and m245 (not x3))
+      (into (let [ekey [:record rid (text/norm m245)]
+                  expr (model/mint-entity-id :lrmoo/F2_Expression ekey)
+                  auth (or (field record :intermarc/f100_3) (field record :intermarc/f100_a))
+                  wkey (when auth [auth (text/norm m245)])
+                  work (when wkey (model/mint-entity-id :lrmoo/F1_Work wkey))]
+              (cond-> [(entity-prod expr :lrmoo/F2_Expression ekey prov)
+                       (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)]
+                work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
+                            (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov)
+                            (assert-prod work :lrmoo/R33_has_string m245 prov)]))))
       x3   (into (let [expr (model/mint-entity-id :lrmoo/F2_Expression x3)
                        ttl  (field record :intermarc/f145_a)
                        a3   (field record :intermarc/f100_3)

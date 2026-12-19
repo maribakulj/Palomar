@@ -40,3 +40,6 @@ eac-cpf\example_eac_cpf.xml	https://raw.githubusercontent.com/SAA-SDT/TS-EAS-sub
 rico\RiC-O_1-1.rdf	https://raw.githubusercontent.com/ICA-EGAD/RiC-O/master/ontology/current-version/RiC-O_1-1.rdf
 intermarc\sru\intermarcXchange\bnf-sru-alexandre-dumas-50.xml	https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&recordSchema=intermarcXchange&maximumRecords=50&query=(bib.author%20all%20%22alexandre%20dumas%22)%20and%20(bib.recordtype%20any%20%22mon%22)
 iiif\manifest_rights.json	authored for Palomar (lot M1, 2026-11-09): not a third-party sample, no upstream source
+dublin-core\hal-oai-dc-one-record.xml	https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&metadataPrefix=oai_dc (one record, oai:HAL:hal-00999999v1; Etalab Licence Ouverte)
+marc21\marcxml\loc_isbd_publishers.xml	https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=1 (one record, 001 4610784; public domain)
+intermarc\sru\intermarcXchange\bib-bnf-1680-author-without-work.xml	https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22a%22%20and%20bib.date%20all%20%221680%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=1 (one record, ark:/12148/cb303004798; Licence Ouverte 2.0)
