@@ -20,9 +20,12 @@
 (defn- grab [re s] (second (re-find re s)))
 (defn- insert-before [s close x] (let [i (str/last-index-of s close)] (if i (str (subs s 0 i) x (subs s i)) s)))
 
-(defn- on-json-lines [f s]
+(defn- on-json-lines
+  "`f` on each JSON document of `s`; a document `f` leaves as it is keeps its
+   text, so an operator that does not apply leaves the output unchanged."
+  [f s]
   (str/join "\n" (for [l (str/split-lines s)]
-                   (if (str/blank? l) l (json/write-str (f (json/read-str l)))))))
+                   (if (str/blank? l) l (let [d (json/read-str l) d' (f d)] (if (= d d') l (json/write-str d')))))))
 
 (def operators
   {:dc
@@ -61,7 +64,12 @@
                                (fn [d] (if-let [a (first (get-in d ["produced_by" "carried_out_by"]))]
                                          (update d "about" (fnil conj []) a) d)))
     :dates-swapped #(swap % "begin_of_the_begin" "end_of_the_end")
-    :name-to-statement #(str/replace-first % "\"identified_by\"" "\"referred_to_by\"")
+    :name-to-statement (partial on-json-lines
+                                (fn [d] (let [names (filter (fn [n] (= "Name" (get n "type"))) (get d "identified_by"))]
+                                          (if (and (= "HumanMadeObject" (get d "type")) (seq names))
+                                            (-> d (update "referred_to_by" (fnil into []) names)
+                                                (update "identified_by" (fn [ns] (vec (remove (set names) ns)))))
+                                            d))))
     :maker-to-influence (partial on-json-lines
                                  (fn [d] (if-let [p (get d "produced_by")]
                                            (assoc d "produced_by" (-> p (assoc "influenced_by" (get p "carried_out_by")) (dissoc "carried_out_by"))) d)))

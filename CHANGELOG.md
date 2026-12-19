@@ -577,6 +577,11 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The Linked Art audit reads what the object is said to be about**
+  (remediation 2026-12-17, D6). The structural audit read `about` and
+  `represents` only on the object's visual items; a maker written as what the
+  object itself is about went unseen (0 of 150 Städel records). It reads
+  them on the object too now.
 - **A MODS alternative title is no title proper** (remediation 2026-12-17,
   D5). The MODS reader took every `titleInfo` but the uniform one as the
   title proper, so an alternative, abbreviated or translated title (about

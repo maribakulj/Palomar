@@ -579,7 +579,8 @@
    labels normalised. Each role is a path of the Linked Art model, not a
    rule of the exporter: the production's actors and techniques (its parts'
    too), the object's materials, types, keeper and owner, and what its visual
-   content represents and is about. Empty for an output with no object."
+   content represents and is about (or the object itself, if the document
+   says so there). Empty for an output with no object."
   [output]
   (let [docs  (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))
         hmo   (some #(when (= "HumanMadeObject" (get % "type")) %) docs)
@@ -591,8 +592,10 @@
                :classified-as  (la-labels (get hmo "classified_as"))
                :custodian      (la-labels (get hmo "current_custodian"))
                :owner          (la-labels (get hmo "current_owner"))
-               :represents     (mapcat #(la-labels (get % "represents")) vis)
-               :about          (mapcat #(la-labels (get % "about")) vis)
+               ;; read on the object too: a statement counts wherever the
+               ;; document makes it
+               :represents     (mapcat #(la-labels (get % "represents")) (cons hmo vis))
+               :about          (mapcat #(la-labels (get % "about")) (cons hmo vis))
                ;; the object's names, and what is said of it
                :name           (keep #(when (= "Name" (get % "type")) (get % "content")) (get hmo "identified_by"))
                :statement      (keep #(get % "content") (get hmo "referred_to_by"))

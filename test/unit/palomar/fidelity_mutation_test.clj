@@ -135,6 +135,9 @@
    :role-duplicated     #(on-object % (fn [d] (update d "classified_as" conj
                                                       {"type" "Type" "_label" "Maes, Nicolaes"})))
    :dates-swapped       #(swap % "begin_of_the_begin" "end_of_the_end")
+   ;; D6: the maker said to be what the object is about, on the object itself
+   :maker-also-about    #(on-object % (fn [d] (update d "about" (fnil conj [])
+                                                      (first (get-in d ["produced_by" "carried_out_by"])))))
    :name-to-statement   #(on-object % (fn [d] (-> d
                                                   (assoc "referred_to_by" (vec (concat (get d "referred_to_by")
                                                                                        (filter (fn [n] (= "Name" (get n "type"))) (get d "identified_by")))))

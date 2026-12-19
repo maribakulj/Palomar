@@ -164,7 +164,9 @@ positif* (l'audit signale ce qui est juste, ou déclare perdu ce qui est
 6. **Lecteur MODS : `titleInfo type="alternative"` lu comme titre propre** ;
    la mutation titre → alternatif passe. *Corrigé en D5.*
 7. **Audit Linked Art aveugle à un agent ajouté en sujet et à un type
-   retiré.**
+   retiré.** *Vérifié en D6 : sur notices bibliographiques, artefact du
+   harnais ; sur LIDO, l'agent en sujet de l'objet est désormais vu, le type
+   retiré l'était déjà.*
 8. **DNB → DC : titre uniforme (240) écrit en `dc:title` sans déclaration**
    (66/2 000).
 9. **Linked Art bibliographique : date de publication jamais « en rôle »
