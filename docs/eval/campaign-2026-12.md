@@ -158,7 +158,9 @@ positif* (l'audit signale ce qui est juste, ou déclare perdu ce qui est
    B5 les annonce à tort.
 5. **Audit DC : une perte sans valeur (« rôle non exprimable ») excuse tout
    agent déplacé** ; la mutation créateur → contributeur passe (règle 3 de
-   l'ADR 0065).
+   l'ADR 0065). *Vérifié en D4 : côté DC, l'opérateur du harnais rendait
+   un XML invalide (faux positif) ; côté MARC21, la perte du rôle
+   co-créateur excusait la 700 supprimée — corrigé dans l'audit.*
 6. **Lecteur MODS : `titleInfo type="alternative"` lu comme titre propre** ;
    la mutation titre → alternatif passe.
 7. **Audit Linked Art aveugle à un agent ajouté en sujet et à un type

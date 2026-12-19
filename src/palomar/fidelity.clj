@@ -123,6 +123,11 @@
   [s]
   (str/replace (str/trim (str s)) #"\s+" " "))
 
+(def ^:private written-aspects
+  "Loss aspects that leave the value written: only its qualifier, granularity
+   or provenance is lost (`diagnostics/loss-aspects`)."
+  #{:qualifier :granularity :provenance})
+
 (defn- reported?
   "The loss in `losses` (truthy) that accounts for a value: one that names `predicate` for `subject` or for the record
    — or, for a qualifier coord, names a field it qualifies (a dropped title takes
@@ -136,11 +141,18 @@
    lifts it to (`export-coverage/native-targets`), but only by a loss naming
    that very value (trimmed): a value-less loss on a canonical field (a
    collapse, a role not carried) says nothing of which native was written
-   (M1 review)."
+   (M1 review).
+
+   A loss that touched only a value's qualifier, granularity or provenance
+   (`diagnostics/loss-aspect`: a role not carried, fields collapsed) says the
+   value itself is written: it accounts for no absent value of the field it
+   qualifies, only for a qualifier coord's own value (a note kind dropped)."
   [losses rid {:keys [subject predicate value field whole]}]
   (let [own    (into #{predicate} (cov/coord-bases predicate))
-        lifted (let [l (get cov/native-targets predicate)] (into (set l) (mapcat cov/coord-bases l)))]
+        lifted (let [l (get cov/native-targets predicate)] (into (set l) (mapcat cov/coord-bases l)))
+        coord? (contains? cov/coord-bases predicate)]
     (some #(when (and (or (= subject (:subject %)) (= rid (:subject %)))
+                      (or coord? (not (written-aspects (dx/loss-aspect %))))
                       (let [{fs :loss/fields v :loss/value} (:detail %)
                             sf (dx/loss-source-field %)]
                         (or (and (contains? own sf)

@@ -577,6 +577,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A lost role no longer excuses a lost name** (remediation 2026-12-17,
+  D4). MARC21 writes co-creators as 700 added entries and declares their
+  creator role lost; the audit took that loss, which names the person, as
+  accounting for the name itself, so an exporter that dropped a 700 passed
+  (27 of 150 HAL records). A loss on a value's qualifier, granularity or
+  provenance now accounts only for a qualifier's own value, never for the
+  absence of the value it qualifies.
 - **The audit sees the title and the date an RDF view writes** (remediation
   2026-12-17, D3). The floor's title is written on the record's Work,
   Expression and Manifestation appellations, its date on its publication's

@@ -27,8 +27,8 @@
 (def operators
   {:dc
    {:creator-also-subject #(if-let [c (grab #"<dc:creator>([^<]+)</dc:creator>" %)]
-                              (insert-before % "</metadata>" (str "<dc:subject>" c "</dc:subject>")) %)
-    :creator-to-contributor #(str/replace-first % "dc:creator>" "dc:contributor>")
+                             (insert-before % "</metadata>" (str "<dc:subject>" c "</dc:subject>")) %)
+    :creator-to-contributor #(str/replace-first % #"<dc:creator>([^<]*)</dc:creator>" "<dc:contributor>$1</dc:contributor>")
     :contributor-to-creator #(str/replace % "dc:contributor>" "dc:creator>")
     :title-to-description #(str/replace % "dc:title" "dc:description")
     :date-to-coverage #(str/replace % "dc:date" "dc:coverage")

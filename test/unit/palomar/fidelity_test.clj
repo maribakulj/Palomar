@@ -459,3 +459,19 @@
             lost (set (map :predicate (:core-lost a)))]
         (is (not (contains? lost :canon/title)) (str to))
         (is (not (contains? lost :canon/date)) (str to))))))
+
+(deftest a-loss-of-role-does-not-account-for-a-dropped-name
+  (testing "D4: MARC21 writes a real HAL record's co-creators as 700 added
+            entries and declares their creator role lost (a qualifier loss).
+            That loss says the name is written: an exporter that drops one
+            700 is flagged, the name unaccounted, not excused by it"
+    (let [src  "test/fixtures/documentary/dublin-core/hal-oai-dc-one-record.xml"
+          run  #(fidelity/audit {:from :oai :to :marc21 :source (slurp src) :opts {:metadata-prefix "oai_dc"}
+                                 :export {:with-proposals? false}})
+          real (var-get #'convert/exporters)
+          drop-700 #(str/replace-first % #"<datafield tag=\"700\"[^\n]*?</datafield>" "")]
+      (is (= :faithful (fidelity/verdict (run))))
+      (with-redefs [convert/exporters (update-in real [:marc21 :render] (fn [r] (comp drop-700 r)))]
+        (let [a (run)]
+          (is (= :flagged (fidelity/verdict a)))
+          (is (some #(= "Tilmant, Pascal" (:value %)) (:unaccounted a)) (pr-str (:unaccounted a))))))))
