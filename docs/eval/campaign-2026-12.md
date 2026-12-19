@@ -172,7 +172,10 @@ positif* (l'audit signale ce qui est juste, ou déclare perdu ce qui est
    l'audit, levé par D1.*
 9. **Linked Art bibliographique : date de publication jamais « en rôle »
    pour l'oracle** — défaut de l'exporteur ou de l'oracle, à trancher par la
-   fixture.
+   fixture. *Tranché en D8 : l'oracle ne lisait pas `used_for`
+   (activité de publication), où le modèle Linked Art place la date ;
+   corrigé, 99,8 % en rôle. Le `timespan` n'a que son libellé, sans
+   bornes `begin_of_the_begin`/`end_of_the_end`.*
 
 Observé après D1–D2, hors liste faute de place : le `$b` d'un 264 de
 distribution (deuxième indicateur 2), que la lecture ne relève pas comme

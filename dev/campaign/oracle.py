@@ -229,6 +229,17 @@ def la_out(path):
                 for n in ts.get("identified_by", []):
                     if year(n.get("content")):
                         roles["date"].add(year(n.get("content")))
+        # a text's publication is an activity it is used for, classified as
+        # publishing (Linked Art's bibliographic model), not its creation
+        for act in d.get("used_for", []):
+            if any(c.get("id") == "http://vocab.getty.edu/aat/300054686" for c in act.get("classified_as", [])):
+                ts = act.get("timespan") or {}
+                for k in ("begin_of_the_begin", "end_of_the_end"):
+                    if year(ts.get(k)):
+                        roles["date"].add(year(ts.get(k)))
+                for n in ts.get("identified_by", []):
+                    if year(n.get("content")):
+                        roles["date"].add(year(n.get("content")))
         for a in d.get("about", []) + d.get("represents", []):
             roles["subject"].add(norm(a.get("_label", "")))
     return allv, roles
