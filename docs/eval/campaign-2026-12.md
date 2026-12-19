@@ -8,12 +8,11 @@ la phase D. Les outils sont dans `dev/campaign/` (README) ; les données
 moissonnées et les sorties restent dans `target/` (non versionné), chaque
 corpus avec son `manifest.json` (licence, URL, empreintes).
 
-**État du rapport.** Trois corpus sont mesurés en entier (loc-marc21,
-dnb-marc21, hal-dc, 2 000 notices chacun). La campagne de base des huit autres
-a été interrompue par un recyclage du conteneur le 17 décembre et relancée le
-18, plafonnée à 300 notices pour LIDO (environ 6 s par notice pour les treize
-cibles et l'audit). Les sections marquées *en cours* seront complétées à leur
-arrivée ; la liste D peut gagner un défaut LIDO ou IIIF, dans la limite de dix.
+**État du rapport.** Complet. Les sections 2 à 7 donnent l'état d'avant et
+les constats qui ont formé la phase D ; la section 8 (item E1) rejoue toute la
+campagne sur l'état final, sur les onze corpus (2 000 notices, 300 pour LIDO,
+1 500 pour loc-mods, 224 manifestes IIIF), et met chaque chiffre en regard de
+celui d'avant, mesuré avec les mêmes outils.
 
 ## 1. Corpus
 
@@ -191,3 +190,115 @@ plan exclut d'en ajouter) : **les sujets**. Aucun `:canon/subject` n'existe ;
 ils sont perdus, déclarés, vers toutes les cibles (0 % en rôle partout, sauf
 18 % en N-Triples depuis MARC21). C'est le plus gros manque d'interopérabilité
 mesuré ; il demande une décision séparée.
+
+## 8. Avant / après (E1)
+
+La campagne est rejouée sur l'état final (`cee76e7`, D1–D10 faits) et
+comparée à la base `41ca536`. Pour que les deux colonnes mesurent la même
+chose, l'oracle actuel (corrigé en D8) est repassé sur les sorties d'avant, et
+les mutations d'avant sont rejouées avec les opérateurs corrigés en D4 et D6
+dans le worktree figé : un opérateur qui ne s'applique pas ne compte plus,
+ce qui retire les 102 à 150 « mutations » Linked Art d'avant sur les notices
+bibliographiques, qui ne changeaient rien à la sortie.
+
+**Robustesse et coût.** 14 624 notices, treize cibles chacune : aucune
+erreur d'export, avant comme après. Les seules erreurs d'import sont IIIF
+(185 sur 224, inchangées) : 176 manifestes Bodleian en Présentation 2
+(`@id`), que le lecteur, qui ne lit que la Présentation 3, refuse par un
+message explicite, et 9 pages 404 en HTML que le moissonneur a enregistrées
+comme manifestes. Le coût ne bouge pas : environ 5,5 s par notice LIDO pour
+toutes les cibles, 2 ms d'audit par notice MARC21 en Linked Art.
+
+**Verdicts.** Notices signalées, toutes cibles d'un corpus confondues :
+
+| Corpus | Avant | Après | Ce qui a changé |
+|---|---:|---:|---|
+| loc-marc21 | 695 | 18 | Linked Art 677 → 0 (éditeur ISBD, faux positif, D2) ; restent 6 par cible DC, MARC21, MODS |
+| dnb-marc21 | 66 | 0 | titre uniforme égal au titre, faux positif (D1, D7) |
+| hal-dc | 4 000 | 0 | relation de même valeur qu'un identifiant, faux positif (D1) |
+| bnf-unimarc-bib | 96 | 96 | DC 96 → 0 (titre uniforme, D1) ; MARC21 0 → 96, voir plus bas |
+| bnf-intermarc-bib, bnf-intermarc-aut | 12 | 12 | inchangé (4 autorités par cible DC, MARC21, MODS) |
+| loc-mods | 2 | 0 | |
+| iiif-manifests | 7 | 6 | DC 6 → 1 ; MARC21 0 → 4, voir plus bas |
+| LIDO (3 corpus) | 0 | 0 | |
+| **Total** | **4 878** | **132** | |
+
+**Rétention des cibles RDF** (N-Triples ; Turtle, JSON-LD, TriG, N-Quads et
+CRM suivent) : loc-marc21 0,071 → 0,122 ; dnb-marc21 0,043 → 0,078 ; hal-dc
+0,066 → 0,089 ; bnf-intermarc-bib 0,072 → 0,149 ; bnf-unimarc-bib 0,063 →
+0,105 ; loc-mods 0,119 → 0,162 ; LIDO + 0,004 à 0,008. Les cibles de
+re-import bougent peu (DC, MARC21 et MODS à ± 0,002), sauf loc-mods → DC,
+MARC21 et MODS (0,973 → 0,956, 0,992 → 0,975) : D5 lit désormais un
+`titleInfo` typé comme titre variant, que ces exports déclarent perdu au lieu
+de l'écrire comme titre propre.
+
+**Oracle indépendant**, part en rôle, avant → après (les cellules non citées
+ne bougent pas) :
+
+| Corpus → cible | Créateur | Date | Sujets |
+|---|---|---|---|
+| loc-marc21 → N-Triples | **0,0 % → 98,2 %** | 99,8 % | 18,0 % → 20,5 % |
+| dnb-marc21 → N-Triples | **0,0 % → 67,7 %** | 100 % | 1,4 % |
+| bnf-intermarc-bib → N-Triples | **0,0 % → 84,5 %** | 100 % | 8,6 % |
+| bnf-unimarc-bib → N-Triples | **0,0 % → 98,7 %** | 100 % | 4,5 % |
+| hal-dc → N-Triples | 0,0 % → 0,0 % | 7,9 % | 0 % |
+| Städel → DC / Linked Art / N-Triples | 94,7 % → 95,2 % | + 3,4 à 4,6 points | — |
+| loc-marc21, dnb-marc21 → Linked Art | 100 % | 99,8 %, 100 % (D8 : la date était déjà là, l'oracle ne la lisait pas) | 0 % |
+
+Les deux écarts au-dessous de 98 % ont leur cause établie. À la DNB, près
+de la moitié des notices à auteur nomment un traducteur codé (`$4 trl`, 978
+sur 2 000) : leur auteur a créé l'Œuvre, que la notice ne fait que proposer,
+et sa création reste donc proposée, hors de la sortie par défaut (ADR 0070).
+En INTERMARC, 84,5 % dépasse les 81,6 % des cibles de re-import, où l'oracle
+ne retrouve pas le créateur de 18 % des notices ; l'écart n'est pas analysé
+plus avant. HAL reste à 0 % : la règle de création ne s'applique qu'à
+la famille MARC (ADR 0069, `convert/to-pivots`), et DC, MODS et IIIF n'en ont
+pas.
+
+**Mutations** (sensibilité de l'audit, 150 notices par corpus) : altérations
+signalées sur altérations appliquées.
+
+| Corpus | DC | MARC21 | MODS | Linked Art | N-Triples |
+|---|---|---|---|---|---|
+| loc-marc21 | 378/635 → **635/635** | 364/680 → **679/680** | 413/696 → **696/696** | — | 391/407 → 465/481 |
+| dnb-marc21 | 412/804 → **876/876** | 416/877 → **877/877** | 450/750 → **750/750** | — | 453/453 → 598/598 |
+| hal-dc | 450/899 → **899/899** | 0/0 → 900/900 | 0/0 → 750/750 | — | 450/450 |
+| bnf-intermarc-bib | 355/473 → **473/473** | 296/473 → **473/473** | 244/473 → **473/473** | — | 147/147 → 408/408 |
+| bnf-unimarc-bib | 352/649 → **649/649** | 277/660 → **660/660** | 343/626 → **626/626** | — | 425/428 → 461/469 |
+| bnf-intermarc-aut | 131/393 → **393/393** | 0/393 → **393/393** | 262/393 → **393/393** | — | — |
+| loc-mods | 433/707 → 567/707 | 348/759 → 485/759 | 420/707 → **707/707** | — | 437/437 |
+| staedel-lido | 440/722 → **722/722** | — | — | 296/740 → 645/740 | 3/152 |
+| museum-digital-lido | 302/602 → **602/602** | — | — | 300/602 → 601/602 | 299/299 |
+| ycba-lido | 450/750 → **750/750** | — | — | 288/750 → 469/750 | 234/300 |
+| iiif-manifests | 33/33 → 38/38 | 39/39 → 35/35 | 0/39 → 39/39 | — | 78/78 |
+| **Total** | | | | | **11 417/19 507 (58,5 %) → 20 720/21 751 (95,3 %)** |
+
+Une ligne passe de 0/0 à n/n quand l'audit d'avant signalait déjà la sortie
+honnête (HAL → MARC21 et MODS, faux positif D1) : aucune mutation n'avait
+de notice fidèle où s'appliquer.
+
+**Ce qui reste manqué ou signalé, consigné comme limite connue** (la phase D
+a ses dix corrections ; règle 9 du plan) :
+
+- *loc-mods → DC et MARC21* : créateur → contributeur (0/137), entrée
+  principale ↔ secondaire (0/137 chaque sens), et 3 suppressions d'un créateur DC sur 137 ; cause
+  non analysée.
+- *Linked Art (LIDO)* : dates inversées (Städel 58/149, YCBA 33/150) quand
+  le début et la fin tombent la même année ; `name-to-statement` sur YCBA
+  (0/150) ; agent changé en influence (Städel 146/150, YCBA 139/150).
+  Causes YCBA non analysées.
+- *N-Triples* : acteurs de deux P14 échangés (loc 75/91, UNIMARC 36/44) ;
+  appellations
+  échangées sur LIDO (Städel 2/150, YCBA 89/150).
+- *bnf-unimarc-bib → MARC21* : 96 notices signalées après, aucune avant. Un
+  même agent est principal (700 `$4` 350) et secondaire (702 `$4` 440) ;
+  l'exporteur écrit sa 700 avec `$e contributor`, rôle générique que la
+  source ne donne pas, et l'audit de B, qui compare désormais les rôles, le
+  relit comme inventé. La sortie est la même avant et après : c'est l'audit
+  qui voit maintenant ce terme, que la source ne donne pas (elle dit
+  illustrateur).
+- *iiif-manifests → MARC21* : 4 manifestes sur 39, un `540 $3` « digital
+  reproduction » relu comme inventé ; cause non analysée.
+- *Hors D* : la création n'est écrite que pour la famille MARC (DC, MODS,
+  IIIF : créateur à 0 % en RDF) ; IIIF Présentation 2 n'est pas lu ; les
+  sujets restent hors périmètre (§7).

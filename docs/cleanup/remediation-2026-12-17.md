@@ -94,7 +94,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
-| E1 | Campagne rejouée sur l'état final | Rapport de campagne : colonnes « avant » et « après » | ⬜ | |
+| E1 | Campagne rejouée sur l'état final | Rapport de campagne : colonnes « avant » et « après » | ✅ | §8 du rapport : 11 corpus, 14 624 notices × 13 cibles, 0 erreur d'export ; notices signalées 4 878 → 132 ; mutations vues 58,5 % → 95,3 % ; créateur en rôle en N-Triples 0 % → 67,7–98,7 % (MARC21, INTERMARC, UNIMARC), toujours 0 % depuis DC. Restes consignés comme limites |
 | E2 | `guarantees.md`, `CHANGELOG.md`, README (statut) | À jour, chaque garantie reliée à ses tests | ⬜ | |
 | E✓ | Porte finale et rapport | Suite complète verte ; rapport final ci-dessous | ⬜ | |
 
