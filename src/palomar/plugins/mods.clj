@@ -22,7 +22,7 @@
 
    | MODS (direct child path)        | canonical            |
    |---------------------------------|----------------------|
-   | `titleInfo/title` (+ nonSort)   | `:canon/title`       |
+   | `titleInfo/title` (+ nonSort), untyped | `:canon/title` |
    | `titleInfo[@type=uniform]/title`| `:canon/uniform-title` |
    | `name` (joined nameParts)       | `:canon/agent` (no role: `role/roleTerm` not read yet) |
    | `originInfo/publisher`          | `:canon/agent`, `:canon/role :publisher` |
@@ -32,8 +32,10 @@
    | `location/url`                  | `:canon/digital-object` |
    | `accessCondition` (use and reproduction, or untyped): its text, its `xlink:href` | `:canon/rights` (`displayLabel=\"digital reproduction\"`: `:canon/rights-scope :digital-surrogate`) |
 
-   `titleInfo/subTitle` is captured as native `:mods/subtitle` but not mapped (it
-   surfaces as loss downstream). Every rule trims.
+   `titleInfo/subTitle` is captured as native `:mods/subtitle`, and the title
+   of a `titleInfo` of another type (`alternative`, `abbreviated`,
+   `translated`) as native `:mods/variant-title`; neither is mapped (they
+   surface as loss downstream). Every rule trims.
 
    ## Loss (no silent drop)
 
@@ -93,6 +95,14 @@
   [title-info]
   (= "uniform" (get-in title-info [:attrs :type])))
 
+(defn- variant-title-info?
+  "True for a `titleInfo` of another `@type` — `alternative`, `abbreviated`,
+   `translated` (MARC 246, 210, 242): a title the resource is also known by,
+   not its title proper."
+  [title-info]
+  (let [t (get-in title-info [:attrs :type])]
+    (and (some? t) (not= "uniform" t))))
+
 ;; ---------------------------------------------------------------------------
 ;; Extraction to native :mods/* assertions
 ;; ---------------------------------------------------------------------------
@@ -147,9 +157,9 @@
 
 (defn- record-assertions [rid mods]
   (concat
-   ;; the transcribed title proper — every titleInfo EXCEPT the uniform one
+   ;; the transcribed title proper — the untyped titleInfo
    (for [[i ti] (indexed-children mods "titleInfo")
-         :when (not (uniform-title-info? ti))
+         :when (nil? (get-in ti [:attrs :type]))
          [j t]  (indexed-children ti "title")
          :let [v (title-string ti t)] :when v]
      (assertion rid "title" v (str (step "titleInfo" i) "/" (step "title" j))))
@@ -159,6 +169,12 @@
          [j t]  (indexed-children ti "title")
          :let [v (title-string ti t)] :when v]
      (assertion rid "uniform-title" v (str (step "titleInfo" i) "/" (step "title" j))))
+   ;; a title it is also known by: kept natively, the floor has no home for it
+   (for [[i ti] (indexed-children mods "titleInfo")
+         :when (variant-title-info? ti)
+         [j t]  (indexed-children ti "title")
+         :let [v (title-string ti t)] :when v]
+     (assertion rid "variant-title" v (str (step "titleInfo" i) "/" (step "title" j))))
    (for [[i ti] (indexed-children mods "titleInfo")
          [j st] (indexed-children ti "subTitle")
          :let [v (text-of st)] :when v]

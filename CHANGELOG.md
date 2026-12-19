@@ -577,6 +577,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A MODS alternative title is no title proper** (remediation 2026-12-17,
+  D5). The MODS reader took every `titleInfo` but the uniform one as the
+  title proper, so an alternative, abbreviated or translated title (about
+  530 in 2 000 Library of Congress records) became a second `:canon/title`,
+  and an exporter that wrote the title as an alternative one passed the
+  audit. Only the untyped `titleInfo` is the title proper now; the others
+  are kept as native `:mods/variant-title`, which the floor does not lift.
 - **A lost role no longer excuses a lost name** (remediation 2026-12-17,
   D4). MARC21 writes co-creators as 700 added entries and declares their
   creator role lost; the audit took that loss, which names the person, as

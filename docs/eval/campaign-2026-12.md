@@ -162,7 +162,7 @@ positif* (l'audit signale ce qui est juste, ou déclare perdu ce qui est
    un XML invalide (faux positif) ; côté MARC21, la perte du rôle
    co-créateur excusait la 700 supprimée — corrigé dans l'audit.*
 6. **Lecteur MODS : `titleInfo type="alternative"` lu comme titre propre** ;
-   la mutation titre → alternatif passe.
+   la mutation titre → alternatif passe. *Corrigé en D5.*
 7. **Audit Linked Art aveugle à un agent ajouté en sujet et à un type
    retiré.**
 8. **DNB → DC : titre uniforme (240) écrit en `dc:title` sans déclaration**

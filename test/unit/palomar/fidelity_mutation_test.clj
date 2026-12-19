@@ -93,7 +93,8 @@
    :swap-roles     #(str/replace-first % #"<name><namePart>([^<]*)</namePart></name>"
                                        "<subject><name><namePart>$1</namePart></name></subject>")
    :invented-value #(str/replace-first % "</mods>" "<name><namePart>Invented, Person</namePart></name></mods>")
-   :role-duplicated #(str/replace-first % "</mods>" "<subject><name><namePart>Hugo, Victor</namePart></name></subject></mods>")})
+   :role-duplicated #(str/replace-first % "</mods>" "<subject><name><namePart>Hugo, Victor</namePart></name></subject></mods>")
+   :title-to-alternative #(str/replace-first % "<titleInfo>" "<titleInfo type=\"alternative\">")})
 
 (def ^:private marc-mutations
   {:drop-value     #(str/replace-first % #"<datafield tag=\"500\"[^\n]*</datafield>" "")

@@ -132,3 +132,20 @@
         (let [re (normalize-xml xml)]
           (is (= #{"Fables choisies"} (literals re :canon/title)))      ; transcribed stays transcribed
           (is (= #{"Fables"} (literals re :canon/uniform-title))))))))   ; uniform stays uniform, not a 2nd title
+
+(deftest a-typed-titleinfo-is-no-title-proper
+  (testing "D5: an alternative, abbreviated or translated title (MODS
+            titleInfo @type, MARC 246, 210, 242) is not the title proper:
+            only the untyped titleInfo maps to :canon/title; the others are
+            kept as native :mods/variant-title, which the floor does not lift"
+    (let [xml   (str "<mods xmlns=\"http://www.loc.gov/mods/v3\">"
+                     "<titleInfo><nonSort>The</nonSort><title>Annual report</title></titleInfo>"
+                     "<titleInfo type=\"alternative\"><title>Report of the year</title></titleInfo>"
+                     "<titleInfo type=\"abbreviated\"><title>Annu. rep.</title></titleInfo>"
+                     "<titleInfo type=\"translated\" lang=\"fre\"><title>Rapport annuel</title></titleInfo>"
+                     "</mods>")
+          {:keys [records]} (mods/importer {:record-id :mods/x} xml)
+          canon (normalize-xml xml)]
+      (is (= #{"The Annual report"} (literals canon :canon/title)))
+      (is (= #{"Report of the year" "Annu. rep." "Rapport annuel"}
+             (literals (first records) :mods/variant-title))))))
