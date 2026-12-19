@@ -435,7 +435,19 @@
         (let [a (fidelity/audit {:from :oai :to to :source (slurp src) :opts {:metadata-prefix "oai_dc"}
                                  :export {:with-proposals? false}})]
           (is (empty? (get-in a [:roles :unaccounted])) (str to " " (pr-str (get-in a [:roles :unaccounted]))))
-          (is (= :faithful (fidelity/verdict a)) (str to)))))))
+          (is (= :faithful (fidelity/verdict a)) (str to))))))
+  (testing "D7: a DNB record whose uniform title (240) is its title proper
+            (245); Dublin Core writes the title and declares the uniform title
+            lost. The dc:title is the title's, not a misplaced uniform title"
+    (let [marc (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000nam a2200000 c 4500</leader>"
+                    "<controlfield tag=\"001\">1421366363</controlfield>"
+                    "<datafield tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Foster, M. H.</subfield></datafield>"
+                    "<datafield tag=\"240\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Band of Others</subfield></datafield>"
+                    "<datafield tag=\"245\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Band of Others</subfield></datafield>"
+                    "</record>")
+          a    (fidelity/audit {:from :marc21 :to :dc :source marc :export {:with-proposals? false}})]
+      (is (empty? (get-in a [:roles :unaccounted])) (pr-str (get-in a [:roles :unaccounted])))
+      (is (= :faithful (fidelity/verdict a))))))
 
 (deftest a-value-written-without-its-isbd-punctuation-is-present
   (testing "D2: a real Library of Congress record (SRU, public domain) names two

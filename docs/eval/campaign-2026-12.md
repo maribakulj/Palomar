@@ -168,7 +168,8 @@ positif* (l'audit signale ce qui est juste, ou déclare perdu ce qui est
    harnais ; sur LIDO, l'agent en sujet de l'objet est désormais vu, le type
    retiré l'était déjà.*
 8. **DNB → DC : titre uniforme (240) écrit en `dc:title` sans déclaration**
-   (66/2 000).
+   (66/2 000). *Vérifié en D7 : le 240 vaut le 245 ; faux positif de
+   l'audit, levé par D1.*
 9. **Linked Art bibliographique : date de publication jamais « en rôle »
    pour l'oracle** — défaut de l'exporteur ou de l'oracle, à trancher par la
    fixture.
