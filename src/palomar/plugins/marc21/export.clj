@@ -14,7 +14,7 @@
      the floor's MARC coverage gap, measured per field against the retained
      natives — the MARC analogue of the Dublin Core spoke's report-at-ingest loss.
    - **export edge, `:under-specified`** — the many-to-one collapses the floor
-     imposed (5 agent fields → one `:canon/agent`; 010/020/022/035 → one
+     imposed (5 agent fields → one `:canon/agent`; 010/020/022/024/035 → one
      `:canon/identifier`; …): the original MARC tag is not recoverable.
 
    Agents follow their `:canon/role`: the first creator is the 100 main entry,
@@ -48,7 +48,7 @@
    [:canon/uniform-title  "240" "a"]
    [:canon/agent          "700" "a"]    ; per :canon/role, see `agent-fields`
    [:canon/date           "260" "c"]    ; 264 also -> date
-   [:canon/identifier     "010" "a"]    ; 020/022/035 also -> identifier
+   [:canon/identifier     "024" "a"]    ; 010/020/022/024/035 -> identifier; 024 8_ types none
    [:canon/digital-object "856" "u"]
    [:canon/note           "500" "a"]    ; per :canon/note-kind, see `note-fields`
    [:canon/rights         "540" "a"]])  ; a URI in $u, see `rights-fields`
@@ -128,8 +128,16 @@
       (str/replace "<" "&lt;")
       (str/replace ">" "&gt;")))
 
+(def ^:private indicators
+  "The indicators a field states whatever the record: an identifier's tag is
+   not on the floor, so 024 says `8`, a standard number or code of unspecified
+   type, rather than name a type (010 an LCCN, 020 an ISBN) it may not have.
+   Any other field: blank, undefined."
+  {"024" ["8" " "]})
+
 (defn- datafield-line [tag subfields]
-  (str "  <datafield tag=\"" tag "\" ind1=\" \" ind2=\" \">"
+  (str "  <datafield tag=\"" tag "\" ind1=\"" (get-in indicators [tag 0] " ")
+       "\" ind2=\"" (get-in indicators [tag 1] " ") "\">"
        (apply str (for [[code value] subfields]
                     (str "<subfield code=\"" code "\">" (xml-escape value) "</subfield>")))
        "</datafield>"))
@@ -155,8 +163,9 @@
   "Render `record`'s canonical content as a MARC21slim `<record>` document, or
    `nil` if it carries nothing exportable. `001` comes from `:source` (the
    original control number) for an id-stable round-trip. The floor carries no
-   indicators, so every datafield has blank indicators (`ind1`/`ind2` \" \"),
-   which MARC reads as undefined, not as a stated value."
+   indicators, so a datafield has blank indicators (`ind1`/`ind2` \" \"),
+   which MARC reads as undefined, not as a stated value, unless its tag says
+   one whatever the record (`indicators`)."
   [record]
   (let [ctrl  (record-id/source-identifier record)
         lines (cond-> []

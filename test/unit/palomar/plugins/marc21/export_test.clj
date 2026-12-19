@@ -48,7 +48,10 @@
       (is (str/includes? out "Charles, Ray,"))
       (is (str/includes? out "tag=\"260\""))
       (is (str/includes? out "[1957?]"))
-      (is (str/includes? out "tag=\"010\""))
+      ;; the identifier's MARC tag is not on the floor: 024 8_, a standard
+      ;; number of unspecified type, never an LCCN (010) it may not be
+      (is (str/includes? out "<datafield tag=\"024\" ind1=\"8\" ind2=\" \"><subfield code=\"a\">91758335</subfield>"))
+      (is (not (str/includes? out "tag=\"010\"")))
       (testing "the 3 notes come back to their own fields (500/505/511), by :canon/note-kind"
         (is (= 1 (count (re-seq #"tag=\"500\"" out))))
         (is (= 1 (count (re-seq #"tag=\"505\"" out))))
@@ -183,3 +186,19 @@
       (is (nil? (scope-of "Free to use.")))
       (is (str/includes? out "<subfield code=\"3\">digital reproduction</subfield><subfield code=\"u\">http://creativecommons.org/licenses/by/4.0/</subfield>"))
       (is (= out (mex/->marcxml (->canonical out nil))) "idempotent"))))
+
+(deftest an-identifier-is-written-with-no-type-it-may-not-have
+  (testing "D10: a URL or a DOI (a HAL record's identifiers) is written in 024 with
+            first indicator 8, unspecified type, not in 010 as an LCCN, and reads
+            back as an identifier"
+    (let [xml  (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000nam a2200000 i 4500</leader>"
+                    "<controlfield tag=\"001\">x1</controlfield>"
+                    "<datafield tag=\"024\" ind1=\"7\" ind2=\" \"><subfield code=\"a\">10.1016/j.example.2020.01.001</subfield><subfield code=\"2\">doi</subfield></datafield>"
+                    "<datafield tag=\"245\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Un titre</subfield></datafield>"
+                    "</record>")
+          c1   (->canonical xml nil)
+          out  (mex/->marcxml c1)]
+      (is (= #{"10.1016/j.example.2020.01.001"} (floor-literals c1 :canon/identifier)))
+      (is (str/includes? out "<datafield tag=\"024\" ind1=\"8\" ind2=\" \"><subfield code=\"a\">10.1016/j.example.2020.01.001</subfield>"))
+      (is (not (str/includes? out "tag=\"010\"")))
+      (is (= #{"10.1016/j.example.2020.01.001"} (floor-literals (->canonical out nil) :canon/identifier))))))

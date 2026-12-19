@@ -26,7 +26,7 @@
    | `240 $a`                                | `:canon/uniform-title` |
    | `100/110/111 $a`, `700/710 $a`, `260 $b` | `:canon/agent`      |
    | `260/264 $c`                            | `:canon/date`        |
-   | `010/020/022/035 $a`                    | `:canon/identifier`  |
+   | `010/020/022/024/035 $a`                | `:canon/identifier`  |
    | `856 $u`                                | `:canon/digital-object` |
    | `500/505/511/520 $a`                    | `:canon/note`        |
 
@@ -117,6 +117,8 @@
    {:mapping/id :map/marc21-isbn-020 :mapping/from :marc21/f020_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-issn-022 :mapping/from :marc21/f022_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
+   {:mapping/id :map/marc21-standard-024 :mapping/from :marc21/f024_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-sysnum-035 :mapping/from :marc21/f035_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}

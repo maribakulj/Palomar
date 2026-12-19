@@ -577,6 +577,11 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **MARC21 writes an identifier with no type it may not have** (remediation
+  2026-12-17, D10). The floor keeps an identifier without its MARC tag, and
+  the export wrote every one in 010, an LCCN, a URL or a DOI included. It
+  writes them in 024 with first indicator 8, a standard number or code of
+  unspecified type, and the reader takes 024 `$a` as an identifier.
 - **The Linked Art audit reads what the object is said to be about**
   (remediation 2026-12-17, D6). The structural audit read `about` and
   `represents` only on the object's visual items; a maker written as what the

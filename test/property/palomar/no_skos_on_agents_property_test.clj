@@ -365,7 +365,7 @@
 
 (deftest no-agent-gets-a-skos-mapping-in-any-fixture-or-export
   (testing "the fixtures convert"
-    (is (= 41 (count @fixtures)) (str "fixtures that convert: " (count @fixtures))))
+    (is (= 43 (count @fixtures)) (str "fixtures that convert: " (count @fixtures))))
   (let [claims (atom 0) same-as (atom 0)]
     (doseq [[_ path records] @fixtures]
       (testing (str path ", as converted")

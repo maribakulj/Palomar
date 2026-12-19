@@ -154,7 +154,7 @@
                ["MODS -> DC, dc:creator" :mods :dc mods #"(?s)<dc:creator[^>]*>.*?</dc:creator>"]
                ["MODS -> MARC21, 260/264" :mods :marc21 mods #"(?s)<datafield tag=\"26[04]\".*?</datafield>"]
                ["MARC21 -> MARC21, 700" :marc21 :marc21 marc #"(?s)<datafield tag=\"700\".*?</datafield>"]
-               ["MARC21 -> MARC21, 010" :marc21 :marc21 marc #"(?s)<datafield tag=\"010\".*?</datafield>"]
+               ["MARC21 -> MARC21, 024" :marc21 :marc21 marc #"(?s)<datafield tag=\"024\".*?</datafield>"]
                ["INTERMARC -> MODS, every name" :intermarc :mods im #"(?s)<name\b.*?</name>"]]]
         (testing label (is (caught? from to src re)))))))
 
