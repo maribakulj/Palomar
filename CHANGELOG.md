@@ -18,6 +18,20 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A campaign that measures the fidelity audit on real data** (remediation
+  2026-12-17, A1–A5, E1). `dev/campaign/` harvests eleven open corpora
+  (BnF, Library of Congress, DNB, HAL, Städel, museum-digital, YCBA, IIIF;
+  about 28 000 records, each corpus with its manifest of URLs, licence and
+  digests), converts and audits every record to each target, checks the core
+  elements with an oracle that reads the raw source without Palomar's code
+  (`oracle.py`, lxml and rdflib), and scores the audit by mutating honest
+  outputs (`mutate.clj`, 27 operators on six targets).
+  `docs/eval/campaign-2026-12.md` sets the state before the remediation
+  against the final one, on 14 624 records and thirteen targets: no export
+  error, flagged records 4 878 -> 132, mutations caught 58.5% -> 95.3%, the
+  creator in role in the published N-Triples 0% -> 67.7-98.7% from the MARC
+  family. What is still missed is listed as a known limit.
+
 - **A template and a disagreement guide for an independently annotated
   corpus** (remediation 2026-12, E3). `docs/eval/annotation/`: the protocol
   (two annotators who never built an engine, blind to every engine's

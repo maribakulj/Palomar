@@ -326,6 +326,30 @@ is done, with the full suite green (1 446 tests):
 - **Scale.** One authority claimed for thousands of agents is checked in
   O(k log k) (2 000 agents: 5.6 s before, 0.18 s after).
 
+A **third review** (2026-12-17, [`docs/cleanup/audit-2026-12-17-analysis.md`](./docs/cleanup/audit-2026-12-17-analysis.md))
+asked whether the fidelity audit could be trusted, and its remediation
+([`docs/cleanup/remediation-2026-12-17.md`](./docs/cleanup/remediation-2026-12-17.md))
+answers by measurement on real data. A campaign over eleven open corpora (BnF,
+Library of Congress, DNB, HAL, three museums, IIIF; 14 624 records, thirteen
+targets each) checks every conversion with the audit, with an oracle that
+reads the raw source without Palomar's code, and with mutations of honest
+outputs ([`docs/eval/campaign-2026-12.md`](./docs/eval/campaign-2026-12.md)):
+
+- **The audit sees roles** and judges the output that is published; it
+  reports how much it kept and why the rest was lost, `:inexpressible` or
+  `:unimplemented` (ADR 0068). Mutations caught: 58.5% before, 95.3% after.
+  Records flagged: 4 878 before, nearly all the audit's own false
+  positives; 132 after, listed in the report.
+- **The published RDF names the author** (ADRs 0069 and 0070). A record's
+  Expression is stated and its creators carry out its creation, so the
+  creator is in role in the N-Triples of 98% of Library of Congress, 85% of
+  BnF INTERMARC and 99% of BnF UNIMARC records, against 0% before. A
+  translated text's author stays on a proposed Work (68% at the DNB), and
+  the creation is written for the MARC family only (0% from Dublin Core).
+- **Not addressed**: subjects (no `:canon/subject`; lost, declared, to every
+  target), IIIF Presentation 2, and the audit's remaining blind spots listed
+  in the campaign report.
+
 **What a V1 still waits for** is evidence, not code: the pre-registered
 open-world run of person reconciliation on a large authority extract
 ([`docs/eval/person-reconciliation-open-world.md`](./docs/eval/person-reconciliation-open-world.md)),
