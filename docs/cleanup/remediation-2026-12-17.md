@@ -2,7 +2,7 @@
 
 - **Base** : [`audit-2026-12-17-analysis.md`](./audit-2026-12-17-analysis.md), l'analyse de pertinence de la revue du 17 décembre à la révision `41ca536`.
 - **Branche** : `claude/beautiful-cori-aephlp`
-- **Statut** : en cours.
+- **Statut** : terminé (2026-12-19).
 - **Langue** : ce plan est en français ; code, docstrings, ADR et messages de commit restent en anglais, selon la convention du dépôt.
 
 ## Objectif
@@ -95,9 +95,53 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
 | E1 | Campagne rejouée sur l'état final | Rapport de campagne : colonnes « avant » et « après » | ✅ | `1d06d62` ; §8 du rapport : 11 corpus, 14 624 notices × 13 cibles, 0 erreur d'export ; notices signalées 4 878 → 132 ; mutations vues 58,5 % → 95,3 % ; créateur en rôle en N-Triples 0 % → 67,7–98,7 % (MARC21, INTERMARC, UNIMARC), toujours 0 % depuis DC. Restes consignés comme limites |
-| E2 | `guarantees.md`, `CHANGELOG.md`, README (statut) | À jour, chaque garantie reliée à ses tests | ✅ | Garanties : état du 2026-12-19, compte des fixtures 44 ; CHANGELOG : la campagne (A1–A5, E1) ; README : paragraphe du troisième audit. `guarantees-test` vert |
-| E✓ | Porte finale et rapport | Suite complète verte ; rapport final ci-dessous | ⬜ | |
+| E2 | `guarantees.md`, `CHANGELOG.md`, README (statut) | À jour, chaque garantie reliée à ses tests | ✅ | `f0c9944` ; garanties : état du 2026-12-19, compte des fixtures 44 ; CHANGELOG : la campagne (A1–A5, E1) ; README : paragraphe du troisième audit. `guarantees-test` vert |
+| E✓ | Porte finale et rapport | Suite complète verte ; rapport final ci-dessous | ✅ | 1 456 tests, 33 935 assertions, 0 échec ; clj-kondo 0 erreur, 0 avertissement ; cljfmt propre |
 
 ## Rapport final
 
-*(à rédiger en fin de boucle)*
+Les trois objectifs sont établis par l'exécution, le troisième en partie.
+
+**La rétention réelle est mesurée.** Onze corpus ouverts (≈ 28 000 notices
+moissonnées, 14 624 rejouées sur treize cibles chacune) passent avant et après
+sans une erreur d'export. Les seules erreurs d'import, IIIF, sont des refus
+explicites (Présentation 2) ou des pages 404 du moissonneur. La rétention
+des cibles RDF reste basse mais elle est désormais dite : de 4–12 % à 8–16 %
+selon la source, chaque valeur absente déclarée et classée `:inexpressible`
+ou `:unimplemented` (ADR 0068).
+
+**La sensibilité de l'audit est mesurée.** Sur 150 notices par corpus, les
+mutations signalées passent de 58,5 % à 95,3 % (11 417/19 507 →
+20 720/21 751), avec les mêmes opérateurs des deux côtés ; DC, MARC21 et
+MODS atteignent 100 % sur les corpus MARC, à une mutation près (loc → MARC21,
+679/680). Les notices signalées
+passent de 4 878 à 132 : les 4 878 étaient presque toutes des faux positifs
+de l'audit lui-même (D1, D2, D7), découverts par la campagne et non par la
+suite de tests. Des 132 qui restent, 96 sont un vrai défaut que l'audit voit
+désormais (UNIMARC → MARC21, un rôle générique écrit en `$e`).
+
+**L'auteur n'est plus perdu dans le RDF de la famille MARC.** En rôle dans
+le N-Triples publié : LoC 0 → 98,2 %, BnF UNIMARC 0 → 98,7 %, BnF INTERMARC
+0 → 84,5 %, DNB 0 → 67,7 % (les traductions gardent l'auteur sur une Œuvre
+proposée, choix de l'option B, ADR 0070). Depuis Dublin Core, MODS et IIIF il
+reste à 0 % : la règle de création ne couvre que la famille MARC.
+
+**Ce que le plan n'a pas fait**, par sa règle 9 (dix corrections au plus en
+phase D, toutes prises) et sa règle 10 (aucune fonctionnalité nouvelle) :
+la création pour DC, MODS et IIIF ; les sujets (aucun `:canon/subject`,
+le plus gros manque mesuré) ; IIIF Présentation 2 ; le rôle générique
+UNIMARC → MARC21 ; les angles morts restants de l'audit (créateur ↔
+contributeur en loc-mods, dates d'une même année en Linked Art, acteurs P14
+échangés quand leurs noms se recouvrent, plusieurs opérateurs sur YCBA), tous
+listés au §8 du rapport de campagne avec leurs chiffres. Ce sont les
+candidats d'un cycle suivant ; chacun demande d'abord une décision de
+périmètre, pas un correctif.
+
+**Méthode.** La base est rejouée depuis un worktree figé à `41ca536`,
+l'oracle lit la source brute sans le code de Palomar, et chaque correctif de
+D est arrivé avec un test vu rouge. Deux des dix « défauts » D ont été
+tranchés contre l'outil de mesure (D6 côté bibliographique, D8), et quatre
+contre l'audit (D1, D2, D4 côté DC, D7) : la campagne a corrigé ses propres
+instruments autant que le moteur. Le conteneur a été recyclé plusieurs fois
+pendant la campagne ; la version finale a tourné sur trois workers pendant
+une session active.
