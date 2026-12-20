@@ -146,13 +146,20 @@
 (def ^:private mods "test/fixtures/documentary/mods/loc_mods_book.xml")
 
 (deftest convert-warns-when-zero-records-parsed
-  (testing "wrong --from (MODS fed as marc21) yields 0 records — a loud warning,"
+  (testing "wrong --from (MODS fed as marc21) is no MARC21 document: refused, exit 2"
+    (let [{:keys [exit out err]} (cli/run ["convert" mods "--from" "marc21" "--to" "dc"])]
+      (is (= 2 exit))
+      (is (= "" out))
+      (is (str/includes? err "not a MARC21 document"))))
+  (testing "an empty MARC21 collection yields 0 records — a loud warning,"
     (testing "not a silent exit-0 success that writes nothing"
-      (let [{:keys [exit out err]} (cli/run ["convert" mods "--from" "marc21" "--to" "dc"])]
-        (is (= 0 exit))                                     ; empty parse is legal — warn, don't fail
-        (is (= "" out))                                     ; nothing was produced
-        (is (str/includes? err "0 records parsed"))
-        (is (str/includes? err "--from marc21"))))))        ; actionable: points at the likely cause
+      (let [f (doto (java.io.File/createTempFile "palomar-empty-" ".xml") .deleteOnExit)]
+        (spit f "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"/>")
+        (let [{:keys [exit out err]} (cli/run ["convert" (str f) "--from" "marc21" "--to" "dc"])]
+          (is (= 0 exit))                                   ; empty parse is legal — warn, don't fail
+          (is (= "" out))                                   ; nothing was produced
+          (is (str/includes? err "0 records parsed"))
+          (is (str/includes? err "--from marc21")))))))     ; actionable: points at the likely cause
 
 (deftest convert-fails-cleanly-on-malformed-input
   (testing "garbage input exits 2 with a parse error, never an unhandled crash"
