@@ -591,6 +591,11 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A batch digests its source once** (review of 2026-12-20, B5). Each
+  record of a batch took the SHA-256 of the whole document again, so the
+  import was quadratic in the document's size: 2 079 MARC21 records (3.1 MB)
+  took 19.5 s to import, 1.3 s now. The digest is taken once and named by
+  every record.
 - **A curated record missing from its re-import reports its decisions**
   (review of 2026-12-20, B4). `carry-records` carried the decisions of each
   re-imported record and dropped, without a word, those of a curated record

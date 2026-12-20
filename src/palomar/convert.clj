@@ -256,9 +256,6 @@
       (assoc-in record [:provenance :source :sha256] sha)
       record)))
 
-(defn- with-source-digest [record source]
-  (with-digest record (when (string? source) (model/sha256-hex source 64))))
-
 (defn source-digest
   "The SHA-256 a batch conversion gives the document at `path` (the digest
    of its text's UTF-8 bytes, as `slurp` reads it), read in constant memory:
@@ -272,11 +269,13 @@
     (.formatHex (java.util.HexFormat/of) (.digest md))))
 
 (defn- pivot-imported
-  "Normalise and project the `records` spoke `from` imported from `source`."
+  "Normalise and project the `records` spoke `from` imported from `source`,
+   each naming the document by its digest, taken once for the batch."
   [from source records]
   (let [to-pivot (to-pivots from)
-        compiled (compiled-mappings from)]
-    (mapv #(to-pivot (:record (runtime/run-phase (with-source-digest % source) compiled :normalize)))
+        compiled (compiled-mappings from)
+        sha      (when (and (string? source) (seq records)) (model/sha256-hex source 64))]
+    (mapv #(to-pivot (:record (runtime/run-phase (with-digest % sha) compiled :normalize)))
           records)))
 
 (defn- to-wemi*

@@ -5,7 +5,8 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as cv]
-            [palomar.curate :as curate]))
+            [palomar.curate :as curate]
+            [palomar.model :as model]))
 
 (def ^:private fixtures
   {:intermarc    "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-flaubert-madame-bovary-start1-max30.xml"
@@ -146,3 +147,15 @@
     (is (pos? (get-in loss [:by-aspect :class] 0)) "E73 collapse and super-class typing")
     (is (pos? (get-in loss [:by-aspect :relation] 0)) "R3/R4/R7 generalised to P130/P165/P128")
     (is (= (:total loss) (reduce + (vals (:by-aspect loss)))))))
+
+(deftest a-batch-digests-its-source-once
+  ;; the digest of the whole document was taken once per record: a batch of n
+  ;; records hashed the document n times (review of 2026-12-20)
+  (let [src   (slurp "test/fixtures/documentary/marc21/marcxml/loc_classification.xml")
+        real  model/sha256-hex
+        whole (atom 0)]
+    (with-redefs [model/sha256-hex (fn [x n] (when (identical? x src) (swap! whole inc)) (real x n))]
+      (let [{:keys [records]} (cv/to-wemi :marc21 {} src)]
+        (is (< 100 (count records)))
+        (is (= 1 @whole) "the document is digested once")
+        (is (apply = (map #(get-in % [:provenance :source :sha256]) records)) "every record names the same document")))))
