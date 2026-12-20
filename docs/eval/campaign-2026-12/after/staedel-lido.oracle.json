@@ -1,0 +1,77 @@
+{
+ "source": "staedel-lido",
+ "rows": [
+  {
+   "to": "dc",
+   "element": "creator",
+   "n": 310,
+   "found": 283,
+   "unaligned": 10,
+   "in_role": 283
+  },
+  {
+   "to": "dc",
+   "element": "date",
+   "n": 309,
+   "found": 299,
+   "unaligned": 10,
+   "in_role": 299
+  },
+  {
+   "to": "dc",
+   "element": "title",
+   "n": 310,
+   "found": 300,
+   "unaligned": 10,
+   "in_role": 300
+  },
+  {
+   "to": "linked-art",
+   "element": "creator",
+   "n": 310,
+   "found": 294,
+   "unaligned": 10,
+   "in_role": 283
+  },
+  {
+   "to": "linked-art",
+   "element": "date",
+   "n": 309,
+   "found": 299,
+   "unaligned": 10,
+   "in_role": 299
+  },
+  {
+   "to": "linked-art",
+   "element": "title",
+   "n": 310,
+   "found": 300,
+   "unaligned": 10,
+   "in_role": 300
+  },
+  {
+   "to": "ntriples",
+   "element": "creator",
+   "n": 310,
+   "found": 300,
+   "unaligned": 10,
+   "in_role": 283
+  },
+  {
+   "to": "ntriples",
+   "element": "date",
+   "n": 309,
+   "found": 299,
+   "unaligned": 10,
+   "in_role": 299
+  },
+  {
+   "to": "ntriples",
+   "element": "title",
+   "n": 310,
+   "found": 300,
+   "unaligned": 10,
+   "in_role": 300
+  }
+ ]
+}

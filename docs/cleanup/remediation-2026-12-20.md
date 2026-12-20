@@ -5,7 +5,7 @@
   1 676 assertions rejoués par la revue sans échec ; la correction de
   l'invention d'un rôle par réutilisation d'une valeur a été vérifiée.
 - **Branche** : `claude/beautiful-cori-aephlp`
-- **Statut** : en cours.
+- **Statut** : terminé (2026-12-20) ; trois points attendent un arbitrage (rapport final).
 - **Langue** : plan en français ; code, docstrings, ADR et messages de commit
   en anglais.
 
@@ -123,18 +123,65 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 | D2 | Rétention agrégée avec les pertes d'import | `summarise` = présents / (contrôlés + pertes d'import) ; test sur un petit corpus | ✅ | Rétention = présents / (contrôlés + pertes d'import). Contrôle croisé sur la page 1 de HAL (100 notices, 326 pertes d'import) : `run.clj` et `fidelity/audit` donnent la même rétention sur DC (0,931, contre 1,000 par l'ancien calcul), MARC21 (0,709), N-Triples (0,041), Linked Art (0,553) |
 | D3 | Oracle aligné par notice et par entité | Permutation des auteurs de deux notices : 0 % en rôle ; test de l'oracle sur fixtures | ✅ | Alignement notice par notice sur une clé lue dans la source brute (en-tête OAI, 001, lidoRecID), écrite par `run.clj` à côté de chaque sortie ; notice sans sortie : non alignée. `test_oracle.py` : permutation des auteurs de deux notices → 0 % trouvé, 0 % en rôle (l'ancien oracle, par page, donnait 100 %) |
 | D4 | `rdf_out` : rôle réel ou « trouvé » seulement | Sujets et dates mesurés sur leurs prédicats, sinon rapportés comme « trouvés » et pas « en rôle » | ✅ | Sujets RDF : trouvés seulement (la vue n'en écrit pas, pas de score en rôle) ; dates RDF : en rôle sur un E52 seulement (ses littéraux, ses appellations) |
-| D5 | Publication reproductible, populations appariées (décisions 8, 9) | `docs/eval/campaign-2026-12/` : manifestes, agrégats, commande ; comparaison appariée | 🔄 | Outillage prêt : `compare.clj` (audit, oracle, mutations, sur populations appariées), lignes par notice de l'oracle et des mutations. Publication avec E1 |
-| D✓ | Porte de phase D | Suite complète verte ; tests des outils | ⬜ | |
+| D5 | Publication reproductible, populations appariées (décisions 8, 9) | `docs/eval/campaign-2026-12/` : manifestes, agrégats, commande ; comparaison appariée | ✅ | Publié dans `docs/eval/campaign-2026-12/` (`publish.py`) : manifestes des onze corpus, résumés, pages, erreurs, oracle et mutations par état (base, après, après avec propositions), `compare.md` ; README avec populations et commandes. Aucune donnée moissonnée ni ligne par notice. `run.clj` écrit désormais `:seconds` en secondes |
+| D✓ | Porte de phase D | Suite complète verte ; tests des outils | ✅ | Suite complète : 1 481 tests, 34 123 assertions, 0 échec ; `test_oracle.py` 4 tests OK ; lint 0/0 |
 
 ### Phase E — Campagne et rapport
 
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
-| E1 | Campagne exhaustive relancée avec les instruments corrigés | Rapport mis à jour ; limites restantes par corpus (Städel → N-Triples, YCBA → Linked Art…) | 🔄 | Campagne lancée à 80677a5 (après) et 41ca536 (base), quatre travailleurs |
+| E1 | Campagne exhaustive relancée avec les instruments corrigés | Rapport mis à jour ; limites restantes par corpus (Städel → N-Triples, YCBA → Linked Art…) | ✅ | Base 41ca536 et état final, 55 jobs, 14 439 notices × 13 cibles ; rapport §9 (remplace les chiffres du §8). Appariés : 4 878 → 18 notices signalées ; mutations 58,5 % → 94,7 %. Limites par corpus consignées (Städel → N-Triples 3/152, YCBA → Linked Art 469/750, loc-mods, BnF, DNB, HAL, IIIF, sujets) |
+| E1a | Défauts trouvés par la campagne, corrigés avant sa reprise | Reproduits, test rouge puis vert ; jobs « après » relancés sur le code corrigé | ✅ | Ajout au périmètre. `00ce1f4` : l'export MARC21 écrivait `$e contributor` sur une 700 répétant la vedette (96 UNIMARC, 9 LoC signalées). `1781783` (ADR 0072) : C2 ne faisait auteur que `aut`/`cre` — un compositeur, un artiste en vedette ne créait rien, ni une vedette BnF au code non lu (créateur UNIMARC en rôle en N-Triples 98,7 % → 0,3 %) ; un tel code fait désormais un auteur présumé, création proposée ; l'audit C3 lisait le socle seul et signalait 203 notices INTERMARC dont le traducteur en 700 crée à juste titre l'Expression. `3e14a00` : l'oracle lisait la date de vie d'un acteur LIDO comme date de l'objet |
 | E2 | Proposition d'un modèle canonique des sujets et des assertions d'indexation | Document de proposition, options et questions d'arbitrage ; **aucune implémentation** | ✅ | `docs/proposals/subject-indexing-model.md` : état par format, cinq composantes d'une assertion d'indexation, options A (champ qualifié, recommandée), B (E13), C (valeur native) ; huit questions d'arbitrage ; rien d'implémenté |
-| E3 | Garanties, CHANGELOG, README | À jour | ⬜ | |
-| E✓ | Porte finale et rapport | Suite complète verte ; rapport final ci-dessous | ⬜ | |
+| E3 | Garanties, CHANGELOG, README | À jour | ✅ | Garanties et CHANGELOG à chaque lot (B, C, E1a) ; ADR 0071, 0072 et index ; README : revue du 2026-12-20, `ids-map --by-record` ; `dev/campaign/README.md` : publication |
+| E✓ | Porte finale et rapport | Suite complète verte ; rapport final ci-dessous | ✅ | Suite complète verte (1 481 tests, 34 123 assertions) ; lint et format 0/0 ; rapport final ci-dessous |
 
 ## Rapport final
 
-*(à rédiger en fin de plan)*
+**Ce qui est fait.** Les quinze défauts reproduits à `0300f8d` sont corrigés,
+chacun avec un test vu rouge avant la correction, une ligne de
+`docs/guarantees.md` et une entrée du CHANGELOG.
+
+- *Noyau (B1–B6)* : identité MARC21 par 001 + 003 ; une entrée sans notice
+  est refusée, `validate` échoue, l'audit dit `:unchecked` ; la langue et le
+  type d'un littéral RDF font partie de son identité dans l'audit (ce qui a
+  révélé un titre sans langue dans les graphes propositions et historique) ;
+  `carry-records` rapporte les décisions d'une notice absente ; l'empreinte
+  de la source est prise une fois par lot (19,5 s → 1,3 s sur 2 079 notices) ;
+  `--require-provenance` contrôle le graphe des faits de N-Quads et TriG.
+- *Responsabilité (C1–C5, E1a)* : le relateur attesté est gardé au socle
+  (`:canon/relator`), séparé de son interprétation (ADR 0071) ; un traducteur
+  ou un éditeur en vedette ne crée plus l'Œuvre, un traducteur en 700 crée
+  l'Expression ; l'audit signale une création que les relateurs ne justifient
+  pas ; `ids-map --by-record` migre une Expression scindée. La campagne a
+  montré que la lecture de C2 était trop étroite : un compositeur ou un
+  artiste ne créait rien, une vedette BnF au code non lu non plus. ADR 0072 :
+  les relateurs de créateur RDA font un auteur, un code non lu un auteur
+  présumé dont la création est proposée.
+- *Instruments (D1–D5)* : l'audit de la campagne juge la sortie publiée ; la
+  rétention compte les pertes d'import ; l'oracle aligne chaque notice sur sa
+  sortie (une permutation d'auteurs : 0 %) et ne compte plus en rôle les
+  sujets et dates RDF qu'il ne voit pas à leur place ; résultats publiés,
+  populations appariées.
+- *Campagne (E1)* : refaite sur les onze corpus. Appariés : 4 878 → 18
+  notices signalées, mutations 58,5 % → 94,7 %. Rapport, §9.
+- *Sujets (E2)* : proposition à arbitrer, rien d'implémenté.
+
+**Écarts au plan.** Ajouts au périmètre, chacun trouvé par une mesure : C5
+(une valeur qu'une condition de correspondance écarte n'était pas déclarée),
+et les quatre défauts de E1a, dont un de conception (ADR 0072). MODS déclare
+le relateur perdu au lieu de l'écrire (C1) : il ne lit pas `roleTerm`, et
+écrire ce qu'il ne peut relire passerait l'audit sans contrôle.
+
+**Limites consignées** (rapport §9) : Städel → N-Triples (3 mutations sur 152
+signalées : l'audit RDF ne voit pas deux appellations ou deux acteurs
+échangés entre entités) ; YCBA → Linked Art (469 / 750 : nom déplacé en
+déclaration, dates de même année inversées) ; loc-mods → DC et MARC21 (rôles
+MODS non lus) ; BnF (codes de fonction non lus, prénom UNIMARC et 7XX
+INTERMARC absents du socle) ; DNB (l'auteur d'une traduction absent de Linked
+Art) ; création limitée à la famille MARC ; IIIF Présentation 2 ; sujets.
+
+**À arbitrer.** (1) Une table des codes de fonction BnF vérifiée sur la liste
+de la BnF, sans laquelle les estampes et partitions BnF n'ont pas de créateur
+publié. (2) Le modèle des sujets (`docs/proposals/subject-indexing-model.md`,
+option A recommandée). (3) L'auteur d'un texte traduit en Linked Art.

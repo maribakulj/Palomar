@@ -1,0 +1,250 @@
+{
+ "source": "loc-marc21",
+ "format": "marc21",
+ "licence": "Public domain (Library of Congress)",
+ "note": "LC catalogue SRU (lx2.loc.gov/sru/lcdb), marcxml, by keyword",
+ "harvested": "2026-12-17T20:07:11.520617+00:00",
+ "records": 4000,
+ "pages": [
+  {
+   "file": "page-0001.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=1",
+   "records": 100,
+   "sha256": "761aef950d1a479d52ce2eaf4a4b12043e7631b5a5be8dc1729bd0a513c0fc7b"
+  },
+  {
+   "file": "page-0002.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=101",
+   "records": 100,
+   "sha256": "de9fb32348db5342057b80b755fbbaf228d8aeb7f62f2884117cc7ba698b2038"
+  },
+  {
+   "file": "page-0003.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=201",
+   "records": 100,
+   "sha256": "0f1f1f56dd88438274ab179c27e9fa434684974f07a29a8b6b216f0898141535"
+  },
+  {
+   "file": "page-0004.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=301",
+   "records": 100,
+   "sha256": "19c396348f8c83fd20b57d9c84f0e94032095b35d5adb31f58ec38f0d65b217f"
+  },
+  {
+   "file": "page-0005.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=401",
+   "records": 100,
+   "sha256": "f52e805a19d925d2001c389d9fd537da954173deebcee37a4fca6c26159f60d1"
+  },
+  {
+   "file": "page-0006.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=501",
+   "records": 100,
+   "sha256": "b09e74ad10f94363e1ac7112d0ed028a764ccd136d1e931a5d6840da3c8b94f3"
+  },
+  {
+   "file": "page-0007.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=601",
+   "records": 100,
+   "sha256": "2e8ce28645729276138bfa42d9b4e24f02d84d1c8752e8257fadaf54d6be416f"
+  },
+  {
+   "file": "page-0008.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=701",
+   "records": 100,
+   "sha256": "91ab3baa1c320ce0bd5bf7c6adbe401de8fe27cf80a2f0b60323dbf4b7f724f3"
+  },
+  {
+   "file": "page-0009.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=801",
+   "records": 100,
+   "sha256": "f2d8d7a7686b9763d80f6dbc8b2cc1af1157a254f29864641e0ac8334484c36b"
+  },
+  {
+   "file": "page-0010.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=marcxml&maximumRecords=100&startRecord=901",
+   "records": 100,
+   "sha256": "0ecdc5064fa6fea49d2d8f7bf68faeadeb2e1e706bd35d741160dd9cfd4ec1fc"
+  },
+  {
+   "file": "page-0011.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=1",
+   "records": 100,
+   "sha256": "c81e4bf4d79788eab3c44ed377cd6105e64ed8fa91b6338c913af824e875399a"
+  },
+  {
+   "file": "page-0012.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=101",
+   "records": 100,
+   "sha256": "f9a8ad8ba24300eb37a8c690d66851a2bf3488035c978e69f69b46c83141c0f3"
+  },
+  {
+   "file": "page-0013.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=201",
+   "records": 100,
+   "sha256": "5f54670ec4a7bc3c550dd4aaf8e5d3cc610323737ec3878f6dfc9e2f96d3f08a"
+  },
+  {
+   "file": "page-0014.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=301",
+   "records": 100,
+   "sha256": "ee8319e11d986702876ef5731547caa1a036f1b0e7bb0999f33ef0c9c6af40bf"
+  },
+  {
+   "file": "page-0015.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=401",
+   "records": 100,
+   "sha256": "f29986b7ad5662cb4282e94632c2eee188b9af551b96d55dce8e519e93a180c4"
+  },
+  {
+   "file": "page-0016.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=501",
+   "records": 100,
+   "sha256": "ac315ee317552552b3e30cbbcb4b8883d4c7194298aece197d960e33b618d015"
+  },
+  {
+   "file": "page-0017.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=601",
+   "records": 100,
+   "sha256": "c203fb2062a874ab625d762ba158b5d886e1138a142d81d39d14044d03c1977d"
+  },
+  {
+   "file": "page-0018.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=701",
+   "records": 100,
+   "sha256": "943e317055ac7479730a197cba75e2e12875a04d89b2b9e8d31838e89bc9ed09"
+  },
+  {
+   "file": "page-0019.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=801",
+   "records": 100,
+   "sha256": "1190dc0d48ba8dc20a2cb2da29c9ef2d05ac301cc3563e44e1cb743a9fa3e9bd"
+  },
+  {
+   "file": "page-0020.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=poetry&recordSchema=marcxml&maximumRecords=100&startRecord=901",
+   "records": 100,
+   "sha256": "c18e3d8f4f273d74a2457f5e8d3d90e9121361ca3a70dfa96c8a168a8410cec5"
+  },
+  {
+   "file": "page-0021.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=1",
+   "records": 100,
+   "sha256": "350fc20286ec16bc5d41533d81edea4e3f89b7a129b5b2b1161f4a5d65fc7adb"
+  },
+  {
+   "file": "page-0022.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=101",
+   "records": 100,
+   "sha256": "1137f76d4e5c844b83758fc863e8520c3b7918b6d993646e3d509f39dcc5dc81"
+  },
+  {
+   "file": "page-0023.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=201",
+   "records": 100,
+   "sha256": "b68ca4f86483c70306fff8dbd6896b0beb3b98146e41574e9251581b5eb9b3f6"
+  },
+  {
+   "file": "page-0024.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=301",
+   "records": 100,
+   "sha256": "4be680e85c1a8535cbeacb03f386f570cfaa98fa0e9cd47726891a6635d24168"
+  },
+  {
+   "file": "page-0025.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=401",
+   "records": 100,
+   "sha256": "52b8f87bfe963c43db429e216c3a094dad8e7b01cd78a9c36e5ad44608fac6ab"
+  },
+  {
+   "file": "page-0026.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=501",
+   "records": 100,
+   "sha256": "166cdabde153b95cea2ee4f304d2df6af53f04a5e611f26022caeb5908f929f0"
+  },
+  {
+   "file": "page-0027.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=601",
+   "records": 100,
+   "sha256": "06af3c1b1a46946d7c3356e29a29adfb02be671f39c5f287d0ab15cb8c2a8fbe"
+  },
+  {
+   "file": "page-0028.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=701",
+   "records": 100,
+   "sha256": "a5b46730554f326b54ae7b4874d846e5e74aff89241193085af529576992ba51"
+  },
+  {
+   "file": "page-0029.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=801",
+   "records": 100,
+   "sha256": "1a1d58e66348842459fd669f655cb7fd99b765fc9ae5e3daf2bbcf4988d7e14f"
+  },
+  {
+   "file": "page-0030.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=marcxml&maximumRecords=100&startRecord=901",
+   "records": 100,
+   "sha256": "672da016e34d0c49fd973866558ce200fd520603e6940537394d1c190af60617"
+  },
+  {
+   "file": "page-0031.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=1",
+   "records": 100,
+   "sha256": "36e874ba204cb680a0e6b8728f68a265e922cc938e981a7bcae13f93d274e6b7"
+  },
+  {
+   "file": "page-0032.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=101",
+   "records": 100,
+   "sha256": "fb0cd612347cf69b80b78a3d00b5d0cdc58a30e294fbc70bc6a3e8918714c32e"
+  },
+  {
+   "file": "page-0033.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=201",
+   "records": 100,
+   "sha256": "706b2e6b6fd1cbaf4415661f67494a6b8a5cd189f5e34a324d8081c84db9594e"
+  },
+  {
+   "file": "page-0034.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=301",
+   "records": 100,
+   "sha256": "18bf76e754d6350b5bd00e9ca3b29c927be9a2bdf9879877db0ec0d3b5164ee1"
+  },
+  {
+   "file": "page-0035.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=401",
+   "records": 100,
+   "sha256": "a8450c95b3ca7e342de677eea403f39f3241bc6e1c8f4328c3b0eb39cfa3c883"
+  },
+  {
+   "file": "page-0036.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=501",
+   "records": 100,
+   "sha256": "4ba3e5ae74f27dd4ac10397f0bb77dc95e2a19c2558412bcdd1c0594ed2f1994"
+  },
+  {
+   "file": "page-0037.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=601",
+   "records": 100,
+   "sha256": "fd0ba717fb8b9e79623e25caac502d6a6a49f82e5778cbefc613a87eab9718cb"
+  },
+  {
+   "file": "page-0038.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=701",
+   "records": 100,
+   "sha256": "7465d1091d42fc4eeff670d43adb0da1a6b0e2dfbe71c2059855d120d237bd52"
+  },
+  {
+   "file": "page-0039.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=801",
+   "records": 100,
+   "sha256": "b0ff8b1a99abc5365f3d1f1d906a2288ecb9620cb3c59f1a07c9dd80fcdc9f58"
+  },
+  {
+   "file": "page-0040.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=music&recordSchema=marcxml&maximumRecords=100&startRecord=901",
+   "records": 100,
+   "sha256": "ecba4078c05ba36a40038506ed430c015a1caa6396d90432aa21d01e481262a1"
+  }
+ ]
+}

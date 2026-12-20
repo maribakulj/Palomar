@@ -350,6 +350,36 @@ outputs ([`docs/eval/campaign-2026-12.md`](./docs/eval/campaign-2026-12.md)):
   target), IIIF Presentation 2, and the audit's remaining blind spots listed
   in the campaign report.
 
+A **fourth review** (2026-12-20, plan
+[`docs/cleanup/remediation-2026-12-20.md`](./docs/cleanup/remediation-2026-12-20.md))
+reproduced defects in the core and in the campaign's own instruments; each
+was fixed test first, and the campaign was run again with corrected
+instruments (report, section 9; aggregates and commands in
+[`docs/eval/campaign-2026-12/`](./docs/eval/campaign-2026-12/README.md)):
+
+- **Core.** Two MARC21 records with one 001 and two 003 get two ids; a
+  source with no record is no longer "faithful"; an RDF literal's language
+  and datatype are part of its identity; `carry-records` reports a decision
+  about a record the re-import lacks; a batch digests its source once (an
+  import of 2 079 MARC21 records, 19.5 s before, 1.3 s after);
+  `--require-provenance` refuses an unsourced fact in the facts graph of
+  N-Quads and TriG as in N-Triples, not in their proposals and history.
+- **Responsibility.** The relator a MARC-family source attests is kept on
+  the floor (`:canon/relator`), apart from its interpretation (ADR 0071): an
+  editor or a translator in a main entry no longer creates the Work, a
+  translator in a 700 creates the Expression, and the audit flags a creation
+  the relators do not justify. A composer or an artist is an author; a BnF
+  code Palomar does not read makes a presumed author, whose creation is
+  proposed (ADR 0072). `ids-map --by-record` migrates an Expression id ADR
+  0070 split.
+- **Measures.** The audit judges the published output, retention counts
+  import losses, the oracle aligns each record with its own output.
+  Records flagged, paired: 4 878 before, 18 after; mutations caught, paired:
+  58.5% before, 94.7% after.
+- **To decide**: a checked table of the BnF function codes (the BnF's prints
+  and scores have no published creator without it), and a canonical model of
+  subjects ([`docs/proposals/subject-indexing-model.md`](./docs/proposals/subject-indexing-model.md)).
+
 **What a V1 still waits for** is evidence, not code: the pre-registered
 open-world run of person reconciliation on a large authority extract
 ([`docs/eval/person-reconciliation-open-world.md`](./docs/eval/person-reconciliation-open-world.md)),

@@ -1,0 +1,100 @@
+{
+ "source": "loc-mods",
+ "format": "mods",
+ "licence": "Public domain (Library of Congress)",
+ "note": "LC catalogue SRU (lx2.loc.gov/sru/lcdb), mods, by keyword",
+ "harvested": "2026-12-17T21:05:47.364069+00:00",
+ "records": 1500,
+ "pages": [
+  {
+   "file": "page-0001.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=1",
+   "records": 100,
+   "sha256": "57960d20a92e0f8115f43466e1089f2b71c39782d9fcdf6f1b0a6a3cc67c8ac8"
+  },
+  {
+   "file": "page-0002.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=101",
+   "records": 100,
+   "sha256": "39b9a3835076d0e968a458a3862a068d4b1e1f03e5ba6b743c00bb5cdcf03512"
+  },
+  {
+   "file": "page-0003.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=201",
+   "records": 100,
+   "sha256": "d9d19a20caae175ba486c36c854454aa52d7165dec98eb2c6ed3b77474a75d74"
+  },
+  {
+   "file": "page-0004.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=301",
+   "records": 100,
+   "sha256": "bfb0cfbe0d7ef85ced13e4d751802e720e98203980ebf335af13e9e5bfb869d9"
+  },
+  {
+   "file": "page-0005.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=401",
+   "records": 100,
+   "sha256": "a7893869df3f39fd281049a251d7e982fc88ff2e61cfeb2fd8245bf431117cb2"
+  },
+  {
+   "file": "page-0006.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=501",
+   "records": 100,
+   "sha256": "1fb4a6a48a8fc5823688b5298dde0da8ff3f667cd755dd8b4bfa9db1e8a0e5da"
+  },
+  {
+   "file": "page-0007.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=601",
+   "records": 100,
+   "sha256": "4e5aa3ccdfc1cc0ff56f9f9199bbf8f4c1aa94dcfbdaa1eb2a33b65cc1a969e6"
+  },
+  {
+   "file": "page-0008.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=701",
+   "records": 100,
+   "sha256": "3f6c9f074e845143ad3df6d399cdbd2ba458f6afe0e9d8bdaf69fbecfc20353d"
+  },
+  {
+   "file": "page-0009.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=801",
+   "records": 100,
+   "sha256": "55ca22b6c4d5b5d59bda649a68262449862f23f158626c862c4872f97154ef32"
+  },
+  {
+   "file": "page-0010.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=history&recordSchema=mods&maximumRecords=100&startRecord=901",
+   "records": 100,
+   "sha256": "caeda389eeae813c64046fbf701791fea9e6369dc7386f89181693390e48ee1d"
+  },
+  {
+   "file": "page-0011.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=mods&maximumRecords=100&startRecord=1",
+   "records": 100,
+   "sha256": "dd1194ffdb8ac97eb2ca557f13ebd6bb71fa2bcee98fcd0c84aa41309fcb177f"
+  },
+  {
+   "file": "page-0012.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=mods&maximumRecords=100&startRecord=101",
+   "records": 100,
+   "sha256": "099a2c63d361c9268f397a60d278b72ffe4740688f191444c201a5284c270461"
+  },
+  {
+   "file": "page-0013.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=mods&maximumRecords=100&startRecord=201",
+   "records": 100,
+   "sha256": "7ad3367ecf9cdf43a4ca9523f6ec7e7ffeba65fa78035f0321297553575c016b"
+  },
+  {
+   "file": "page-0014.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=mods&maximumRecords=100&startRecord=301",
+   "records": 100,
+   "sha256": "cf825d6be480afb4ed3d190a25cdb64d40eb2a53e8fd61845fd48c78016b0008"
+  },
+  {
+   "file": "page-0015.xml",
+   "url": "https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=art&recordSchema=mods&maximumRecords=100&startRecord=401",
+   "records": 100,
+   "sha256": "b497d98d53749921b913ab34a0b380184dd1224f78f6f9e3126fdd167fc4f2bc"
+  }
+ ]
+}

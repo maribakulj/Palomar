@@ -1,0 +1,190 @@
+{
+ "source": "dnb-marc21",
+ "format": "marc21",
+ "licence": "CC0 1.0 (Deutsche Nationalbibliothek)",
+ "note": "DNB SRU (services.dnb.de/sru/dnb), MARC21-xml, by title word",
+ "harvested": "2026-12-17T20:01:50.893193+00:00",
+ "records": 3000,
+ "pages": [
+  {
+   "file": "page-0001.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=1",
+   "records": 100,
+   "sha256": "1bfd5f80e03270cd2b8e92c37d03d45229efa6a735a642ced4ba7d916df8713e"
+  },
+  {
+   "file": "page-0002.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=101",
+   "records": 100,
+   "sha256": "6c30448ced7d9c2fc87e2d4b1fdce55598b43d55c259e9adb848d721ea85c9e7"
+  },
+  {
+   "file": "page-0003.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=201",
+   "records": 100,
+   "sha256": "1419517761fc6cae0d21ffcc7c46b188071060da79b1cad390b4d9ffc436941d"
+  },
+  {
+   "file": "page-0004.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=301",
+   "records": 100,
+   "sha256": "4314c9935f18ab9bd2f20eab9d3cd338e469cb7de10c17cb09c911f100d439e1"
+  },
+  {
+   "file": "page-0005.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=401",
+   "records": 100,
+   "sha256": "6384350cb0e4b2fe1b66d273b48fd6bf41b6473094a2af484255639292987901"
+  },
+  {
+   "file": "page-0006.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=501",
+   "records": 100,
+   "sha256": "9287a6c23045423d40744e1f5301c6b86bf5ae42e0366f1ef2970fde8fba50c6"
+  },
+  {
+   "file": "page-0007.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=601",
+   "records": 100,
+   "sha256": "e79dff5a42718e6c6de048c34b42eb33561df40ca7460315f57612d557f0a67b"
+  },
+  {
+   "file": "page-0008.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=701",
+   "records": 100,
+   "sha256": "0687728571207d341eb28eb1887c31dd6996ec95edbc79a8639a047bf668a1b5"
+  },
+  {
+   "file": "page-0009.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=801",
+   "records": 100,
+   "sha256": "c09fad6d21138e018c12cf372d414c78d86b12eec619b2c345dc79b1fdc270e5"
+  },
+  {
+   "file": "page-0010.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Droman&recordSchema=MARC21-xml&maximumRecords=100&startRecord=901",
+   "records": 100,
+   "sha256": "31e9791a3fa0581d40ddc8eba863dfa8c7c9b6a50c7b156aed2bed0e4ce38dc0"
+  },
+  {
+   "file": "page-0011.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=1",
+   "records": 100,
+   "sha256": "f5f6810f223cf65b102463af050702faacd525bc150257d74ac52d7f4a70ea0d"
+  },
+  {
+   "file": "page-0012.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=101",
+   "records": 100,
+   "sha256": "60d59048232ef510e2ae29306916a1e4b29f707b5d42300ce16aff63c3d15640"
+  },
+  {
+   "file": "page-0013.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=201",
+   "records": 100,
+   "sha256": "71434da05b7fe0db1f055478c81b841471f274abaa087829f1f8b403bd4a9fb2"
+  },
+  {
+   "file": "page-0014.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=301",
+   "records": 100,
+   "sha256": "c8f36276b9d895fe4e2ebe2b43aa244d86ed27314cec37ae32d6ce78e1e7821e"
+  },
+  {
+   "file": "page-0015.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=401",
+   "records": 100,
+   "sha256": "dca267f07be5acbd42d06381bc7bad6780c4f598a122a01d2bf6d60420adb98e"
+  },
+  {
+   "file": "page-0016.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=501",
+   "records": 100,
+   "sha256": "b8c9855615f560e0832911062dad5dcb114b6a8890220a8fd0c008ba16727b94"
+  },
+  {
+   "file": "page-0017.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=601",
+   "records": 100,
+   "sha256": "0aed6614a797d014660a00548f5c9f65c720257d74ebf7d2a90d443fce263927"
+  },
+  {
+   "file": "page-0018.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=701",
+   "records": 100,
+   "sha256": "c6f5eb1e608a3301b65ae0cb5ca7f74e25c970742b66881bd5431e41cee74ee4"
+  },
+  {
+   "file": "page-0019.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=801",
+   "records": 100,
+   "sha256": "8dd46f9ccdda0adb9b3c40aeaeb7423cb8b43510e7925af87a494ac6072bd970"
+  },
+  {
+   "file": "page-0020.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dgeschichte&recordSchema=MARC21-xml&maximumRecords=100&startRecord=901",
+   "records": 100,
+   "sha256": "cd4b64e2c212d2a89d65e06b8b44bc475570ffcd81e39e1e320da60e196ea187"
+  },
+  {
+   "file": "page-0021.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=1",
+   "records": 100,
+   "sha256": "91849ce3e5b5f5dbddddac414d9e87b8fa5e1c8b2cf0607bada0a6dc473bc020"
+  },
+  {
+   "file": "page-0022.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=101",
+   "records": 100,
+   "sha256": "7a24b93430d3c3f811e66023084482aa2af524a87b5374a3f9ad91d87ee0e7e7"
+  },
+  {
+   "file": "page-0023.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=201",
+   "records": 100,
+   "sha256": "6189970f7672a10dc77f651eacf409f9d4320a6f7edc91cb18f261ca446b9c79"
+  },
+  {
+   "file": "page-0024.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=301",
+   "records": 100,
+   "sha256": "7826a7b1a10aba2f7072f6e32a820468902388690dd5b7b0ce005c5bb40aac1a"
+  },
+  {
+   "file": "page-0025.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=401",
+   "records": 100,
+   "sha256": "df39493ac7a11973fd293e763a81e6c564d4ac0dd6adc6d53d1272097b6c102b"
+  },
+  {
+   "file": "page-0026.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=501",
+   "records": 100,
+   "sha256": "bd228bf5dfa6c3689eb5712527f603052b560a63e0559bff209e56b7f1b2d31f"
+  },
+  {
+   "file": "page-0027.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=601",
+   "records": 100,
+   "sha256": "a578bd3c9d3ff99938b8b328ebcd40fb7a9380896d2d90c89a37010c06a8e7dc"
+  },
+  {
+   "file": "page-0028.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=701",
+   "records": 100,
+   "sha256": "aa9cacd5682a4da9e5a91fad76343b9934cf08c08ddfb0af8a37a98daf71a517"
+  },
+  {
+   "file": "page-0029.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=801",
+   "records": 100,
+   "sha256": "8aa7e7ff41959fd5e07cce37e4403037ef2fd17de2c6ab028ca117dfd4087f54"
+  },
+  {
+   "file": "page-0030.xml",
+   "url": "https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&query=tit%3Dkunst&recordSchema=MARC21-xml&maximumRecords=100&startRecord=901",
+   "records": 100,
+   "sha256": "68419be6d4ed30471c8445fae641724c5a98e4f4cc15998de03144f269309dc5"
+  }
+ ]
+}

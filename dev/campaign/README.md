@@ -20,6 +20,9 @@ python3 -I dev/campaign/test_oracle.py              # its own test: a permutatio
 clojure -J-Xmx4g -M:sandbox:dev dev/campaign/mutate.clj target/corpora/loc-marc21 150 target/campaign/after
 # 5. before/after on paired populations only (same records, same instruments)
 clojure -M:sandbox:dev dev/campaign/compare.clj target/campaign/before target/campaign/after
+# 6. publish the aggregates, never the data, under docs/eval (manifests, summaries,
+#    oracle and mutation tallies, compare.edn)
+python3 -I dev/campaign/publish.py target/corpora docs/eval/campaign-2026-12 before=target/campaign/before after=target/campaign/after
 ```
 
 What each measure means (review of 2026-12-20):

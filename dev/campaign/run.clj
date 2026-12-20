@@ -199,7 +199,7 @@
   (let [rows (with-open [r (io/reader rows-f)] (doall (map edn/read-string (line-seq r))))
         summ (summarise rows (reduce + (map :unattributed @pages)))]
     (spit (io/file out (str name ".summary.edn")) (pr-str {:source name :from from :records @seen
-                                                          :errors (count @errs) :seconds (ms t0)
+                                                          :errors (count @errs) :seconds (/ (ms t0) 1000)
                                                           :targets (vec summ)}))
     (println (format "%s (%s): %d records, %d import errors, %.0f s" name (clojure.core/name from) @seen (count @errs) (/ (ms t0) 1000)))
     (doseq [{:keys [to n verdicts export-errors retention reported-share ms-per-record]} summ]

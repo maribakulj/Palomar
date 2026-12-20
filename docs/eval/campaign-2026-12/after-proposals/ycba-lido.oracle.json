@@ -1,0 +1,77 @@
+{
+ "source": "ycba-lido",
+ "rows": [
+  {
+   "to": "dc",
+   "element": "creator",
+   "n": 300,
+   "found": 299,
+   "unaligned": 0,
+   "in_role": 299
+  },
+  {
+   "to": "dc",
+   "element": "date",
+   "n": 300,
+   "found": 265,
+   "unaligned": 0,
+   "in_role": 265
+  },
+  {
+   "to": "dc",
+   "element": "title",
+   "n": 300,
+   "found": 300,
+   "unaligned": 0,
+   "in_role": 300
+  },
+  {
+   "to": "linked-art",
+   "element": "creator",
+   "n": 300,
+   "found": 299,
+   "unaligned": 0,
+   "in_role": 299
+  },
+  {
+   "to": "linked-art",
+   "element": "date",
+   "n": 300,
+   "found": 300,
+   "unaligned": 0,
+   "in_role": 300
+  },
+  {
+   "to": "linked-art",
+   "element": "title",
+   "n": 300,
+   "found": 300,
+   "unaligned": 0,
+   "in_role": 300
+  },
+  {
+   "to": "ntriples",
+   "element": "creator",
+   "n": 300,
+   "found": 300,
+   "unaligned": 0,
+   "in_role": 299
+  },
+  {
+   "to": "ntriples",
+   "element": "date",
+   "n": 300,
+   "found": 300,
+   "unaligned": 0,
+   "in_role": 300
+  },
+  {
+   "to": "ntriples",
+   "element": "title",
+   "n": 300,
+   "found": 300,
+   "unaligned": 0,
+   "in_role": 300
+  }
+ ]
+}

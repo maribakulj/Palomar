@@ -12,7 +12,10 @@ corpus avec son `manifest.json` (licence, URL, empreintes).
 les constats qui ont formé la phase D ; la section 8 (item E1) rejoue toute la
 campagne sur l'état final, sur les onze corpus (2 000 notices, 300 pour LIDO,
 1 500 pour loc-mods, 224 manifestes IIIF), et met chaque chiffre en regard de
-celui d'avant, mesuré avec les mêmes outils.
+celui d'avant, mesuré avec les mêmes outils. **La section 9 remplace les
+chiffres de la section 8** : la revue du 2026-12-20 a corrigé les instruments
+(audit de la sortie publiée, rétention, oracle aligné par notice, rôles RDF),
+et la campagne a été refaite avec eux.
 
 ## 1. Corpus
 
@@ -302,3 +305,140 @@ a ses dix corrections ; règle 9 du plan) :
 - *Hors D* : la création n'est écrite que pour la famille MARC (DC, MODS,
   IIIF : créateur à 0 % en RDF) ; IIIF Présentation 2 n'est pas lu ; les
   sujets restent hors périmètre (§7).
+
+## 9. Campagne refaite avec les instruments corrigés (revue du 2026-12-20)
+
+La revue du 2026-12-20 a montré que les instruments des sections 3 à 8
+mesuraient en partie autre chose que ce qu'ils annonçaient : `run.clj`
+auditait avec les propositions une sortie exportée sans elles (D1), la
+rétention agrégée ignorait les pertes d'import (D2), l'oracle comparait une
+page entière à une page entière, si bien que deux notices aux auteurs
+échangés obtenaient 100 % (D3), et `rdf_out` comptait « en rôle » tout sujet
+et toute année présents parmi les littéraux (D4). Les chiffres de la section
+8 restent comme trace ; **ceux de cette section les remplacent.** Les
+agrégats, les manifestes et les commandes sont publiés dans
+[`campaign-2026-12/`](./campaign-2026-12/README.md).
+
+**Dispositif.** Base : `41ca536`, rejouée depuis un worktree figé, avec les
+outils actuels. État final : le code de cette branche après les corrections
+du cycle (B, C) et de E1a ci-dessous. Onze corpus, 14 439 notices importées
+(et 185 pages IIIF refusées), treize cibles chacune. Trois passages : la base (avec propositions, le seul audit
+qu'elle connaisse), l'état final tel qu'il est publié (faits seuls) et
+l'état final avec propositions, qui seul s'apparie à la base pour l'audit et
+les mutations. Une valeur n'est comparée que si les deux côtés l'ont mesurée
+sur la même notice, la même cible et le même opérateur (`compare.clj`) ;
+l'oracle compare la sortie de la base, propositions comprises, à la sortie
+publiée finale, qui en porte moins : ses gains sont des minorants. L'oracle
+n'a pas de lecteur MODS ni IIIF.
+
+**Défauts trouvés par la campagne et corrigés avant sa reprise (E1a).** La
+première passe sur l'état final a montré quatre défauts, chacun reproduit,
+testé rouge puis corrigé ; tous les jobs de l'état final ont ensuite été
+relancés.
+
+- *L'export MARC21 écrivait `$e contributor`* sur une 700 qui répète le nom
+  de la vedette, terme que le réimport lit comme un relateur attesté : 96
+  notices UNIMARC (déjà notées au §8) et 9 LoC signalées. Corrigé : la 700
+  ne porte que ce que la source atteste.
+- *C2 ne faisait auteur que `aut` et `cre`* (ADR 0071). Un compositeur, un
+  artiste, un cartographe en vedette ne créait rien, ni une vedette BnF dont
+  le code de fonction reste dans son schéma : le corpus UNIMARC est fait
+  d'estampes et de partitions (1 323 des 1 327 vedettes alignées portent un
+  tel code), l'INTERMARC à moitié (543 sur 1 152). ADR 0072 : les relateurs
+  de créateur que nomme RDA font un auteur ; un code non lu fait un **auteur
+  présumé**, dont la création est proposée, absente de la sortie publiée,
+  présente avec les propositions, déclarée perdue en Linked Art.
+- *L'audit de création (C3) lisait le socle seul* ; le socle INTERMARC ne
+  relève que la 100, et 203 notices dont le traducteur en 700 crée à juste
+  titre l'Expression étaient signalées dans toutes les cibles RDF. L'audit
+  lit désormais un tel agent sur la mention source, comme la création.
+- *L'oracle lisait la date de vie d'un acteur LIDO comme date de l'objet* :
+  museum-digital 0 % → 100 % en rôle, sans changement de Palomar.
+
+**Verdicts, appariés** (propositions des deux côtés, 185 907 couples notice ×
+cible) : **4 878 notices signalées avant, 18 après.** HAL 4 000 → 0 (relation
+de même valeur qu'un identifiant, faux positif), loc-marc21 695 → 0 (dont
+Linked Art 677, éditeur ISBD, faux positif, et les 6 + 9 relateurs ci-dessus),
+UNIMARC 96 → 0, DNB 66 → 0, loc-mods 2 → 0, IIIF 7 → 6, autorités INTERMARC
+12 → 12. La sortie publiée (faits seuls) en compte autant, 12 autorités et 6
+manifestes.
+
+**Rétention**, appariée, avant → après. Les cibles RDF gagnent ce qu'écrit la
+création et l'Expression affirmée : N-Triples loc-marc21 0,071 → 0,123,
+dnb-marc21 0,043 → 0,084, INTERMARC 0,072 → 0,147, UNIMARC 0,063 → 0,103,
+loc-mods 0,095 → 0,129, HAL 0,062 → 0,083, IIIF 0,121 → 0,181 ; LIDO + 0,003
+à 0,008. MARC21 dnb-marc21 0,201 → 0,269 (les relateurs écrits en `$4`). Les
+reculs : loc-mods → DC, MARC21, MODS − 0,016 (D5 du 17 : un titre typé lu
+comme variant, déclaré perdu), Linked Art BnF − 0,015 et − 0,017 (les auteurs
+présumés, déclarés perdus). Sortie publiée (faits seuls), N-Triples :
+loc-marc21 0,104, dnb-marc21 0,068, INTERMARC 0,125, UNIMARC 0,063, HAL
+0,043 ; le reste n'existe qu'avec les propositions.
+
+**Oracle**, part en rôle sur les notices alignées, base → sortie publiée
+finale (cellules inchangées omises) :
+
+| Corpus → cible | Créateur | Ce qui l'explique |
+|---|---|---|
+| loc-marc21 → N-Triples | 0,0 % → **96,6 %** | Expression affirmée et création (ADR 0069, 0070) |
+| loc-marc21 → Linked Art | 100 % → 96,9 % | un éditeur ou un illustrateur en vedette n'est plus créateur du texte (ADR 0071) |
+| dnb-marc21 → N-Triples | 0,0 % → **66,9 %** | les textes traduits : l'auteur crée l'Œuvre, seulement proposée |
+| dnb-marc21 → Linked Art | 100 % → 66,9 % | un texte traduit est celui du traducteur ; l'auteur est déclaré perdu |
+| INTERMARC → N-Triples | 0,0 % → **38,5 %** | les vedettes au code BnF non lu : création proposée (ADR 0072) |
+| INTERMARC → Linked Art | 81,9 % → 36,5 % | mêmes vedettes, déclarées perdues |
+| UNIMARC → N-Triples | 0,0 % → 0,3 % | presque toutes les vedettes au code non lu |
+| UNIMARC → Linked Art | 5,0 % → 0,0 % | idem ; 5 % partout ailleurs : le socle ne garde que le nom (`$a`), sans prénom |
+| HAL → N-Triples | 0 % → 0 % | la création n'existe que pour la famille MARC |
+
+Titres : 99,8 à 100 % en rôle partout. Dates : 100 % en RDF depuis MARC21 et
+LIDO ; HAL 0 % en RDF et en Linked Art (une `dc:date` ne dit pas quel
+événement elle date : déclarée perdue) ; UNIMARC → DC, MARC21, MODS 69,5 %,
+inchangé. Sujets : trouvés à 0,1–8 %, en rôle nulle part (section 7, et la
+proposition `docs/proposals/subject-indexing-model.md`).
+
+**Mutations**, appariées : **11 413 / 19 503 signalées avant (58,5 %),
+18 477 / 19 503 après (94,7 %)** ; 621 mutations ne s'appliquent qu'à l'état
+final (la base signalait déjà la sortie honnête). Toutes cibles confondues,
+l'état final signale 20 741 des 21 774 mutations qu'il permet (95,3 %).
+
+### Limites restantes, par corpus
+
+- **Städel → N-Triples** : 3 mutations sur 152 signalées, avant comme après.
+  `appellations-swapped` (148 / 150 manquées) échange les appellations de
+  deux entités ; l'audit RDF compare des faits par valeur et rôle, pas
+  l'entité qui porte un nom. `p14-targets-swapped` (acteurs de deux P14
+  échangés) a la même cause : loc 17 / 88, UNIMARC 9 / 45, YCBA 5 / 150
+  manquées.
+- **YCBA → Linked Art** : 469 / 750. Manquées : `name-to-statement` (150 /
+  150, un nom déplacé en déclaration), `dates-swapped` (117 / 150, le début
+  et la fin d'une même année), `maker-to-influence` (11), `maker-also-about`
+  (2), `drop-one-type` (1). Städel → Linked Art : 645 / 740, `dates-swapped`
+  91 / 149. YCBA → N-Triples : `appellations-swapped` 61 / 150.
+- **loc-mods → DC et MARC21** : créateur → contributeur (137 / 137
+  manquées en DC), vedette principale ↔ secondaire (137 / 137 chaque sens en
+  MARC21), 3 créateurs DC supprimés sur 137. Cause non analysée : MODS ne lit
+  pas `roleTerm` (ADR 0071), piste la plus probable.
+- **BnF** : les codes de fonction UNIMARC et INTERMARC autres qu'auteur et
+  traducteur ne sont pas lus ; leurs vedettes sont des auteurs présumés, hors
+  de la sortie publiée et de Linked Art. Le socle UNIMARC ne garde que le nom
+  de la vedette (le prénom est déclaré perdu). Le socle INTERMARC ne relève
+  pas les 7XX. 12 autorités INTERMARC répètent une forme de nom en 100 que le
+  socle ne relève pas : perte silencieuse que l'audit signale.
+- **DNB** : l'auteur d'un texte traduit est absent de Linked Art (déclaré
+  perdu) et seulement proposé en RDF.
+- **HAL, loc-mods, IIIF** : pas de création (famille MARC seulement), pas de
+  date en RDF ni en Linked Art pour une `dc:date`.
+- **IIIF** : 6 manifestes signalés — un `540 $3` « digital reproduction »
+  relu comme inventé (4), une déclaration requise en HTML (1), une langue
+  rapportée au fournisseur (1) ; 185 pages refusées à l'import (Présentation 2,
+  pages HTML), comme au §8.
+- **Sujets** : hors périmètre ; aucune cible ne les écrit en rôle.
+
+### Ce qui reste à arbitrer
+
+- Une table des codes de fonction BnF (UNIMARC, INTERMARC), prise dans la
+  liste publiée par la BnF et vérifiée code par code, ferait de la plupart
+  des auteurs présumés des auteurs ou des contributeurs (ADR 0072). Sans
+  elle, les estampes et partitions BnF n'ont pas de créateur publié.
+- Linked Art pourrait écrire l'auteur d'un texte traduit dans une partie
+  distincte de la Création ; il est aujourd'hui déclaré perdu.
+- Le modèle des sujets (proposition séparée).

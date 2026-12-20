@@ -1,0 +1,310 @@
+{
+ "source": "bnf-intermarc-aut",
+ "format": "intermarc",
+ "licence": "Licence Ouverte / Open Licence 2.0 (BnF)",
+ "note": "BnF authority SRU, intermarcXchange, by surname",
+ "harvested": "2026-12-17T20:48:48.003229+00:00",
+ "records": 2500,
+ "pages": [
+  {
+   "file": "page-0001.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=1",
+   "records": 50,
+   "sha256": "93174b1009e05c4feccab6ce91c1291dc30bb7529c74f153d78d67317f1343c8"
+  },
+  {
+   "file": "page-0002.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=51",
+   "records": 50,
+   "sha256": "1a3f10772fc8a1b8390966554073148a076477fb09175750a93ef3dfcf554043"
+  },
+  {
+   "file": "page-0003.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=101",
+   "records": 50,
+   "sha256": "4be52ff43b4055709e52d13d063e87e78d4e27b80116c4b1c7db08b3480558fc"
+  },
+  {
+   "file": "page-0004.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=151",
+   "records": 50,
+   "sha256": "2ceef12c5ae225af63d8824438f73063dced816a6f3d8b4c5cf4b048b594b905"
+  },
+  {
+   "file": "page-0005.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=201",
+   "records": 50,
+   "sha256": "f1b0a0f70b0d275b3cd595e962f010bd3a7aec08196ed4faaa8b4e3d569e3c5b"
+  },
+  {
+   "file": "page-0006.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=251",
+   "records": 50,
+   "sha256": "2b0f849ed109c5a1d36af842cf07be7aa4e3d8179151ab6da9885afe0d38b380"
+  },
+  {
+   "file": "page-0007.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=301",
+   "records": 50,
+   "sha256": "b096ac875462ab07947101c25337580815a3530e3a588523833f99922aad4768"
+  },
+  {
+   "file": "page-0008.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=351",
+   "records": 50,
+   "sha256": "d157b67b3a14a0eacfffb0c20d060287ec2d8df0432a48f9626512a988b7e084"
+  },
+  {
+   "file": "page-0009.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=401",
+   "records": 50,
+   "sha256": "7c828179dfa38b5998cea5780a809e29cdbd376249c9aecf4aa60fb13e9e0545"
+  },
+  {
+   "file": "page-0010.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=451",
+   "records": 50,
+   "sha256": "b0ce1c3e3731f344142f9da243eb5b80ca2525d79c421868d14e56ff366ffc6c"
+  },
+  {
+   "file": "page-0011.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=501",
+   "records": 50,
+   "sha256": "b7ee6eecaf2b2f024a67c0d03656ac48839d0c34ca6cd7154d70a70069198aaf"
+  },
+  {
+   "file": "page-0012.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=551",
+   "records": 50,
+   "sha256": "051af0ed26e97e31ce94bb65b5685d95bfc67935fa84b5e2ea0007032896625a"
+  },
+  {
+   "file": "page-0013.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=601",
+   "records": 50,
+   "sha256": "47dffe6fc19adc1376aa87e3dc40c2dace0604c8aeff3fa68ee411a02dedeafd"
+  },
+  {
+   "file": "page-0014.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=651",
+   "records": 50,
+   "sha256": "ec215a2c3a7638b7fec78edd748b061358ec1bcc1b4ee9bcf39ec9b62d1f78f5"
+  },
+  {
+   "file": "page-0015.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=701",
+   "records": 50,
+   "sha256": "7ab14b16af996aad4b53b6a3b57eeac8997a3f5850f1544b7adf57966fe092f6"
+  },
+  {
+   "file": "page-0016.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=751",
+   "records": 50,
+   "sha256": "d4bcfa13e32fa299e33a5e6ef36594b66144b6f4e827197b6cafbb715f67b686"
+  },
+  {
+   "file": "page-0017.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=801",
+   "records": 50,
+   "sha256": "eadfcfa59e2e4d88e4d2c09ca161599d2efa35efa9c936d40c753c0f81d00b47"
+  },
+  {
+   "file": "page-0018.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=851",
+   "records": 50,
+   "sha256": "22038fd07dad71848d610a96a3615f9ff8402e583ef236ab3628b080d8b1b96b"
+  },
+  {
+   "file": "page-0019.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=901",
+   "records": 50,
+   "sha256": "c224baef17137aaeb90bf4b9f51012df34cc0f43ad51d33e18087fba016f1cc3"
+  },
+  {
+   "file": "page-0020.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22martin%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=951",
+   "records": 50,
+   "sha256": "1b546d7adff131ff66794b439c5d6b7eff14f9cccc33735e0c0d0be7495567bf"
+  },
+  {
+   "file": "page-0021.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=1",
+   "records": 50,
+   "sha256": "124236c9995f78d46caccbd245d4b28e79caae666743af13e9e78190d148e5a6"
+  },
+  {
+   "file": "page-0022.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=51",
+   "records": 50,
+   "sha256": "9a0d22b19657ea265fcbad6f6f975f39f870f5e931db813ec2783e2b286f47fd"
+  },
+  {
+   "file": "page-0023.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=101",
+   "records": 50,
+   "sha256": "e3c4786e220efe3e11664d085e55126000f058cd41d547d8aeedde265d8c6576"
+  },
+  {
+   "file": "page-0024.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=151",
+   "records": 50,
+   "sha256": "e0a92790db835646af774a03471de22737737771faf7e0c6890df7f33f120e74"
+  },
+  {
+   "file": "page-0025.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=201",
+   "records": 50,
+   "sha256": "4c09ca96659b8540146eb44e48567705237824e660c6066d5783221321f3da3c"
+  },
+  {
+   "file": "page-0026.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=251",
+   "records": 50,
+   "sha256": "830ed76cced8fb104d1c6bba37892096169e76a97ac55093841e1ddd6f313d03"
+  },
+  {
+   "file": "page-0027.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=301",
+   "records": 50,
+   "sha256": "cf84d7c7dfd887a03b832b6df7232e15f0bc29144409d66c4af921d6d24b08f9"
+  },
+  {
+   "file": "page-0028.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=351",
+   "records": 50,
+   "sha256": "e68ca4461a17995dbfea8c26a9272de8e1b942340d6dfc3e5a114052a110fead"
+  },
+  {
+   "file": "page-0029.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=401",
+   "records": 50,
+   "sha256": "f5cb431e32b0d4c50b175fa870e82d251c827fcdd533b9be55814e477616f9e3"
+  },
+  {
+   "file": "page-0030.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=451",
+   "records": 50,
+   "sha256": "9827a9f73d5b67bfd8c0fe1173b0b9835f357a6ab3a03b13967e16392b3f38ef"
+  },
+  {
+   "file": "page-0031.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=501",
+   "records": 50,
+   "sha256": "08e2072f80aaf4f03fe01ccfcbb534337b6eb3051e1464998df3617e0edde188"
+  },
+  {
+   "file": "page-0032.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=551",
+   "records": 50,
+   "sha256": "e5193d468c0a4de541906acf7758265d54fca36e75360ab0e303a99548457318"
+  },
+  {
+   "file": "page-0033.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=601",
+   "records": 50,
+   "sha256": "295fc1dfb96debe579633ca3f823c721c59da69d8292f8f245d99f734a31b9d4"
+  },
+  {
+   "file": "page-0034.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=651",
+   "records": 50,
+   "sha256": "a3903b4f2ed2f31564b67d6d8ef032f366a1b04f45433adb1e93884dd790da78"
+  },
+  {
+   "file": "page-0035.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=701",
+   "records": 50,
+   "sha256": "cb4af36d38c3502d496ace4fc98532b15171d8dc28a52a1fcfd9f6e677d18080"
+  },
+  {
+   "file": "page-0036.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=751",
+   "records": 50,
+   "sha256": "db10a808d6bc9b1feeff9320729359e60fd6f9a3c150fd70bde4c67aaa483a96"
+  },
+  {
+   "file": "page-0037.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=801",
+   "records": 50,
+   "sha256": "fc7faf2b9bd58951afbc4be10dbf50e4fa9d30406f3db2f98877bfbe300bd3cd"
+  },
+  {
+   "file": "page-0038.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=851",
+   "records": 50,
+   "sha256": "448ebcbf9c19f4b30202aa0c7736cc7d3f2a3b74aeaa3248c2d9d038db9b87c2"
+  },
+  {
+   "file": "page-0039.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=901",
+   "records": 50,
+   "sha256": "40d7c0adb7135b43bd4ff6e11bfb12866de0f070b68d2a86144e988d6fef5d40"
+  },
+  {
+   "file": "page-0040.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22bernard%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=951",
+   "records": 50,
+   "sha256": "7fee3b82c8725a21d5cbe8c7d97287655b3d023c29cab9eb9043db958be6a740"
+  },
+  {
+   "file": "page-0041.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=1",
+   "records": 50,
+   "sha256": "d4ae9b56cb9ce0330dcc815b295d73963e13bacf96f237dec9b73709d54c3f88"
+  },
+  {
+   "file": "page-0042.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=51",
+   "records": 50,
+   "sha256": "8ec6d5ab52b43e5200d330e9bffa392f8ffa3a4553dfc4a6b0e37c8e502c5e0e"
+  },
+  {
+   "file": "page-0043.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=101",
+   "records": 50,
+   "sha256": "6476f12bb93feb7c3c268c264a8945977a45c6b86a6680326e7af32c07d0e196"
+  },
+  {
+   "file": "page-0044.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=151",
+   "records": 50,
+   "sha256": "5df4dc59467232ab8cd1f3a683e661419b6755fe30942e052673892da42f7b16"
+  },
+  {
+   "file": "page-0045.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=201",
+   "records": 50,
+   "sha256": "e2621e3f15db1055cb673b947e2b7c5ab8c7a6adcf38df30ba457a99aa44ba7e"
+  },
+  {
+   "file": "page-0046.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=251",
+   "records": 50,
+   "sha256": "5fda7abd543a5540f4f442f90322b70dd06c6e26ba12905ccc9b98ee09d9a5bd"
+  },
+  {
+   "file": "page-0047.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=301",
+   "records": 50,
+   "sha256": "fd5888808fb979a45768ac5febb29ad566d4f5ddc087293056dc8bef0b5e49ed"
+  },
+  {
+   "file": "page-0048.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=351",
+   "records": 50,
+   "sha256": "41b8a7c64864fa2a5e63286d259c141df689ce681c209e0c63db847ad79360e2"
+  },
+  {
+   "file": "page-0049.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=401",
+   "records": 50,
+   "sha256": "349116fa92c3808a660d5a4b0b0d1809b0ec7acfab9c341ab222705fbca46ac3"
+  },
+  {
+   "file": "page-0050.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=aut.accesspoint%20all%20%22dubois%22&recordSchema=intermarcXchange&maximumRecords=50&startRecord=451",
+   "records": 50,
+   "sha256": "e894fef4f3ca224aff28b6ce492527e1c59209e3f3b8949b806b0b074afd095f"
+  }
+ ]
+}

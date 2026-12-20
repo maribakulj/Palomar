@@ -1,0 +1,1354 @@
+{
+ "source": "iiif-manifests",
+ "format": "iiif",
+ "licence": "per institution (see note)",
+ "note": "Bodleian Libraries (CC-BY-NC metadata); Wellcome Collection (CC0 metadata); IIIF Cookbook (CC-BY 4.0)",
+ "harvested": "2026-12-17T20:05:09.065610+00:00",
+ "records": 224,
+ "pages": [
+  {
+   "file": "page-0001.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0001-mvm-image/manifest.json",
+   "records": 1,
+   "sha256": "b6c3782902fae62557feee552e1398fb7fd3fff54738e26b5124ccc6e3057b20"
+  },
+  {
+   "file": "page-0002.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0002-mvm-audio/manifest.json",
+   "records": 1,
+   "sha256": "3c84c544572e8a4930cfeb1d7e2f5ae702362049004a79b7b3289674776109b1"
+  },
+  {
+   "file": "page-0003.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0003-mvm-video/manifest.json",
+   "records": 1,
+   "sha256": "12d2a359a1259c8eccb3ddf6501fccf71a2b8f3890995192f8da9ee8a3f80283"
+  },
+  {
+   "file": "page-0004.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0004-canvas-size/manifest.json",
+   "records": 1,
+   "sha256": "f36c892c4f938fab37adecd458e1e93f0389407e0361bf09398323339b27901e"
+  },
+  {
+   "file": "page-0005.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0005-image-service/manifest.json",
+   "records": 1,
+   "sha256": "039187cffc62ba80729beb03174debe3917a1176889a166556ebf4ece74d926b"
+  },
+  {
+   "file": "page-0006.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0006-text-language/manifest.json",
+   "records": 1,
+   "sha256": "4cc6dcc92e9438378e478db9c3b9450bb08ac9fe2a25bbd58a387fc92ac235f2"
+  },
+  {
+   "file": "page-0007.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0007-string-formats/manifest.json",
+   "records": 1,
+   "sha256": "dcb34d4ba0c81d2a86ee436191cea8fd415b792c898f0a2fd4eb5736416ad275"
+  },
+  {
+   "file": "page-0008.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0008-rights/manifest.json",
+   "records": 1,
+   "sha256": "a7c686563481cf581e2ba4a951b3feccb627d14a4fff424113297992e735ebe3"
+  },
+  {
+   "file": "page-0009.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0009-book-1/manifest.json",
+   "records": 1,
+   "sha256": "8baa05dbc4c67bdcf8b08cf8b4dfb8217114f025d25854e7e6a7ac16150442ce"
+  },
+  {
+   "file": "page-0010.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0010-book-2-viewing-direction/manifest.json",
+   "records": 1,
+   "sha256": "bfe3c4cb972fd8ca9c64ae9da920a4644b771872657b9fe3bcfae4de2e9bc20f"
+  },
+  {
+   "file": "page-0011.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0011-book-3-behavior/manifest.json",
+   "records": 1,
+   "sha256": "bfe3c4cb972fd8ca9c64ae9da920a4644b771872657b9fe3bcfae4de2e9bc20f"
+  },
+  {
+   "file": "page-0012.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0013-placeholderCanvas/manifest.json",
+   "records": 1,
+   "sha256": "0d606c83f121075465cb589a999ef66c7ea56112f633a13d38e614dc6333987b"
+  },
+  {
+   "file": "page-0013.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0014-accompanyingcanvas/manifest.json",
+   "records": 1,
+   "sha256": "2526a28d8b76d9fcb07fb7296b9af127834f4dfb56a58a1dd795a40b83fbd874"
+  },
+  {
+   "file": "page-0014.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0015-start/manifest.json",
+   "records": 1,
+   "sha256": "e25aeca8b0ba4e2c723755426f23c189eeca906cac15606e960c5e3882ea0b49"
+  },
+  {
+   "file": "page-0015.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0017-transcription-av/manifest.json",
+   "records": 1,
+   "sha256": "c35b0030ed5de0d69269ed557fe8ecb11f169ea65835d9437216ebff30894c64"
+  },
+  {
+   "file": "page-0016.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0019-html-in-annotations/manifest.json",
+   "records": 1,
+   "sha256": "96cda0919b2a85940d19f465b95b83551a858c968b600a6acfa228b880e9e78c"
+  },
+  {
+   "file": "page-0017.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0021-tagging/manifest.json",
+   "records": 1,
+   "sha256": "5b5d3b3a856db55c5f660f0c14f6eaeab424b7e846bae5f35a5512d0d8a9591f"
+  },
+  {
+   "file": "page-0018.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0024-book-4-toc/manifest.json",
+   "records": 1,
+   "sha256": "737c5af388edaf048aa916db15a50a7bc139daf156e73996cd936008dba17f2e"
+  },
+  {
+   "file": "page-0019.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0026-toc-opera/manifest.json",
+   "records": 1,
+   "sha256": "8d05574095f4006f0061b71ac2ff0d2a1d9feff8406a6ba0da0fee6ade510bc7"
+  },
+  {
+   "file": "page-0020.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0029-metadata-anywhere/manifest.json",
+   "records": 1,
+   "sha256": "318a03a51376b56532b5fbac657c25e0b1f618c676f71f3408c3a4fb9643d416"
+  },
+  {
+   "file": "page-0021.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0030-multi-volume/manifest.json",
+   "records": 1,
+   "sha256": "bfe3c4cb972fd8ca9c64ae9da920a4644b771872657b9fe3bcfae4de2e9bc20f"
+  },
+  {
+   "file": "page-0022.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0031-bound-multivolume/manifest.json",
+   "records": 1,
+   "sha256": "23988d5aa7c53209f67e49cc82b5c4a1486e85e7a26fc66cc407bb81e25df336"
+  },
+  {
+   "file": "page-0023.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0032-collection/manifest.json",
+   "records": 1,
+   "sha256": "bfe3c4cb972fd8ca9c64ae9da920a4644b771872657b9fe3bcfae4de2e9bc20f"
+  },
+  {
+   "file": "page-0024.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0035-foldouts/manifest.json",
+   "records": 1,
+   "sha256": "5ff230e36a4ddd4b52f56784e1a073613e4128c0f9ea3290f297c782af98ec46"
+  },
+  {
+   "file": "page-0025.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0036-composition-from-multiple-images/manifest.json",
+   "records": 1,
+   "sha256": "0d8895e6b7ad1a8db6eab820a01415d075ad56c642afb9b3b969f635d0b5f1bf"
+  },
+  {
+   "file": "page-0026.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0040-image-rotation-service/manifest.json",
+   "records": 1,
+   "sha256": "bfe3c4cb972fd8ca9c64ae9da920a4644b771872657b9fe3bcfae4de2e9bc20f"
+  },
+  {
+   "file": "page-0027.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0046-rendering/manifest.json",
+   "records": 1,
+   "sha256": "e014074e83c0e197f3f700f3e611696765dac2146ea77fa07f1355c2cbd5be80"
+  },
+  {
+   "file": "page-0028.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0047-homepage/manifest.json",
+   "records": 1,
+   "sha256": "e3d908bdc01ce77393c43adee7ddf4d505aac0d266a0b73272ca385993b9c899"
+  },
+  {
+   "file": "page-0029.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0053-seeAlso/manifest.json",
+   "records": 1,
+   "sha256": "701d262d845374d09c4c8ed214c57e51d6e72cf7cadb1e6aba0123f7ff7e5a14"
+  },
+  {
+   "file": "page-0030.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0057-publisher/manifest.json",
+   "records": 1,
+   "sha256": "bfe3c4cb972fd8ca9c64ae9da920a4644b771872657b9fe3bcfae4de2e9bc20f"
+  },
+  {
+   "file": "page-0031.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0064-opera-one-canvas/manifest.json",
+   "records": 1,
+   "sha256": "9007a5361b4e3af955f0fd9d99e8a023fe910dd633a0e729bae27fb41db8c185"
+  },
+  {
+   "file": "page-0032.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0068-newspaper/manifest.json",
+   "records": 1,
+   "sha256": "bfe3c4cb972fd8ca9c64ae9da920a4644b771872657b9fe3bcfae4de2e9bc20f"
+  },
+  {
+   "file": "page-0033.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0117-add-image-thumbnail/manifest.json",
+   "records": 1,
+   "sha256": "72f02aaabc5e332513bbad071cb6e78f9081ca81a066661f1391529189bdfc71"
+  },
+  {
+   "file": "page-0034.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0118-multivalue/manifest.json",
+   "records": 1,
+   "sha256": "d77ddddc898422207f0486b0e41f2c08d2c1d8671ebbb4929a1b122638f1e536"
+  },
+  {
+   "file": "page-0035.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0135-annotating-point-in-canvas/manifest.json",
+   "records": 1,
+   "sha256": "d36dbd1f62270efda0bbaf47f6a17661f526b06a86eb7c7f29e6046a77368a3d"
+  },
+  {
+   "file": "page-0036.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0139-geolocate-canvas-fragment/manifest.json",
+   "records": 1,
+   "sha256": "5e68b92d368f267d0e1eb018d660a4ae9b149e02a8de972c0c320a98e0b46b38"
+  },
+  {
+   "file": "page-0037.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0154-geo-extension/manifest.json",
+   "records": 1,
+   "sha256": "78749fbee0c84cf8530db61ecab5450a4a434563beaedd928f6fe4697e2660e0"
+  },
+  {
+   "file": "page-0038.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0229-behavior-ranges/manifest.json",
+   "records": 1,
+   "sha256": "a41fb65740011ad734b9639a1fd22f2dd93a419dd1ec413f2b5db16fcba06266"
+  },
+  {
+   "file": "page-0039.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0230-navdate/manifest.json",
+   "records": 1,
+   "sha256": "bfe3c4cb972fd8ca9c64ae9da920a4644b771872657b9fe3bcfae4de2e9bc20f"
+  },
+  {
+   "file": "page-0040.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0234-provider/manifest.json",
+   "records": 1,
+   "sha256": "6ea8068f9f258897419da5ad6c2d6cad8c83eb97de226bf37bd78788b086faac"
+  },
+  {
+   "file": "page-0041.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0258-tagging-external-resource/manifest.json",
+   "records": 1,
+   "sha256": "636c4cd26464d79b8cb99d8b24b8966fff726d7bced611c4e08fba48c7baa760"
+  },
+  {
+   "file": "page-0042.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0261-non-rectangular-commenting/manifest.json",
+   "records": 1,
+   "sha256": "cd0b8f22923e26ed7e15db238929115f0ca85661883e9e2d9f45b0a729ef1bd9"
+  },
+  {
+   "file": "page-0043.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0266-full-canvas-annotation/manifest.json",
+   "records": 1,
+   "sha256": "6aa7a3995fa4fcd686505012a41f89b0556ee6e54fb78ca07cfe2ef97cdb2305"
+  },
+  {
+   "file": "page-0044.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0299-region/manifest.json",
+   "records": 1,
+   "sha256": "4adc4a3ae8cd85f0795b8ef976b1cc3baf3566e64bec81a24fd52698d9fdb8da"
+  },
+  {
+   "file": "page-0045.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0306-linking-annotations-to-manifests/manifest.json",
+   "records": 1,
+   "sha256": "4b5543706f85b2f4588c6b09fa242f084a7b5d848e09390a571e1be4f22a73d3"
+  },
+  {
+   "file": "page-0046.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0309-annotation-collection/manifest.json",
+   "records": 1,
+   "sha256": "dd3cf410ed53b4f9401a53a4c3fea5fc8f6ffde6772019347947aafe3acdfbb7"
+  },
+  {
+   "file": "page-0047.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0318-navPlace-navDate/manifest.json",
+   "records": 1,
+   "sha256": "bfe3c4cb972fd8ca9c64ae9da920a4644b771872657b9fe3bcfae4de2e9bc20f"
+  },
+  {
+   "file": "page-0048.json",
+   "url": "https://iiif.io/api/cookbook/recipe/0326-annotating-image-layer/manifest.json",
+   "records": 1,
+   "sha256": "0dde023e548a7453474cd0a098371f2e38fa69d12f679ab5fc014ce4fcb8ea63"
+  },
+  {
+   "file": "page-0049.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/acd9492e-25fa-4286-9fe6-e0cf2fc28106.json",
+   "records": 1,
+   "sha256": "f193a95bba3ef0d8964c6b782d20b3386e3a72dc47fafd77953c426acd069119"
+  },
+  {
+   "file": "page-0050.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/163fa392-a9d2-4abd-ab5e-1268d55c4d1e.json",
+   "records": 1,
+   "sha256": "24c05c4fa4ae93193628df7b68a09d4b4871e8f99b3569fa0946a35544973fbe"
+  },
+  {
+   "file": "page-0051.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/573bf820-1a5a-471d-b0e3-20d8a52c947c.json",
+   "records": 1,
+   "sha256": "53860c5a8e5b7014d8aa8e580121e067433eed68e14621972726f796a0f1e069"
+  },
+  {
+   "file": "page-0052.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/16ad1365-373a-41c9-aa3b-06eec1310dc5.json",
+   "records": 1,
+   "sha256": "8cece12f8186169fc6647a3fa07645870feecf67c831861e5377a1165d3b2fc1"
+  },
+  {
+   "file": "page-0053.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/e58706fc-3b1e-404e-9433-64926e35f8fb.json",
+   "records": 1,
+   "sha256": "47d879b3bd030ab05beedf452f354935764df4d965d2f7862017b76acc63bb59"
+  },
+  {
+   "file": "page-0054.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/4c7085b2-2ae4-408d-8498-ac49c04d55b0.json",
+   "records": 1,
+   "sha256": "3e886d9b94147c73d5c0d4767995fb85f61a8cefc77bd38cf0422e2a600f3841"
+  },
+  {
+   "file": "page-0055.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/0962ca25-66d8-4758-bbeb-07e1ee5b633e.json",
+   "records": 1,
+   "sha256": "748ec43cda7275243a93d45334536344f9b3a2779ea807bb91127d10aa8f6f2d"
+  },
+  {
+   "file": "page-0056.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/0a64c422-130e-4213-9eca-e7b880958bd0.json",
+   "records": 1,
+   "sha256": "6fb054e7c90d3b1f43f4c7ed552a9555fd260ab223a9ccbef48b4ca0153724c3"
+  },
+  {
+   "file": "page-0057.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/5a5de09d-ffc3-4d98-87ef-2618bc5dc05a.json",
+   "records": 1,
+   "sha256": "a718556adc154e6762749b2d3bf6cf05798e1ed4c102339a3868522de7165948"
+  },
+  {
+   "file": "page-0058.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/d9094414-8fc0-4149-93c0-9b0709df7d90.json",
+   "records": 1,
+   "sha256": "00bd3188f7f0799c4173c1c7a3c2d8e012c153861c03ccfe18eaee6666eebc05"
+  },
+  {
+   "file": "page-0059.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/c84c2457-5e38-4fbc-9613-a2721ec50582.json",
+   "records": 1,
+   "sha256": "4ffe3f0a3455895ccb51447d7acf1a68278b2e92b0f6f873764fd9a7a80e68e3"
+  },
+  {
+   "file": "page-0060.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/559ddae2-638b-432d-8a25-3ff3619d9dd9.json",
+   "records": 1,
+   "sha256": "a192aebd2a61dd5bbca3790f484f2b18a264b5f1e1a9dbd24efc70f9fd9e619d"
+  },
+  {
+   "file": "page-0061.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/94f7612d-691d-4b90-98bb-efac2f9dea41.json",
+   "records": 1,
+   "sha256": "700b680fc81b767f0a4892a6b1a1e4768480d62cdf32259d8c8c10958b4f580a"
+  },
+  {
+   "file": "page-0062.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/83fed239-c625-4f25-be08-506f3c25e024.json",
+   "records": 1,
+   "sha256": "e2c786c0c80219afef509abad5098cd5a7013d30c793e6459bab14f1429c7e03"
+  },
+  {
+   "file": "page-0063.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/9e4d832b-3db2-44ab-935a-dafc7841f3e4.json",
+   "records": 1,
+   "sha256": "a3b3a5514d940fb5b80f28385d6e6638720a685bb2ff0bd8afa89db96ea493d9"
+  },
+  {
+   "file": "page-0064.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/fbe7c9c5-a57d-4152-b4a3-d495d8092cef.json",
+   "records": 1,
+   "sha256": "60d9e00c7626d06e8b3fba8bb6251a4a1a0662ba34e90f240303eeb168bb98bf"
+  },
+  {
+   "file": "page-0065.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/08cc853c-bc05-4ea8-90ff-629fb1b6ba02.json",
+   "records": 1,
+   "sha256": "9685eb9f1d1eda6859925efd1d59eba940c21d93be208340148c0401a0f70ede"
+  },
+  {
+   "file": "page-0066.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/511601ba-b660-4b07-9b68-8251122c0630.json",
+   "records": 1,
+   "sha256": "bc04634ccaee2cc7a9b8b4d51a5f1d6b7d84880a58a4b4773afbdeba924a3aba"
+  },
+  {
+   "file": "page-0067.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/f8620605-d842-444f-be12-157a80e12d42.json",
+   "records": 1,
+   "sha256": "c41c3eba3cce522c5cfeb7bae45634e749222ef0d202b3cab635e24866449bec"
+  },
+  {
+   "file": "page-0068.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/57cce15e-645d-4821-8b52-2ca1cae27943.json",
+   "records": 1,
+   "sha256": "5b2986a4c3ec85e6e537b4eeec95454c866ca4a327bba34eb8764d052d417bd7"
+  },
+  {
+   "file": "page-0069.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/7d0e54fe-3543-433d-828e-a51834ed020b.json",
+   "records": 1,
+   "sha256": "1c6b68399f8a184b4f02f806c3af909797f7096915dc4dc853ebc9ec3fb434b8"
+  },
+  {
+   "file": "page-0070.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/6563fb2c-b98e-4399-8eb5-1d8be8f13553.json",
+   "records": 1,
+   "sha256": "7680668433b312824b3e8d2e6e7aa2190754da8b4a47b2358db7a399b2d331fb"
+  },
+  {
+   "file": "page-0071.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/bc68c62a-075a-4bfb-9934-ceaf4452aece.json",
+   "records": 1,
+   "sha256": "a3fc8da9e6eaa21bb275bdbb4341953f1ee7b3cc3c717b35e754e6f70a13f0cc"
+  },
+  {
+   "file": "page-0072.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/aade1b22-5c22-4c02-b9ab-f1814d064ebe.json",
+   "records": 1,
+   "sha256": "5913e6bde11133a532f2f6238540aa0f33a89c0e760ebe1a757e2271864aacf1"
+  },
+  {
+   "file": "page-0073.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/fe21b47c-f5da-4dbe-af81-fba8db2fb849.json",
+   "records": 1,
+   "sha256": "b31d54c0163e31fc751b72858de81d46bded4a277612d973a63cf727f2f53fbb"
+  },
+  {
+   "file": "page-0074.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/7622ea6b-cfb1-44e8-b19a-61de182b5ca5.json",
+   "records": 1,
+   "sha256": "14ce333dd7fa2e68bdefb79b6a62e5e066111deac290671791f0e1ac7631b8e9"
+  },
+  {
+   "file": "page-0075.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/3f2fa5ac-c317-4b40-8532-1942cc1672f5.json",
+   "records": 1,
+   "sha256": "6c9bdb8eb1528ecab58b117e5e339b0eb352840e3b28997153fa683354483af4"
+  },
+  {
+   "file": "page-0076.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/1ce30fcd-0328-4694-9472-4315980454cc.json",
+   "records": 1,
+   "sha256": "5b89332d376f7e2fd7ff0a7c0e099f4b0e7e7f21afdcbe4e6bf3c30b3497f2f5"
+  },
+  {
+   "file": "page-0077.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/0d04d9c9-875e-4bd2-ae60-b38e19a415a4.json",
+   "records": 1,
+   "sha256": "ff43ccfe9c072210849b20290874f2fd91fb91453d600e9d3b92477a7d20d284"
+  },
+  {
+   "file": "page-0078.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/086607b1-c8b8-4ca4-91ec-e7b53d12b3df.json",
+   "records": 1,
+   "sha256": "ca2b66f2fb13605d450161a6ab488e12425b16815bfb50886e9497b85c504711"
+  },
+  {
+   "file": "page-0079.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/4838c549-1273-45dd-b9ca-9b39cf8c1ea0.json",
+   "records": 1,
+   "sha256": "69fe29a896a0c86c8cfd44e90790a2cdc4ecd80a878aa668d8fc2645d4f7f92f"
+  },
+  {
+   "file": "page-0080.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/9b11a632-43c9-45ff-9c51-966ca0dfc3de.json",
+   "records": 1,
+   "sha256": "9955d4755ab84fdd84e3f6893290dc77df2cbb05a0162c1d314fd4ba62f89172"
+  },
+  {
+   "file": "page-0081.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/064729f9-bcac-4a78-a857-3db140f95078.json",
+   "records": 1,
+   "sha256": "4de150d799a6f4c13b5ed310832781f4cbd8b84e86315c830c9f276b1e405f10"
+  },
+  {
+   "file": "page-0082.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/27ae03be-5265-43f8-988c-120962be593e.json",
+   "records": 1,
+   "sha256": "9453b7f8aec8d848a568fd446cd9f029ae28ab6816e38624bd724984d9c8ae53"
+  },
+  {
+   "file": "page-0083.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/5c43f19e-ed6e-4789-8579-a721e43258cb.json",
+   "records": 1,
+   "sha256": "1ad9f849810340db73aeb4bedfe368bd871dcf9fb6eeb742d77c49a1983128db"
+  },
+  {
+   "file": "page-0084.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/05c2aa2a-fcb3-4209-921d-86ba93115cde.json",
+   "records": 1,
+   "sha256": "a1d0bb5795a153269c6fd8e9ea00cd489d453b0883e8c4adfbeeea70d747a1a1"
+  },
+  {
+   "file": "page-0085.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/d3e4fb4a-59ae-417f-ab0c-e4180788013d.json",
+   "records": 1,
+   "sha256": "3014e2392f43fe314c0b6e9217df76e7eda262e9c37d71a93cc03e313ce041e4"
+  },
+  {
+   "file": "page-0086.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/63bfba1e-1858-4404-9fff-4849aa5b6db1.json",
+   "records": 1,
+   "sha256": "fd9005bea2a1cc84f9706fe796091c1066e47d2a921d768350ecd01c8925e593"
+  },
+  {
+   "file": "page-0087.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/a360ff50-3d41-4fe9-a989-27d3c38660af.json",
+   "records": 1,
+   "sha256": "be0b64c1edee15ab91e767891a6a960170d357f439b3ccb29223075395ccf690"
+  },
+  {
+   "file": "page-0088.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/944398a8-53f1-441c-b44b-d0ed5df5b308.json",
+   "records": 1,
+   "sha256": "08d1f9b213cd098a48a83e3578149e3201f02bc8627051729f5471a028db621b"
+  },
+  {
+   "file": "page-0089.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/6b550e8f-6cf2-46c6-9e0d-7a8ce2549bef.json",
+   "records": 1,
+   "sha256": "d1f4a0bee042325e73b3479561be3b7625d915ec2880520b56e17a959d04de71"
+  },
+  {
+   "file": "page-0090.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/777b42ec-a23b-456b-ace1-a728136a29cd.json",
+   "records": 1,
+   "sha256": "20665cdd604112bb56af305618a112c13c00d9158731a590f78cf6866921acbf"
+  },
+  {
+   "file": "page-0091.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/afe7a666-c790-4281-bd9a-abc1147a2c66.json",
+   "records": 1,
+   "sha256": "a92fa5b29e8d76b676e07731f782563fbb7a2f4e8ba8e90c0e4ecac4b06a4535"
+  },
+  {
+   "file": "page-0092.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/6ffec613-aadb-4e98-a776-69b1f9c2b21f.json",
+   "records": 1,
+   "sha256": "0f0f429b332413d78697fdf8aa0b25942ca0ce20e6fecc14d015b01f48d7006f"
+  },
+  {
+   "file": "page-0093.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/444ff008-6c4d-42ff-b3e8-bfd42caef596.json",
+   "records": 1,
+   "sha256": "e12ee1632b58cffab315bc7ddca151e0a44586873d45daaa435690bb4286351f"
+  },
+  {
+   "file": "page-0094.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/659dcca9-462b-4bd6-8ff1-39c78a925476.json",
+   "records": 1,
+   "sha256": "d79167e4986a23840a496bcbe3c430499a236e03973fbe660d5569f405b35126"
+  },
+  {
+   "file": "page-0095.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/fe7c2670-144b-4757-8dfb-06ba5ddb591d.json",
+   "records": 1,
+   "sha256": "fbc677037b445b7e242de417e516f165d799ebf3aeb44fd21d25569f2e21037d"
+  },
+  {
+   "file": "page-0096.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/e0cbf10f-326a-40f1-b94d-17e86fb689c6.json",
+   "records": 1,
+   "sha256": "8e9b075411bb46d0a497222e345970e4781c8b8545e2100498dbc270bd159200"
+  },
+  {
+   "file": "page-0097.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/e614c347-1d47-4706-ae19-e5c1ec511550.json",
+   "records": 1,
+   "sha256": "3bef83e6c1340e2789204c028613ad68835aa143b4530ee6ad79b122eb0070fe"
+  },
+  {
+   "file": "page-0098.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/37a07228-ced0-4f3d-bf1d-831626909dc1.json",
+   "records": 1,
+   "sha256": "8ecbfd879aab854a4541d5603e191fa8ca018f756bcd8b2373814d209aa5258e"
+  },
+  {
+   "file": "page-0099.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/58138963-6b5a-4828-830a-844a461c5fc7.json",
+   "records": 1,
+   "sha256": "e5cbdd0efd8d88f2f22e99a09fb65cfab47c9389115a837424f304fe48963b00"
+  },
+  {
+   "file": "page-0100.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/a28ab91f-6ae7-4452-b6f8-f56aecfd59c2.json",
+   "records": 1,
+   "sha256": "2d5f3db9c921eba90b9f5d6eea5da482b87387ed61051a5d72faf66b406ad5ce"
+  },
+  {
+   "file": "page-0101.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/343467ca-4c9b-453f-8e42-70335d7e2fea.json",
+   "records": 1,
+   "sha256": "adaa79268623049640856c7310ddff6ade3c89abb184a7aeb2ff2ea6896ca0a0"
+  },
+  {
+   "file": "page-0102.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/fbb55a55-fc12-4933-b4e1-0d38bb2ce354.json",
+   "records": 1,
+   "sha256": "27d54c97f7c09ba8a592d5e9ab183e564cca98b37d5dfaec7b3cdf9ce1a871b1"
+  },
+  {
+   "file": "page-0103.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/2e071d12-4d7b-4797-9240-b66a88eaa376.json",
+   "records": 1,
+   "sha256": "07f2ff7e1dff2545ac4b8afc9f801643a0314a19979ebcfed7ee2e6df577306b"
+  },
+  {
+   "file": "page-0104.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/cedff2ea-9780-4f64-bd06-46860e31d776.json",
+   "records": 1,
+   "sha256": "ebcf6bb14cdaee4e917665d2fda1f96e2e9bc095ead8fd68bc237226a47a2fb2"
+  },
+  {
+   "file": "page-0105.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/a99e5a81-b2fd-4958-8ceb-afd0e6342a55.json",
+   "records": 1,
+   "sha256": "a231a217f86c67aec2a30e71b05e1e83e52f0b277ba1d23a44ac2e1a50f290b0"
+  },
+  {
+   "file": "page-0106.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/8b3c8f8c-aae8-41d3-a4b3-67b3ac94ae0e.json",
+   "records": 1,
+   "sha256": "d68d6682a57aeccd5b7d84d961a63fc68c9b226259bd07968a71c781cdff5ae9"
+  },
+  {
+   "file": "page-0107.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/ad9e45d3-9c0e-470e-bf34-c1ab5e08d581.json",
+   "records": 1,
+   "sha256": "7c3cd0f61f3e9d8201a22ef89eb32a09fee16945d478a0db3ea2710f19806d58"
+  },
+  {
+   "file": "page-0108.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/74883952-258b-456a-97b5-7e12fd3ba9cc.json",
+   "records": 1,
+   "sha256": "f6a1de48e36cde232f287e350e1f8e5d7b09f4d2a9015a77e053c2fadd554c65"
+  },
+  {
+   "file": "page-0109.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/2949ecd8-8c33-4c3d-9b4d-06e659edc0d2.json",
+   "records": 1,
+   "sha256": "40dbd974be92182e3a3db12bb6efbef57454efef2c9e89a347cbe362f2ebbac2"
+  },
+  {
+   "file": "page-0110.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/17ccafe8-e424-410c-8ba0-f738d33dc96b.json",
+   "records": 1,
+   "sha256": "f0f2f9d66c0aa82349914b2541720f7ef374c4476110ddf7b73d3e18876875fa"
+  },
+  {
+   "file": "page-0111.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/ce584878-b426-408b-a5a6-25dd7f2966ee.json",
+   "records": 1,
+   "sha256": "1046db7d80124754e651d73972855855168109dda80d8830f0528e8ab4e18f09"
+  },
+  {
+   "file": "page-0112.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/8aa1fe72-5353-4704-ba2f-13df6df1f485.json",
+   "records": 1,
+   "sha256": "cc5a68c819a07433a4f742cec08d12f1b08d162a3c1cbbcbb0c6ad92e8f028bc"
+  },
+  {
+   "file": "page-0113.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/7c89710b-b066-4121-8f0f-77e58ead0500.json",
+   "records": 1,
+   "sha256": "139bd441277e4b7e8884c87906b8c00cd4bd3f82e99d977bf6791680389cd82e"
+  },
+  {
+   "file": "page-0114.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/5691418c-f6e1-43dc-9f64-2e468aec22b1.json",
+   "records": 1,
+   "sha256": "c08a3351bfde768c8d48e7b45c68a50a725f849f84b89f186091a5c078e53edd"
+  },
+  {
+   "file": "page-0115.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/daf27006-eb83-4c60-90f3-553e92f95631.json",
+   "records": 1,
+   "sha256": "1c1a1ac731f7dcc54749e99ecd39b7c572f323e17d8f359d1e5c5537a1b96a02"
+  },
+  {
+   "file": "page-0116.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/51123dbc-7d77-42f1-b625-ab4f8994a98e.json",
+   "records": 1,
+   "sha256": "71c9c3d8428fed827906ac830091c0355fc058c7e9e070c469885ef9ad5120a3"
+  },
+  {
+   "file": "page-0117.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/889596ac-8d83-4cc0-807a-9f33d787b721.json",
+   "records": 1,
+   "sha256": "5be218a2940b8e8aad159bfc28357070a088b58b858e65c74a6b2142f13b41c9"
+  },
+  {
+   "file": "page-0118.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/47e445a0-68a3-475b-af88-734984fb7ace.json",
+   "records": 1,
+   "sha256": "3bb4a5d6e97ed779054ca3982d38fd5a1edbfcaf073e253c6b506860b92fce11"
+  },
+  {
+   "file": "page-0119.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/4e2dec47-5726-4d63-a17e-31ddf67c8a16.json",
+   "records": 1,
+   "sha256": "fa174880e151f87a288ebf2c396578dbd0a8df0854aeabc267dd0f209fadc5fd"
+  },
+  {
+   "file": "page-0120.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/6c83372d-5496-4dd1-8979-fe20855413eb.json",
+   "records": 1,
+   "sha256": "5b53ab36cc36bb39677184afe5246e21360d4f3616b664bd705ba79352c94ff4"
+  },
+  {
+   "file": "page-0121.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/dccfdcc0-bcec-40a0-b7e7-a46edfc582d6.json",
+   "records": 1,
+   "sha256": "46b0dd857c63d37ec9e7a518a561a333bfab4a338540cf4dba1ee018faa84ec6"
+  },
+  {
+   "file": "page-0122.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/bcf1d472-4178-4f0f-8572-b95f47bbbd77.json",
+   "records": 1,
+   "sha256": "5a48ecbbb4ece44f91c882e6042c591c8a024e4f528991c1f7a76fbbe99754e5"
+  },
+  {
+   "file": "page-0123.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/8a1d17ec-4668-4f6b-8ab9-73c442ec4e9b.json",
+   "records": 1,
+   "sha256": "6b04733cadbb7566f13fb77bc885c6a6d5e24d7df9084b55a4b108e04c2a02db"
+  },
+  {
+   "file": "page-0124.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/4ef6dbd9-8965-4ccd-8282-621c10a6550b.json",
+   "records": 1,
+   "sha256": "046e40b5dbcf844c4f6ba0a85628836e32b774d024ac60e75c592bc457adf684"
+  },
+  {
+   "file": "page-0125.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/83c91aa5-2c67-465b-8f96-95def199cedd.json",
+   "records": 1,
+   "sha256": "0b0aa0f034dfdcce456d90118f5cd36c5a3710859d9fe4a4d99850a3d0621511"
+  },
+  {
+   "file": "page-0126.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/f397612d-2763-4bed-81cd-dd5aa6c389f6.json",
+   "records": 1,
+   "sha256": "7f7b356da35086eaf68ca5378ee823f5d9f6dcb34f8af3a19e85f93d15ac0341"
+  },
+  {
+   "file": "page-0127.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/c90eb2e4-d28b-44a0-95bc-491a0c9566d5.json",
+   "records": 1,
+   "sha256": "a7fa7773890eef42293601ae10713fab6468bf1d3c1d3d435cb387de94fb4e5d"
+  },
+  {
+   "file": "page-0128.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/940c15d0-de07-452b-be34-9032e7d1c9d6.json",
+   "records": 1,
+   "sha256": "f3cbe458bd10e060b411ce92203d04c4a1c03b1bbc3036803277318ca016534e"
+  },
+  {
+   "file": "page-0129.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/561d34ae-038b-42f0-b123-75413579a391.json",
+   "records": 1,
+   "sha256": "0310cea9e8e5255b09571362ef56ddd02537fef1699e591be834bb921aaae840"
+  },
+  {
+   "file": "page-0130.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/e1087ff6-d36f-4fa7-95e9-92ca8dc311aa.json",
+   "records": 1,
+   "sha256": "aded1bd4abe38f7ec129cebca3498e0782a4c41b6808ad2c70f977188175a901"
+  },
+  {
+   "file": "page-0131.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/42c375c7-44e6-4e7c-9fac-fb95b7dd3bef.json",
+   "records": 1,
+   "sha256": "266802444de33be4c0808594f22df58aa9beb70a8dabfabcc9684f4721086770"
+  },
+  {
+   "file": "page-0132.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/9c962ad0-881e-4961-8501-e485832ee15a.json",
+   "records": 1,
+   "sha256": "f3c8936aa73c62ddbd4fddfb037caa1663b4e5b315db5209774e7bb5a76dbb09"
+  },
+  {
+   "file": "page-0133.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/7eb69845-f007-49fe-8435-b4dd1b7ac074.json",
+   "records": 1,
+   "sha256": "f5ad22990d25c3a06383e8fcfb6b88236c152516bc630a1619ec48587964cf41"
+  },
+  {
+   "file": "page-0134.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/3e73ec60-c671-44e2-8516-f14b766e1c4f.json",
+   "records": 1,
+   "sha256": "8d8eb87adf1760e582c9ae4b4486b5990494eb80b86da3d01e9f771506e4884c"
+  },
+  {
+   "file": "page-0135.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/1f4fe978-96ae-4ab5-b40c-fcdaacb600fc.json",
+   "records": 1,
+   "sha256": "652d68afbe04a69cf0d52fa5bdc2488e3a585c4a44422245954c206ef0d7e04c"
+  },
+  {
+   "file": "page-0136.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/54bd2984-d660-4d60-a115-919bba485d65.json",
+   "records": 1,
+   "sha256": "b4c009d17220e1b24d8668f452bf69f6f8f44651fbe3b4901208f05810441702"
+  },
+  {
+   "file": "page-0137.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/7d75f106-c4a7-4047-9c34-8bfd4b319c8d.json",
+   "records": 1,
+   "sha256": "a50b16ce08294a631db340e3ce489c6b3ea0a98b112f50eff674255f9f3daec1"
+  },
+  {
+   "file": "page-0138.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/5ee97165-7a1b-474a-83b5-98cba313d200.json",
+   "records": 1,
+   "sha256": "6d955257b05a256680f4ca179cad55c017e588ad9c14c69fd5f960a2e49dca15"
+  },
+  {
+   "file": "page-0139.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/30f4e1d8-01a2-419c-9538-8241621c9ce8.json",
+   "records": 1,
+   "sha256": "0f0329729e6124a44b3ccb7f1346a8d6192f5a345e9c4ceb00bd57dd62a1b79a"
+  },
+  {
+   "file": "page-0140.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/cbdd3ad5-acd8-4c5b-9064-3512a076dee4.json",
+   "records": 1,
+   "sha256": "c1a5fdb370c5c0bd2c9468a8d7ab95d9ce10acfa469fd23090099ad05be58f15"
+  },
+  {
+   "file": "page-0141.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/ec733718-07e6-4942-bace-9b58e5fbe9ee.json",
+   "records": 1,
+   "sha256": "227a24cb25bb27bc46b18a964738d3ac7433fb940d9be73889f5ebe0524efbfd"
+  },
+  {
+   "file": "page-0142.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/5c4603d8-95a3-4b55-9392-ed2a1a0eb088.json",
+   "records": 1,
+   "sha256": "f5bee26a6d75ef4de452ebd9d242fdc259f644fd1805c222f61d8532d87ae719"
+  },
+  {
+   "file": "page-0143.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/5df892ed-6ec4-4eb5-a6e8-1baec8f2a27f.json",
+   "records": 1,
+   "sha256": "a36c38119a02ba6e91bd2ef1171ae8e5089854fc86a773fb156d93bfd01b3e6d"
+  },
+  {
+   "file": "page-0144.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/694a6755-4c08-49a9-bbce-098a8bb546cd.json",
+   "records": 1,
+   "sha256": "7d41b350dd09a4f86d4bbdbc27714c2907c0fed8f240e391dfd0e88909b1c19b"
+  },
+  {
+   "file": "page-0145.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/c9bcea67-7676-4f40-9922-e46e119b77c5.json",
+   "records": 1,
+   "sha256": "eaed91df79689d107860b45019a93679bec0596b178314c320e3c26b344dbdff"
+  },
+  {
+   "file": "page-0146.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/f6629654-05b9-4847-9e60-a87e35ebfbaf.json",
+   "records": 1,
+   "sha256": "3ef2903f3caa4e6bf9a40502903b42c4ad78eab36fac5b7faf3fd4790ba1807b"
+  },
+  {
+   "file": "page-0147.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/19abccec-63e0-42ee-bd7b-d2bfc2d3d717.json",
+   "records": 1,
+   "sha256": "6a32d24a26ddd29726e203bf0886829d7a3962700457dc5931cfce8f8c1ec2b6"
+  },
+  {
+   "file": "page-0148.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/3a5eddbb-c875-4e48-bd77-791e67b40bb3.json",
+   "records": 1,
+   "sha256": "f468a79856c80a9c7c3729f412304d52756ecc4062acf65865eefc7254abead3"
+  },
+  {
+   "file": "page-0149.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/7399c880-aeb4-4a5a-922c-6574a21f9665.json",
+   "records": 1,
+   "sha256": "1160e775428c28008f163dc3fe0e8fbcf68aa0ebdddbab46c96519c51540bf43"
+  },
+  {
+   "file": "page-0150.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/3229dc20-42bb-42d0-847c-f41a02e18a49.json",
+   "records": 1,
+   "sha256": "de79e9aaaf1d3706e92cb68124f8c7146a9a203af59754771a8902aed246b129"
+  },
+  {
+   "file": "page-0151.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/62f36ead-f750-4f70-aac3-2350e9211a35.json",
+   "records": 1,
+   "sha256": "bdd7549a4c6d26b989d7ae9b8eaf60257cdefb29d8d158b84a11588d15f3b182"
+  },
+  {
+   "file": "page-0152.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/3a91f4ef-6456-41a1-bb6a-f33c4ec377cb.json",
+   "records": 1,
+   "sha256": "afc3f4df6386a5994d05efe33a39e5f11d10e36626d97c051b25585cb61eb078"
+  },
+  {
+   "file": "page-0153.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/af315e66-6a85-445b-9e26-012f729fc49c.json",
+   "records": 1,
+   "sha256": "4f52b59817a7c48406ad51b013f74cd91c1ddae306f2fe40459f6f61ca0c2dd0"
+  },
+  {
+   "file": "page-0154.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/46cb00be-e43f-4e03-8417-c3d68936d2be.json",
+   "records": 1,
+   "sha256": "541b3a4e6c8559a4b2ccc13b530f2f1909f433017e9d345fef1dd0f2793eb230"
+  },
+  {
+   "file": "page-0155.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/50dc23c1-764b-44e2-8960-79e0dd7769ce.json",
+   "records": 1,
+   "sha256": "1dd3c58bc6a3992b08d77bae836570bd3903bb318031aa8a789c3434837eee4d"
+  },
+  {
+   "file": "page-0156.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/cd8b7bff-69c8-40a3-95c3-5501fd471d41.json",
+   "records": 1,
+   "sha256": "524699077ab8f694bff5a8de32753da317096fd1b2ea419f2a42773ae1dd3165"
+  },
+  {
+   "file": "page-0157.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/0f1e432f-c8db-4cac-80d8-a3597e960d5b.json",
+   "records": 1,
+   "sha256": "3ecbb50ee52ea12729c0af731e5cca69edfbdc38b3c8148f094cea1b6560d095"
+  },
+  {
+   "file": "page-0158.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/15b7ca7d-c6bc-4c1c-8464-32b547e9701d.json",
+   "records": 1,
+   "sha256": "bc77d819206515d98474d2f49285d91a9d3639f604a7ee82b073003a938745be"
+  },
+  {
+   "file": "page-0159.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/bf750ba7-325e-4453-aa41-4aa535ec06b3.json",
+   "records": 1,
+   "sha256": "a84aaa3102fac673d9490d9540377eb090bc1a263070331bac4e5891b72d28ab"
+  },
+  {
+   "file": "page-0160.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/e5db3fc0-3807-4347-b9f6-90736ec52ad7.json",
+   "records": 1,
+   "sha256": "b2a44a16ca9ab7a3cb4be60b163cd3f9b60c6da085ea698e780659c1bc3073ae"
+  },
+  {
+   "file": "page-0161.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/2f1d7b5b-f2f1-48ab-ad01-42e2704d626e.json",
+   "records": 1,
+   "sha256": "e10dd3f5bde3e4347c03487c9cc13a41741232443da327c33d02ef5a593e373d"
+  },
+  {
+   "file": "page-0162.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/ec5acdf8-ded9-4d03-8a41-432611ee625d.json",
+   "records": 1,
+   "sha256": "5b5bd7d79b4f4693137c16200385012d5ab03d481d83f5a47c56013bb7b277ad"
+  },
+  {
+   "file": "page-0163.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/be3c6dbf-af78-43fc-b680-f7666fa25e1a.json",
+   "records": 1,
+   "sha256": "48856024332e1f065295546733070e9307445c7fcf5a0ea9dd7dd2fae7e3296a"
+  },
+  {
+   "file": "page-0164.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/9eefe3f7-d287-4c24-bef4-09f2aed6fdc3.json",
+   "records": 1,
+   "sha256": "a171bd2de542f132911313ae49f4e5eef152615374a550a2da1719a60ed7641b"
+  },
+  {
+   "file": "page-0165.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/feffe0a1-0a0e-46a8-8391-43b236718c4d.json",
+   "records": 1,
+   "sha256": "498780f90991587413f0c0e33a3053955e3c2b16240f46c176a37920b381db59"
+  },
+  {
+   "file": "page-0166.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/90526525-38bc-4d82-b23f-191776987211.json",
+   "records": 1,
+   "sha256": "f5b46416caa8ff3e73288bb8b78331e1607ece9b93fdd5973f30de60c4d94f1f"
+  },
+  {
+   "file": "page-0167.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/12e8e61a-917c-4b8c-9062-ebfb8960e558.json",
+   "records": 1,
+   "sha256": "bf6bddfa51537fce9005a5a7195fdd0bbb6288fe9642f205b96bee7f03953ab1"
+  },
+  {
+   "file": "page-0168.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/4302af68-8d69-4251-b069-c7847c136004.json",
+   "records": 1,
+   "sha256": "d7d661928cc803d022422cac2f0175420639559da512bbd7cd422c3cbcc5232a"
+  },
+  {
+   "file": "page-0169.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/3f4124ad-8b2e-4404-af5d-27568a1445f4.json",
+   "records": 1,
+   "sha256": "b5df705bb7d85f27389c7bf3b77b0b5142b807d19c4770256fdb9e6a537b6234"
+  },
+  {
+   "file": "page-0170.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/8a2ab662-d5f5-4e5a-917f-4a13a7a6971a.json",
+   "records": 1,
+   "sha256": "f671c98848720f149c2466b5a78327a8a492563a24a5b8965571b0220b0059d1"
+  },
+  {
+   "file": "page-0171.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/b313610e-fd27-4f47-8250-fab4340d75a8.json",
+   "records": 1,
+   "sha256": "5085c092e41d3bd55fbcfe08ce80fc0549a588591512eb1aff21d78032d429c6"
+  },
+  {
+   "file": "page-0172.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/cbfcffe3-7981-459b-b8fe-7ac5a43d54f0.json",
+   "records": 1,
+   "sha256": "1b0fa06077bb7b4f86b795be46c1ad81ddfe30a1dd49d62a48abacada9ed5377"
+  },
+  {
+   "file": "page-0173.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/03eb8cde-d81a-42cf-9538-97faafbb37e6.json",
+   "records": 1,
+   "sha256": "79a6e5fab5a634326fb495d659e8d0096a30c797a6f509db5c5e7af941ad5ae0"
+  },
+  {
+   "file": "page-0174.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/fb9bb192-1afe-44c7-ae9d-5df999ec7ec0.json",
+   "records": 1,
+   "sha256": "d8fbcf80b8e5804d2a119a79310547319ff078ead1b210d61ce46ee1a119f667"
+  },
+  {
+   "file": "page-0175.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/d00fe165-5501-447a-8608-b64f64777f9c.json",
+   "records": 1,
+   "sha256": "c78c650c50f4c726836a0ded44ed85f3e36a4e473576499800fafbcb2dff9c8e"
+  },
+  {
+   "file": "page-0176.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/867634af-1a42-40d5-8307-9b55c7b8bbc4.json",
+   "records": 1,
+   "sha256": "6db5249790c371ca6cf4d6eebf2c24a797540f08364bd990ab113e14e9dc3b8f"
+  },
+  {
+   "file": "page-0177.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/58425716-59e9-4975-9f31-50cd64b5e03d.json",
+   "records": 1,
+   "sha256": "9e6b09f2dba422432f45ba6ed1591da1d75007d3e7c0bf6c23817b33c46386e6"
+  },
+  {
+   "file": "page-0178.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/5ae9966f-37fe-4694-804d-218af4c35080.json",
+   "records": 1,
+   "sha256": "52fa2b70118af629ee9d5dfda6b2534923099a3fa43a3b5c404577baeabbf75c"
+  },
+  {
+   "file": "page-0179.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/841e497b-4e70-47c2-8b54-1d117f1a7618.json",
+   "records": 1,
+   "sha256": "35654cca0a4c5ca68871d9a569737572ebcf8efea4acf81ebcb9861a238bc330"
+  },
+  {
+   "file": "page-0180.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/710a614e-786b-45dd-ad86-4e290c2c240a.json",
+   "records": 1,
+   "sha256": "98e7ddea2dd640ff2e0844e69323df031eb10fddab397e8db16cc498964bd15a"
+  },
+  {
+   "file": "page-0181.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/daf2e7e8-4412-487c-b5f0-530297dba047.json",
+   "records": 1,
+   "sha256": "0cc02d696d53d0604ecad2b9f61e6f6e7fc783720715a2a93ef43304ab10619c"
+  },
+  {
+   "file": "page-0182.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/e5447ac4-0998-4ce7-9c61-4de53ed14c5f.json",
+   "records": 1,
+   "sha256": "28c3c995ec5b5c0a5c0b741940547ab13402e7c4dc66ccea3194e3b15f59e70e"
+  },
+  {
+   "file": "page-0183.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/2cbae3b9-224b-4ac9-964f-878cb6ef2bbd.json",
+   "records": 1,
+   "sha256": "c5805ec8f0378f04b8807421202ff706adbcb5808fc022b530492b56b0fc8d82"
+  },
+  {
+   "file": "page-0184.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/238f44d4-4f0a-4001-a7b8-8cee3f27e321.json",
+   "records": 1,
+   "sha256": "3bc9c4d44e668db78b2b5f557a2c60c6d85f12e49b5dd19414068d9b239c24c9"
+  },
+  {
+   "file": "page-0185.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/3305fe8c-ede3-417c-bec8-68b510c8c670.json",
+   "records": 1,
+   "sha256": "3d1a07ef60a7ed841f1eb1e154edbcaaf592766f8e559380698f1abcef5e303d"
+  },
+  {
+   "file": "page-0186.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/f36a2f86-48f9-4010-80d1-a56934fabbea.json",
+   "records": 1,
+   "sha256": "275b9f73689137fdb5b60b40ae280b3850141b5dd629697cd26b7fb5c0979ad1"
+  },
+  {
+   "file": "page-0187.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/1f111fe5-5ed1-4dd4-8c63-9b01a95b2243.json",
+   "records": 1,
+   "sha256": "36df61cf4b0f0525389ee0dfec158d7e73b47815cebc88bebd84583493eebc98"
+  },
+  {
+   "file": "page-0188.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/f0644ec5-4f11-4cc0-b4f0-704ceabb4d11.json",
+   "records": 1,
+   "sha256": "eb85f48597be5606d20a07b033c4479b754fa91148ae62ca96c05ede59fe683a"
+  },
+  {
+   "file": "page-0189.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/7b25de2d-0785-4df5-a4b2-62d4557b6ce9.json",
+   "records": 1,
+   "sha256": "3bb7d47e767199d19b37ac0d73567d1ad267592b136d365c8e1c5717baa8b7e1"
+  },
+  {
+   "file": "page-0190.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/e9f7fad4-f526-4cd6-9b72-bc878bb53c66.json",
+   "records": 1,
+   "sha256": "7c3dd4cd2eb11a098368ec9db81284848ce59f96d1fe2d3a4f5d86a0b744a126"
+  },
+  {
+   "file": "page-0191.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/cfb5c170-2c83-4829-89be-3093395e9f0e.json",
+   "records": 1,
+   "sha256": "82c0849f98e85d26f441fbc5bb934266988579139c5d098112553c3de4b91593"
+  },
+  {
+   "file": "page-0192.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/d53a53e2-6dd7-4084-892c-12c487602dc3.json",
+   "records": 1,
+   "sha256": "b7f7f7949db95f0faa57bf5667058778e31474bd954675c157ce955d59b8b828"
+  },
+  {
+   "file": "page-0193.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/f7b2f783-ccf7-4020-bbfd-1cb3c446c81a.json",
+   "records": 1,
+   "sha256": "5a177f9cf36f22094d7112f37d28e6c33003b62a23089a37f7141c2f719de0df"
+  },
+  {
+   "file": "page-0194.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/df0873ae-4414-4b4a-865a-8257dca3585c.json",
+   "records": 1,
+   "sha256": "710d1a2877776a447c78e1127b41c5f7360baa2878cd873e33da334649edf3ea"
+  },
+  {
+   "file": "page-0195.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/5ce37301-b7d1-431f-9124-9e80f1857a28.json",
+   "records": 1,
+   "sha256": "8877a133a3aee281fa445b8f9374fe4634c83da1e07d827983ef726de422fd83"
+  },
+  {
+   "file": "page-0196.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/d167f3cd-a98b-4297-a4f3-6c6da3a4b603.json",
+   "records": 1,
+   "sha256": "865c8e8ab79ec8d4cabb810594670dc192b47aa6ad603063fcd44dc7ef431014"
+  },
+  {
+   "file": "page-0197.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/18848a11-bcb3-4d9b-be00-9166d2cd1216.json",
+   "records": 1,
+   "sha256": "29dd52dcb646dcd77429fba40cec7c4cde285a9b6bd83b040374403d49141867"
+  },
+  {
+   "file": "page-0198.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/c8e3058a-7d7c-42bf-88dc-4048e238a7da.json",
+   "records": 1,
+   "sha256": "ab4124ddb0f9af3d7b6e5410910d77af4d90964996f95f98ec76a63564912062"
+  },
+  {
+   "file": "page-0199.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/a5813b41-d44a-41c8-ad82-baaf3f78e339.json",
+   "records": 1,
+   "sha256": "ebc9d0a790a6ab1b5b3f45461c1815d9bd00fe4c30854a5efa3f5035b98f17a2"
+  },
+  {
+   "file": "page-0200.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/8207d30b-a24b-446d-8caf-3a6d8d4807b6.json",
+   "records": 1,
+   "sha256": "720618bfa7a0e76868a399b83189d7b73c7c46891f06b86181dca411f4aec118"
+  },
+  {
+   "file": "page-0201.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/0abe9da7-b3f6-4d5a-8339-9ead8b7bd2ac.json",
+   "records": 1,
+   "sha256": "05bb13c282ffeaec7eb4621e7478f85a3b17650297f6e681a97800263bab8ca9"
+  },
+  {
+   "file": "page-0202.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/f6e73976-838b-41a1-bd58-e5381b23b8f8.json",
+   "records": 1,
+   "sha256": "e5a400e0991a4949ac8f4ad7877a8b7a2ed465f72db1bc69a18b62c3b29fa1ad"
+  },
+  {
+   "file": "page-0203.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/89586b75-eff8-48cc-8df2-52a64ca9ee09.json",
+   "records": 1,
+   "sha256": "007fca4f53b0bbc5982fae49c876136f90df57b3e4d3093975b5b50dc00143eb"
+  },
+  {
+   "file": "page-0204.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/6f49e9b9-8bf2-4ffd-b726-f598b7954cc4.json",
+   "records": 1,
+   "sha256": "9cde3633423f4f462bf63752805edcd6536841ea229de1711f77eb1c847dd685"
+  },
+  {
+   "file": "page-0205.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/31154935-b1d7-4d13-8022-c7cfc3d54334.json",
+   "records": 1,
+   "sha256": "8395b2419d82c2935dcc17da8619d04bb72e9fe7df3b6030cd26d0986b1ad79f"
+  },
+  {
+   "file": "page-0206.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/f567366d-66fb-4d5f-aca1-8c10c47a4564.json",
+   "records": 1,
+   "sha256": "bde44cda0ed8d5cbd5ac620b57aa10f28a88b73df7681e397c4ce4b55578e964"
+  },
+  {
+   "file": "page-0207.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/f1a17e25-fe07-47f1-9dad-d836e66937b9.json",
+   "records": 1,
+   "sha256": "a27172f537cd5d5168783b8aef954cdc9388893aa509872614856c103646e202"
+  },
+  {
+   "file": "page-0208.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/6fa6002e-2982-4981-b58b-83a281abce31.json",
+   "records": 1,
+   "sha256": "b76ff3dc5acbd533e8c3621916b7a8df44114b844d325d04f660d9c5f74d7bb6"
+  },
+  {
+   "file": "page-0209.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/02fdbf64-f4b6-4973-97e3-fb67714737d3.json",
+   "records": 1,
+   "sha256": "102a9ea66783932a9de22f969a7358f1df86ff36718eddc3c186a0d21c06f6a9"
+  },
+  {
+   "file": "page-0210.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/e92dbaf5-0c8a-4b6f-b476-d1b1b9abe6e5.json",
+   "records": 1,
+   "sha256": "914ce3e21430fe59f7554f4e5d420842795cd70e6ac5278d2b9f8ed2303ce9b5"
+  },
+  {
+   "file": "page-0211.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/153631ff-0f7a-456f-941e-dddb04505ae9.json",
+   "records": 1,
+   "sha256": "b5f498de9ffd4ce70aaeda77e65dd85e050dacdba04971a03bed7d6471096434"
+  },
+  {
+   "file": "page-0212.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/c41c09e3-d7bd-4f4a-9aaa-3f0606642965.json",
+   "records": 1,
+   "sha256": "7a9c9568f37f4c232945ec24691d2d27b5a38653dd2608c5da77c02883de9ba9"
+  },
+  {
+   "file": "page-0213.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/a42322aa-4d16-4a8a-8b03-5597b3a4ff84.json",
+   "records": 1,
+   "sha256": "d9087d7cfb1855cd69bbb1d9e717e7fd6f36e0fcad34ba36185b87478ad502ac"
+  },
+  {
+   "file": "page-0214.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/3325f7fa-91cf-43c5-9e4a-6cf45e23d084.json",
+   "records": 1,
+   "sha256": "88e6c1f1119977bfecbe97c976017be155d581459f0b75bfd14be52bd870f95b"
+  },
+  {
+   "file": "page-0215.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/681922d5-27e7-4235-9bc1-b4bffee878ce.json",
+   "records": 1,
+   "sha256": "63381eab61073a4f0706a46a1932af95c915ac3194f1feffb81608c55e0b9d7b"
+  },
+  {
+   "file": "page-0216.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/e899b6c4-f4a7-43ad-b999-51db569b560d.json",
+   "records": 1,
+   "sha256": "5d28d484e4bbd3eab32a8f2d9d3a744b429975d5211b7817dddd4b014414c636"
+  },
+  {
+   "file": "page-0217.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/2e10e205-98b8-4c0d-8029-2010d23af5c8.json",
+   "records": 1,
+   "sha256": "9bb2cbe60e80b54bc7eb64e4bebbcb70d086229dd730ce57792b406b84b6eddd"
+  },
+  {
+   "file": "page-0218.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/7c465b5d-a863-4d80-820d-fc8d5978e401.json",
+   "records": 1,
+   "sha256": "7db517bd9c05638f970b4799674d2ceb2e461c1d67dad8ca4618bd64f27215f4"
+  },
+  {
+   "file": "page-0219.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/d8abb1d3-118f-4f60-91d9-87b763915c49.json",
+   "records": 1,
+   "sha256": "a4e93be5679179bacdc135c2836abd8c5cf9510f83cce225ccec6242c07604bd"
+  },
+  {
+   "file": "page-0220.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/7fdafe2a-3544-4dda-9332-4bc7856b2592.json",
+   "records": 1,
+   "sha256": "569f2c0d2c935fcdced8630d26c8017bb31fb0d959deee7a56d0d8fa8920a522"
+  },
+  {
+   "file": "page-0221.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/27f2271c-919a-477f-8e8c-35fbcf22e76e.json",
+   "records": 1,
+   "sha256": "adfc432ee461a276acf8afad0a1193c39c936d125b4233ea2505e7194b3eaa29"
+  },
+  {
+   "file": "page-0222.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/80f81fd5-43f7-4f5d-9ccc-44bf4a89b313.json",
+   "records": 1,
+   "sha256": "fc910f3ae0a4bf7a6c5519919887d3bbd0f7aa627f435c8644592f07145b88f7"
+  },
+  {
+   "file": "page-0223.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/85197316-1e07-480a-a492-07df5bc1de8a.json",
+   "records": 1,
+   "sha256": "81b62fe065bc0f2c7118a9a11016934398008c7e61894de0f003d605a6e9e442"
+  },
+  {
+   "file": "page-0224.json",
+   "url": "https://iiif.bodleian.ox.ac.uk/iiif/manifest/2a1c7f3f-0950-43a5-a810-0036c04923aa.json",
+   "records": 1,
+   "sha256": "f728ae874edfb9b3ffdb80eca029d7120083213dfc026966f327174ac3c2bc2d"
+  }
+ ]
+}

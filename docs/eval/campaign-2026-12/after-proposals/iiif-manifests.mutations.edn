@@ -1,0 +1,1 @@
+{:tally {[:dc :title-to-description] [38 38], [:marc21 :title-to-variant] [35 35], [:mods :title-to-alternative] [39 39], [:ntriples :appellations-swapped] [39 39], [:ntriples :drop-one-relation] [39 39], [:iiif :label-summary-swapped] [29 29], [:iiif :rights-dropped] [3 3]}, :missed []}

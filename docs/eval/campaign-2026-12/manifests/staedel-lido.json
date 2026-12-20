@@ -1,0 +1,100 @@
+{
+ "source": "staedel-lido",
+ "format": "oai-lido",
+ "licence": "CC0 1.0 (St\u00e4del Museum)",
+ "note": "St\u00e4del OAI-PMH, lido, sets scope:major and scope:graphics",
+ "harvested": "2026-12-17T20:00:35.330170+00:00",
+ "records": 1500,
+ "pages": [
+  {
+   "file": "page-0001.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&metadataPrefix=lido&set=scope%3Amajor",
+   "records": 100,
+   "sha256": "cdbb7de47b68e3c15c413d44df504e5811abb3290a82facb9e1f3d9e97c8ec5a"
+  },
+  {
+   "file": "page-0002.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A100%2C%22set%22%3A%22scope%3Amajor%22%7D",
+   "records": 100,
+   "sha256": "1445fc5972c67c85eb77bc38c778fd9032eed053136de7fb41a08c34cff40b45"
+  },
+  {
+   "file": "page-0003.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A200%2C%22set%22%3A%22scope%3Amajor%22%7D",
+   "records": 100,
+   "sha256": "8ef674b21a0d15c28800f62472f835a6405ecfd3441c24df0b192b19bce53f0d"
+  },
+  {
+   "file": "page-0004.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A300%2C%22set%22%3A%22scope%3Amajor%22%7D",
+   "records": 100,
+   "sha256": "d5801edd05fabde435dd8b3539ddbfbed8e02c6707405375e59af785c4561ba2"
+  },
+  {
+   "file": "page-0005.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A400%2C%22set%22%3A%22scope%3Amajor%22%7D",
+   "records": 100,
+   "sha256": "ced56c534101811462ded0fa20b1b23d5380747cdc28fe70141d943d29b8fb27"
+  },
+  {
+   "file": "page-0006.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A500%2C%22set%22%3A%22scope%3Amajor%22%7D",
+   "records": 100,
+   "sha256": "eab36fe75937de253237cba9f976e6533293f406c53abc9c07165a19cd7d14e1"
+  },
+  {
+   "file": "page-0007.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A600%2C%22set%22%3A%22scope%3Amajor%22%7D",
+   "records": 100,
+   "sha256": "40843daf3ebd9d908713b06fd60a57f7ebcf100858b4bd3819d6d825ce6b8cbe"
+  },
+  {
+   "file": "page-0008.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A700%2C%22set%22%3A%22scope%3Amajor%22%7D",
+   "records": 100,
+   "sha256": "58a6800fe2b273c68a0784bb85f93d5cf92798d52a51545b0c4d51a86ec5f988"
+  },
+  {
+   "file": "page-0009.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&metadataPrefix=lido&set=scope%3Agraphics",
+   "records": 100,
+   "sha256": "7cffcc75aa74c89593a557be6b130f626cdd5c9e6f8d3deb83bcef535353de32"
+  },
+  {
+   "file": "page-0010.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A100%2C%22set%22%3A%22scope%3Agraphics%22%7D",
+   "records": 100,
+   "sha256": "2e1b581b5ca2cc48ac160529d3c745fd375ffc2b09a8c99564c733b8f36c640f"
+  },
+  {
+   "file": "page-0011.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A200%2C%22set%22%3A%22scope%3Agraphics%22%7D",
+   "records": 100,
+   "sha256": "14b39d1b4b72e50ff2863bc48175268957537af94d8277400100bbc4c30cde71"
+  },
+  {
+   "file": "page-0012.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A300%2C%22set%22%3A%22scope%3Agraphics%22%7D",
+   "records": 100,
+   "sha256": "267478850043f44d69748c26709fde759014a57a5567d31dace85fd2613edb1b"
+  },
+  {
+   "file": "page-0013.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A400%2C%22set%22%3A%22scope%3Agraphics%22%7D",
+   "records": 100,
+   "sha256": "94656fdcca8450698b8a281ad57b7dc33701b4f4ce79d0f2030de2a7beb15c7c"
+  },
+  {
+   "file": "page-0014.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A500%2C%22set%22%3A%22scope%3Agraphics%22%7D",
+   "records": 100,
+   "sha256": "9fb2f640cf6cae2f4928f02845f4279d9c0f1e8bded2b7e7671e07ac6538d448"
+  },
+  {
+   "file": "page-0015.xml",
+   "url": "https://sammlung.staedelmuseum.de/api/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22from%22%3A%222020-01-24T15%3A45%3A21Z%22%2C%22until%22%3A%222026-12-12T02%3A23%3A57Z%22%2C%22offset%22%3A600%2C%22set%22%3A%22scope%3Agraphics%22%7D",
+   "records": 100,
+   "sha256": "70be4c17f4e6f97aa2552d49c04937de65f9a60f0ba84068f58b7d793aaa5482"
+  }
+ ]
+}

@@ -1,0 +1,316 @@
+{
+ "source": "bnf-unimarc-bib",
+ "format": "unimarc",
+ "licence": "Licence Ouverte / Open Licence 2.0 (BnF)",
+ "note": "BnF catalogue SRU, unimarcXchange, by document type and year",
+ "harvested": "2026-12-17T21:03:23.281052+00:00",
+ "records": 2532,
+ "pages": [
+  {
+   "file": "page-0001.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=1",
+   "records": 50,
+   "sha256": "92e590cfe9796538d751a4a28eb668248b2ed1a0b73e5290e85053d6fb97d7a6"
+  },
+  {
+   "file": "page-0002.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=51",
+   "records": 50,
+   "sha256": "411d53de5201322c9868b1211bd0ec2cbfbf2926bd7b7476b32a3f09dc4698db"
+  },
+  {
+   "file": "page-0003.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=101",
+   "records": 32,
+   "sha256": "b563c0a3bb36fc3922d38cd5ac3db2d93498b225ce58a3bda6ea244d5371b6ef"
+  },
+  {
+   "file": "page-0004.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=1",
+   "records": 50,
+   "sha256": "8b8196b872c92da97a9f0396da53bd8da785524ba02faa3c488ceb33738dc6cf"
+  },
+  {
+   "file": "page-0005.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=51",
+   "records": 50,
+   "sha256": "8c3c8808a0db217e5796dac84ab745f95fae5338249e7830a12cc51058020801"
+  },
+  {
+   "file": "page-0006.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=101",
+   "records": 50,
+   "sha256": "c4a08a2a106a03d4b508894c87835e4141ffbb5203ef982250fd8cef5547e800"
+  },
+  {
+   "file": "page-0007.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=151",
+   "records": 50,
+   "sha256": "f6fa3f668567c05891bd746ec56736d4bb97d06daf85fb540abc826adfb76bad"
+  },
+  {
+   "file": "page-0008.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=201",
+   "records": 50,
+   "sha256": "4aab0dd4407ddec6eed9dc5cf6ae5649d22b5b3b3f517888b04cc919bb3f7117"
+  },
+  {
+   "file": "page-0009.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=251",
+   "records": 50,
+   "sha256": "cbc9bc876ed2359f1b26268b6e0808badd886612778760ea052fa8516343293c"
+  },
+  {
+   "file": "page-0010.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=301",
+   "records": 50,
+   "sha256": "9fe10459fde275e694fd858b2977284b5915b91c0451f8b821b8075d6f5a14e9"
+  },
+  {
+   "file": "page-0011.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=351",
+   "records": 50,
+   "sha256": "dd715e1caa7d89d8f625712cefeb8d6b2d556dcc3db0d82407f42f43362c268b"
+  },
+  {
+   "file": "page-0012.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=401",
+   "records": 50,
+   "sha256": "abf32c793e7ffc94abdabf01c7da9e19e031ecac1c74500f8674614033dfbb7f"
+  },
+  {
+   "file": "page-0013.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=451",
+   "records": 50,
+   "sha256": "234f4842beda3aa7cdbc046af45766ffd2d3df9c86a9329ab09681571b12f9e2"
+  },
+  {
+   "file": "page-0014.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=501",
+   "records": 50,
+   "sha256": "ca8558f21937934032e7fb1d5d400ad765b299511e49e63ccac9e6b378707941"
+  },
+  {
+   "file": "page-0015.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=551",
+   "records": 50,
+   "sha256": "5b43b5186a021cee36377abd37919512bb2beb6d8a8eb7be0c00fb4f07057c98"
+  },
+  {
+   "file": "page-0016.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=601",
+   "records": 50,
+   "sha256": "42f3fa56856f24e6f79b53ced96151bd32320c451b4f8c298ff26d9ac8c4d9c4"
+  },
+  {
+   "file": "page-0017.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=651",
+   "records": 50,
+   "sha256": "f78db71ce27c3bac0dc4877c1e95b760fc879ab8aeeb6a4811e82fe62bc2a388"
+  },
+  {
+   "file": "page-0018.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=701",
+   "records": 50,
+   "sha256": "8452d54e8396da50133535a9bb001892f90352e7ee39b5f31162d175aeef1435"
+  },
+  {
+   "file": "page-0019.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=751",
+   "records": 50,
+   "sha256": "e1f8394806ba11ef44bb1634fe7c38a92a12193237ea174ecc9f6c67666b6518"
+  },
+  {
+   "file": "page-0020.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=801",
+   "records": 50,
+   "sha256": "61dc87563ab41b265f56be51a36f02cd1c30833b4645c72f7dd06d9bc10da2fa"
+  },
+  {
+   "file": "page-0021.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=851",
+   "records": 50,
+   "sha256": "69d405d2fa43f6551b6f42eae747acdb6ee0e23ef860da0bc81a0b48a7e5b79d"
+  },
+  {
+   "file": "page-0022.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=901",
+   "records": 50,
+   "sha256": "a909c13899c04c368d249069b11517d2c032ab4ef431d2dac75f511dd6ee24b1"
+  },
+  {
+   "file": "page-0023.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221680%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=951",
+   "records": 50,
+   "sha256": "08b2017e2ac5d3d6af4fbf0117acbe2b0a6f59f50d6feb5066a831231b6c72e4"
+  },
+  {
+   "file": "page-0024.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=1",
+   "records": 50,
+   "sha256": "b0d74d09b34a95502cf8bba756dbdfd42f2b2ca51787e6f7912e5e59f034d3a0"
+  },
+  {
+   "file": "page-0025.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=51",
+   "records": 50,
+   "sha256": "1915a8f0743517060e2189e1560bbf97e4e17fe928288312ff13d393c221916e"
+  },
+  {
+   "file": "page-0026.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=101",
+   "records": 50,
+   "sha256": "67a420a8a79afae24a2ebee945ae508261ac7587157069b4146c4a1999df82db"
+  },
+  {
+   "file": "page-0027.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=151",
+   "records": 50,
+   "sha256": "e15f3e9a397cc517adbeae0bc56c82ab78ca19ea9fd01d770e65ea72a08b70d0"
+  },
+  {
+   "file": "page-0028.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=201",
+   "records": 50,
+   "sha256": "ca0940792efe73e4b7e3bce5a75ea76fae7eb102e7f0d279c52cf8b3a093e2c2"
+  },
+  {
+   "file": "page-0029.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=251",
+   "records": 50,
+   "sha256": "afbdea631bea65ffa47717c5ee8cc8de7bb8572c85e8cf25bde3279db9c6a825"
+  },
+  {
+   "file": "page-0030.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=301",
+   "records": 50,
+   "sha256": "138c895cbdea3695687be90996fc38e4e81e2f7a5bd28c6e929071be1538a6a0"
+  },
+  {
+   "file": "page-0031.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=1",
+   "records": 50,
+   "sha256": "649339f98f2c164f457fb69dfc7b495c6949926c0de5b0f1443c7e3a7d02a40e"
+  },
+  {
+   "file": "page-0032.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=51",
+   "records": 50,
+   "sha256": "1db40df31dcfa23a08016c2579b70b034428a5f37197d038c2461021a791adf5"
+  },
+  {
+   "file": "page-0033.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=101",
+   "records": 50,
+   "sha256": "65e8430d802efac9535d2df0970be59d433520a229f4f29119cfba04cf5d78ed"
+  },
+  {
+   "file": "page-0034.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=151",
+   "records": 50,
+   "sha256": "a27ba4abb4e77591dbc31b1e961b1f6d95cac478b74ead0a05fcae5ada2778de"
+  },
+  {
+   "file": "page-0035.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=201",
+   "records": 50,
+   "sha256": "c4a1fc38e68514f30265543d5a89cc9aea2cc1d56e7969ff3577e6409b62ad2d"
+  },
+  {
+   "file": "page-0036.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=251",
+   "records": 50,
+   "sha256": "a4d7dfaf03c4c307ce6b64587065795dcc029f184b14326518b31e65f0467f9a"
+  },
+  {
+   "file": "page-0037.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=301",
+   "records": 50,
+   "sha256": "2dbff3c317220c24db5db44fa3b52454afb3aac9980539ec41146f72f5698e67"
+  },
+  {
+   "file": "page-0038.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=351",
+   "records": 50,
+   "sha256": "fc1dc1e7d6263394eba979bae752f56e928edb646e322d51f57f79e501fc087a"
+  },
+  {
+   "file": "page-0039.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=401",
+   "records": 50,
+   "sha256": "311c90c021bb68411fed467f613ac5107bb5165e0fece8e064b62e10c20fdf31"
+  },
+  {
+   "file": "page-0040.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=451",
+   "records": 50,
+   "sha256": "413ce86c29b128f52cd08bb301edd6283dfabc544a0fb43757aae070a54d411e"
+  },
+  {
+   "file": "page-0041.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=501",
+   "records": 50,
+   "sha256": "76a2615adf3c6aee1c453fdaf7697fd878435e05a548344db55157f16c7e2918"
+  },
+  {
+   "file": "page-0042.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=551",
+   "records": 50,
+   "sha256": "25f55fdcbd702f3da5c73841535e9d81b114a76391ef6ea351cffa2ac5da4736"
+  },
+  {
+   "file": "page-0043.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=601",
+   "records": 50,
+   "sha256": "56b093c85e0c91a263e43da1e4ffef0f672a9fea0a134a21c546104d5c833db5"
+  },
+  {
+   "file": "page-0044.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=651",
+   "records": 50,
+   "sha256": "16d3c2382c83107e966f4afc54c7b14ffebda3764be6801afdc2617aff3627f1"
+  },
+  {
+   "file": "page-0045.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=701",
+   "records": 50,
+   "sha256": "f5e8b2e3a44d80b75dc4a6560c1167195dbe36eaa14d8e7bc45af8efb1aed567"
+  },
+  {
+   "file": "page-0046.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=751",
+   "records": 50,
+   "sha256": "619251d29aa6cbbe4c7f5279babd21496776cd35c0d80b8b6fedb67b4e540f44"
+  },
+  {
+   "file": "page-0047.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=801",
+   "records": 50,
+   "sha256": "2835a72cc725b869d414ef9d91a09f63149608c685d8ffec8ef0e5ed1fd1aac4"
+  },
+  {
+   "file": "page-0048.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=851",
+   "records": 50,
+   "sha256": "fa1b5e554e717611bf390abd1e15f9d59b392f323a7af2ee8859f97f468a0f76"
+  },
+  {
+   "file": "page-0049.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=901",
+   "records": 50,
+   "sha256": "6126fe099dc696f2ba682e4bdebd83ddbb42dec55c387e3086c1cae2b7f9bb85"
+  },
+  {
+   "file": "page-0050.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22i%22%20and%20bib.date%20all%20%221789%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=951",
+   "records": 50,
+   "sha256": "cbc7da7e2c931bf92cbe980ad370e839102aad1edd67ad73d2445c86761e1f1a"
+  },
+  {
+   "file": "page-0051.xml",
+   "url": "https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=bib.doctype%20any%20%22c%22%20and%20bib.date%20all%20%221830%22&recordSchema=unimarcXchange&maximumRecords=50&startRecord=1",
+   "records": 50,
+   "sha256": "9681b9d66a467bf4e16636ac80df6291289bd8ecf9107e44f13cbcd7eebc9081"
+  }
+ ]
+}

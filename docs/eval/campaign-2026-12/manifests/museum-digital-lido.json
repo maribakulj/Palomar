@@ -1,0 +1,850 @@
+{
+ "source": "museum-digital-lido",
+ "format": "oai-lido",
+ "licence": "CC0 1.0 per record (museum-digital)",
+ "note": "museum-digital OAI-PMH, lido: hessen, westfalen, global",
+ "harvested": "2026-12-17T20:04:50.485767+00:00",
+ "records": 3500,
+ "pages": [
+  {
+   "file": "page-0001.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&metadataPrefix=lido",
+   "records": 25,
+   "sha256": "ba226a6be516e1094192126a5ea781536cdabdc9a34b272357de8ce30a2e6948"
+  },
+  {
+   "file": "page-0002.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A25%7D",
+   "records": 25,
+   "sha256": "7f6769ca40b878c065c39139cd3594360d3b420d24d4608dad95cea7fb9e7b46"
+  },
+  {
+   "file": "page-0003.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A50%7D",
+   "records": 25,
+   "sha256": "5db7648c995099a049801fea768b37ebef44a47685d1d753b551c549051b9483"
+  },
+  {
+   "file": "page-0004.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A75%7D",
+   "records": 25,
+   "sha256": "02abc00b6b5013aec8c86f379cfaf455b79a1dee35d5c8f59a669df2baee2106"
+  },
+  {
+   "file": "page-0005.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A100%7D",
+   "records": 25,
+   "sha256": "f9af250e6e244d4b32afbb7e19071dc18d8908393cb309501f4fd6b23bb1bcdb"
+  },
+  {
+   "file": "page-0006.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A125%7D",
+   "records": 25,
+   "sha256": "a6d5c0f380e2a5a07f0ac844e66ab28ecc42cdb271ed446e244e24b9ff71b511"
+  },
+  {
+   "file": "page-0007.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A150%7D",
+   "records": 25,
+   "sha256": "250d3f14a0a254ec25b38866ba7fd8d578a9b8bbcfc1b538fdbf4c0c012caeb3"
+  },
+  {
+   "file": "page-0008.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A175%7D",
+   "records": 25,
+   "sha256": "448ac11e23a01843450416bf5f527846e869993dd21dbbb21cbbbdf4f524f16d"
+  },
+  {
+   "file": "page-0009.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A200%7D",
+   "records": 25,
+   "sha256": "51f68091318c76f64979a484e6a3f4ab1e8ca93432ecb627d0875d7a56f15b94"
+  },
+  {
+   "file": "page-0010.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A225%7D",
+   "records": 25,
+   "sha256": "3e3fa7d40cc7999fb40096cfc6b9735516590d4076da69c93fdd459ff92316d1"
+  },
+  {
+   "file": "page-0011.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A250%7D",
+   "records": 25,
+   "sha256": "6c746156dc698f3917d8a939386889ebbb2a333e98303afac527c8ee91007a04"
+  },
+  {
+   "file": "page-0012.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A275%7D",
+   "records": 25,
+   "sha256": "651fb28437d619c993751d26142d6fefff02e5b7f93e1cf0c60d68c273a7a492"
+  },
+  {
+   "file": "page-0013.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A300%7D",
+   "records": 25,
+   "sha256": "b18fa0cac8524be4df2ba1f9dde6a9150261086e1ff70c8232ba697ed122eca2"
+  },
+  {
+   "file": "page-0014.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A325%7D",
+   "records": 25,
+   "sha256": "159aa69d0db3af88ec2cedc059350244b16e477d4f1ea1b35cad27eaa399b63b"
+  },
+  {
+   "file": "page-0015.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A350%7D",
+   "records": 25,
+   "sha256": "a657e10545cec6d5fdb225bab7db8c2025eb0afa8161ea9933a014a613803326"
+  },
+  {
+   "file": "page-0016.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A375%7D",
+   "records": 25,
+   "sha256": "0274e503f5b962eb403cba347d77db904233c449a753e8ea8444c0bbfad51f5f"
+  },
+  {
+   "file": "page-0017.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A400%7D",
+   "records": 25,
+   "sha256": "9aa3182d5bf01585b643f241bc97e2b59423cc7f3a71408bf6879ac172d2ec25"
+  },
+  {
+   "file": "page-0018.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A425%7D",
+   "records": 25,
+   "sha256": "36d110115565f9c74901500a04f596d58631988c7b96f63924187e9942eff7cb"
+  },
+  {
+   "file": "page-0019.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A450%7D",
+   "records": 25,
+   "sha256": "d5b83437ede7ba3bfcf117d21b144a0e1a0b64c212c222ab19a0207fa59c8320"
+  },
+  {
+   "file": "page-0020.xml",
+   "url": "https://hessen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A475%7D",
+   "records": 25,
+   "sha256": "555826e381c78141d4e73925ead0494841a31b79d4ab2084cfa1f32c7a85c16b"
+  },
+  {
+   "file": "page-0021.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&metadataPrefix=lido",
+   "records": 25,
+   "sha256": "0566b8bc43884581b3187aa50fe9eb01b1388edf0e2ecbe056021bec47aa2d34"
+  },
+  {
+   "file": "page-0022.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A25%7D",
+   "records": 25,
+   "sha256": "ceed0d27e010fbd850606f1db07dae946baf6019a3c6d76a3a705bbab68830e8"
+  },
+  {
+   "file": "page-0023.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A50%7D",
+   "records": 25,
+   "sha256": "502a2bb00ee2ff89813a681e643c48753c1423b0da4842f3125cad462e6508e7"
+  },
+  {
+   "file": "page-0024.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A75%7D",
+   "records": 25,
+   "sha256": "c63dcf14172ba895e14447ae098dd66ac4feba810b1a7d30a8ce313c4005915a"
+  },
+  {
+   "file": "page-0025.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A100%7D",
+   "records": 25,
+   "sha256": "4a050f10fdec637bd0b690152ef93a6eb2285a9c69044a56f2c73350027ad9e8"
+  },
+  {
+   "file": "page-0026.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A125%7D",
+   "records": 25,
+   "sha256": "8d64bfa26a9094baafd14d972f8d0efb7e59c355a31e7e3f386d401a71eca196"
+  },
+  {
+   "file": "page-0027.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A150%7D",
+   "records": 25,
+   "sha256": "da4490ca7fcb234aa8c9eb7a44bc8aec502b2b227268ed0e4f7be660906abca6"
+  },
+  {
+   "file": "page-0028.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A175%7D",
+   "records": 25,
+   "sha256": "fb8e77189b5fe375dfd6885fea8492183badb8305456d7ac4e1272886e7a5fa3"
+  },
+  {
+   "file": "page-0029.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A200%7D",
+   "records": 25,
+   "sha256": "3570bf8769aa90d9d06583177843441ffbdf58bc49c0ffd41ce8ffeb521b6ea6"
+  },
+  {
+   "file": "page-0030.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A225%7D",
+   "records": 25,
+   "sha256": "36702d83768fd4d95d1cd7b051b75be7910d42876e4a08ceff9a726d3bcd495d"
+  },
+  {
+   "file": "page-0031.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A250%7D",
+   "records": 25,
+   "sha256": "1474779df995c12a924486fa03059168e1d5a8cb3aab2c37b9fd2df9dcaae9be"
+  },
+  {
+   "file": "page-0032.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A275%7D",
+   "records": 25,
+   "sha256": "7a68f4fb28c09a439a2506ab0c04c8e388151790c6936a5d71ec4cae5f7aabdb"
+  },
+  {
+   "file": "page-0033.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A300%7D",
+   "records": 25,
+   "sha256": "83d5b8b574ea7dde5368c02727b2e0893d6c4900f123070b02875c5fafc2654b"
+  },
+  {
+   "file": "page-0034.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A325%7D",
+   "records": 25,
+   "sha256": "fde8e2e9a561500a5f48e2b1430262b9ec6182160ff05caec3dbb4a482172087"
+  },
+  {
+   "file": "page-0035.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A350%7D",
+   "records": 25,
+   "sha256": "2619837214125592519fb1095aad9ad2e3976fc251466048e3ed0248fcda8367"
+  },
+  {
+   "file": "page-0036.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A375%7D",
+   "records": 25,
+   "sha256": "3b165f6d445cfaa54e238e7d140d44042e9d4a82fbe611954572db1d8b961ebd"
+  },
+  {
+   "file": "page-0037.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A400%7D",
+   "records": 25,
+   "sha256": "cc543b74307d8cd4c899dc0c5695182b304a7d719820f66cbf728c8d001e631f"
+  },
+  {
+   "file": "page-0038.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A425%7D",
+   "records": 25,
+   "sha256": "d0050e38fe76eb1adb7511b17af76a0f4ad056bdd68c789bca538bd113bb3f0d"
+  },
+  {
+   "file": "page-0039.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A450%7D",
+   "records": 25,
+   "sha256": "039ffd166cad84c77e8b0806f102f5a1261762fb3bb7faade9fc630ff1f0301a"
+  },
+  {
+   "file": "page-0040.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A475%7D",
+   "records": 25,
+   "sha256": "afa79fbd9731101b3489e74bd10dc97bacebec2a97b718a62f28e7ee26811bc3"
+  },
+  {
+   "file": "page-0041.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A500%7D",
+   "records": 25,
+   "sha256": "65f9aef613cba27050f62fbfc9fd30b4115aa9d26d1f9b6bf918a96298211cc2"
+  },
+  {
+   "file": "page-0042.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A525%7D",
+   "records": 25,
+   "sha256": "60c051a34ed44e8231435fa59d2a92f6fe50b481893f1b51257febe04a9ac677"
+  },
+  {
+   "file": "page-0043.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A550%7D",
+   "records": 25,
+   "sha256": "551fa1ad6388053ec5ee16e3fe8efcca36e385887b4c32dae8a3a84e7c061b5f"
+  },
+  {
+   "file": "page-0044.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A575%7D",
+   "records": 25,
+   "sha256": "274dac54cbe6ac98f624239a5fb23f2518957eac320285161a3081e2a74930f7"
+  },
+  {
+   "file": "page-0045.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A600%7D",
+   "records": 25,
+   "sha256": "52abbc1642405f97a1ea8ac131c4ddbd4e7281b372090bf01834159d4e20c320"
+  },
+  {
+   "file": "page-0046.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A625%7D",
+   "records": 25,
+   "sha256": "0822a8b647effbcf4cd1124fcb2be3947e07c55b8594e1182c73e5244df6f161"
+  },
+  {
+   "file": "page-0047.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A650%7D",
+   "records": 25,
+   "sha256": "3619bea8d58256fa963023667c09a76a034798bb214c2d94e9b419732a1935e2"
+  },
+  {
+   "file": "page-0048.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A675%7D",
+   "records": 25,
+   "sha256": "09864aee9130921daf8ca7b6b867c8628aa73694a2244f32e4077cd8e0b55630"
+  },
+  {
+   "file": "page-0049.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A700%7D",
+   "records": 25,
+   "sha256": "e96725e0bd40868201d71cb0c7b6f6bad73840af9dbea20bb37a92c1c6dba1ed"
+  },
+  {
+   "file": "page-0050.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A725%7D",
+   "records": 25,
+   "sha256": "3c7a6b1ab197a0a341cb55fa6ad0c8de45bf8de5a72b4f8128358804515fd33c"
+  },
+  {
+   "file": "page-0051.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A750%7D",
+   "records": 25,
+   "sha256": "835d2580d1a89e4b40107eba612cfdbd2fdd3df852dc50bbc6583aeb9e019893"
+  },
+  {
+   "file": "page-0052.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A775%7D",
+   "records": 25,
+   "sha256": "82d9c842ec63b72301a7609ef790119d5ba0d2785bbb27bdaceeb3bb636f4f57"
+  },
+  {
+   "file": "page-0053.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A800%7D",
+   "records": 25,
+   "sha256": "a79c7cbc8fa63a13a9bea2063f8f0bf7e7e0c10115ed3d6fe17a0d7e6a86786a"
+  },
+  {
+   "file": "page-0054.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A825%7D",
+   "records": 25,
+   "sha256": "ecc960445784491b9e986d26fe89ba35196ba1783bce43cc4ab0c3593d8fddfe"
+  },
+  {
+   "file": "page-0055.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A850%7D",
+   "records": 25,
+   "sha256": "1dcbbd899725ea1397a1c285d16eb619598ac279903487cb449149565106ab27"
+  },
+  {
+   "file": "page-0056.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A875%7D",
+   "records": 25,
+   "sha256": "8808db88295cc9b5a2b5c6f0d6b4426636a94c3204351c41f48741eeffb8411e"
+  },
+  {
+   "file": "page-0057.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A900%7D",
+   "records": 25,
+   "sha256": "1be7d9802d414b7301c20045fb804fa2c79c833eda260a0bf2bdda98c08b6d6c"
+  },
+  {
+   "file": "page-0058.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A925%7D",
+   "records": 25,
+   "sha256": "19a80e798e2d85c50b0d52bd4b7a223f9362a5b9c94377a0252dd9560bed8b23"
+  },
+  {
+   "file": "page-0059.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A950%7D",
+   "records": 25,
+   "sha256": "6a8d37dab3a9379464a617746afb75f816e093ea3229986696beca3c8584bb9f"
+  },
+  {
+   "file": "page-0060.xml",
+   "url": "https://westfalen.museum-digital.de/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A975%7D",
+   "records": 25,
+   "sha256": "123bf575183fd87605b518ee1c205a700f6ac38ba6617d7ffe62435b56aff56b"
+  },
+  {
+   "file": "page-0061.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&metadataPrefix=lido",
+   "records": 25,
+   "sha256": "887051389aef167521834751b69b57e46bbc79a6643243aa0b71955758956a79"
+  },
+  {
+   "file": "page-0062.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A25%7D",
+   "records": 25,
+   "sha256": "6254ebc0485480461b32886a9e3ff21a3eefe1dc63613b6329cb2e1b0fb679d4"
+  },
+  {
+   "file": "page-0063.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A50%7D",
+   "records": 25,
+   "sha256": "17f1c6f943df025315f56a6d204d415a8469fcf1180b950d382e34ca75609ff1"
+  },
+  {
+   "file": "page-0064.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A75%7D",
+   "records": 25,
+   "sha256": "a027b7f821d4f714ebd4287716ad221f04ff2e2e1021d2d88320df02185ef16d"
+  },
+  {
+   "file": "page-0065.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A100%7D",
+   "records": 25,
+   "sha256": "8c29fb7ed23be33caa2e05800b32076ee7620096343545d4297d093925f18207"
+  },
+  {
+   "file": "page-0066.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A125%7D",
+   "records": 25,
+   "sha256": "e52b9db7a136be5e7de215639b6030702625a04445e04568a13886942fb23a88"
+  },
+  {
+   "file": "page-0067.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A150%7D",
+   "records": 25,
+   "sha256": "38504cb66838935191671ced2ee879247652ae0374055ae612a660e84e3f5374"
+  },
+  {
+   "file": "page-0068.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A175%7D",
+   "records": 25,
+   "sha256": "7b506b02b2c3bac9800af7e56a59f0d41dafec2b149ddf587f520c856579a68c"
+  },
+  {
+   "file": "page-0069.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A200%7D",
+   "records": 25,
+   "sha256": "4b6e17bf9335ff5b2c167d8503f5d487270193e57b9e06d679a6de20704da980"
+  },
+  {
+   "file": "page-0070.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A225%7D",
+   "records": 25,
+   "sha256": "65ae7e663b6d8b6daf92b5bcdf79b0ecf12a815a66b6064c846c655b33a1391e"
+  },
+  {
+   "file": "page-0071.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A250%7D",
+   "records": 25,
+   "sha256": "db2d4bb0ce0699ddfcfe448dd8751616c8348e8b7f4d238cdcfbdf47d4897516"
+  },
+  {
+   "file": "page-0072.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A275%7D",
+   "records": 25,
+   "sha256": "72734eaed72042b5c2a7ad7247b031cefb4f1726877e4e74d3de9f72bce78b96"
+  },
+  {
+   "file": "page-0073.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A300%7D",
+   "records": 25,
+   "sha256": "ccb477cffb48668dc0578bcb045d174b11662c4bdccffbfffd725ff1a44593dc"
+  },
+  {
+   "file": "page-0074.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A325%7D",
+   "records": 25,
+   "sha256": "5dcbd7ba19b5cc068f423262280ea5b0504f36f7e35555c2456d0c04ef529319"
+  },
+  {
+   "file": "page-0075.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A350%7D",
+   "records": 25,
+   "sha256": "3f99eaa8210a86f59cac954af29ba6bed059b967190be555560a304aa69d31dd"
+  },
+  {
+   "file": "page-0076.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A375%7D",
+   "records": 25,
+   "sha256": "db0dd04906992988681f4b91454825c08a5c9e1c9de1cb945d795133b8c89aaa"
+  },
+  {
+   "file": "page-0077.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A400%7D",
+   "records": 25,
+   "sha256": "2504a508b1e5fcbf905ce488f9c1b2f5cf9a367b8f20a245c535085d19b613d5"
+  },
+  {
+   "file": "page-0078.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A425%7D",
+   "records": 25,
+   "sha256": "1014c338d0745e657de14f25b2915fa0897a85a14ced3b870deb929619fb8ba2"
+  },
+  {
+   "file": "page-0079.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A450%7D",
+   "records": 25,
+   "sha256": "8ba659837ad150048bef5b2ba1749826b229fe5c472a890dd8738ba932da5989"
+  },
+  {
+   "file": "page-0080.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A475%7D",
+   "records": 25,
+   "sha256": "c5e8368cc86d3419426704735164aa27b551b9dc051a966ad21b66727b619dd2"
+  },
+  {
+   "file": "page-0081.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A500%7D",
+   "records": 25,
+   "sha256": "505093f665ad0715225f1d9febb486f25e6d4e9d2d9d4908127a66c0f3c13fc4"
+  },
+  {
+   "file": "page-0082.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A525%7D",
+   "records": 25,
+   "sha256": "e9ac6d0b0228b4fcd7c3c0362f6b7be21fd2ece298b157e4ee3a3ce81984f9d8"
+  },
+  {
+   "file": "page-0083.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A550%7D",
+   "records": 25,
+   "sha256": "e32ab7f18c31806e30a3120c392a43bbe24e7bc35de59ba7b22017eff71e25e1"
+  },
+  {
+   "file": "page-0084.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A575%7D",
+   "records": 25,
+   "sha256": "bb446a84082c327e65d107659c106149f8357cb3f9d16b4f972f177eb8bf93d1"
+  },
+  {
+   "file": "page-0085.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A600%7D",
+   "records": 25,
+   "sha256": "aacff4bb82bf6e1ee0c2099a918e4063ba7161a040a7e2ca6f341ebf25137465"
+  },
+  {
+   "file": "page-0086.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A625%7D",
+   "records": 25,
+   "sha256": "881662ce4b514913e2064762b4cc7607b42f323528f4aa2c48d0f15c2995966f"
+  },
+  {
+   "file": "page-0087.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A650%7D",
+   "records": 25,
+   "sha256": "c37f6f2b15427cbc1aa51971f3e5dac7ee97c296ca95dec37fd4831c84a35808"
+  },
+  {
+   "file": "page-0088.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A675%7D",
+   "records": 25,
+   "sha256": "e3d89647cb047b4b0f66baa1d6d5afd95cb14647ab06d5501bf14294c6ae4195"
+  },
+  {
+   "file": "page-0089.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A700%7D",
+   "records": 25,
+   "sha256": "c544cad3cf6e4fdb647f6e7e61b722a5ec006d0a90d74fad7cb565ae60f70d89"
+  },
+  {
+   "file": "page-0090.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A725%7D",
+   "records": 25,
+   "sha256": "9be465c022002e41d3d814a5225c3d7e4548ea1077eda61c76cdb8eb52dcf086"
+  },
+  {
+   "file": "page-0091.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A750%7D",
+   "records": 25,
+   "sha256": "25e2ebee5c8fc6e048a15a4020df3fd46d0b8a51af842d5b48894d1c5fe80298"
+  },
+  {
+   "file": "page-0092.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A775%7D",
+   "records": 25,
+   "sha256": "d1c715df8b02175852143955a8b121591fa0b9d36edd725f9fd12a2c8694ba45"
+  },
+  {
+   "file": "page-0093.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A800%7D",
+   "records": 25,
+   "sha256": "f8e77cc7b011146f85798b439ab1d64acbbc88225f02b7fb71bd7b33cc92e25d"
+  },
+  {
+   "file": "page-0094.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A825%7D",
+   "records": 25,
+   "sha256": "2dcbef4f560aee9caccbf41eec9b41551be6e68876a9cd84021af9cd2352634d"
+  },
+  {
+   "file": "page-0095.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A850%7D",
+   "records": 25,
+   "sha256": "2a99fdefa7e96da291259ea427ce6abdfb54378c3cd98d294039b49cc23457c5"
+  },
+  {
+   "file": "page-0096.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A875%7D",
+   "records": 25,
+   "sha256": "e8e5b1534b30d145aa576fe1f00d71cb3d192d703f20fcc966ed793913a95f53"
+  },
+  {
+   "file": "page-0097.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A900%7D",
+   "records": 25,
+   "sha256": "606f8152742e006e1b8cf51783ba9bac658c6e7735cb9e639c5b5933c23b8579"
+  },
+  {
+   "file": "page-0098.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A925%7D",
+   "records": 25,
+   "sha256": "42a14c9892a41ccb30fb285a4ed760dfa26c233d4a94a9b35ab65fe08415d181"
+  },
+  {
+   "file": "page-0099.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A950%7D",
+   "records": 25,
+   "sha256": "e5642c28c1adc2b56c846bc6e467e85a1865b6e2b7045d593058708acbd83e75"
+  },
+  {
+   "file": "page-0100.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A975%7D",
+   "records": 25,
+   "sha256": "994daae6365d27cec86d25878df95ca44905b94f283aa79c35c42129464a58ca"
+  },
+  {
+   "file": "page-0101.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1000%7D",
+   "records": 25,
+   "sha256": "5e76c30cc2bc0ce3c1658217fdb09ed5f7757987502aff22b32caa4e705375a4"
+  },
+  {
+   "file": "page-0102.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1025%7D",
+   "records": 25,
+   "sha256": "0b50cad808da444625146002d9504ba8e8587682bc9299e107755c8f41909e09"
+  },
+  {
+   "file": "page-0103.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1050%7D",
+   "records": 25,
+   "sha256": "2b875e835924fd971e341c013b7ad02462bbc764f3c44a78d437922406b96959"
+  },
+  {
+   "file": "page-0104.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1075%7D",
+   "records": 25,
+   "sha256": "94930236b3ef1101b8fb60741caad35346e823e1459f56717694580137314bd7"
+  },
+  {
+   "file": "page-0105.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1100%7D",
+   "records": 25,
+   "sha256": "a145f5c1d0e7ed41f6acc67ef0721c6f164d873115de67939c436721ff9a945b"
+  },
+  {
+   "file": "page-0106.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1125%7D",
+   "records": 25,
+   "sha256": "52a26e73aceca37e7c0acb4aa014275076b9ddd7457a70742b7bd9375b7271bb"
+  },
+  {
+   "file": "page-0107.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1150%7D",
+   "records": 25,
+   "sha256": "fcac6bf4a700c68383d3b324f7feb41cb394ff8456e293487049b76335aa6d67"
+  },
+  {
+   "file": "page-0108.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1175%7D",
+   "records": 25,
+   "sha256": "f5fb2121f4e3ab40b8a88305eebdaf3e0b4fb1a7ac196127884f90a7981d31ae"
+  },
+  {
+   "file": "page-0109.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1200%7D",
+   "records": 25,
+   "sha256": "4da208447c1b453cc01f7592a86344d5d84f712e368cdf3c5cb8f94e5ea938c3"
+  },
+  {
+   "file": "page-0110.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1225%7D",
+   "records": 25,
+   "sha256": "1fd0d18e1e79ccdf96ee21c0abac5a0462d12c5075b366f792632c7720f6833a"
+  },
+  {
+   "file": "page-0111.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1250%7D",
+   "records": 25,
+   "sha256": "5b27ec920079c3f93272abf60d088a4fe8e0277b0872f7883b6ec5f5693cde18"
+  },
+  {
+   "file": "page-0112.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1275%7D",
+   "records": 25,
+   "sha256": "3d2123be1664f1708da25352f73a4df9d69a163067b05f095143a18f6c6ca993"
+  },
+  {
+   "file": "page-0113.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1300%7D",
+   "records": 25,
+   "sha256": "f82b2255a50856b4ce121a44a1893ed1ef98e470e87fff5d1bfe39f0cc560c35"
+  },
+  {
+   "file": "page-0114.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1325%7D",
+   "records": 25,
+   "sha256": "8e9dd9943f1e0e1e326138b46057770274a4cf09b527b3450ee0fc65cb729e2a"
+  },
+  {
+   "file": "page-0115.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1350%7D",
+   "records": 25,
+   "sha256": "a384674618b545e9a65b80c9d7f601ffe4be42819eb826b66e7984eae5845e78"
+  },
+  {
+   "file": "page-0116.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1375%7D",
+   "records": 25,
+   "sha256": "3f85384737bc89cc3dac43eeed9023431f4a6bcdc2896c4757767bd9a3b2e9ec"
+  },
+  {
+   "file": "page-0117.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1400%7D",
+   "records": 25,
+   "sha256": "76ae0f08346ddeb3ee4860441e8ff796c2635ca985d6cdaa79744b50870223b3"
+  },
+  {
+   "file": "page-0118.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1425%7D",
+   "records": 25,
+   "sha256": "9be0e9556a1f23f223bf521443ac5bad4861d3d178e2d0ec656d3391aad033dc"
+  },
+  {
+   "file": "page-0119.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1450%7D",
+   "records": 25,
+   "sha256": "77d5507e9dfc32d35883ecdcbda4d09f3c4c0367ba4937b54ee55591940e8e34"
+  },
+  {
+   "file": "page-0120.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1475%7D",
+   "records": 25,
+   "sha256": "a9c8a3baa70ef5a86f5fa868ffccbb66fc42d60c77f2367aec2fa1ebc49321da"
+  },
+  {
+   "file": "page-0121.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1500%7D",
+   "records": 25,
+   "sha256": "fbb42b7b1687b697c55b2e6b2dba3ae7b122d37d9c471364450e093f30529275"
+  },
+  {
+   "file": "page-0122.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1525%7D",
+   "records": 25,
+   "sha256": "c1c61116247292465ed8159c8ab0b5c52a214c10be051bd6c0c7285d87e5d707"
+  },
+  {
+   "file": "page-0123.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1550%7D",
+   "records": 25,
+   "sha256": "f4a8c7de281022e88163458d54f33697c13f4294b2373a452147867898e69b18"
+  },
+  {
+   "file": "page-0124.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1575%7D",
+   "records": 25,
+   "sha256": "9c98ebe53abcf06868a3ce71fbbac90ab3e9e9a313deafc3067e4260587a4c33"
+  },
+  {
+   "file": "page-0125.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1600%7D",
+   "records": 25,
+   "sha256": "dc9ed120259d1b2de29ef8aeacaa822d15b60bdd68b138f731df84680da15bd3"
+  },
+  {
+   "file": "page-0126.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1625%7D",
+   "records": 25,
+   "sha256": "d9e608199e88389e86e2bc3ed0a77243eb33ce70511b9a888e47e985cee9af66"
+  },
+  {
+   "file": "page-0127.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1650%7D",
+   "records": 25,
+   "sha256": "a6ec920b0c313b81747c244c190026381637a9aa338d7448bc70d41fbdf07046"
+  },
+  {
+   "file": "page-0128.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1675%7D",
+   "records": 25,
+   "sha256": "79ff9a8c1199e9b2efe1b811690894c618cc07c6eba6a7fcefb2ef7b0e7221a2"
+  },
+  {
+   "file": "page-0129.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1700%7D",
+   "records": 25,
+   "sha256": "b7c669c906d4b1fd15e3d88d036b3b34e9e9b80f90070e9cab557d430bd87887"
+  },
+  {
+   "file": "page-0130.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1725%7D",
+   "records": 25,
+   "sha256": "d6815471c3b57f342402fab30c96f0de03e0ab58a6e9c521c54b5b43df627003"
+  },
+  {
+   "file": "page-0131.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1750%7D",
+   "records": 25,
+   "sha256": "510b844247a5cefdb355e147151a22deefe054f333d5be52b7d20f85a8784199"
+  },
+  {
+   "file": "page-0132.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1775%7D",
+   "records": 25,
+   "sha256": "d58bb8acbf288056e4de160c1eaaa9f4018e795d7063a4a41e26a77224b06800"
+  },
+  {
+   "file": "page-0133.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1800%7D",
+   "records": 25,
+   "sha256": "8254117db5c20fbd3faf8d1c1cb894f0825b15e986c5a242ca7c1001f6b46ca3"
+  },
+  {
+   "file": "page-0134.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1825%7D",
+   "records": 25,
+   "sha256": "1a3a3463f9660eedc04053520f0bb915ac5a122e1b4159c4f8ebabffc32b9e8e"
+  },
+  {
+   "file": "page-0135.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1850%7D",
+   "records": 25,
+   "sha256": "9f80e2d001ff9b0fcda551d504b1266de329523640c684727de23a5840f5fa2e"
+  },
+  {
+   "file": "page-0136.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1875%7D",
+   "records": 25,
+   "sha256": "4ec3c4b92208c62980cd918d1c714aa9cdbc69541973000e62ff5d9e591c459c"
+  },
+  {
+   "file": "page-0137.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1900%7D",
+   "records": 25,
+   "sha256": "9514edec1734568f96367bbc6b31d0df45c82ef7bea8814012c4d304e7000189"
+  },
+  {
+   "file": "page-0138.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1925%7D",
+   "records": 25,
+   "sha256": "acc5905f936299694694bb673c8e407be7ffa0c09d6771b522c8605b157d0bcf"
+  },
+  {
+   "file": "page-0139.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1950%7D",
+   "records": 25,
+   "sha256": "f5120124701016f11b2977eab21de2295fc32013b2d77b93be4bce7860649e93"
+  },
+  {
+   "file": "page-0140.xml",
+   "url": "https://global.museum-digital.org/oai?verb=ListRecords&resumptionToken=%7B%22format%22%3A%22lido%22%2C%22offset%22%3A1975%7D",
+   "records": 25,
+   "sha256": "38ed20105ec9b483ee552c2645142358e83affc1a3ac8cf16f38187ed83b0af1"
+  }
+ ]
+}
