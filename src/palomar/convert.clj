@@ -84,7 +84,8 @@
    `:history? true` marks a target that records assertions rather than states
    them, and so receives the out-of-force ones too (ADR 0025): PROV-O, and the
    N-Quads/TriG datasets, which keep each status class in its own named graph
-   (ADR 0029)."
+   (ADR 0029). `:facts-graph? true` marks a dataset among them: its facts
+   graph states facts, and is held to their provenance."
   {:ntriples   {:render export/->ntriples            :losses export/export-losses}
    :turtle     {:render export/->turtle              :losses export/export-losses}
    :jsonld     {:render export/->jsonld              :losses export/export-losses}
@@ -122,8 +123,8 @@
                 :accepts #{:bibliographic :digital :archival-unit}}
    :prov       {:render prov/->ntriples              :losses prov/export-losses :history? true}
    ;; datasets: every claim, each status class in its own named graph (ADR 0029)
-   :nquads     {:render dataset/->nquads             :losses export/export-losses :history? true}
-   :trig       {:render dataset/->trig               :losses export/export-losses :history? true}
+   :nquads     {:render dataset/->nquads             :losses export/export-losses :history? true :facts-graph? true}
+   :trig       {:render dataset/->trig               :losses export/export-losses :history? true :facts-graph? true}
    ;; the pivot itself, as EDN (ADR 0034): every record whole, nothing lost
    :edn        {:render ir/->edn-line                :losses (constantly [])      :history? true}})
 
@@ -331,20 +332,29 @@
    no provenance (`model/sourced?`): a warning, no loss."
   :export/unsourced-fact)
 
+(defn- stated-facts
+  "The assertions of `record` that target `to` states as facts: all it
+   writes for a fact target; the in-force ones for a dataset, whose facts
+   graph states them while its other graphs quote claims (ADR 0029); none
+   for a target that only records assertions (PROV-O, EDN)."
+  [to record]
+  (cond
+    (not (keeps-history? to))           (:assertions record)
+    (get-in exporters [to :facts-graph?]) (filter model/in-force? (:assertions record))))
+
 (defn- unsourced-facts
   "One `unsourced-code` diagnostic per record of `records` (as `to` states
-   them) holding a fact with no provenance, naming how many and the first
-   five. Nil for a history target, which states no fact."
+   them) holding a fact with no provenance (`stated-facts`), naming how many
+   and the first five."
   [to records]
-  (when-not (keeps-history? to)
-    (for [r records
-          :let [bad (remove model/sourced? (:assertions r))]
-          :when (seq bad)]
-      (model/diagnostic
-       {:severity :warning :code unsourced-code :subject (:id r)
-        :message  (str (count bad) " fact" (when (not= 1 (count bad)) "s") " stated by the " (name to)
-                       " export with no provenance")
-        :detail   {:count (count bad) :facts (vec (for [a (take 5 bad)] (select-keys a [:subject :predicate])))}}))))
+  (for [r records
+        :let [bad (remove model/sourced? (stated-facts to r))]
+        :when (seq bad)]
+    (model/diagnostic
+     {:severity :warning :code unsourced-code :subject (:id r)
+      :message  (str (count bad) " fact" (when (not= 1 (count bad)) "s") " stated by the " (name to)
+                     " export with no provenance")
+      :detail   {:count (count bad) :facts (vec (for [a (take 5 bad)] (select-keys a [:subject :predicate])))}})))
 
 (defn- refuse-unsourced!
   "Throws when `found` (`unsourced-facts`) is not empty: under
@@ -396,7 +406,8 @@
    exception: it states no fact, it records each assertion with its status, so
    it receives them all (ADR 0025).
 
-   A fact stated with no provenance (`model/sourced?`) is diagnosed, one
+   A fact stated with no provenance (`model/sourced?`; for a dataset, a fact
+   of its facts graph, `stated-facts`) is diagnosed, one
    `unsourced-code` warning per record under `:loss`; with
    `:require-provenance? true` it refuses the export: it throws, and nothing
    is rendered.

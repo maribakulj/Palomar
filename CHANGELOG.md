@@ -591,6 +591,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **`--require-provenance` holds a dataset's facts graph to its sources**
+  (review of 2026-12-20, B6). The check skipped every target that keeps
+  history, so N-Quads and TriG wrote a fact with no provenance that
+  N-Triples refused. Their facts graph states facts (ADR 0029): its
+  in-force claims are now checked like N-Triples; the proposals and history
+  graphs, which quote claims, and PROV-O, which records them, are not.
 - **A batch digests its source once** (review of 2026-12-20, B5). Each
   record of a batch took the SHA-256 of the whole document again, so the
   import was quadratic in the document's size: 2 079 MARC21 records (3.1 MB)

@@ -159,3 +159,22 @@
         (is (< 100 (count records)))
         (is (= 1 @whole) "the document is digested once")
         (is (apply = (map #(get-in % [:provenance :source :sha256]) records)) "every record names the same document")))))
+
+(deftest a-dataset-s-facts-graph-needs-provenance-as-n-triples-does
+  ;; N-Quads and TriG state facts in their facts graph: --require-provenance
+  ;; holds them to it, as N-Triples; PROV-O, which states no fact, records an
+  ;; unsourced claim as it is (review of 2026-12-20)
+  (let [r    (first (:records (cv/to-wemi :marc21 {} (slurp (:marc21 fixtures)))))
+        bare {:subject (:id r) :predicate :canon/note :value "no provenance" :status :asserted}
+        r'   (update r :assertions conj bare)]
+    (doseq [to [:ntriples :nquads :trig]]
+      (testing (str to ": refused under :require-provenance?")
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"no provenance"
+                              (cv/export-records to [r'] {:require-provenance? true}))))
+      (testing (str to ": warned without it")
+        (is (some #(= cv/unsourced-code (:code %)) (:loss (cv/export-records to [r'] {}))))))
+    (testing "a dataset's proposals and history graphs state no fact"
+      (let [pending (update r :assertions conj (assoc bare :status :proposed))]
+        (is (string? (:output (cv/export-records :nquads [pending] {:require-provenance? true}))))))
+    (testing "PROV-O records the claim, and is not refused"
+      (is (string? (:output (cv/export-records :prov [r'] {:require-provenance? true})))))))
