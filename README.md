@@ -420,6 +420,10 @@ clojure -M:run convert record.xml --from intermarc --to ntriples --require-prove
 # decisions with it.
 clojure -M:run ids-map old.edn new.edn
 clojure -M:run ids-map old.edn new.edn --migrate > migrated.edn
+# A re-import that splits one old id into several (an Expression once shared by
+# records, ADR 0071): map each record's ids, old onto new; exit 1 if an old
+# record has no re-imported one.
+clojure -M:run ids-map old.edn new.edn --by-record > by-record.tsv
 
 # Carry a curator's decisions onto a re-import (ADR 0067); exit 1 if one is not applied.
 clojure -M:run carry-decisions curated.edn reimported.edn > carried.edn

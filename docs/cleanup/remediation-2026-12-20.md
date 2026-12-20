@@ -130,8 +130,8 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
-| E1 | Campagne exhaustive relancée avec les instruments corrigés | Rapport mis à jour ; limites restantes par corpus (Städel → N-Triples, YCBA → Linked Art…) | ⬜ | |
-| E2 | Proposition d'un modèle canonique des sujets et des assertions d'indexation | Document de proposition, options et questions d'arbitrage ; **aucune implémentation** | ⬜ | |
+| E1 | Campagne exhaustive relancée avec les instruments corrigés | Rapport mis à jour ; limites restantes par corpus (Städel → N-Triples, YCBA → Linked Art…) | 🔄 | Campagne lancée à 80677a5 (après) et 41ca536 (base), quatre travailleurs |
+| E2 | Proposition d'un modèle canonique des sujets et des assertions d'indexation | Document de proposition, options et questions d'arbitrage ; **aucune implémentation** | ✅ | `docs/proposals/subject-indexing-model.md` : état par format, cinq composantes d'une assertion d'indexation, options A (champ qualifié, recommandée), B (E13), C (valeur native) ; huit questions d'arbitrage ; rien d'implémenté |
 | E3 | Garanties, CHANGELOG, README | À jour | ⬜ | |
 | E✓ | Porte finale et rapport | Suite complète verte ; rapport final ci-dessous | ⬜ | |
 
