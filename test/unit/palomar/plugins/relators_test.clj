@@ -1,0 +1,87 @@
+(ns palomar.plugins.relators-test
+  "The responsibility a MARC-family source attests for each agent occurrence
+   (`$4` relator codes, MARC21 `$e` terms) is kept on the canonical floor as
+   `:canon/relator`, whatever the creation interpretation makes of it (review
+   of 2026-12-20, ADR 0071)."
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [palomar.convert :as convert]
+            [palomar.fidelity :as fidelity]
+            [palomar.model :as model]))
+
+(defn- marcxml [& fields]
+  (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+       "<leader>00000cam a2200000 i 4500</leader>"
+       "<controlfield tag=\"001\">x1</controlfield>"
+       "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\"><subfield code=\"a\">Le livre</subfield></datafield>"
+       (apply str fields)
+       "</record></collection>"))
+
+(defn- field [tag & subfields]
+  (str "<datafield tag=\"" tag "\" ind1=\"1\" ind2=\" \">"
+       (apply str (for [[c v] (partition 2 subfields)] (str "<subfield code=\"" c "\">" v "</subfield>")))
+       "</datafield>"))
+
+(defn- pivot [from src] (first (:records (convert/to-wemi from {} src))))
+
+(defn- relators
+  "Agent name -> the `:canon/relator` codes its fragment states, in force."
+  [r]
+  (let [live  (filter model/in-force? (:assertions r))
+        names (into {} (keep #(when (and (= :canon/agent (:predicate %)) (string? (:value %))) [(:subject %) (:value %)])) live)]
+    (reduce (fn [m a]
+              (if-let [n (and (= :canon/relator (:predicate a)) (names (:subject a)))]
+                (update m n (fnil conj []) (:value a))
+                m))
+            {} live)))
+
+(defn- audit-of [src]
+  (fidelity/verdict (fidelity/audit {:from :marc21 :to :marc21 :source src :export {:with-proposals? false}})))
+
+(def ^:private edited-and-translated
+  (marcxml (field "100" "a" "Dupont, Jean" "4" "edt")
+           (field "700" "a" "Martin, Paul" "e" "translator")))
+
+(deftest a-marc21-relator-is-attested-on-the-floor
+  (let [r (pivot :marc21 edited-and-translated)]
+    (testing "a $4 code and a $e term each give the agent's relator, asserted"
+      (is (= {"Dupont, Jean" ["edt"] "Martin, Paul" ["trl"]} (relators r)))
+      (is (every? #(= :asserted (:status %)) (filter #(= :canon/relator (:predicate %)) (:assertions r)))))
+    (testing "the relator says where the source attests it"
+      (is (every? #(seq (model/evidence-of %)) (filter #(= :canon/relator (:predicate %)) (:assertions r)))))))
+
+(deftest unimarc-and-intermarc-relators-are-attested-on-the-floor
+  (testing "UNIMARC: an author (070) is aut; a code with no MARC21 equivalent here stays in its scheme"
+    (let [rs (:records (convert/to-wemi :unimarc {} (slurp "test/fixtures/documentary/unimarc/sru/bnf-sru-verne-unimarc.xml")))
+          codes (set (mapcat (comp (partial apply concat) vals relators) rs))]
+      (is (contains? codes "aut"))
+      (is (not (contains? codes "070")))
+      (is (some #(str/starts-with? % "unimarc:") codes))))
+  (testing "INTERMARC: an author (0070) is aut"
+    (let [rs (:records (convert/to-wemi :intermarc {} (slurp "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-victor-hugo-50.xml")))
+          codes (set (mapcat (comp (partial apply concat) vals relators) rs))]
+      (is (contains? codes "aut")))))
+
+(deftest marc21-writes-the-relator-and-the-audit-reads-it-back
+  (let [r   (pivot :marc21 edited-and-translated)
+        out (:output (convert/export-records :marc21 [r] {}))]
+    (testing "each agent's relator is written as its $4"
+      (is (str/includes? out "<subfield code=\"a\">Dupont, Jean</subfield><subfield code=\"4\">edt</subfield>"))
+      (is (str/includes? out "<subfield code=\"a\">Martin, Paul</subfield><subfield code=\"4\">trl</subfield>")))
+    (testing "the round-trip keeps every relator on its agent"
+      (is (= {"Dupont, Jean" ["edt"] "Martin, Paul" ["trl"]} (relators (pivot :marc21 out)))))
+    (testing "the audit finds the round-trip faithful"
+      (is (= :faithful (audit-of edited-and-translated))))))
+
+(deftest the-audit-sees-a-relator-moved-to-another-agent
+  (let [swap #(-> % (str/replace ">edt<" ">@@<") (str/replace ">trl<" ">edt<") (str/replace ">@@<" ">trl<"))
+        real (var-get #'convert/exporters)]
+    (with-redefs [convert/exporters (update-in real [:marc21 :render] (fn [render] (comp swap render)))]
+      (is (= :flagged (audit-of edited-and-translated))))))
+
+(deftest a-target-that-cannot-write-the-relator-declares-it-lost
+  (let [r (pivot :marc21 edited-and-translated)]
+    (doseq [to [:dc :mods :ntriples]]
+      (testing (name to)
+        (is (some #(= :canon/relator (get-in % [:detail :loss/source-field]))
+                  (:loss (convert/export-records to [r] {}))))))))

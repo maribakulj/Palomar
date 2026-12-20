@@ -107,6 +107,77 @@
      {:pairs    (vec (sort-by (comp str :from) (keep #(when-let [e (by-v1 %)] (pair % (:id e) e)) olds)))
       :unmapped (vec (sort-by str (remove by-v1 olds)))})))
 
+(defn- control-number
+  "The identity a MARC21 record keeps whatever its id scheme: its 001 and 003
+   values, as stated natives; nil for a record of another format."
+  [record]
+  (let [v (fn [p] (some #(when (and (= (:id record) (:subject %)) (= p (:predicate %)) (string? (:value %))) (str/trim (:value %)))
+                        (:assertions record)))]
+    (when-let [cn (v :marc21/f001)] [cn (v :marc21/f003)])))
+
+(defn- chain-of
+  "The WEMI entities of `record`, by role: `{:manifestation id :expression id
+   :work id}`, each when the record holds exactly one (its Manifestation,
+   the Expression it embodies, the Work that Expression realises)."
+  [record]
+  (let [one   #(when (= 1 (count (distinct %))) (first %))
+        as    (remove model/out-of-force? (:assertions record))
+        kinds (into {} (map (juxt :id :kind)) (:entities record))
+        links (fn [p] (keep #(when-let [o (and (= p (:predicate %)) (get-in % [:value :value/target]))] [(:subject %) o]) as))
+        manif (one (keep #(when (= :lrmoo/F3_Manifestation (kinds %)) %) (map :id (:entities record))))
+        expr  (one (keep (fn [[s o]] (when (= manif s) o)) (links :lrmoo/R4_embodies)))
+        work  (one (keep (fn [[s o]] (when (= expr o) s)) (links :lrmoo/R3_is_realised_in)))]
+    (cond-> {}
+      manif (assoc :manifestation manif)
+      expr  (assoc :expression expr)
+      work  (assoc :work work))))
+
+(defn record-map
+  "The map of ids from an `old` document onto a re-import `new` of the same
+   sources whose identities may split (ADR 0071): a key change can make one
+   old id several new ones, which `ids-map` (one id for one) cannot say.
+   Records are aligned by id, else, for MARC21, by their 001 and 003 (a record
+   id that now reads the 003); within each pair of records, the record id,
+   its Manifestation, the Expression it embodies and the Work that realises
+   it are paired by role. Returns `{:pairs [{:from :to :kind :record}]
+   :split {old-id [new-id ..]} :unaligned [old-record-id ..]}`: one pair per
+   old id and new record, `:split` the old ids that map onto several new ids,
+   `:unaligned` the old records no new record answers."
+  [old new]
+  (let [by-id (into {} (map (juxt :id identity)) new)
+        by-cn (into {} (keep #(when-let [c (control-number %)] [c %])) new)
+        match (fn [r] (or (by-id (:id r)) (some-> (control-number r) by-cn)))
+        pairs (for [r old
+                    :let [n (match r)]
+                    :when n
+                    :let [a (chain-of r) b (chain-of n)]
+                    [role from to] (cons [:record (:id r) (:id n)]
+                                         (for [role [:manifestation :expression :work]
+                                               :when (and (a role) (b role))]
+                                           [role (a role) (b role)]))]
+                {:from from :to to :kind role :record (:id n)})
+        pairs (vec (sort-by (juxt (comp str :from) (comp str :record)) (distinct pairs)))
+        tos   (reduce (fn [m {:keys [from to]}] (update m from (fnil conj #{}) to)) {} pairs)]
+    {:pairs     pairs
+     :split     (into (sorted-map-by #(compare (str %1) (str %2)))
+                      (keep (fn [[from ts]] (when (< 1 (count ts)) [from (vec (sort-by str ts))]))) tos)
+     :unaligned (vec (sort-by str (distinct (keep #(when-not (match %) (:id %)) old))))}))
+
+(defn record-map->tsv
+  "`record-map`'s pairs as TSV: a header, then `from<TAB>to<TAB>kind<TAB>record`."
+  [pairs]
+  (apply str "from\tto\tkind\trecord\n"
+         (map #(str (:from %) "\t" (:to %) "\t" (name (:kind %)) "\t" (:record %) "\n") pairs)))
+
+(defn record-map-summary
+  "A one-line account of `record-map`'s result."
+  [{:keys [pairs split unaligned]}]
+  (str (count pairs) " id pair" (when (not= 1 (count pairs)) "s")
+       ", " (count split) " old id" (when (not= 1 (count split)) "s") " split onto several new ones"
+       (when (seq unaligned)
+         (str ", " (count unaligned) " old record" (when (not= 1 (count unaligned)) "s") " with no re-imported record: "
+              (str/join " " (take 5 unaligned)) (when (< 5 (count unaligned)) " …")))))
+
 (defn ->tsv
   "`pairs` as TSV: a header, then one `from<TAB>to` line per pair."
   [pairs]

@@ -738,16 +738,37 @@
         (when (= :marc21 (get-in m [:source :format]))
           (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
 
-(def ^:private translator-relators
-  "The relator code that names a translator, by MARC format."
-  {:marc21 "trl" :intermarc "0680" :unimarc "730"})
+(def relator-equivalents
+  "The MARC21 relator code of a UNIMARC or INTERMARC relator code, for the
+   codes whose equivalence Palomar states: the author and the translator.
+   Any other code of those formats is kept in its own scheme
+   (`attested-relators`)."
+  {:unimarc   {"070" "aut" "730" "trl"}
+   :intermarc {"0070" "aut" "0680" "trl"}})
 
-(defn translator?
-  "Whether occurrence `m` states its agent translated what the record
-   carries (`relator-set`: a code, or a MARC21 `$e` term)."
+(defn- relator-code
+  "A relator code as attested, trimmed and lowercased; an id.loc.gov relator
+   IRI gives its code."
+  [s]
+  (some-> s str/trim str/lower-case (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" "") not-empty))
+
+(defn attested-relators
+  "The relators MARC-family occurrence `m` attests, in source order, without
+   repeats: a MARC21 occurrence's `$4` codes, then the codes of its `$e`
+   terms that `marc-relator-terms` holds; a UNIMARC or INTERMARC
+   occurrence's `$4` codes, as their MARC21 code where `relator-equivalents`
+   gives one, else as `\"<format>:<code>\"` (`\"unimarc:340\"`), a code of
+   that scheme. Empty for any other format: its roles are not MARC
+   relators."
   [m]
-  (let [code (translator-relators (get-in m [:source :format]))]
-    (boolean (and code (contains? (relator-set m) code)))))
+  (let [fmt (get-in m [:source :format])]
+    (vec (distinct
+          (case fmt
+            :marc21 (concat (keep relator-code (:relators m))
+                            (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))
+            (:unimarc :intermarc) (for [c (keep #(some-> % str/trim not-empty) (:relators m))]
+                                    (get-in relator-equivalents [fmt c] (str (name fmt) ":" c)))
+            nil)))))
 
 (defn- field-of
   "The field roles are compared within: a MARC tag, a DC element; for LIDO,

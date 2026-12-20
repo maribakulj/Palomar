@@ -200,3 +200,44 @@
         (is (str/includes? err "unmapped"))))
     (testing "usage"
       (is (= 2 (:exit (cli/run ["ids-map"])))))))
+
+;; --- identities that split (ADR 0071) ---------------------------------------
+
+(defn- marc21-pair
+  "Two MARC21 records of organisation DLC, control numbers a1 and a2."
+  []
+  (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\">"
+       (apply str (for [cn ["a1" "a2"]]
+                    (str "<record><leader>00000cam a2200000 i 4500</leader>"
+                         "<controlfield tag=\"001\">" cn "</controlfield><controlfield tag=\"003\">DLC</controlfield>"
+                         "<datafield tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Hugo, Victor</subfield></datafield>"
+                         "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\"><subfield code=\"a\">Les Misérables</subfield></datafield>"
+                         "</record>")))
+       "</collection>"))
+
+(deftest an-old-shared-expression-maps-onto-each-record-s-own
+  (let [new    (pivot :marc21 (marc21-pair))
+        expr   (fn [r] (some #(when (= :lrmoo/R4_embodies (:predicate %)) (get-in % [:value :value/target])) (:assertions r)))
+        shared :ent/F2_Expression.0123456789abcdef0123456789abcdef
+        ;; the document an older Palomar wrote: one Expression for both
+        ;; records, and record ids from the 001 alone
+        old    (mapv (fn [r] (ids/migrate-record r {(expr r) shared (:id r) (keyword "marc" (str "r" (subs (name (:id r)) 5 7)))}))
+                     new)
+        m      (ids/record-map old new)]
+    (testing "the old records are aligned with the new by their 001 and 003"
+      (is (= [] (:unaligned m)))
+      (is (= (set (map :id new)) (set (keep #(when (= :record (:kind %)) (:to %)) (:pairs m))))))
+    (testing "the shared Expression maps onto each record's own, with the record"
+      (is (= {shared (vec (sort-by str (map expr new)))} (:split m)))
+      (is (= (set (for [r new] {:from shared :to (expr r) :kind :expression :record (:id r)}))
+             (set (filter #(= :expression (:kind %)) (:pairs m))))))
+    (testing "the CLI writes the table, old onto new, one line per record"
+      (let [dir (doto (java.io.File/createTempFile "split" "") (.delete) (.mkdirs))
+            f   #(str (java.io.File. dir ^String %))
+            _   (spit (f "old.edn") (api/->edn old))
+            _   (spit (f "new.edn") (api/->edn new))
+            {:keys [exit out err]} (cli/run ["ids-map" (f "old.edn") (f "new.edn") "--by-record"])]
+        (is (zero? exit) err)
+        (is (= "from\tto\tkind\trecord" (first (str/split-lines out))))
+        (is (= 2 (count (filter #(str/starts-with? % (str shared "\t")) (str/split-lines out)))))
+        (is (str/includes? err "1 old id split onto several new ones"))))))

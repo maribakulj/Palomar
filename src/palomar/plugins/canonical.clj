@@ -38,6 +38,14 @@
    `created_by`) take creators first and fall back to role-less agents, never to
    a contributor or publisher.
 
+   `:canon/relator` (added 2026-12-20, ADR 0071) qualifies a `:canon/agent`
+   occurrence with what the source says the agent did: a relator code, one
+   coord per code, MARC21's (`aut`, `trl`, `edt`) or, with no equivalent,
+   one of its own scheme (`unimarc:340`). It is kept apart from
+   `:canon/role`, which says where the record puts the agent (a 100 is
+   `:creator` whatever its `$4`), and from the creation the relator is
+   interpreted as (`palomar.plugins.relators`).
+
    `:canon/width` and `:canon/height` (added 2026-10-25) qualify a
    `:canon/digital-object` with the extent of the IIIF Canvas it is painted on
    (positive integers). The IIIF importer reads them from the source; a Canvas
@@ -123,7 +131,7 @@
    fragment to qualify a documentary value, never documentary themselves."
   #{:canon/lang :canon/role :canon/width :canon/height :canon/note-kind
     :canon/image-rights :canon/canvas-rights :canon/agent-id :canon/rights-scope
-    :canon/note-label :canon/note-label-lang})
+    :canon/note-label :canon/note-label-lang :canon/relator})
 
 (def rights-scopes
   "The values a `:canon/rights-scope` coord takes on a `:canon/rights` fragment:

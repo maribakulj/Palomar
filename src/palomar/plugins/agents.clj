@@ -8,16 +8,28 @@
    both shapes through this namespace, so the choice of *which* agent counts as
    a creator lives in one place."
   (:require [palomar.identity :as identity]
-            [palomar.model :as model]
-            [palomar.plugins.qualified :as qualified]))
+            [palomar.model :as model]))
 
 (defn occurrences
   "Every in-force `:canon/agent` literal of `record`, in assertion order, as
-   `{:name string :role keyword-or-nil}`. `:role` is nil when the source did
-   not state one."
+   `{:name string :role keyword-or-nil}`, plus `:relators`, the relator codes
+   the source attests for that occurrence (`:canon/relator`, ADR 0071), when
+   it attests any. `:role` is nil when the source did not state one."
   [record]
-  (for [{:keys [value coord]} (qualified/values record :canon/agent :canon/role)]
-    {:name value :role coord}))
+  (let [live (remove model/out-of-force? (:assertions record))
+        rels (reduce (fn [m {:keys [subject predicate value]}]
+                       (if (and (= :canon/relator predicate) (string? value))
+                         (update m subject (fnil conj []) value)
+                         m))
+                     {} live)
+        role (reduce (fn [m {:keys [subject predicate value]}]
+                       (if (and (= :canon/role predicate) (not (contains? m subject))) (assoc m subject value) m))
+                     {} live)]
+    (for [{:keys [subject predicate value]} live
+          :when (and (= :canon/agent predicate) (string? value))
+          :let  [rs (get rels subject)]]
+      (cond-> {:name value :role (get role subject)}
+        (seq rs) (assoc :relators (vec (distinct rs)))))))
 
 (defn creators
   "The names of `record`'s creators: agents with role `:creator`, or, when there
@@ -28,6 +40,42 @@
         stated   (filter #(= :creator (:role %)) occs)
         unstated (filter #(nil? (:role %)) occs)]
     (vec (distinct (map :name (if (seq stated) stated unstated))))))
+
+(def author-relators
+  "The relator codes that say an agent is an author (`:canon/relator`, ADR
+   0071): MARC21's author and creator, which the UNIMARC and INTERMARC author
+   codes are read as."
+  #{"aut" "cre"})
+
+(defn author?
+  "Whether an agent occurrence of responsibility `role` (its `:canon/role`)
+   attesting `relators` is an author (ADR 0071): it attests an author
+   relator, or it is a creator and attests none. A creator attesting only
+   another relator (an editor, a translator in a 100) is not."
+  [role relators]
+  (if (seq relators)
+    (boolean (some author-relators relators))
+    (= :creator role)))
+
+(defn translator?
+  "Whether an occurrence attesting `relators` is a translator (`trl`)."
+  [relators]
+  (boolean (some #{"trl"} relators)))
+
+(defn authors
+  "The names of `record`'s authors (`author?`), or, when no agent is a
+   creator nor attests a relator (the source did not say), its role-less
+   agents, as `creators` reads them."
+  [record]
+  (let [occs   (occurrences record)
+        stated (filter #(author? (:role %) (:relators %)) occs)
+        said?  (some #(or (= :creator (:role %)) (seq (:relators %))) occs)]
+    (vec (distinct (map :name (if said? stated (filter #(nil? (:role %)) occs)))))))
+
+(defn translators
+  "The names of `record`'s translators (`translator?`)."
+  [record]
+  (vec (distinct (keep #(when (translator? (:relators %)) (:name %)) (occurrences record)))))
 
 (defn with-role
   "The distinct names of `record`'s agents whose role is `role`."

@@ -16,7 +16,7 @@
      palomar authorities index <dump> --out <index> [--built YYYY-MM-DD]
      palomar apply-repairs <input-file> --from <fmt> [--policy <p>] [--to <fmt>] [--by <curator>] [--record-id <id>]
      palomar conformance   <input-file> --from <fmt> --profile <p> [--policy <p>] [--record-id <id>]
-     palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]
+     palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]
      palomar carry-decisions <curated-ir-file> <reimported-ir-file>
      palomar formats
      palomar ir-schema
@@ -83,7 +83,7 @@
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
     "  palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]"
-    "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]"
+    "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]"
     "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
     "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
@@ -143,6 +143,8 @@
     "ids-map writes the map of entity ids between schemes (ADR 0066) to stdout, as TSV: of one IR document's ids"
     "  onto scheme 1, or of an old (scheme 1) document's ids onto a re-import's; --same-as as owl:sameAs N-Triples,"
     "  --migrate as the old document moved onto the new ids, its curation decisions with it (exit 1 if any id is unmapped);"
+    "  --by-record as the record, Manifestation, Expression and Work ids of each record, old onto new, one id onto"
+    "  several where an identity split (ADR 0071; exit 1 if an old record has no re-imported one);"
     "carry-decisions writes the re-imported IR document with the curated one's decisions to stdout, each on the claim"
     "  its fingerprint finds once (ADR 0067); the counts to stderr; exit 1 if a decision is not applied;"
     "inspect writes what the source parses to (the canonical floor + minted entities) to stdout;"
@@ -170,6 +172,7 @@
           (#{"--require-provenance"} a) (recur (rest as) (assoc-in m [:flags "require-provenance"] true)) ; boolean
           (#{"--same-as"} a)        (recur (rest as) (assoc-in m [:flags "same-as"] true)) ; boolean
           (#{"--migrate"} a)        (recur (rest as) (assoc-in m [:flags "migrate"] true)) ; boolean
+          (#{"--by-record"} a)      (recur (rest as) (assoc-in m [:flags "by-record"] true)) ; boolean
           (str/starts-with? a "--") (recur (drop 2 as) (assoc-in m [:flags (subs a 2)] (second as)))
           (:command m)              (recur (rest as) (update m :positional (fnil conj []) a))
           :else                     (recur (rest as) (assoc m :command a)))))))
@@ -698,17 +701,28 @@
    document's onto the second's (a re-import under scheme 2). TSV by default;
    `--same-as` writes `owl:sameAs` N-Triples (under `--base-iri`); `--migrate`
    writes the first document moved onto the new ids, its curation decisions
-   with it. Exit 1 when an old id maps to nothing, after the output; 2 on a
+   with it; `--by-record` writes the ids of each record's identities, old
+   onto new, an old id onto several where it split (ADR 0071,
+   `ids/record-map`). Exit 1 when an old id maps to nothing (with
+   `--by-record`, an old record to no record), after the output; 2 on a
    usage error."
   [flags [old new :as positional]]
   (let [same-as? (get flags "same-as")
         migrate? (get flags "migrate")
+        by-rec?  (get flags "by-record")
         base     (get flags "base-iri")]
     (cond
       (or (nil? old) (< 2 (count positional)))
       {:exit 2 :out "" :err (str "ids-map needs one or two IR files\n\n" usage)}
-      (and same-as? migrate?)
-      {:exit 2 :out "" :err "ids-map: --same-as and --migrate are exclusive"}
+      (< 1 (count (filter identity [same-as? migrate? by-rec?])))
+      {:exit 2 :out "" :err "ids-map: --same-as, --migrate and --by-record are exclusive"}
+      (and by-rec? (nil? new))
+      {:exit 2 :out "" :err "ids-map --by-record needs the new IR file the ids are mapped onto"}
+      by-rec?
+      (guard #(let [m (ids/record-map (ir/read-records (slurp old)) (ir/read-records (slurp new)))]
+                {:exit (if (seq (:unaligned m)) 1 0)
+                 :out  (ids/record-map->tsv (:pairs m))
+                 :err  (str (ids/record-map-summary m) "\n")}))
       (and migrate? (nil? new))
       {:exit 2 :out "" :err "ids-map --migrate needs the new IR file the ids are mapped onto"}
       (and base (not same-as?))

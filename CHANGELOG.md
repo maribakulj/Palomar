@@ -591,6 +591,49 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **An agent's attested relator is kept on the floor** (review of
+  2026-12-20, C1, ADR 0071). A MARC21 `$4` code or `$e` term, a UNIMARC or
+  INTERMARC `$4` code, was read only to tell occurrences apart: the floor
+  kept the field's role (a 100 is `:creator`) and lost what the source says
+  the agent did, so an editor in a 100 read as an author. Each code is now
+  asserted on the agent's canonical fragment as `:canon/relator`, evidenced
+  by its field: MARC21's code (a `$e` term through the LC relator terms),
+  `aut` and `trl` for the UNIMARC and INTERMARC author and translator, any
+  other code in its own scheme (`unimarc:340`). The MARC21 export writes a
+  MARC21 code as the agent's `$4` and declares any other lost; the re-import
+  audit compares relators agent by agent, so a relator written on another
+  agent is flagged; DC, MODS and the RDF targets declare the relator lost.
+- **A creation is read from the responsibility the source attests**
+  (review of 2026-12-20, C2, ADR 0071). The creation step took every main
+  entry for an author: a 100 `$4 trl` was proposed as the creator of the
+  Work, a 100 `$4 edt` carried out the creation of the Expression as an
+  author does, and a 700 `$4 trl` created nothing. The step now reads the
+  agent's relators (`:canon/relator`): an author (an author relator, or a
+  main entry attesting none, in whichever field) creates the Work or the
+  Expression as before (ADR 0069/0070); a translator creates the record's
+  Expression (an F28, asserted), its authors then the Work; an agent
+  attesting any other relator carries out no creation, its relator staying
+  on the floor. An added entry the source calls an author is a co-author.
+  Linked Art's `created_by` follows the same reading: a translated text is
+  its translator's, and an editor is no creator.
+- **The audit checks the creation against the relators** (review of
+  2026-12-20, C3, ADR 0071). The three cases above passed the audit as
+  faithful: it checked that an agent's name was written as an event's
+  actor, not which creation. An RDF or Linked Art output whose creation is
+  carried out by an agent the record's relators do not make its creator (a
+  Work's by a non-author, an Expression's by an editor, or by an author
+  when the text is a translation) now has the actor reported
+  `:misattributed`, and the verdict is flagged.
+- **A split identity is migrated record by record** (review of 2026-12-20,
+  C4, ADR 0071). ADR 0070 gave each record its own Expression, where one
+  keyed by creator and title had been shared by several records, and a
+  MARC21 record id now reads the 003 (B1): one old id became several new
+  ones, which `ids-map` (one id for one) cannot say. `palomar ids-map <old>
+  <new> --by-record` aligns each old record with its re-import (by id, else
+  by its 001 and 003) and writes, record by record, the old and new ids of
+  the record, its Manifestation, its Expression and its Work; it exits 1
+  when an old record has no re-imported one. ADR 0071 documents the
+  migration.
 - **`--require-provenance` holds a dataset's facts graph to its sources**
   (review of 2026-12-20, B6). The check skipped every target that keeps
   history, so N-Quads and TriG wrote a fact with no provenance that

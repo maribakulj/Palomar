@@ -118,15 +118,29 @@
   (cond-> {"type" "Person" "_label" label}
     iri (assoc "id" iri)))
 
-(defn- creator-locals
-  "`{name [local-agent ..]}`: the local agents of `record`'s creator
-   occurrences (`palomar.mentions`), by name, in document order: those whose
-   responsibility is `:creator`, or, when there are none, those with none
-   (as `agents/creators` reads the floor)."
+(defn- text-creators
+  "The names of the agents that created the text `record` carries, as the
+   creation step reads them (`palomar.plugins.creation`, ADR 0071): its
+   translators when it names any (a translation is its translator's text),
+   else its authors (`agents/authors`)."
   [record]
-  (let [ms (filter #(= :agent (:type %)) (mentions/mentions record))
-        cs (filter #(= :creator (:responsibility %)) ms)
-        cs (if (seq cs) cs (filter #(nil? (:responsibility %)) ms))]
+  (let [ts (agents/translators record)]
+    (if (seq ts) ts (agents/authors record))))
+
+(defn- creator-locals
+  "`{name [local-agent ..]}`: the local agents of `record`'s occurrences
+   (`palomar.mentions`) of the text's creators (`text-creators`), by name,
+   in document order: its translators', else its authors', by the
+   relators they attest, or, when no occurrence says, those with no
+   responsibility."
+  [record]
+  (let [ms     (map #(assoc % ::relators (mentions/attested-relators %))
+                    (filter #(= :agent (:type %)) (mentions/mentions record)))
+        trans  (filter #(agents/translator? (::relators %)) ms)
+        said?  (some #(or (= :creator (:responsibility %)) (seq (::relators %))) ms)
+        cs     (cond (seq trans) trans
+                     said?       (filter #(agents/author? (:responsibility %) (::relators %)) ms)
+                     :else       (filter #(nil? (:responsibility %)) ms))]
     (reduce (fn [m {:keys [name local]}] (if local (update m name (fnil conj []) local) m)) {} cs)))
 
 (defn- persons
@@ -307,7 +321,7 @@
         names      (distinct (concat (titles-of record (:id manif)) (when expr (titles-of record expr))))
         title      (or (first names) work-title)
         others     (map #(dissoc (name-obj %) "classified_as") (rest names))
-        creators   (when record-fields? (agents/creators record))
+        creators   (when record-fields? (text-creators record))
         publishers (when record-fields? (agents/with-role record :publisher))
         events     (events-of record (:id manif))
         ;; the notes, and the rights stated as text; a rights URI is a Right
@@ -841,10 +855,12 @@
 
 (defn- non-creator-losses
   "One `:dropped` loss per agent the profile expresses neither as a creator
-   (`created_by`) nor as a publisher (`used_for` Publishing): a contributor
-   (Linked Art would need a distinct part of the Creation for it)."
+   of the text (`created_by`, `text-creators`) nor as a publisher
+   (`used_for` Publishing): a contributor, an editor, the author of a
+   translated text (Linked Art would need a distinct part of the Creation,
+   or the Work, for it)."
   [record]
-  (let [expressed (into (set (agents/creators record)) (agents/with-role record :publisher))]
+  (let [expressed (into (set (text-creators record)) (agents/with-role record :publisher))]
     (for [{nm :name role :role} (distinct (agents/occurrences record))
           :when (and (= 1 (count (texts record)))       ; else no agent is attributed (`structure-losses`)
                      (not (contains? expressed nm)))]

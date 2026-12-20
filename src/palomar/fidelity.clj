@@ -47,6 +47,7 @@
             [palomar.identity :as identity]
             [palomar.inferences :as inferences]
             [palomar.model :as model]
+            [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.crm :as crm]
             [palomar.plugins.lrmoo.dataset :as dataset]
@@ -456,13 +457,18 @@
    value of a `:canon/*` field (an agent's name, a title, a date, a note…),
    normalised, with the `:canon/role` its subject states (nil when none): an
    author and an illustrator are both `:canon/agent`, and only the role tells
-   them apart."
+   them apart. A relator (`:canon/relator`, ADR 0071) is the relator of one
+   agent: its role is that agent's name, normalised, so that a relator
+   written on another agent is not the same fact."
   [as]
-  (let [role (roles-of as)]
+  (let [role  (roles-of as)
+        named (into {} (keep (fn [{:keys [subject predicate value]}]
+                               (when (and (= :canon/agent predicate) (string? value)) [subject (norm value)])))
+                    as)]
     (into #{}
           (keep (fn [{:keys [subject predicate value]}]
                   (when (and (= "canon" (namespace predicate)) (string? value))
-                    [predicate (role subject) (norm value)])))
+                    [predicate (if (= :canon/relator predicate) (named subject) (role subject)) (norm value)])))
           as)))
 
 (defn- fact-reported?
@@ -504,7 +510,11 @@
         placed  (into #{} (keep #(when (and (= "canon" (namespace (:predicate %))) (string? (:value %)))
                                    [(:predicate %) (norm (:value %))]))
                       as)
-        lifted? (fn [p v] (some #(contains? placed [% v]) (get cov/native-targets p)))
+        ;; a relator code (`$4`) is read onto the floor by the relator
+        ;; step, not by a mapping (ADR 0071)
+        lifted? (fn [p v] (or (some #(contains? placed [% v]) (get cov/native-targets p))
+                              (and (= "marc21" (namespace p)) (re-matches #"f\d{3}_4" (name p))
+                                   (contains? placed [:canon/relator v]))))
         own     (into #{} (keep #(when (string? (:value %)) [(:predicate %) (norm (:value %))])) (:assertions record))
         native  (for [{:keys [predicate value]} as
                       :let [v (when (string? value) (norm value))]
@@ -755,6 +765,56 @@
   (boolean (or (contains? names v)
                (some #(or (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) names))))
 
+(defn- creation-actors
+  "The actors (`bare` names) of the creations an RDF output states, from its
+   triples `facts`, by what was created: `{:work #{…} :expression #{…}}`. An
+   F27 is a Work's creation, an F28 an Expression's; in a pure-CRM view, an
+   E65 Creation that is no E12 Production is an F27 (the F28 is an E12, as a
+   publication is: the two are not told apart, and neither is checked)."
+  [facts]
+  (let [p14   (str crm/crm-base "P14_carried_out_by")
+        types (reduce (fn [m [s p [k o]]] (if (and (= export/rdf-type p) (= :iri k)) (update m s (fnil conj #{}) o) m)) {} facts)
+        f27   (export/term-iri :lrmoo/F27_Work_Creation)
+        f28   (export/term-iri :lrmoo/F28_Expression_Creation)
+        e65   (str crm/crm-base "E65_Creation")
+        e12   (str crm/crm-base "E12_Production")
+        kind  (fn [ts] (cond (ts f27) :work
+                             (ts f28) :expression
+                             (and (ts e65) (not (ts e12))) :work))
+        acts  (keep (fn [[s p [k o]]] (when-let [c (and (= p14 p) (= :iri k) (kind (get types s #{})))] [c o])) facts)
+        apps  (reduce (fn [m [s p [k o]]] (if (and (= export/identified-by p) (= :iri k)) (update m s (fnil conj []) o) m)) {} facts)
+        names (reduce (fn [m [s p [k o]]] (if (and (= export/symbolic-content p) (= :lit k)) (update m s (fnil conj []) (bare o)) m)) {} facts)]
+    (reduce (fn [m [c a]] (update m c (fnil into #{}) (mapcat names (get apps a)))) {} acts)))
+
+(defn- linked-art-text-creators
+  "The labels (`bare`) of the actors a Linked Art `output` says created a
+   text (a LinguisticObject's `created_by`): `{:expression #{…}}`, the text
+   being the Expression the profile folds into it."
+  [output]
+  (let [docs (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))]
+    {:expression (into #{} (comp (filter #(= "LinguisticObject" (get % "type")))
+                                 (mapcat #(la-labels (get-in % ["created_by" "carried_out_by"])))
+                                 (map bare))
+                       docs)}))
+
+(defn- misattributed
+  "The creations an output states that the responsibility `record` attests
+   does not justify (ADR 0071, decision 6): `[{:predicate
+   :crm/P14_carried_out_by :value name :created kind}]` for each actor of
+   `actors` (`{:work names :expression names}`) that is no author
+   (`agents/authors`) of a Work's creation, nor, of an Expression's, a
+   translator (`agents/translators`) or, when the record names none, an
+   author. A name compares as `heads?` does: the floor may hold a heading's
+   entry element only."
+  [record actors]
+  (let [authors (into #{} (map bare) (agents/authors record))
+        trans   (into #{} (map bare) (agents/translators record))
+        allowed {:work authors :expression (if (seq trans) trans authors)}
+        fits?   (fn [n ok] (some #(heads? #{n} %) ok))]
+    (vec (for [[k names] (sort-by key actors) n (sort names)
+               :when (not (fits? n (allowed k)))]
+           {:predicate :crm/P14_carried_out_by :value n :created k}))))
+
 (def ^:private no-causes
   "The declared-loss tally with every cause at zero (ADR 0068)."
   {:inexpressible 0 :unimplemented 0 :unclassified 0})
@@ -897,7 +957,9 @@
                                   (:reported klass))
                :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))}
         (relation-parsers to) (assoc :relations (relation-audit to record output all)
-                                     :invented (invention-audit to record output))
+                                     :invented (invention-audit to record output)
+                                     :misattributed (misattributed record (if facts (creation-actors facts) {})))
+        (= :linked-art to)    (assoc :misattributed (misattributed record (linked-art-text-creators output)))
         (reimport-opts to)    (merge (reimport-audit to record output seen all))
         (= :linked-art to)    (merge (linked-art-audit record output seen all))))
     {:target to :unchecked true}))
@@ -953,6 +1015,9 @@
         (or (relation-parsers to) (reimport-opts to) (= :linked-art to))
         (assoc :invented (vec (mapcat :invented per)))
 
+        (or (relation-parsers to) (= :linked-art to))
+        (assoc :misattributed (vec (mapcat :misattributed per)))
+
         (or (reimport-opts to) (= :linked-art to))
         (assoc :roles (let [rs (map :roles per) unchecked (keep :unchecked rs)]
                         (cond-> {:checked     (reduce + (keep :checked rs))
@@ -973,11 +1038,14 @@
 (defn verdict
   "The verdict of `audit`'s result: `:unchecked` when the target, or a part of
    the check (a re-import), could not be read, or the source held no record; `:flagged` when anything is
-   unaccounted (a value, a relation, a role) or invented; else `:faithful`. A
-   flag wins over an unchecked part: what was seen wrong is wrong."
-  [{:keys [unchecked unaccounted invented relations roles]}]
+   unaccounted (a value, a relation, a role) or invented, or a creation is
+   given to an agent the source does not say made it (`:misattributed`);
+   else `:faithful`. A flag wins over an unchecked part: what was seen
+   wrong is wrong."
+  [{:keys [unchecked unaccounted invented relations roles misattributed]}]
   (cond
-    (or (seq unaccounted) (seq invented) (seq (:unaccounted relations)) (seq (:unaccounted roles))) :flagged
+    (or (seq unaccounted) (seq invented) (seq (:unaccounted relations)) (seq (:unaccounted roles))
+        (seq misattributed))                                                                     :flagged
     (or unchecked (:unchecked roles))                                                             :unchecked
     :else                                                                                         :faithful))
 
@@ -995,7 +1063,7 @@
    0068), then the verdict, which does not read `faithful` alone when a title,
    an agent or a date is declared lost. Never prints."
   [{:keys [target from records unchecked unaccounted invented relations roles
-           retention ingest-lost declared core-lost] :as a}]
+           retention ingest-lost declared core-lost misattributed] :as a}]
   (let [head (str "Fidelity audit — " (if from (str (name from) " → ") "") (name target)
                   (when records (str ", " records (if (= 1 records) " record" " records"))))
         v    (verdict a)]
@@ -1013,6 +1081,8 @@
                               (when (:unchecked roles)
                                 (str "\n    unchecked: " (str/join "; " (flatten [(:unchecked roles)])))))))
            (when invented (str "\n  invented: " (count invented) (examples "invented" invented)))
+           (when (seq misattributed)
+             (str "\n  misattributed creations: " (count misattributed) (examples "misattributed" misattributed)))
            (when retention
              (str "\n  retention: " (format "%.1f%%" (* 100 (double retention)))
                   " (" (:present a) " values written of " (:checked a) " checked"
@@ -1031,5 +1101,5 @@
                                              (str/join ", " (sort (distinct (map (comp name :predicate) core-lost))))
                                              " values are declared lost, not written")
                                         "faithful — every value written or reported, nothing invented")
-                           :flagged   "not faithful — a value lost or misplaced unreported, or a value invented"
+                           :flagged   "not faithful — a value lost or misplaced unreported, a value invented, or a creation misattributed"
                            :unchecked "unchecked — a part of the output could not be read back")))))

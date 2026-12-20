@@ -62,27 +62,44 @@
        (filter #(and (= pred (:predicate %)) (string? (:value %))))
        (map :value)))
 
+(defn- marc-relator?
+  "True when relator `code` is a MARC21 relator code (three letters), not one
+   of another scheme (`unimarc:340`, ADR 0071)."
+  [code]
+  (boolean (re-matches #"[a-z]{3}" code)))
+
+(defn- relator-subfields
+  "The `$4` of each MARC21 relator agent occurrence `o` attests
+   (`:canon/relator`)."
+  [o]
+  (vec (for [c (:relators o) :when (marc-relator? c)] ["4" c])))
+
 (defn- repeat-relators
   "The subfields a 7XX that repeats the main entry's name `nm` carries after
    its `$a`, so the two fields say which is which: from a
-   MARC21 source, the `$e` and `$4` of the occurrence it is (`palomar.mentions`,
+   MARC21 source, the `$e` of the occurrence it is (`palomar.mentions`,
    the first agent occurrence of that name and `role` past the main entry);
-   from any other, `$e` the floor's role (`contributor`), the source's codes
-   being of another scheme."
-  [record nm role]
+   then the `$4` of each relator occurrence `o` attests; with neither, `$e`
+   the floor's role (`contributor`)."
+  [record nm role o]
   (let [ms (filter #(and (= :agent (:type %)) (= nm (:name %)) (= role (:responsibility %))) (mentions/mentions record))
         m  (first ms)
-        sf (get-in m [:source :subfields])]
-    (if (and m (= :marc21 (get-in m [:source :format])))
-      (vec (concat (for [[c v] sf :when (and (= "e" c) (not (str/blank? v)))] ["e" (str/trim v)])
-                   (for [[c v] sf :when (and (= "4" c) (not (str/blank? v)))] ["4" (str/trim v)])))
-      (if role [["e" (name role)]] []))))
+        sf (get-in m [:source :subfields])
+        es (when (and m (= :marc21 (get-in m [:source :format])))
+             (for [[c v] sf :when (and (= "e" c) (not (str/blank? v)))] ["e" (str/trim v)]))
+        rs (relator-subfields o)]
+    (cond
+      (or (seq es) (seq rs)) (vec (concat es rs))
+      role                   [["e" (name role)]]
+      :else                  [])))
 
 (defn- agent-fields
-  "`[tag code value]` for each of `record`'s agents, by role: the first creator
-   (stated, else role-less, see `agents/creators`) is the 100 main entry; a
-   publisher is 260 $b; every other agent is a 700 added entry. One field per
-   tag and name: a creator who is also the publisher is 100 and 260 $b. The
+  "`[tag code value pre post]` for each of `record`'s agents, by role: the
+   first creator (stated, else role-less, see `agents/creators`) is the 100
+   main entry; a publisher is 260 $b; every other agent is a 700 added
+   entry. A 100 or 700 carries the `$4` of each MARC21 relator its
+   occurrence attests (`:canon/relator`, ADR 0071). One field per tag, name
+   and relators: a creator who is also the publisher is 100 and 260 $b. The
    main entry is one occurrence: another agent of its name, a
    contributor, is a 700, not dropped as the main entry's double, with its
    relator (`repeat-relators`), so that the two fields say which is which."
@@ -93,15 +110,27 @@
                 (and (= nm main) (if (some #(= :creator (:role %)) occs) (= :creator role) (nil? role))))]
     (distinct
      (concat
-      (when main [["100" "a" main]])
+      (when main [["100" "a" main nil (relator-subfields (first (filter main? occs)))]])
       ;; a provider of a digital surrogate is not written
       ;; (`export-coverage/provider-losses`)
       (for [{nm :name role :role :as o} occs
             :when (and (not= :provider role) (or (= :publisher role) (not (main? o))))]
         (cond
           (= :publisher role) ["260" "b" nm]
-          (= nm main)         ["700" "a" nm nil (repeat-relators record nm role)]
-          :else               ["700" "a" nm]))))))
+          (= nm main)         ["700" "a" nm nil (repeat-relators record nm role o)]
+          :else               ["700" "a" nm nil (relator-subfields o)]))))))
+
+(defn- unwritten-relators
+  "One `:dropped` loss per relator an agent occurrence attests that no `$4`
+   writes: a code of another scheme (`unimarc:340`), or a publisher's (260
+   `$b` has no relator)."
+  [record]
+  (for [{nm :name role :role rs :relators} (agents/occurrences record)
+        c rs
+        :when (and (not= :provider role) (or (= :publisher role) (not (marc-relator? c))))]
+    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/relator
+              :value c :aspect :qualifier :cause :unimplemented
+              :message (str "relator " c " of " nm " is not a MARC21 relator code: no $4 writes it")})))
 
 (def ^:private note-kind->tag
   "MARC field for a note of a known `:canon/note-kind`; a general note is 500."
@@ -225,8 +254,9 @@
 
 (def ^:private written-canon
   "The canonical fields and coords the MARC21 export writes (`canon->marc`; the
-   role picks 100/700/260 $b)."
-  (into #{:canon/role :canon/note-kind :canon/rights-scope} (map first) canon->marc))
+   role picks 100/700/260 $b; a MARC21 relator is a $4, `unwritten-relators`
+   reports any other)."
+  (into #{:canon/role :canon/relator :canon/note-kind :canon/rights-scope} (map first) canon->marc))
 
 (defn- unplaced-note-kinds
   "One `:dropped` loss per note kind MARC21 has no field for (an attribution):
@@ -249,6 +279,7 @@
   (concat
    (cov/unexpressed record written-canon "marc21" "MARC21")
    (unplaced-note-kinds record)
+   (unwritten-relators record)
    (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
                (:fragments record))
      [(dx/loss {:category     :dropped
@@ -271,7 +302,8 @@
                  :source-field :canon/agent
                  :aspect       :qualifier
                  :value        nm
-                 ;; a 700 with a relator code could say it; Palomar writes none
+                 ;; its relator, when the source attests one, is written as
+                 ;; its $4; the floor's creator role is not
                  :cause        :unimplemented
                  :message      (str "co-creator " nm " is written as a 700 added entry, read as a contributor: MARC21 keeps one main entry, so the creator role is not carried")})))
    (for [f (pivot-dropped-fields record)]

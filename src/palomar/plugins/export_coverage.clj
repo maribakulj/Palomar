@@ -48,6 +48,7 @@
    its field's loss when the field is not written."
   {:canon/lang          #{:canon/title :canon/uniform-title :canon/note :canon/agent :canon/rights}
    :canon/role          #{:canon/agent}
+   :canon/relator       #{:canon/agent}
    :canon/agent-id      #{:canon/agent}
    :canon/note-kind     #{:canon/note}
    :canon/note-label    #{:canon/note}
