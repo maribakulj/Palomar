@@ -102,7 +102,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 | B4 | `carry-records` : notice absente du ré-import | Ses décisions sont rapportées (`:outcome :record-absent`), le CLI sort en 1 | ✅ | `:orphaned` / `:reason :record-absent` (motif plutôt qu'un nouvel `:outcome`, pour que le résumé et la sortie 1 du CLI le comptent) ; `reimport-test/a-record-absent-from-the-re-import-reports-its-decisions`, vu rouge |
 | B5 | Empreinte de la source calculée une fois par lot | Test : l'empreinte est calculée une fois quel que soit le nombre de notices ; mesure avant/après sur 2 000 notices | ✅ | Empreinte prise une fois dans `pivot-imported`. 2 079 notices MARC21 (3,1 Mo) : import 19,5 s → 1,3 s. `convert-test/a-batch-digests-its-source-once`, vu rouge (231 empreintes pour 231 notices) |
 | B6 | `--require-provenance` sur les graphes de faits (décision 4) | N-Quads et TriG refusés comme N-Triples ; PROV-O accepté | ✅ | `:facts-graph?` des exporteurs N-Quads/TriG ; `stated-facts` : faits en vigueur du graphe facts. `convert-test/a-dataset-s-facts-graph-needs-provenance-as-n-triples-does`, vu rouge |
-| B✓ | Porte de phase B | Suite complète verte | ⬜ | |
+| B✓ | Porte de phase B | Suite complète verte | ✅ | 1 463 tests, 33 999 assertions, 0 échec |
 
 ### Phase C — Responsabilité attestée et interprétation (ADR 0071)
 
