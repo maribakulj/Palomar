@@ -591,6 +591,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A native value a mapping leaves out by its condition is declared**
+  (review of 2026-12-20, C5, found by the campaign's smoke run). A MARC21
+  264 `$b` is lifted to a publisher only with second indicator 1; a
+  distributor's or a manufacturer's `$b` (2, 3) reached no canonical field,
+  and since the 264 `$b` has a mapping the floor exporters took it for
+  written: its value was neither written nor reported, and the audit
+  flagged the record. Each value of a native a mapping lifts only under a
+  condition (`:mapping/where`) that no canonical field holds is now one
+  `:dropped` loss naming it, in DC, MARC21, MODS and IIIF.
 - **An agent's attested relator is kept on the floor** (review of
   2026-12-20, C1, ADR 0071). A MARC21 `$4` code or `$e` term, a UNIMARC or
   INTERMARC `$4` code, was read only to tell occurrences apart: the floor

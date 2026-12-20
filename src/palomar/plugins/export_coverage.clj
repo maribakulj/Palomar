@@ -36,6 +36,15 @@
           {}
           (mapcat :mapping (vals spokes/plugins))))
 
+(def conditional-natives
+  "Native predicates a spoke mapping lifts only under a condition
+   (`:mapping/where`, e.g. a MARC21 264 `$b` with second indicator 1, a
+   publisher): a value the condition left out is on no canonical field, so
+   the native is written through its canonical field only value by value
+   (`unlifted`)."
+  (into #{} (comp (filter :mapping/where) (map :mapping/from) (remove vector?))
+        (mapcat :mapping (vals spokes/plugins))))
+
 (def combined-natives
   "Native predicates a spoke mapping joins with others into one canonical value
    (`:mapping/combine`, e.g. INTERMARC 100 $a + $m → \"Flaubert, Gustave\"):
@@ -125,27 +134,53 @@
     (contains? native-targets p)     (boolean (some written (native-targets p)))
     :else                            false))
 
+(defn- unlifted
+  "One `:dropped` loss, naming its value, per value of a conditional native
+   (`conditional-natives`) that no canonical field of `record` holds (the
+   condition left it out), when the predicate itself is not reported
+   (`expressed?`): the value is not written."
+  [record written own-ns target]
+  (let [live   (remove model/out-of-force? (:assertions record))
+        canon  (into #{} (keep #(when (string? (:value %)) [(:predicate %) (str/trim (:value %))])) live)]
+    (for [a live
+          :let [p (:predicate a) v (:value a)]
+          :when (and (contains? conditional-natives p) (string? v) (not (str/blank? v)) (not (derived? a))
+                     (expressed? written own-ns p)
+                     (not-any? #(contains? canon [% (str/trim v)]) (native-targets p)))]
+      (dx/loss {:category     :dropped
+                :subject      (:id record)
+                :edge         :export
+                :source-field p
+                :value        v
+                :cause        :unimplemented
+                :message      (str (pr-str p) " " (pr-str v) " is on no canonical field (its mapping's condition left it out): not written by the " target " export")}))))
+
 (defn unexpressed
   "One `:dropped` export loss per distinct predicate of `record` with a literal
    (non-reference), non-derived value the export does not write. `written` is the
    set of canonical fields and coords the export writes; `own-ns` (optional)
    names the target's own native namespace, whose fields the exporter accounts
-   for itself. `target` names the format in the message."
+   for itself. `target` names the format in the message. Plus one loss per
+   value a conditional mapping did not lift (`unlifted`), whatever its
+   namespace."
   ([record written target] (unexpressed record written nil target))
   ([record written own-ns target]
-   (for [p (->> (:assertions record)
-                (remove #(model/reference-value? (:value %)))
-                (remove derived?)
-                (map :predicate)
-                distinct
-                (remove #(= :canon/loss-marker %))
-                (remove #(expressed? written own-ns %)))]
-     (dx/loss {:category     :dropped
-               :subject      (:id record)
-               :edge         :export
-               :source-field p
-               :cause        :unimplemented
-               :message      (str (pr-str p) " is not written by the " target " export")}))))
+   (concat
+    (for [p (->> (:assertions record)
+                 (remove #(model/reference-value? (:value %)))
+                 (remove derived?)
+                 (map :predicate)
+                 distinct
+                 (remove #(= :canon/loss-marker %))
+                 (remove #(expressed? written own-ns %)))]
+      (dx/loss {:category     :dropped
+                :subject      (:id record)
+                :edge         :export
+                :source-field p
+                :cause        :unimplemented
+                :message      (str (pr-str p) " is not written by the " target " export")}))
+    ;; a native lifted only under a condition: the values it left out
+    (unlifted record written own-ns target))))
 
 (defn provider-losses
   "One `:dropped` export loss per provider of a digital surrogate (`:canon/role
