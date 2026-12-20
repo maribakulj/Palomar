@@ -591,12 +591,29 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A composer creates the Work; an unread code makes a presumed author**
+  (review of 2026-12-20, found by the E1 campaign, ADR 0072). ADR 0071 made
+  an author of `aut` and `cre` alone, so a composer, an artist or a
+  cartographer in a main entry created nothing, nor did a BnF main entry
+  whose UNIMARC or INTERMARC code Palomar keeps in its scheme: UNIMARC
+  creators in role in the published N-Triples fell from 98.7 % to 0.3 %. The
+  MARC21 creator relators RDA names now make an author; a main entry
+  attesting only codes of another scheme is a presumed author, whose part in
+  the creation is proposed (absent from the facts, present with the
+  proposals); Linked Art declares it lost as such.
+- **The creation audit reads an agent the floor does not hold** (review of
+  2026-12-20, found by the E1 campaign). The INTERMARC floor lifts the 100
+  alone; a translator in a 700 rightly created the Expression, and the audit,
+  reading the floor, flagged 203 BnF records in every RDF target. It now
+  reads such an agent from the source's occurrence, as the creation does,
+  and so does Linked Art's text creator.
 - **MARC21 writes no relator the source does not attest** (review of
   2026-12-20, found by the E1 campaign). A 700 that repeats the 100's name
   with no relator of its own was written with `$e contributor`, the floor's
-  role. Since relators are kept (C1), the re-import reads that term as an
-  attested `ctb`, and the audit flagged 96 BnF UNIMARC and 9 Library of
-  Congress records converted to MARC21. The 700 now carries only the source's
+  role, which the re-import reads as a stated relator (`ctb` since C1): the
+  audit flagged 96 BnF UNIMARC records converted to MARC21, a limit the
+  2026-12-17 campaign recorded, and 9 Library of Congress records whose 700
+  repeats the main entry as a name-title entry. The 700 now carries only the source's
   `$e` and the MARC21 codes its occurrence attests; the tag tells the two
   fields apart.
 - **A native value a mapping leaves out by its condition is declared**

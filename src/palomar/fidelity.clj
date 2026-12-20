@@ -46,6 +46,7 @@
             [palomar.diagnostics :as dx]
             [palomar.identity :as identity]
             [palomar.inferences :as inferences]
+            [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
@@ -802,13 +803,21 @@
    does not justify (ADR 0071, decision 6): `[{:predicate
    :crm/P14_carried_out_by :value name :created kind}]` for each actor of
    `actors` (`{:work names :expression names}`) that is no author
-   (`agents/authors`) of a Work's creation, nor, of an Expression's, a
+   (`agents/authors`, or a presumed one, ADR 0072) of a Work's creation, nor, of an Expression's, a
    translator (`agents/translators`) or, when the record names none, an
    author. A name compares as `heads?` does: the floor may hold a heading's
-   entry element only."
+   entry element only. An agent the floor does not hold (an INTERMARC added
+   entry, which its mapping does not lift) is read from the source's
+   occurrence, as the creation reads it (`mentions/attested-relators`)."
   [record actors]
-  (let [authors (into #{} (map bare) (agents/authors record))
-        trans   (into #{} (map bare) (agents/translators record))
+  (let [held    (into #{} (map (comp bare :name)) (agents/occurrences record))
+        unheld  (for [m (mentions/mentions record)
+                      :when (and (= :agent (:type m)) (not (held (bare (:name m)))))]
+                  [(bare (:name m)) (:responsibility m) (mentions/attested-relators m)])
+        authors (into (into #{} (map bare) (concat (agents/authors record) (agents/presumed-authors record)))
+                      (for [[n role rs] unheld :when (or (agents/author? role rs) (agents/presumed-author? role rs))] n))
+        trans   (into (into #{} (map bare) (agents/translators record))
+                      (for [[n _ rs] unheld :when (agents/translator? rs)] n))
         allowed {:work authors :expression (if (seq trans) trans authors)}
         fits?   (fn [n ok] (some #(heads? #{n} %) ok))]
     (vec (for [[k names] (sort-by key actors) n (sort names)

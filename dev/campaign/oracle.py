@@ -345,7 +345,10 @@ def score(recs, by, read, to, tally, page=None, rows=None):
 
 def main(corpus, camp="target/campaign"):
     man = json.load(open(os.path.join(corpus, "manifest.json")))
-    reader = READERS[man["format"]]
+    reader = READERS.get(man["format"])
+    if reader is None:
+        print("%s: no oracle reader for %s; nothing measured" % (man["source"], man["format"]))
+        return
     outdir = os.path.join(camp, "out", man["source"])
     tally, rows = {}, []
     for p in man["pages"]:

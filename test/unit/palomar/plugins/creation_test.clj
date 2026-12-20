@@ -122,3 +122,75 @@
       (let [a (audit :linked-art r)]
         (is (= ["Dupont, Jean"] (map :value (:misattributed a))))
         (is (= :flagged (fidelity/verdict a)))))))
+
+(def ^:private intermarc-translated
+  "An INTERMARC record: an author in the 100 main entry, a translator in a 700
+   added entry, which the INTERMARC floor does not lift."
+  (str "<srw:searchRetrieveResponse xmlns:srw=\"http://www.loc.gov/zing/srw/\"><srw:records><srw:record><srw:recordData>"
+       "<mxc:record xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\" format=\"INTERMARC\" id=\"ark:/12148/cbt1\" type=\"Bibliographic\">"
+       "<mxc:leader>     cam  22        450 </mxc:leader>"
+       "<mxc:controlfield tag=\"001\">FRBNFt1</mxc:controlfield>"
+       "<mxc:datafield tag=\"100\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"a\">Lancillotti</mxc:subfield><mxc:subfield code=\"m\">Carlo</mxc:subfield><mxc:subfield code=\"4\">0070</mxc:subfield></mxc:datafield>"
+       "<mxc:datafield tag=\"245\" ind1=\"1\" ind2=\" \"><mxc:subfield code=\"a\">De Brandende salamender</mxc:subfield></mxc:datafield>"
+       "<mxc:datafield tag=\"700\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"a\">Leeuw</mxc:subfield><mxc:subfield code=\"m\">Jacob</mxc:subfield><mxc:subfield code=\"4\">0680</mxc:subfield></mxc:datafield>"
+       "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
+
+(deftest the-audit-reads-the-source-for-an-agent-the-floor-does-not-hold
+  ;; campaign E1 (review of 2026-12-20): 203 BnF INTERMARC records flagged in
+  ;; RDF, their 700 translator rightly creating the Expression
+  (let [r (first (:records (convert/to-wemi :intermarc {} intermarc-translated)))]
+    (testing "the translator of a 700 the floor does not lift creates the Expression"
+      (is (contains? (creations r) [:F28_Expression_Creation "Leeuw, Jacob" :asserted])))
+    (testing "and the audit finds that creation justified"
+      (doseq [to [:ntriples :crm :linked-art]]
+        (let [a (audit to r)]
+          (is (empty? (:misattributed a)) (str to))
+          (is (= :faithful (fidelity/verdict a)) (str to)))))))
+
+;; --- a creator's relator Palomar reads, or cannot (ADR 0072) ------------------
+
+(deftest a-main-entry-composer-or-artist-creates-as-an-author-does
+  ;; campaign E1 (review of 2026-12-20): with `aut` and `cre` alone, a
+  ;; composer or an artist in a main entry created nothing
+  (doseq [code ["cmp" "art" "ctg" "pht"]]
+    (testing code
+      (is (= #{[:F28_Expression_Creation "Dupont, Jean" :asserted]}
+             (creations (pivot (marcxml (field "100" "a" "Dupont, Jean" "4" code))))))))
+  (testing "an illustrator in a main entry contributed to the Expression: no creation"
+    (is (= #{} (creations (pivot (marcxml (field "100" "a" "Dupont, Jean" "4" "ill"))))))))
+
+(def ^:private unimarc-engraved
+  "A UNIMARC print: an engraver in the 700 main entry, `$4 350`, a code
+   whose MARC21 equivalent Palomar does not state."
+  (str "<srw:searchRetrieveResponse xmlns:srw=\"http://www.loc.gov/zing/srw/\"><srw:records><srw:record><srw:recordData>"
+       "<mxc:record xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\" format=\"UNIMARC\" id=\"ark:/12148/cbu2\" type=\"Bibliographic\">"
+       "<mxc:leader>     ckm  22        450 </mxc:leader>"
+       "<mxc:controlfield tag=\"001\">FRBNFu2</mxc:controlfield>"
+       "<mxc:datafield tag=\"200\" ind1=\"1\" ind2=\" \"><mxc:subfield code=\"a\">La Crieuse de balets</mxc:subfield></mxc:datafield>"
+       "<mxc:datafield tag=\"700\" ind1=\" \" ind2=\"|\"><mxc:subfield code=\"a\">Bonnart</mxc:subfield><mxc:subfield code=\"b\">Jean-Baptiste</mxc:subfield><mxc:subfield code=\"4\">350</mxc:subfield></mxc:datafield>"
+       "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
+
+(deftest a-main-entry-in-another-scheme-is-a-presumed-author
+  ;; campaign E1 (review of 2026-12-20): a BnF main entry whose code Palomar
+  ;; does not read created nothing (UNIMARC creators in role in N-Triples:
+  ;; 98.7 % on 2026-12-17, 0.3 % after C2)
+  (let [r  (first (:records (convert/to-wemi :unimarc {} unimarc-engraved)))
+        nm (some #(when (= :canon/agent (:predicate %)) (when (string? (:value %)) (:value %))) (:assertions r))]
+    (testing "its relator stays in its scheme"
+      (is (some #(and (= :canon/relator (:predicate %)) (= "unimarc:350" (:value %))) (:assertions r))))
+    (testing "it carries out the authors' creation, proposed"
+      (is (= #{[:F28_Expression_Creation "Bonnart, Jean-Baptiste" :proposed]} (creations r))))
+    (testing "the published RDF states no creation; the proposals hold it, and the audit admits it"
+      (let [facts (:output (convert/export-records :ntriples [r] {:with-proposals? false}))
+            props (:output (convert/export-records :ntriples [r] {:with-proposals? true}))]
+        (is (not (str/includes? facts "P14_carried_out_by")))
+        (is (str/includes? props "P14_carried_out_by")))
+      (doseq [to [:ntriples :crm :linked-art]]
+        (let [a (audit to r)]
+          (is (empty? (:misattributed a)) (str to))
+          (is (= :faithful (fidelity/verdict a)) (str to)))))
+    (testing "Linked Art states no uncertain creation, and says so"
+      (is (some #(and (= :canon/agent (get-in % [:detail :loss/source-field]))
+                      (str/includes? (str (:message %)) "presumed author"))
+                (:loss (convert/export-records :linked-art [r] {}))))
+      (is (some? nm)))))

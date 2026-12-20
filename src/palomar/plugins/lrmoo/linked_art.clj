@@ -122,9 +122,17 @@
   "The names of the agents that created the text `record` carries, as the
    creation step reads them (`palomar.plugins.creation`, ADR 0071): its
    translators when it names any (a translation is its translator's text),
-   else its authors (`agents/authors`)."
+   else its authors (`agents/authors`). A translator the floor does not hold
+   (an INTERMARC added entry, which its mapping does not lift) is read from
+   the source's occurrence, as the creation reads it."
   [record]
-  (let [ts (agents/translators record)]
+  (let [key    #(str/lower-case (str/replace (str %) #"[\s:;,/=.]+$" ""))
+        held   (into #{} (map (comp key :name)) (agents/occurrences record))
+        unheld (for [m (mentions/mentions record)
+                     :when (and (= :agent (:type m)) (not (held (key (:name m))))
+                                (agents/translator? (mentions/attested-relators m)))]
+                 (:name m))
+        ts     (distinct (concat (agents/translators record) unheld))]
     (if (seq ts) ts (agents/authors record))))
 
 (defn- creator-locals
@@ -858,9 +866,11 @@
    of the text (`created_by`, `text-creators`) nor as a publisher
    (`used_for` Publishing): a contributor, an editor, the author of a
    translated text (Linked Art would need a distinct part of the Creation,
-   or the Work, for it)."
+   or the Work, for it), a presumed author (ADR 0072: Linked Art states no
+   uncertain creation)."
   [record]
-  (let [expressed (into (set (text-creators record)) (agents/with-role record :publisher))]
+  (let [expressed (into (set (text-creators record)) (agents/with-role record :publisher))
+        presumed  (set (agents/presumed-authors record))]
     (for [{nm :name role :role} (distinct (agents/occurrences record))
           :when (and (= 1 (count (texts record)))       ; else no agent is attributed (`structure-losses`)
                      (not (contains? expressed nm)))]
@@ -869,8 +879,11 @@
                 :edge         :export
                 :source-field :canon/agent
                 :cause        :unimplemented
-                :message      (str "agent " (pr-str nm) " (" (if role (name role) "no role")
-                                   ") is neither creator nor publisher; not expressed in the Linked Art profile (V1)")}))))
+                :message      (if (presumed nm)
+                                (str "agent " (pr-str nm) " is a presumed author: its relator is of another scheme,"
+                                     " which Palomar does not read; Linked Art states no uncertain creation")
+                                (str "agent " (pr-str nm) " (" (if role (name role) "no role")
+                                     ") is neither creator nor publisher; not expressed in the Linked Art profile (V1)"))}))))
 
 (defn- surrogate-rights-losses
   "One `:dropped` loss per rights statement of a digital surrogate on a record

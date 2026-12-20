@@ -42,20 +42,44 @@
     (vec (distinct (map :name (if (seq stated) stated unstated))))))
 
 (def author-relators
-  "The relator codes that say an agent is an author (`:canon/relator`, ADR
-   0071): MARC21's author and creator, which the UNIMARC and INTERMARC author
-   codes are read as."
-  #{"aut" "cre"})
+  "The MARC21 relator codes that say an agent created the Work
+   (`:canon/relator`, ADR 0071 and 0072): the author and the creator, and
+   the other creators RDA names with a MARC21 code (the architect, the
+   artist, the screenwriter, the choreographer, the composer, the compiler,
+   the cartographer, the designer, the filmmaker, the interviewee and the
+   interviewer, the librettist, the lyricist, the photographer, the painter,
+   the programmer, the printmaker, the sculptor). A contributor to an
+   Expression (an editor, an illustrator, a translator, an engraver) is not
+   one. The UNIMARC and INTERMARC author codes are read as `aut`."
+  #{"aut" "cre" "arc" "art" "aus" "chr" "cmp" "com" "ctg" "dsr" "fmk" "ive" "ivr"
+    "lbt" "lyr" "pht" "pnt" "prg" "prm" "scl"})
+
+(defn- marc21-code?
+  "Whether relator `code` is a MARC21 code, which Palomar can read: not one
+   kept in another scheme (`unimarc:350`, `intermarc:0220`)."
+  [code]
+  (boolean (re-matches #"[a-z]{3}" (str code))))
 
 (defn author?
   "Whether an agent occurrence of responsibility `role` (its `:canon/role`)
-   attesting `relators` is an author (ADR 0071): it attests an author
-   relator, or it is a creator and attests none. A creator attesting only
-   another relator (an editor, a translator in a 100) is not."
+   attesting `relators` is an author, the creator of the Work (ADR 0071 and
+   0072): it attests an author relator, or it is a creator and attests none.
+   A creator attesting only another MARC21 relator (an editor, a translator
+   in a 100) is not; one attesting only codes Palomar cannot read is a
+   presumed author (`presumed-author?`)."
   [role relators]
   (if (seq relators)
     (boolean (some author-relators relators))
     (= :creator role)))
+
+(defn presumed-author?
+  "Whether an occurrence of responsibility `role` attesting `relators` is a
+   presumed author (ADR 0072): the record names it its creator (a main
+   entry) and every relator it attests is a code of another scheme, which
+   Palomar keeps but does not read (`unimarc:350`). Its creation is
+   proposed, not stated."
+  [role relators]
+  (and (= :creator role) (seq relators) (not-any? marc21-code? relators)))
 
 (defn translator?
   "Whether an occurrence attesting `relators` is a translator (`trl`)."
@@ -71,6 +95,11 @@
         stated (filter #(author? (:role %) (:relators %)) occs)
         said?  (some #(or (= :creator (:role %)) (seq (:relators %))) occs)]
     (vec (distinct (map :name (if said? stated (filter #(nil? (:role %)) occs)))))))
+
+(defn presumed-authors
+  "The names of `record`'s presumed authors (`presumed-author?`)."
+  [record]
+  (vec (distinct (keep #(when (presumed-author? (:role %) (:relators %)) (:name %)) (occurrences record)))))
 
 (defn translators
   "The names of `record`'s translators (`translator?`)."

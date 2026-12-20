@@ -11,11 +11,16 @@
        —P14_carried_out_by→ the translator's agent, when it names one
 
    Who created what is read from the responsibility the source attests
-   (ADR 0071): an author is an occurrence attesting an author relator, or a
-   creator's (a MARC 100, a UNIMARC 700, an INTERMARC 100) attesting none; a
-   translator is one attesting `trl`; an occurrence attesting any other
-   relator (an editor, an illustrator) carries out no creation, its relator
-   staying on the floor (`palomar.plugins.relators`). A translated text is
+   (ADR 0071, 0072): an author is an occurrence attesting a relator of a
+   creator of the Work (`agents/author-relators`: the author, the composer,
+   the artist, ...), or a creator's (a MARC 100, a UNIMARC 700, an INTERMARC
+   100) attesting none; a translator is one attesting `trl`; an occurrence
+   attesting any other MARC21 relator (an editor, an illustrator) carries
+   out no creation, its relator staying on the floor
+   (`palomar.plugins.relators`). A creator's occurrence attesting only codes
+   of another scheme, which Palomar keeps but does not read (`unimarc:350`),
+   is a presumed author: it carries out the authors' creation, proposed
+   (`agents/presumed-author?`). A translated text is
    its translator's Expression: its authors created the Work. An agent is
    the one the source identifies under that name (the INTERMARC ISNI
    Person, ADR 0046), else the occurrence's local agent (ADR 0063), the node
@@ -95,10 +100,11 @@
 
 (defn- occurrences
   "`record`'s agent occurrences, each `{:name :mention :evidence :author?
-   :translator?}`, the name without its ISBD punctuation: an author or a
-   translator by the responsibility the source attests
-   (`mentions/attested-relators`, read as `agents/author?` and
-   `agents/translator?` read the floor, ADR 0071)."
+   :presumed? :translator?}`, the name without its ISBD punctuation: an
+   author, a presumed author or a translator by the responsibility the
+   source attests (`mentions/attested-relators`, read as `agents/author?`,
+   `agents/presumed-author?` and `agents/translator?` read the floor, ADR
+   0071 and 0072)."
   [record]
   (for [m (mentions/mentions record)
         :when (= :agent (:type m))
@@ -106,18 +112,21 @@
               rs (mentions/attested-relators m)]
         :when (and n (not-empty (text/norm n)))]
     {:name n :mention m :evidence (first (or (:evidence m) (get-in m [:source :evidence])))
-     :author? (agents/author? (:responsibility m) rs) :translator? (agents/translator? rs)}))
+     :author? (agents/author? (:responsibility m) rs)
+     :presumed? (boolean (agents/presumed-author? (:responsibility m) rs))
+     :translator? (agents/translator? rs)}))
 
 (defn- creation
   "The claims of one creation event of `kind`, keyed by Manifestation
    `manif`, that created `target` at `status`, carried out by the agents
-   of occurrences `cs`."
+   of occurrences `cs`. A presumed author's part is proposed, and so is the
+   event's link when it has no other actor."
   [record manif {:keys [kind link target status]} cs]
   (let [prov   (fn [ev] (cond-> {:pass :infer :rule :rule.creation/creation :derivation [(:id record)]}
                           ev (assoc :evidence [ev])))
-        claim  (fn [s p v ev] {:kind  :assertion
-                               :value (model/assertion {:subject s :predicate p :value v :status status
-                                                        :provenance (model/provenance (prov ev))})})
+        claim  (fn [st s p v ev] {:kind  :assertion
+                                  :value (model/assertion {:subject s :predicate p :value v :status st
+                                                           :provenance (model/provenance (prov ev))})})
         entity (fn [id k key] {:kind :entity :value (model/entity {:id id :kind k :key key
                                                                    :provenance (model/provenance (prov nil))})})
         ekey   [manif :creation]
@@ -128,15 +137,16 @@
         ids    (set (map :id (:entities record)))]
     (concat
      [(entity event kind ekey)
-      (claim event link (model/reference target) nil)]
-     (mapcat (fn [{n :name m :mention ev :evidence}]
-               (if-let [id (known (text/norm n))]
-                 [(claim event :crm/P14_carried_out_by (model/reference id) ev)
-                  (claim id :crm/P190_has_symbolic_content n ev)]
-                 (when-let [{:keys [id] lk :kind lkey :key} (mentions/local-agent record (:name m) {:mention (:id m)})]
-                   (cond-> [(claim event :crm/P14_carried_out_by (model/reference id) ev)
-                            (claim id :crm/P190_has_symbolic_content n ev)]
-                     (not (ids id)) (conj (entity id lk lkey))))))
+      (claim (if (every? :presumed? cs) :proposed status) event link (model/reference target) nil)]
+     (mapcat (fn [{n :name m :mention ev :evidence p? :presumed?}]
+               (let [st (if p? :proposed status)]
+                 (if-let [id (known (text/norm n))]
+                   [(claim st event :crm/P14_carried_out_by (model/reference id) ev)
+                    (claim st id :crm/P190_has_symbolic_content n ev)]
+                   (when-let [{:keys [id] lk :kind lkey :key} (mentions/local-agent record (:name m) {:mention (:id m)})]
+                     (cond-> [(claim st event :crm/P14_carried_out_by (model/reference id) ev)
+                              (claim st id :crm/P190_has_symbolic_content n ev)]
+                       (not (ids id)) (conj (entity id lk lkey)))))))
              cs))))
 
 (defn- productions
@@ -144,7 +154,7 @@
    authors', and its translators' (see the ns doc)."
   [record manif]
   (let [occs    (occurrences record)
-        authors (seq (filter :author? occs))
+        authors (seq (filter #(or (:author? %) (:presumed? %)) occs))
         trans   (seq (filter :translator? occs))
         targets (when (or authors trans) (creation-targets record manif (boolean trans)))]
     (concat
