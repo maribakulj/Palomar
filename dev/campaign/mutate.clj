@@ -1,6 +1,6 @@
 ;; Mutation score of the fidelity audit on real records (A4).
 ;;
-;;   clojure -J-Xmx4g -M:sandbox:dev dev/campaign/mutate.clj <corpus-dir> [<max-records>]
+;;   clojure -J-Xmx4g -M:sandbox:dev dev/campaign/mutate.clj <corpus-dir> [<max-records>] [<out-dir>]
 ;;
 ;; For each record of the corpus and each target that accepts it, every
 ;; mutation operator of that target rewrites the exporter's output in a
@@ -9,6 +9,14 @@
 ;; unchanged does not apply to the record. Of those that apply, the audit
 ;; must flag every one: the score is flagged / applied, per target and
 ;; operator. A missed mutation is printed with its record.
+;;
+;; <out-dir>/<corpus>.mutations.edn holds the tally; <corpus>.mutation-rows.edn
+;; one row per (record, target, operator) tried, with the record's source key
+;; (`:key`, as run.clj reads it) and what came of it (`:skipped` when the
+;; honest output is not faithful or the operator does not apply, else
+;; `:caught` or `:missed`), so that two runs compare on the same population.
+;; The audit observes the export with its proposals (arity 3 of
+;; `audit-record`), on both sides of a comparison.
 
 (require '[clojure.data.json :as json]
          '[clojure.java.io :as io]
@@ -86,11 +94,22 @@
 
 (def real (var-get #'palomar.convert/exporters))
 
+(defn source-key
+  "As run.clj's: the OAI header identifier, else the MARC 001, else the LIDO
+   record id."
+  [rec]
+  (or (get-in rec [:provenance :source :oai :identifier])
+      (some (fn [p] (some #(when (and (= (:id rec) (:subject %)) (= p (:predicate %)) (string? (:value %))) (str/trim (:value %)))
+                          (:assertions rec)))
+            [:marc21/f001 :intermarc/f001 :unimarc/f001 :lido/lidoRecID])))
+
 (defn verdict [to rec ingest]
   (try (fid/verdict (fid/audit-record to rec ingest)) (catch Throwable _ :audit-error)))
 
-(let [[dir mx] *command-line-args*
+(let [[dir mx out] *command-line-args*
       mx   (if mx (parse-long mx) 100)
+      out  (or out "target/campaign")
+      rows (atom [])
       man  (json/read-str (slurp (io/file dir "manifest.json")) :key-fn keyword)
       [from opts] (format->spoke (:format man))
       recs (->> (:pages man)
@@ -105,22 +124,29 @@
           [to ops] operators
           :when (convert/accepts? to (convert/resource-type rec))
           :let [honest (verdict to rec ingest)
-                out0 (try (:output (convert/export-records to [rec] {:with-proposals? true})) (catch Throwable _ nil))]
-          :when (and out0 (= :faithful honest))
+                out0 (try (:output (convert/export-records to [rec] {:with-proposals? true})) (catch Throwable _ nil))
+                row  {:key (source-key rec) :record (:id rec) :to to}]
           [op f] ops]
-    (let [f'   (fn [s] (try (f s) (catch Throwable _ s)))
-          out1 (f' out0)]
-      (when (not= out0 out1)
-        (let [v (with-redefs [palomar.convert/exporters (update-in real [to :render] (fn [r] (comp f' r)))]
-                  (verdict to rec ingest))]
-          (swap! tally update [to op] (fnil (fn [[n k]] [(inc n) (if (= :flagged v) (inc k) k)]) [0 0]))
-          (when (not= :flagged v) (swap! missed conj [to op (:id rec) v]))))))
+    (if-not (and out0 (= :faithful honest))
+      (swap! rows conj (assoc row :op op :outcome :skipped :why honest))
+      (let [f'   (fn [s] (try (f s) (catch Throwable _ s)))
+            out1 (f' out0)]
+        (if (= out0 out1)
+          (swap! rows conj (assoc row :op op :outcome :skipped :why :not-applied))
+          (let [v (with-redefs [palomar.convert/exporters (update-in real [to :render] (fn [r] (comp f' r)))]
+                    (verdict to rec ingest))]
+            (swap! rows conj (assoc row :op op :outcome (if (= :flagged v) :caught :missed)))
+            (swap! tally update [to op] (fnil (fn [[n k]] [(inc n) (if (= :flagged v) (inc k) k)]) [0 0]))
+            (when (not= :flagged v) (swap! missed conj [to op (:id rec) v])))))))
   (println (format "%s: %d records" (:source man) (count recs)))
   (doseq [[to rows] (group-by (comp first key) (sort-by key @tally))]
     (let [n (reduce + (map (comp first val) rows)) k (reduce + (map (comp second val) rows))]
       (println (format "  %-11s score %d/%d" (name to) k n))
       (doseq [[[_ op] [n k]] rows]
         (println (format "    %-26s %4d/%-4d %s" (name op) k n (if (= k n) "" "MISSED"))))))
-  (spit (str "target/campaign/" (:source man) ".mutations.edn")
+  (.mkdirs (io/file out))
+  (spit (io/file out (str (:source man) ".mutations.edn"))
         (pr-str {:tally @tally :missed (vec (take 200 @missed))}))
+  (with-open [w (io/writer (io/file out (str (:source man) ".mutation-rows.edn")))]
+    (doseq [r @rows] (.write w (pr-str r)) (.write w "\n")))
   (shutdown-agents))

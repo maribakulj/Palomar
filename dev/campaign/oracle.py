@@ -6,15 +6,23 @@ Core elements read from the source (decision 1 of the plan): the title proper,
 the main creator, the date of publication or production, the subjects.
 For each element and each target, two questions:
 
-- found:   the value (normalised) is written somewhere in the output;
+- found:   the value (normalised) is written somewhere in the record's output;
 - in role: it is written where the target says that element (a creator as
            dc:creator, MARC 100/110/111, a MODS name, a Linked Art or CRM
            production/creation actor; a title as dc:title, 245, titleInfo
-           without type, an appellation of a WEMI entity; …).
+           without type, an appellation of a WEMI entity; a date on a
+           time-span; …).
 
-Checked page by page: one page's output holds that page's records, so a
-value of one record found in another record's role counts as found. That
-makes the oracle lenient, never strict: what it reports missing is missing.
+Checked record by record: each source record is aligned with the output of
+the record Palomar read from it by a key the oracle reads in the raw source
+itself (the OAI header identifier, else the MARC 001, else the LIDO record
+id; run.clj writes the key it kept beside each output). A value of one
+record written for another record is not found, and a source record with no
+output of its key is counted `unaligned` (neither found nor in role).
+
+Where a target has no role for an element, the element is not scored in
+role: the RDF view writes no subject (a subject found in its output is only
+found), and its dates are in role only on a time-span.
 
     python3 -I dev/campaign/oracle.py <corpus-dir> [<campaign-out-dir>]
 """
@@ -81,60 +89,94 @@ def marc_like(rec, title_tag, title_code, creator_tags, date_specs, subject_tags
     return out
 
 
+def control(rec, tag="001"):
+    for c in rec:
+        if local(c.tag) == "controlfield" and c.get("tag") == tag:
+            return text(c).strip()
+    return None
+
+
 def recs_marc21(root):
     for r in elements(root, "record"):
-        if r.find("{http://www.loc.gov/MARC21/slim}leader") is not None or any(local(c.tag) == "leader" for c in r):
-            yield marc_like(r, "245", "a", {"100", "110", "111"}, [("260", "c"), ("264", "c")],
-                            {"600", "610", "650", "651"})
+        if any(local(c.tag) == "leader" for c in r):
+            yield control(r), marc_like(r, "245", "a", {"100", "110", "111"}, [("260", "c"), ("264", "c")],
+                                        {"600", "610", "650", "651"})
 
 
 def recs_intermarc(root):
     for r in elements(root, "record"):
         if any(local(c.tag) == "leader" for c in r):
-            yield marc_like(r, "245", "a", {"100", "110"}, [("260", "d"), ("264", "d")],
-                            {"600", "606", "607", "610"}, join_m=True)
+            yield control(r), marc_like(r, "245", "a", {"100", "110"}, [("260", "d"), ("264", "d")],
+                                        {"600", "606", "607", "610"}, join_m=True)
 
 
 def recs_unimarc(root):
     for r in elements(root, "record"):
         if any(local(c.tag) == "leader" for c in r):
-            yield marc_like(r, "200", "a", {"700", "710"}, [("210", "d"), ("214", "d")],
-                            {"600", "606", "607"}, join_m=True)
+            yield control(r), marc_like(r, "200", "a", {"700", "710"}, [("210", "d"), ("214", "d")],
+                                        {"600", "606", "607"}, join_m=True)
+
+
+def oai_records(root):
+    """(header identifier, metadata element) of each live OAI-PMH record."""
+    for r in elements(root, "record"):
+        hs = [h for h in r if local(h.tag) == "header"]
+        if not hs or hs[0].get("status") == "deleted":
+            continue
+        ident = [text(i).strip() for i in hs[0] if local(i.tag) == "identifier"]
+        mds = [m for m in r if local(m.tag) == "metadata"]
+        if ident and mds:
+            yield ident[0], mds[0]
+
+
+def dc_values(md):
+    g = lambda n: [text(e) for e in md.iter() if local(e.tag) == n]
+    return {"title": g("title")[:1], "creator": g("creator")[:1],
+            "date": [y for y in map(year, g("date")) if y][:1], "subject": g("subject")}
 
 
 def recs_dc(root):
-    for md in elements(root, "dc"):
-        g = lambda n: [text(e) for e in md if local(e.tag) == n]
-        yield {"title": g("title")[:1], "creator": g("creator")[:1],
-               "date": [y for y in map(year, g("date")) if y][:1], "subject": g("subject")}
+    for key, md in oai_records(root):
+        yield key, dc_values(md)
+
+
+def lido_values(l):
+    titles = [text(a) for ts in elements(l, "titleSet") for a in elements(ts, "appellationValue")][:1]
+    creators, dates = [], []
+    for ev in elements(l, "event"):
+        types = " ".join(text(t) for et in elements(ev, "eventType") for t in elements(et, "term")).lower()
+        if any(k in types for k in ("production", "herstellung", "hergestellt", "creation", "creat")):
+            for ea in elements(ev, "eventActor"):
+                for nas in elements(ea, "nameActorSet"):
+                    av = elements(nas, "appellationValue")
+                    if av:
+                        creators.append(text(av[0]))
+            for ed in elements(ev, "earliestDate"):
+                if year(text(ed)):
+                    dates.append(year(text(ed)))
+    return {"title": titles, "creator": creators[:1], "date": dates[:1], "subject": []}
+
+
+def recs_oai_lido(root):
+    for key, md in oai_records(root):
+        for l in elements(md, "lido"):
+            yield key, lido_values(l)
 
 
 def recs_lido(root):
     for l in elements(root, "lido"):
-        titles = [text(a) for ts in elements(l, "titleSet") for a in elements(ts, "appellationValue")][:1]
-        creators, dates = [], []
-        for ev in elements(l, "event"):
-            types = " ".join(text(t) for et in elements(ev, "eventType") for t in elements(et, "term")).lower()
-            if any(k in types for k in ("production", "herstellung", "hergestellt", "creation", "creat")):
-                for ea in elements(ev, "eventActor"):
-                    for nas in elements(ea, "nameActorSet"):
-                        av = elements(nas, "appellationValue")
-                        if av:
-                            creators.append(text(av[0]))
-                for ed in elements(ev, "earliestDate"):
-                    if year(text(ed)):
-                        dates.append(year(text(ed)))
-        yield {"title": titles, "creator": creators[:1], "date": dates[:1], "subject": []}
+        ids = [text(e).strip() for e in elements(l, "lidoRecID")]
+        yield (ids[0] if ids else None), lido_values(l)
 
 
 READERS = {"marc21": recs_marc21, "intermarc": recs_intermarc, "unimarc": recs_unimarc,
-           "oai": recs_dc, "oai-lido": recs_lido, "lido": recs_lido}
+           "oai": recs_dc, "oai-lido": recs_oai_lido, "lido": recs_lido}
 
 
 # --- outputs: (all strings, {element: set of strings written in that role}) ---------------------
 
-def xml_out(path, roles):
-    root = etree.parse(path, etree.XMLParser(recover=True, huge_tree=True)).getroot()
+def xml_out(doc, roles):
+    root = etree.fromstring(doc.encode("utf-8"), etree.XMLParser(recover=True, huge_tree=True))
     allv = {norm(text(e)) for e in root.iter() if isinstance(e.tag, str)}
     got = {k: set() for k in roles}
     for k, f in roles.items():
@@ -175,9 +217,9 @@ def mods_roles():
 CRM = "http://www.cidoc-crm.org/cidoc-crm/"
 
 
-def rdf_out(path):
+def rdf_out(doc):
     g = rdflib.Graph()
-    g.parse(path, format="nt")
+    g.parse(data=doc, format="nt")
     allv = {norm(str(o)) for o in g.objects() if isinstance(o, rdflib.Literal)}
     P1, P190, P14 = rdflib.URIRef(CRM + "P1_is_identified_by"), rdflib.URIRef(CRM + "P190_has_symbolic_content"), rdflib.URIRef(CRM + "P14_carried_out_by")
     names = lambda n: {norm(str(c)) for a in g.objects(n, P1) for c in g.objects(a, P190)}
@@ -186,15 +228,19 @@ def rdf_out(path):
         types = {str(t) for t in g.objects(ev, rdflib.RDF.type)}
         if any(t.endswith(("F27_Work_Creation", "F28_Expression_Creation", "E12_Production", "E65_Creation")) for t in types):
             creators |= names(actor)
-    titles = set()
+    titles, dates = set(), set()
     for s, _, t in g.triples((None, rdflib.RDF.type, None)):
         if str(t).endswith(("F1_Work", "F2_Expression", "F3_Manifestation", "E22_Human-Made_Object")):
             titles |= names(s)
-    dates = {year(v) for v in allv if year(v)}
-    return allv, {"title": titles, "creator": creators, "date": dates, "subject": allv}
+        # a date is in role on a time-span: its own literals, its appellations
+        if str(t).endswith("E52_Time-Span"):
+            lits = [str(o) for o in g.objects(s) if isinstance(o, rdflib.Literal)] + list(names(s))
+            dates |= {year(v) for v in lits if year(v)}
+    # the RDF view writes no subject: none is in role
+    return allv, {"title": titles, "creator": creators, "date": dates, "subject": set()}
 
 
-def la_out(path):
+def la_out(doc):
     allv, roles = set(), {"title": set(), "creator": set(), "date": set(), "subject": set()}
 
     def walk(x):
@@ -206,7 +252,7 @@ def la_out(path):
                 walk(v)
         elif isinstance(x, str):
             allv.add(norm(x))
-    for line in open(path, encoding="utf-8"):
+    for line in doc.splitlines():
         line = line.strip()
         if not line:
             continue
@@ -249,44 +295,83 @@ OUTS = {"dc": lambda p: xml_out(p, dc_roles()), "marc21": lambda p: xml_out(p, m
         "mods": lambda p: xml_out(p, mods_roles()), "ntriples": rdf_out, "linked-art": la_out}
 
 
+NO_ROLE = {("ntriples", "subject")}
+
+
+def outputs(path):
+    """key -> [output, ...] of a page's dump, in record order."""
+    by = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                d = json.loads(line)
+                by.setdefault(d.get("key"), []).append(d["output"])
+    return by
+
+
+def score(recs, by, read, to, tally, page=None, rows=None):
+    """Tally each source record's core values against its own output; with
+    `rows`, append one row per value checked (for a paired comparison)."""
+    seen = {}
+    for key, r in recs:
+        i = seen.get(key, 0)
+        seen[key] = i + 1
+        outs = by.get(key, []) if key is not None else []
+        out = outs[i] if i < len(outs) else None
+        try:
+            allv, roles = read(out) if out is not None else (None, None)
+        except Exception:
+            allv, roles = None, None
+        for el, vals in r.items():
+            for v in vals[:3]:
+                nv = year(v) if el == "date" else norm(v)
+                if not nv:
+                    continue
+                t = tally.setdefault((to, el), [0, 0, 0, 0])
+                t[0] += 1
+                row = {"page": page, "key": key, "occurrence": i, "to": to, "element": el, "value": nv}
+                if allv is None:
+                    t[3] += 1
+                    if rows is not None:
+                        rows.append(dict(row, unaligned=True))
+                    continue
+                found = nv in allv or (el == "date" and any(nv in x for x in allv))
+                inrole = (to, el) not in NO_ROLE and nv in roles.get(el, ())
+                t[1] += found
+                t[2] += inrole
+                if rows is not None:
+                    rows.append(dict(row, found=found, in_role=inrole))
+
+
 def main(corpus, camp="target/campaign"):
     man = json.load(open(os.path.join(corpus, "manifest.json")))
     reader = READERS[man["format"]]
     outdir = os.path.join(camp, "out", man["source"])
-    tally = {}
+    tally, rows = {}, []
     for p in man["pages"]:
         base = re.sub(r"\.[a-z]+$", "", p["file"])
         src = etree.parse(os.path.join(corpus, p["file"]), etree.XMLParser(recover=True, huge_tree=True)).getroot()
         recs = list(reader(src))
         for to, read in OUTS.items():
-            f = os.path.join(outdir, "%s.%s" % (base, to))
-            if not os.path.exists(f):
-                continue
-            try:
-                allv, roles = read(f)
-            except Exception as e:
-                tally.setdefault((to, "_unreadable"), [0, 0, 0])[0] += 1
-                continue
-            for r in recs:
-                for el, vals in r.items():
-                    for v in vals[:3]:
-                        nv = year(v) if el == "date" else norm(v)
-                        if not nv:
-                            continue
-                        t = tally.setdefault((to, el), [0, 0, 0])
-                        t[0] += 1
-                        if nv in allv or (el == "date" and any(nv in x for x in allv)):
-                            t[1] += 1
-                        if nv in roles.get(el, ()):
-                            t[2] += 1
+            f = os.path.join(outdir, "%s.%s.jsonl" % (base, to))
+            if os.path.exists(f):
+                score(recs, outputs(f), read, to, tally, p["file"], rows)
     res = {"source": man["source"], "rows": []}
     print("%s" % man["source"])
-    print("  %-11s %-8s %7s %7s %7s" % ("target", "element", "source", "found", "in role"))
-    for (to, el), (n, found, inrole) in sorted(tally.items()):
-        res["rows"].append({"to": to, "element": el, "n": n, "found": found, "in_role": inrole})
-        print("  %-11s %-8s %7d %6.1f%% %6.1f%%" % (to, el, n, 100.0 * found / max(n, 1), 100.0 * inrole / max(n, 1)))
+    print("  %-11s %-8s %7s %7s %7s %9s" % ("target", "element", "source", "found", "in role", "unaligned"))
+    for (to, el), (n, found, inrole, unaligned) in sorted(tally.items()):
+        row = {"to": to, "element": el, "n": n, "found": found, "unaligned": unaligned}
+        if (to, el) not in NO_ROLE:
+            row["in_role"] = inrole
+        res["rows"].append(row)
+        print("  %-11s %-8s %7d %6.1f%% %7s %9d" % (to, el, n, 100.0 * found / max(n, 1),
+                                                   "—" if (to, el) in NO_ROLE else "%6.1f%%" % (100.0 * inrole / max(n, 1)),
+                                                   unaligned))
     with open(os.path.join(camp, "%s.oracle.json" % man["source"]), "w") as f:
         json.dump(res, f, indent=1)
+    with open(os.path.join(camp, "%s.oracle-rows.jsonl" % man["source"]), "w") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
 
 if __name__ == "__main__":
