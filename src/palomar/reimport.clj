@@ -22,7 +22,9 @@
      annotation records the old claim's id;
    - `:orphaned` otherwise, `:no-claim` (no claim answers: the occurrence
      was edited or removed) or `:several-claims` (two answer: an occurrence
-     of the very same content was added, or the curated record had two).
+     of the very same content was added, or the curated record had two), or,
+     in `carry-records`, `:record-absent` (the re-import has no record of
+     that id).
      The annotation is kept, about the old claim, and an `orphan-code`
      warning on the record says why it is not applied. Nothing is guessed.
 
@@ -126,19 +128,28 @@
 
 (defn carry-records
   "`carry` for each record of `news` (a re-import) the curated `olds` hold
-   by its id; a record of `news` no record of `olds` names is as it is.
-   `{:records :report}`, each report entry with its `:record`."
+   by its id; a record of `news` no record of `olds` names is as it is. A
+   curated record the re-import no longer holds has its decisions reported
+   too, each `:orphaned` for `:record-absent`: none is applied, and none is
+   lost without a word. `{:records :report}`, each report entry with its
+   `:record`."
   [olds news]
-  (let [by-id (into {} (map (juxt :id identity)) olds)
-        rs    (for [n news]
-                (if-let [o (by-id (:id n))]
-                  (let [{:keys [record report]} (carry o n)] [record (mapv #(assoc % :record (:id n)) report)])
-                  [n []]))]
-    {:records (mapv first rs) :report (vec (mapcat second rs))}))
+  (let [by-id   (into {} (map (juxt :id identity)) olds)
+        new-ids (set (map :id news))
+        rs      (for [n news]
+                  (if-let [o (by-id (:id n))]
+                    (let [{:keys [record report]} (carry o n)] [record (mapv #(assoc % :record (:id n)) report)])
+                    [n []]))
+        absent  (for [o olds :when (not (new-ids (:id o)))
+                      ab (distinct (map :about (:annotations o)))]
+                  {:about ab :outcome :orphaned :reason :record-absent :record (:id o)})]
+    {:records (mapv first rs) :report (into (vec (mapcat second rs)) absent)}))
 
 (defn summary
   "The one-line count of a `carry-records` report."
   [report]
-  (let [f (frequencies (map :outcome report))]
+  (let [f      (frequencies (map :outcome report))
+        absent (count (filter #(= :record-absent (:reason %)) report))]
     (str "decisions: " (get f :kept 0) " kept, " (get f :reanchored 0) " re-anchored, "
-         (get f :orphaned 0) " not applied (no claim, or several, answers them)")))
+         (get f :orphaned 0) " not applied (no claim, or several, answers them"
+         (when (pos? absent) (str "; " absent " in a record the re-import does not hold")) ")")))

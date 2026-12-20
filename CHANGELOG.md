@@ -591,6 +591,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A curated record missing from its re-import reports its decisions**
+  (review of 2026-12-20, B4). `carry-records` carried the decisions of each
+  re-imported record and dropped, without a word, those of a curated record
+  the re-import no longer holds. Each is now reported `:orphaned` for
+  `:record-absent`, the summary counts them, and `palomar carry-decisions`
+  exits 1.
 - **A literal's language and datatype are part of its value** (review of
   2026-12-20, B3). The audit compared an RDF literal by its string alone, so
   an appellation rewritten from `@fr` to `@de`, or a plain year given a

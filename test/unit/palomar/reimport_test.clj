@@ -174,3 +174,22 @@
       (is (= 1 (:exit (cli/run ["carry-decisions" (str old) (str new)])))))
     (testing "two files, no more, no fewer"
       (is (= 2 (:exit (cli/run ["carry-decisions" (str old)])))))))
+
+(deftest a-record-absent-from-the-re-import-reports-its-decisions
+  ;; a re-import that no longer holds a curated record must say what is lost
+  ;; (review of 2026-12-20)
+  (let [other (marc21 "z9" "Autre livre" (df "100" "1" "a" "Sand, George"))
+        {:keys [records report]} (reimport/carry-records [@v1] [other])]
+    (testing "the re-import's records are as they are"
+      (is (= [other] records)))
+    (testing "each decision of the absent record is reported, not applied"
+      (is (seq report))
+      (is (every? #(and (= :orphaned (:outcome %)) (= :record-absent (:reason %)) (= (:id @v1) (:record %))) report))
+      (is (= (set (map :about (:annotations @v1))) (set (map :about report)))))
+    (testing "the CLI exits 1"
+      (let [dir (doto (java.io.File. (System/getProperty "java.io.tmpdir") (str "palomar-absent-" (System/nanoTime))) .mkdirs)
+            old (java.io.File. dir "curated.edn")
+            new (java.io.File. dir "reimport.edn")]
+        (spit old (api/->edn [@v1]))
+        (spit new (api/->edn [other]))
+        (is (= 1 (:exit (cli/run ["carry-decisions" (str old) (str new)]))))))))

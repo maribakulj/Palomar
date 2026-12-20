@@ -730,7 +730,8 @@
   "A curated IR document's decisions carried onto its re-import (ADR 0067,
    `palomar.reimport`): the re-imported document, each decision on the claim
    its fingerprint finds once, to stdout; the counts to stderr. Exit 1 when
-   a decision is not applied (no claim, or several, answer it), after the
+   a decision is not applied (no claim, or several, answer it, or its record is
+   absent from the re-import), after the
    output; 2 on a usage error."
   [_ [old new :as positional]]
   (if (or (nil? new) (< 2 (count positional)))
