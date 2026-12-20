@@ -85,3 +85,27 @@
       (testing (name to)
         (is (some #(= :canon/relator (get-in % [:detail :loss/source-field]))
                   (:loss (convert/export-records to [r] {}))))))))
+
+(deftest marc21-writes-no-relator-the-source-does-not-attest
+  ;; campaign E1 (review of 2026-12-20): a 7XX that repeats the main entry's
+  ;; name without a relator was written with `$e contributor`, which the
+  ;; re-import reads as an attested `ctb` (96 BnF UNIMARC and 9 LoC records)
+  (testing "MARC21: the 700 repeating the 100 keeps no relator, and the round-trip is faithful"
+    (let [src (marcxml (field "100" "a" "Kinsella, John," "e" "author.")
+                       (field "700" "a" "Kinsella, John," "t" "Works."))
+          out (:output (convert/export-records :marc21 [(pivot :marc21 src)] {}))]
+      (is (not (str/includes? out "contributor")))
+      (is (= :faithful (audit-of src)))))
+  (testing "UNIMARC: a name given as 700 and 702 comes back with no relator UNIMARC did not attest"
+    (let [src (str "<srw:searchRetrieveResponse xmlns:srw=\"http://www.loc.gov/zing/srw/\"><srw:records><srw:record><srw:recordData>"
+                   "<mxc:record xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\" format=\"UNIMARC\" id=\"ark:/12148/cbu1\" type=\"Bibliographic\">"
+                   "<mxc:leader>     cam  22        450 </mxc:leader>"
+                   "<mxc:controlfield tag=\"001\">FRBNFu1</mxc:controlfield>"
+                   "<mxc:datafield tag=\"200\" ind1=\"1\" ind2=\" \"><mxc:subfield code=\"a\">Estampe</mxc:subfield></mxc:datafield>"
+                   "<mxc:datafield tag=\"700\" ind1=\" \" ind2=\"|\"><mxc:subfield code=\"a\">Bonnart</mxc:subfield><mxc:subfield code=\"4\">350</mxc:subfield></mxc:datafield>"
+                   "<mxc:datafield tag=\"702\" ind1=\" \" ind2=\"|\"><mxc:subfield code=\"a\">Bonnart</mxc:subfield><mxc:subfield code=\"4\">650</mxc:subfield></mxc:datafield>"
+                   "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>")
+          v   (fidelity/verdict (fidelity/audit {:from :unimarc :to :marc21 :source src :export {:with-proposals? false}}))
+          out (:output (convert/export-records :marc21 [(pivot :unimarc src)] {}))]
+      (is (not (str/includes? out "contributor")))
+      (is (= :faithful v)))))

@@ -79,8 +79,9 @@
    its `$a`, so the two fields say which is which: from a
    MARC21 source, the `$e` of the occurrence it is (`palomar.mentions`,
    the first agent occurrence of that name and `role` past the main entry);
-   then the `$4` of each relator occurrence `o` attests; with neither, `$e`
-   the floor's role (`contributor`)."
+   then the `$4` of each relator occurrence `o` attests. With neither, none:
+   the tag says which is which, and a `$e` naming the floor's role would come
+   back as a relator no source attests."
   [record nm role o]
   (let [ms (filter #(and (= :agent (:type %)) (= nm (:name %)) (= role (:responsibility %))) (mentions/mentions record))
         m  (first ms)
@@ -88,10 +89,7 @@
         es (when (and m (= :marc21 (get-in m [:source :format])))
              (for [[c v] sf :when (and (= "e" c) (not (str/blank? v)))] ["e" (str/trim v)]))
         rs (relator-subfields o)]
-    (cond
-      (or (seq es) (seq rs)) (vec (concat es rs))
-      role                   [["e" (name role)]]
-      :else                  [])))
+    (vec (concat es rs))))
 
 (defn- agent-fields
   "`[tag code value pre post]` for each of `record`'s agents, by role: the

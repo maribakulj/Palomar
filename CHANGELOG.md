@@ -591,6 +591,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **MARC21 writes no relator the source does not attest** (review of
+  2026-12-20, found by the E1 campaign). A 700 that repeats the 100's name
+  with no relator of its own was written with `$e contributor`, the floor's
+  role. Since relators are kept (C1), the re-import reads that term as an
+  attested `ctb`, and the audit flagged 96 BnF UNIMARC and 9 Library of
+  Congress records converted to MARC21. The 700 now carries only the source's
+  `$e` and the MARC21 codes its occurrence attests; the tag tells the two
+  fields apart.
 - **A native value a mapping leaves out by its condition is declared**
   (review of 2026-12-20, C5, found by the campaign's smoke run). A MARC21
   264 `$b` is lifted to a publisher only with second indicator 1; a
