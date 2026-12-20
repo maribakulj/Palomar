@@ -193,7 +193,7 @@
     (let [t (str/replace (str/trim l) "_" "-")]
       (when (re-matches lang-tag t) t))))
 
-(defn- title-langs
+(defn title-langs
   "String → language tag for the record's language-qualified canonical titles: a
    `:canon/title` or `:canon/uniform-title` fragment carrying a well-formed
    `:canon/lang` (`language-tag`). An entity string equal to such a title takes
@@ -222,12 +222,14 @@
 
    With `{:certified-only? true}`, only `:asserted` assertions are emitted —
    the proof-backed subgraph an institution can ship with no fabricated identity —
-   and only the entities those certified claims reference are typed."
+   and only the entities those certified claims reference are typed.
+   `:langs` gives the titles' languages when `record` is a part of a record
+   (a dataset's graph): a title keeps its language whichever graph states it."
   ([record] (triples record {}))
-  ([record {:keys [certified-only?]}]
+  ([record {:keys [certified-only? langs]}]
    (let [idx     (iri-index record)
          iri     (fn [id] (or (get idx id) (entity-iri id)))
-         langs   (title-langs record)
+         langs   (or langs (title-langs record))
          as      (cond->> (:assertions record)
                    certified-only? (filterv model/asserted?))
          view-as (filterv #(viewable-predicate? (:predicate %)) as)

@@ -53,6 +53,7 @@
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.rdf-read :as rr]
+            [palomar.plugins.qualified :as qualified]
             [palomar.xml :as rx]))
 
 ;; --- decoders: every string value a document carries -------------------------
@@ -266,11 +267,33 @@
    entity is identified by (`P1` → `E41` → `P190`, ADR 0022), not on the entity."
   #{:lrmoo/R33_has_string :crm/P190_has_symbolic_content})
 
+(def ^:private xsd-string "http://www.w3.org/2001/XMLSchema#string")
+
 (defn- term
   "An object term of an output triple as a comparable key: an IRI, or a
-   literal compared whitespace-insensitively (its language and datatype aside)."
+   literal by its whitespace-insensitive form, its language tag (in lower
+   case) and its datatype (`xsd:string` read as none, as RDF 1.1 does): a
+   literal whose language or datatype changed is another value."
   [o]
-  (if (:iri o) [:iri (:iri o)] [:lit (norm (:lit o))]))
+  (if (:iri o)
+    [:iri (:iri o)]
+    [:lit (norm (:lit o)) (some-> (:lang o) str/lower-case) (let [d (:datatype o)] (when-not (= xsd-string d) d))]))
+
+(defn- title-languages
+  "String → the language tag (in lower case) `record` gives that title: a
+   `:canon/title` or `:canon/uniform-title` fragment carrying a well-formed
+   `:canon/lang`; a string given two languages has none. The language an
+   entity's appellation of that string is written in."
+  [record]
+  (let [hits (for [p     [:canon/title :canon/uniform-title]
+                   {:keys [value coord]} (qualified/values record p :canon/lang)
+                   :let  [l (export/language-tag coord)]
+                   :when l]
+               [value (str/lower-case l)])]
+    (into {} (for [[v ls] (group-by first hits)
+                   :let  [ls (distinct (map second ls))]
+                   :when (= 1 (count ls))]
+               [v (first ls)]))))
 
 (defn- classes-of
   "The classes an RDF target may type an entity of `kind` with: its own term,
@@ -293,9 +316,10 @@
    not from the exporter: a seq of alternatives, each the triples `[s p term]`
    that together say it. A reference is `s —p→ o`, `p` any IRI the predicate
    may be written as (`predicate-iris`); an entity's string hangs on its
-   appellation; any other value is `s —p→ \"v\"`. Empty for an assertion the
-   view does not express."
-  [iri {:keys [subject predicate value]}]
+   appellation, in the language `langs` gives that string; any other value is
+   `s —p→ \"v\"`, with no language and no datatype. Empty for an assertion
+   the view does not express."
+  [iri langs {:keys [subject predicate value]}]
   (when (export/viewable-predicate? predicate)
     (let [s (iri subject)]
       (cond
@@ -306,18 +330,19 @@
         (let [n (export/appellation-iri s value)]
           [[[s export/identified-by [:iri n]]
             [n export/rdf-type [:iri export/appellation-class]]
-            [n export/symbolic-content [:lit (norm value)]]]])
+            [n export/symbolic-content [:lit (norm value) (get langs value) nil]]]])
 
         (or (string? value) (number? value) (boolean? value))
-        (for [p (predicate-iris predicate)] [[s p [:lit (norm value)]]])))))
+        (for [p (predicate-iris predicate)] [[s p [:lit (norm value) nil nil]]])))))
 
 (defn- expected-triples
   "Every triple the RDF view of `record`'s assertions `as` may write (the set
    `forms` allows), and each entity typed by one of its classes."
   [record as]
-  (let [iri (iri-of record)]
+  (let [iri   (iri-of record)
+        langs (title-languages record)]
     (into (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
-          (comp (mapcat #(forms iri %)) cat)
+          (comp (mapcat #(forms iri langs %)) cat)
           as)))
 
 (defn- in-scope
@@ -793,6 +818,7 @@
           facts   (when (and rdf? (not (str/blank? output)))
                     (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) ((relation-parsers to) output)))
           view-iri (iri-of record)
+          langs   (title-languages record)
            ;; an agent is written as the actor of a creation or a publication
            ;; (an F27, F28 or F30, or the CRM class it is written as): its name
            ;; on the actor's appellation, without its ISBD punctuation (ADR 0069)
@@ -805,7 +831,7 @@
           titles  (when on (on-kind #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation}))
           dates   (when on (on-kind #{:crm/E52_Time-Span}))
           here?   (fn [{:keys [subject predicate value] :as a}]
-                    (if-let [alts (seq (forms view-iri a))]
+                    (if-let [alts (seq (forms view-iri langs a))]
                       (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
                       (or (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))
                           (and (= :canon/agent predicate) (string? value) (heads? makers (bare value)))

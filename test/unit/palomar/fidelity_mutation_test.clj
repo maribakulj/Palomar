@@ -210,3 +210,37 @@
       (if (contains? expected-red [to m])
         (is (not seen) (str [to m] " is seen now: take it out of expected-red"))
         (is seen (str [to m] " is not seen by the audit"))))))
+
+;; --- a literal's language and datatype ----------------------------------------
+
+(def ^:private titled-in-french
+  "A record whose title is in French: the RDF views write it `@fr`."
+  (delay (first (:records (convert/to-wemi :dc {:record-id :dc/x1}
+                                           (str "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
+                                                "<dc:title xml:lang=\"fr\">Le livre</dc:title>"
+                                                "<dc:creator>Hugo, Victor</dc:creator></metadata>"))))))
+
+(def ^:private xsd-year "http://www.w3.org/2001/XMLSchema#gYear")
+
+(defn- french [f] [titled-in-french f])
+(defn- dated [f] [book f])
+
+(def ^:private literal-mutations
+  "A literal's language changed (on the French title), and a datatype given
+   to a plain literal (the book's year): the same string, another value
+   (review of 2026-12-20)."
+  {:ntriples {:language-changed (french #(str/replace % "\"@fr " "\"@de "))
+              :datatype-added   (dated #(str/replace-first % "\"1862\" ." (str "\"1862\"^^<" xsd-year "> .")))}
+   :nquads   {:language-changed (french #(str/replace % "\"@fr " "\"@de "))
+              :datatype-added   (dated #(str/replace-first % "\"1862\" <" (str "\"1862\"^^<" xsd-year "> <")))}
+   :turtle   {:language-changed (french #(str/replace % "\"@fr " "\"@de "))
+              :datatype-added   (dated #(str/replace-first % "\"1862\" ." (str "\"1862\"^^<" xsd-year "> .")))}
+   :trig     {:language-changed (french #(str/replace % "\"@fr " "\"@de "))}
+   :jsonld   {:language-changed (french #(str/replace % "\"@language\":\"fr\"" "\"@language\":\"de\""))}})
+
+(deftest the-audit-sees-a-literal-s-language-and-datatype
+  (doseq [[to ms] literal-mutations [m [rec f]] ms]
+    (is (nil? (flagged to @rec)) (str to ": the honest export is flagged"))
+    (let [out (:output (convert/export-records to [@rec] {:with-proposals? true}))]
+      (is (not= out (f out)) (str [to m] " must change the output")))
+    (is (some? (with-mutation to f #(flagged to @rec))) (str [to m] " is not seen by the audit"))))

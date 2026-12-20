@@ -591,6 +591,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A literal's language and datatype are part of its value** (review of
+  2026-12-20, B3). The audit compared an RDF literal by its string alone, so
+  an appellation rewritten from `@fr` to `@de`, or a plain year given a
+  datatype, passed. A literal is now compared by its string, its language
+  tag and its datatype (`xsd:string` read as none); the language expected is
+  the one the record gives the title. Doing so showed an exporter defect: in
+  N-Quads and TriG a title lost its language in the proposals and history
+  graphs, whose part of the record held no language; every graph now writes
+  the title's language.
 - **A source with no record is not a faithful conversion** (review of
   2026-12-20, B2). `<not-a-marc-record/>` read as MARC21 gave 0 records, a
   retention of 100%, the verdict `faithful` and a validation without error.
