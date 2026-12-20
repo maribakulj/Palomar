@@ -69,5 +69,24 @@ class Alignment(unittest.TestCase):
         self.assertEqual(1, rows["creator"]["in_role"])
 
 
+
+LIDO = "http://www.lido-schema.org"
+
+
+class LidoDate(unittest.TestCase):
+    def test_the_date_is_the_event_s_not_its_actor_s_life(self):
+        # campaign E1 (review of 2026-12-20): an actor's birth year was read as
+        # the object's date, so museum-digital dates scored 0 % in role
+        from lxml import etree
+        l = etree.fromstring(
+            '<lido:lido xmlns:lido="%s"><lido:event><lido:eventType><lido:term>Hergestellt</lido:term></lido:eventType>'
+            '<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Barlach, Ernst'
+            '</lido:appellationValue></lido:nameActorSet><lido:vitalDatesActor><lido:earliestDate>1870</lido:earliestDate>'
+            '</lido:vitalDatesActor></lido:actor></lido:actorInRole></lido:eventActor>'
+            '<lido:eventDate><lido:date><lido:earliestDate>1901</lido:earliestDate></lido:date></lido:eventDate>'
+            '</lido:event></lido:lido>' % LIDO)
+        self.assertEqual(["1901"], oracle.lido_values(l)["date"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -151,7 +151,8 @@ def lido_values(l):
                     av = elements(nas, "appellationValue")
                     if av:
                         creators.append(text(av[0]))
-            for ed in elements(ev, "earliestDate"):
+            # the event's own date, not an actor's life dates (vitalDatesActor)
+            for ed in (d for edt in elements(ev, "eventDate") for d in elements(edt, "earliestDate")):
                 if year(text(ed)):
                     dates.append(year(text(ed)))
     return {"title": titles, "creator": creators[:1], "date": dates[:1], "subject": []}
