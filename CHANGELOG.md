@@ -591,6 +591,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A source with no record is not a faithful conversion** (review of
+  2026-12-20, B2). `<not-a-marc-record/>` read as MARC21 gave 0 records, a
+  retention of 100%, the verdict `faithful` and a validation without error.
+  A MARC21 document whose root is neither a record, a collection nor an SRU
+  or OAI-PMH envelope is refused; a source that holds no record fails
+  `validate` (`:source/no-record`, an error), and its audit is `:unchecked`
+  (exit 3) with no retention.
 - **A MARC21 control number is qualified by its organisation** (review of
   2026-12-20, B1). Two records with one 001 and two 003s got one record id
   and so one Manifestation. A record with a 003 is now `:marc/o<003>-<001>-h…`

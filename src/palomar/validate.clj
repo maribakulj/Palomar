@@ -12,6 +12,7 @@
    the canonical record satisfy the rules?\". Reads the source-spoke registry from
    `palomar.spokes` (no dependency on the export stack)."
   (:require [palomar.diagnostics :as dx]
+            [palomar.model :as model]
             [palomar.plugins :as plug]
             [palomar.plugins.canonical :as canonical]
             [palomar.plugins.mapping :as mapping]
@@ -41,7 +42,11 @@
                         (rules/compile-rules (plug/all-rules registry)))
         {:keys [records]} ((:importer plugin) opts source)
         validated (mapv #(:record (runtime/run-pipeline % compiled pipeline)) records)
-        diags     (dx/collect-many validated)]
+        ;; a source that holds no record validates nothing: an error, not a pass
+        diags     (cond-> (dx/collect-many validated)
+                    (empty? validated)
+                    (conj (model/diagnostic {:severity :error :code :source/no-record :subject :source/document
+                                             :message  (str "the source holds no " (name from) " record")})))]
     {:records     (count validated)
      :diagnostics diags
      :summary     (dx/summary diags)

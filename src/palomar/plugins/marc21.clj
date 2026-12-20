@@ -183,6 +183,10 @@
    :record?   (fn [e] (and (= "record" (marcxml/local-name e))
                            (contains? #{"" marc21slim-uri} (xml/qname-uri (:tag e)))))
    :record-id record-id
+   ;; a document with no record is a MARC21 one only when its root is a
+   ;; collection, or an SRU or OAI-PMH envelope that found nothing
+   :container? (fn [e] (contains? #{"collection" "searchRetrieveResponse" "OAI-PMH"} (marcxml/local-name e)))
+   :label     "MARC21"
    :kind      (fn [_] (or (:kind opts) :marc21/bibliographic))
    :source    (fn [e] (marcxml/control-value e "001"))})
 

@@ -200,12 +200,18 @@
      `:kind`      the Record `:kind`;
      `:source`    (optional) the Record `:source`.
    Each record's fields become native `:ns/f*` assertions via `field-assertions`.
+   With `:container?` (a fn of the root element) and `:label`, a document that
+   holds no record and whose root is neither a record nor a container of the
+   format is refused: it is not a document of the format, and reading it as
+   one that holds nothing would pass it for a conversion that lost nothing.
    Eager (whole tree); `stream-records` is the bounded variant for large dumps."
-  [xml-string {:keys [record?] :as policies}]
-  (->> (rx/parse-str xml-string)
-       elements
-       (filter record?)
-       (mapv #(build-record policies %))))
+  [xml-string {:keys [record? container? label] :as policies}]
+  (let [root (rx/parse-str xml-string)
+        rs   (filterv record? (elements root))]
+    (when (and container? (empty? rs) (not (record? root)) (not (container? root)))
+      (throw (ex-info (str "not a " label " document: its root is <" (local-name root) ">")
+                      {:root (local-name root)})))
+    (mapv #(build-record policies %) rs)))
 
 (defn stream-records
   "Lazily parse a MARCXML `readable` (a `Reader`/`InputStream`) into a **lazy** seq

@@ -487,3 +487,13 @@
         (let [a (run)]
           (is (= :flagged (fidelity/verdict a)))
           (is (some #(= "Tilmant, Pascal" (:value %)) (:unaccounted a)) (pr-str (:unaccounted a))))))))
+
+(deftest an-audit-of-no-record-is-not-faithful
+  ;; nothing checked is not "nothing lost" (review of 2026-12-20)
+  (let [a (fidelity/audit {:from :marc21 :to :dc :source "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"/>"})]
+    (is (zero? (:records a)))
+    (is (nil? (:retention a)))
+    (is (= :unchecked (fidelity/verdict a)))
+    (is (not (str/includes? (fidelity/format-audit a) "faithful"))))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not a MARC21 document"
+                        (fidelity/audit {:from :marc21 :to :dc :source "<not-a-marc-record/>"}))))

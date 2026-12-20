@@ -97,7 +97,7 @@ Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
 | # | Item | Critère de fin | Statut | Commit / note |
 |---|---|---|---|---|
 | B1 | Identité MARC21 par 001 + 003 (décision 1) | Deux notices de même 001 et de 003 différents : deux ids de notice, deux Manifestations | ✅ | `from-qualified-identifier` : `:marc/o<003>-<001>-h…` ; l'export MARC21 réécrit le 003 (aller-retour stable). `record-id-test/one-control-number-from-two-organisations-is-two-records`, vu rouge |
-| B2 | Entrée sans notice (décision 2) | `<not-a-marc-record/>` refusé ; collection vide : `validate` échoue, audit `:unchecked` sans rétention | ⬜ | |
+| B2 | Entrée sans notice (décision 2) | `<not-a-marc-record/>` refusé ; collection vide : `validate` échoue, audit `:unchecked` sans rétention | ✅ | Racine non MARC21 refusée (`:container?` de `marcxml/parse-records`) ; `validate` : erreur `:source/no-record` ; audit `:unchecked` (sortie 3), rétention nil. Le flux (`stream-records`) ne contrôle pas la racine : 0 notice, sans refus |
 | B3 | Langue et type des littéraux RDF dans l'audit (décision 3) | Mutation `@fr` → `@de` signalée sur N-Triples, Turtle, JSON-LD, N-Quads, TriG | ⬜ | |
 | B4 | `carry-records` : notice absente du ré-import | Ses décisions sont rapportées (`:outcome :record-absent`), le CLI sort en 1 | ⬜ | |
 | B5 | Empreinte de la source calculée une fois par lot | Test : l'empreinte est calculée une fois quel que soit le nombre de notices ; mesure avant/après sur 2 000 notices | ⬜ | |

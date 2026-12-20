@@ -885,7 +885,7 @@
 
    It also says how much was kept (ADR 0068): `:retention` is the present
    values over the checked ones plus `:ingest-lost`, the losses the reading
-   of the source declared (one per loss); `:declared` tallies the reported
+   of the source declared (one per loss), nil when there is nothing to keep; `:declared` tallies the reported
    values by the cause of their loss (`:inexpressible`, `:unimplemented`,
    `:unclassified`); `:core-lost` lists the titles, agents and dates among
    them.
@@ -915,9 +915,15 @@
                :declared    (apply merge-with + no-causes (keep :declared per))
                :core-lost   (vec (mapcat :core-lost per))
                :ingest-lost ingest-lost
+               ;; nothing checked keeps nothing: no retention to state
                :retention   (let [n (+ (reduce + (map :checked per)) ingest-lost)]
-                              (if (pos? n) (double (/ (reduce + (map :present per)) n)) 1.0))
+                              (when (pos? n) (double (/ (reduce + (map :present per)) n))))
                :unaccounted (vec (mapcat :unaccounted per))}
+        ;; a source that holds no record was not checked: nothing read is not
+        ;; nothing lost
+        (empty? records)
+        (assoc :unchecked true)
+
         (or (relation-parsers to) (reimport-opts to) (= :linked-art to))
         (assoc :invented (vec (mapcat :invented per)))
 
@@ -940,7 +946,7 @@
 
 (defn verdict
   "The verdict of `audit`'s result: `:unchecked` when the target, or a part of
-   the check (a re-import), could not be read; `:flagged` when anything is
+   the check (a re-import), could not be read, or the source held no record; `:flagged` when anything is
    unaccounted (a value, a relation, a role) or invented; else `:faithful`. A
    flag wins over an unchecked part: what was seen wrong is wrong."
   [{:keys [unchecked unaccounted invented relations roles]}]
