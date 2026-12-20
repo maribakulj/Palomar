@@ -39,7 +39,7 @@
 
 (deftest reconstructs-the-floor-subset-as-marcxml
   (testing "the pivot rebuilds 001 + the mapped bibliographic fields"
-    (let [out (mex/->marcxml (->canonical fixture :marc/r5637241))]
+    (let [out (mex/->marcxml (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b))]
       (is (str/includes? out "xmlns=\"http://www.loc.gov/MARC21/slim\""))
       (is (str/includes? out "<controlfield tag=\"001\">5637241</controlfield>"))  ; from :source
       (is (str/includes? out "tag=\"245\""))
@@ -61,18 +61,18 @@
 
 (deftest fields-off-the-floor-do-not-survive-the-trip
   (testing "subjects (650) and physical description (300) are gone — the floor never carried them"
-    (let [out (mex/->marcxml (->canonical fixture :marc/r5637241))]
+    (let [out (mex/->marcxml (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b))]
       (is (not (str/includes? out "tag=\"650\"")))
       (is (not (str/includes? out "tag=\"300\"")))
       (is (not (str/includes? out "tag=\"040\""))))))
 
 (deftest the-round-trip-is-id-stable-and-idempotent
   (testing "MARC21 -> floor -> MARC21 -> floor -> MARC21: 001 stable, output fixes"
-    (let [c1   (->canonical fixture :marc/r5637241)
+    (let [c1   (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b)
           out1 (mex/->marcxml c1)
           c2   (->canonical out1 nil)
           out2 (mex/->marcxml c2)]
-      (is (= :marc/r5637241 (:id c2)))                ; 001 round-trips the id
+      (is (= :marc/oDLC-5637241-h2ba4a58a4b (:id c2)))                ; 001 and 003 round-trip the id
       (is (= out1 out2))                              ; stable after the first pass
       (testing "the surviving floor values are unchanged"
         (is (= #{"The Great Ray Charles"} (floor-literals c2 :canon/title)))
@@ -81,18 +81,18 @@
 
 (deftest pivot-dropped-fields-excludes-the-reconstructed-001
   (testing "001 round-trips via :source, so it is not a floor-coverage drop"
-    (let [canon (->canonical fixture :marc/r5637241)]
+    (let [canon (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b)]
       (is (not (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f001)))
       (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f650_a))   ; subject
       (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f300_a))))) ; physical
 
 (deftest the-round-trip-loss-report-quantifies-the-whole-gap
-  (testing "19 floor-coverage drops (import) + 3 collapses and the blanked indicators (export) = the trip's loss"
-    (let [canon  (->canonical fixture :marc/r5637241)
+  (testing "18 floor-coverage drops (import) + 3 collapses and the blanked indicators (export) = the trip's loss"
+    (let [canon  (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b)
           report (lr/conversion-report (mex/export-losses canon) {:records 1})]
-      (is (= 19 (get-in report [:by-edge :import :total])))   ; the leader is now captured, hence reported
+      (is (= 18 (get-in report [:by-edge :import :total])))   ; the leader reported; the 003 written back
       (is (= 4 (get-in report [:by-edge :export :total])))
-      (is (= 20 (get-in report [:by-category :dropped])))
+      (is (= 19 (get-in report [:by-category :dropped])))
       (is (some #(= :marc21/indicators (get-in % [:detail :loss/source-field])) (mex/export-losses canon)))
       (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/leader))
       (is (= 3 (get-in report [:by-category :under-specified])))

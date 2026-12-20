@@ -34,6 +34,7 @@
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.mentions :as mentions]
+            [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.marc21 :as marc21]
@@ -162,15 +163,21 @@
 (defn ->marcxml
   "Render `record`'s canonical content as a MARC21slim `<record>` document, or
    `nil` if it carries nothing exportable. `001` comes from `:source` (the
-   original control number) for an id-stable round-trip. The floor carries no
+   original control number), `003` from the record's own 003, for an
+   id-stable round-trip (the 003 qualifies the id). The floor carries no
    indicators, so a datafield has blank indicators (`ind1`/`ind2` \" \"),
    which MARC reads as undefined, not as a stated value, unless its tag says
    one whatever the record (`indicators`)."
   [record]
   (let [ctrl  (record-id/source-identifier record)
+        org   (some #(when (and (= :marc21/f003 (:predicate %)) (string? (:value %)) (model/in-force? %))
+                       (:value %))
+                    (:assertions record))
         lines (cond-> []
                 ctrl    (conj (str "  <controlfield tag=\"001\">"
                                    (xml-escape ctrl) "</controlfield>"))
+                (and ctrl org) (conj (str "  <controlfield tag=\"003\">"
+                                          (xml-escape org) "</controlfield>"))
                 :always (into (for [[tag subfields] (datafields record)]
                                 (datafield-line tag subfields))))]
     (when (seq lines)
@@ -198,9 +205,10 @@
 
 (def ^:private otherwise-reconstructed
   "Native MARC fields the exporter rebuilds other than from the canonical floor —
-   currently just `001`, emitted from `:source` as the control number, so it does
-   round-trip and must not be reported as a floor-coverage drop."
-  #{:marc21/f001})
+   `001`, emitted from `:source` as the control number, and `003`, the
+   organisation that qualifies it, so they round-trip and must not be reported
+   as a floor-coverage drop."
+  #{:marc21/f001 :marc21/f003})
 
 (defn pivot-dropped-fields
   "Distinct native `:marc21/f*` predicates on `record` that no canonical mapping

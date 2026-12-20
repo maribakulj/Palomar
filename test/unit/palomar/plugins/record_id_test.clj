@@ -26,6 +26,27 @@
   (is (not= (:id (first (marc21/ingest (marc "CF 91000008") {})))
             (:id (first (marc21/ingest (marc "CF-91000008") {}))))))
 
+(defn- marc-from [cn org]
+  (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\">"
+       "<controlfield tag=\"001\">" cn "</controlfield>"
+       (when org (str "<controlfield tag=\"003\">" org "</controlfield>"))
+       "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\"><subfield code=\"a\">T</subfield></datafield>"
+       "</record>"))
+
+(deftest one-control-number-from-two-organisations-is-two-records
+  ;; a 001 is unique only within the organisation its 003 names
+  (let [rs  (marc21/ingest (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\">"
+                                (marc-from "4610784" "DLC") (marc-from "4610784" "OCoLC")
+                                (marc-from "4610784" nil) "</collection>") {})
+        ids (map :id rs)]
+    (testing "three records, three ids"
+      (is (= 3 (count (set ids)))))
+    (testing "the 003 qualifies the id, which stays readable"
+      (is (re-matches #"oDLC-4610784-h[0-9a-f]{10}" (name (first ids))))
+      (is (= :marc/r4610784 (nth ids 2))))
+    (testing "no 001 spelled as a qualified one takes its id"
+      (is (not= (first ids) (:id (first (marc21/ingest (marc-from "DLC-4610784" nil) {}))))))))
+
 (defn- manifest [uri]
   (str "{\"@context\":\"http://iiif.io/api/presentation/3/context.json\",\"id\":\"" uri "\","
        "\"type\":\"Manifest\",\"label\":{\"en\":[\"T\"]},\"items\":[]}"))

@@ -591,6 +591,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A MARC21 control number is qualified by its organisation** (review of
+  2026-12-20, B1). Two records with one 001 and two 003s got one record id
+  and so one Manifestation. A record with a 003 is now `:marc/o<003>-<001>-h…`
+  (the digest of the pair); one without keeps `:marc/r<001>`. The MARC21
+  export writes the 003 back, so the id round-trips. The ids of records with
+  a 003 change: see ADR 0071 for the migration.
 - **The published graph names the author** (remediation 2026-12-17, D9;
   ADR 0070). Of 200 BnF INTERMARC records, 90 name their author and none
   had a Work or an Expression without a 145 Work link; the floor proposed

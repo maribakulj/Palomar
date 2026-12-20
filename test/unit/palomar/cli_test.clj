@@ -170,7 +170,7 @@
     (let [{:keys [exit out]} (cli/run ["inspect" marc21 "--from" "marc21"])]
       (is (= 0 exit))
       (is (str/includes? out "2 records"))
-      (is (str/includes? out ":marc/r5637241"))
+      (is (str/includes? out ":marc/oDLC-5637241-h2ba4a58a4b"))
       (is (str/includes? out ":canon/title"))
       (is (str/includes? out "The Great Ray Charles"))
       (is (str/includes? out "entities:"))

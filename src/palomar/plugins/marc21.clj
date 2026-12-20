@@ -42,6 +42,7 @@
    - Leader/008 fixed-field decoding and indicator semantics are out of scope."
   (:require [clojure.data.xml :as xml]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.record-id :as record-id]))
 
@@ -61,9 +62,16 @@
   [control-number]
   (record-id/from-identifier "marc" "r" control-number))
 
-(defn- record-id [elem]
+(defn- record-id
+  "`record-id-from-control` of the 001, qualified by the 003 when the record
+   has one (`:marc/o<003>-<001>-h…`): a control number is unique only within
+   the organisation that issued it, so two records with one 001 and two 003s
+   are two records."
+  [elem]
   (if-let [cn (marcxml/control-value elem "001")]
-    (record-id-from-control cn)
+    (if-let [org (some-> (marcxml/control-value elem "003") str/trim not-empty)]
+      (record-id/from-qualified-identifier "marc" "o" org cn)
+      (record-id-from-control cn))
     (throw (ex-info "MARC21 record has no 001 control number to derive an id from"
                     {:record-local-name (marcxml/local-name elem)}))))
 
