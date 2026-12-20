@@ -1,0 +1,139 @@
+# Plan de consolidation — revue du 2026-12-20
+
+- **Base** : revue indépendante de Palomar au commit `0300f8d` (fin du plan
+  [`remediation-2026-12-17.md`](./remediation-2026-12-17.md)). 139 tests et
+  1 676 assertions rejoués par la revue sans échec ; la correction de
+  l'invention d'un rôle par réutilisation d'une valeur a été vérifiée.
+- **Branche** : `claude/beautiful-cori-aephlp`
+- **Statut** : en cours.
+- **Langue** : plan en français ; code, docstrings, ADR et messages de commit
+  en anglais.
+
+## Objectif
+
+Consolider avant fusion. Ce qui a été fait depuis le 17 décembre est gardé :
+la campagne sur corpus réels, la classification des pertes, le contrôle des
+rôles, la distinction entre l'identité de l'Expression d'une notice et le
+regroupement hypothétique des Œuvres. Ce plan corrige, dans cet ordre :
+
+1. **le noyau et ses garanties** (identité des notices, entrée vide, langue
+   des littéraux, ré-import, coût, provenance) ;
+2. **la responsabilité attestée par la source**, séparée de son
+   interprétation ontologique (conséquences de l'ADR 0070) ;
+3. **les instruments de mesure** de la campagne ;
+
+puis seulement relance la campagne complète. Aucun chantier d'extension de
+format n'est ouvert. La proposition d'un modèle canonique des sujets est
+préparée à part et attend un arbitrage avant toute implémentation.
+
+## Reproduction (avant tout correctif)
+
+Chaque défaut a été reproduit à `0300f8d`, par exécution
+(`clojure -M:sandbox:dev`, scripts hors dépôt) ou par lecture quand le code
+le montre sans ambiguïté :
+
+| # | Défaut | Reproduction |
+|---|---|---|
+| R1 | Deux notices MARC21 de même 001 et de 003 différents fusionnent | collection de deux notices, 001 `4610784`, 003 `DLC` et `OCoLC` : ids `[:marc/r4610784 :marc/r4610784]` ; l'id ne lit que le 001 (`marc21/record-id`) |
+| R2 | `<not-a-marc-record/>` passe pour une conversion réussie | `pivot` : 0 notice ; `audit` → DC : `{:records 0 :retention 1.0}`, verdict `:faithful` ; `validate` : `:failed? false`, 0 diagnostic |
+| R3 | La langue et le type d'un littéral RDF ne comptent pas | `fidelity/term` compare le littéral « sa langue et son type mis à part » : une appellation écrite `@de` au lieu de `@fr` est attendue |
+| R4 | `carry-records` perd sans le dire les décisions d'une notice absente du ré-import | 1 notice curée (3 décisions), ré-import vide : 0 notice, rapport vide |
+| R5 | Le SHA-256 de la source entière est recalculé pour chaque notice d'un lot | `convert/to-wemi` : `(mapv #(… (with-source-digest % source)) …)`, une empreinte de tout le document par notice |
+| R6 | `--require-provenance` contrôle N-Triples mais pas N-Quads ni TriG | `unsourced-facts` saute toute cible `:history?` ; or le graphe `facts` de N-Quads et TriG énonce des faits |
+| R7 | `run.clj` audite une autre sortie que celle qu'il écrit | export `{}` (faits seuls), mais `(fid/audit-record to rec ingest)` prend l'arité `{:with-proposals? true}` |
+| R8 | La rétention agrégée de la campagne oublie les pertes à l'import | `summarise` : présents / contrôlés ; l'audit, lui, divise par contrôlés + pertes d'import. Les pertes d'import de toute la page sont passées à chaque notice |
+| R9 | L'oracle n'aligne ni les notices ni les entités | une permutation des auteurs de deux notices obtient 100 % (vérifié par la revue) : l'oracle cherche la chaîne dans tout le document |
+| R10 | `rdf_out` de l'oracle mesure des chaînes, pas des rôles | sujets « en rôle » = tout littéral ; date « en rôle » = une année présente dans un littéral |
+| R11 | Résultats de campagne non publiés, populations avant/après non appariées | sorties dans `target/` seulement ; une ligne `0/0 → 150/150` entre dans le total « après » sans contrepartie « avant » |
+| R12 | Un agent principal MARC21 `$4 trl` est proposé créateur de l'Œuvre | 100 `$4 trl` → `F27_Work_Creation —P14→` lui, proposée ; audit N-Triples `:faithful` |
+| R13 | Un agent principal `$4 edt` reçoit la création d'un auteur | 100 `$4 edt` → `F28_Expression_Creation —P14→` lui, affirmée ; audit `:faithful` |
+| R14 | Un traducteur explicite en 700 ne reçoit aucune création | 100 `aut` + 700 `$4 trl` : seule la création de l'Œuvre par l'auteur, proposée ; rien pour le traducteur |
+| R15 | Le changement de clé d'Expression (ADR 0070) n'a pas de migration | une ancienne Expression partagée devient une Expression par notice ; `ids-map` (ADR 0066) traduit un id en un id, pas en plusieurs |
+
+Cause commune de R12–R14 : au socle, l'entrée principale vaut `:canon/role
+:creator` quel que soit son relateur, et la règle de création (ADR 0069,
+0070) lit cette valeur comme « auteur ». Le relateur attesté (`f100_4`
+`edt`) n'existe qu'en natif.
+
+## Règles de travail
+
+1. **Reprendre ici** : première ligne ⬜, passée en 🔄.
+2. **Test rouge d'abord.** Chaque correctif arrive avec le test qui reproduit
+   son défaut, vu rouge sur l'état d'avant, dans le même commit.
+3. **Porte de qualité à chaque commit** : `clj-kondo --lint src test` à 0/0,
+   `cljfmt check src test` propre, namespaces de test touchés au vert.
+4. **Porte de phase** : suite complète `clojure -M:sandbox:test` verte.
+5. **Un item = un commit** (parfois deux), poussé ; hachage reporté ici.
+6. **ADR** : un ADR accepté n'est jamais modifié en silence : nouvel ADR
+   (`Amends`), index `docs/adr/README.md` annoté.
+7. **Garanties** : toute garantie nouvelle ou modifiée a sa ligne dans
+   `docs/guarantees.md`, reliée à ses tests, et une entrée `CHANGELOG.md`.
+8. **Instruments avant campagne** : la campagne exhaustive n'est relancée
+   qu'après les phases B à D.
+9. **Ne pas faire** : PR, push forcé, nouveau format ou extension de format,
+   nouvelle dépendance du moteur, implémentation d'un modèle des sujets.
+10. **Item bloqué** : 🚫 avec la raison, puis l'item suivant.
+
+## Décisions verrouillées
+
+| # | Sujet | Choix | Raison |
+|---|---|---|---|
+| 1 | Identité d'une notice MARC21 | Le 001 **et** le 003 quand il existe : `:marc/r<001>` sans 003, `:marc/r<001>-o<003>` avec (slug et empreinte comme aujourd'hui). Les ids des notices à 003 changent : la migration est documentée avec celle des Expressions (C4). | Le 001 n'est unique que dans l'organisme que nomme le 003. |
+| 2 | Entrée sans notice | Un document que le lecteur ne reconnaît pas (racine hors du format) est refusé (erreur, code de sortie 2). Un document reconnu mais vide donne 0 notice ; `validate` échoue (diagnostic d'erreur `:source/no-record`), l'audit ne rend pas `:faithful` (verdict `:unchecked`, rétention absente). | « Rien contrôlé » ne peut se lire « rien perdu ». |
+| 3 | Identité d'un terme RDF contrôlé | Littéral = forme normalisée + langue (minuscules) + type de donnée (`xsd:string` équivaut à l'absence de type). La langue attendue d'une appellation est celle que la notice donne à ce titre. | Une langue changée est une valeur changée. |
+| 4 | Graphes de faits et graphes historiques | `--require-provenance` contrôle tout graphe qui **énonce** des faits : N-Triples, Turtle, JSON-LD, et le graphe `facts` de N-Quads et TriG. PROV-O et EDN, qui consignent des assertions sans les énoncer, restent hors contrôle. | ADR 0029 : seul le graphe `facts` énonce. |
+| 5 | Responsabilité attestée / interprétation | Le socle garde le relateur attesté de chaque occurrence d'agent (`:canon/relator`, code MARC normalisé : `aut`, `trl`, `edt`…), affirmé, quel que soit le sort de l'interprétation. La création n'est interprétée que d'un relateur qui la dit : auteur (aucun relateur, `aut`, `cre` et équivalents INTERMARC/UNIMARC) → création de l'Œuvre ou de l'Expression (ADR 0069/0070) ; traducteur (`trl`) → création de l'Expression de la notice (F28), affirmée ; tout autre relateur (`edt`…) → aucune création, la responsabilité restant attestée au socle et déclarée perdue là où la cible ne l'écrit pas. Nouvel ADR 0071 (amende 0069 et 0070). | Ne pas faire dire à l'ontologie plus que la source ; ne pas perdre ce que la source dit. |
+| 6 | Contrôle de l'interprétation | L'audit RDF vérifie que l'acteur d'une création porte un relateur attesté compatible ; sinon la création est signalée (`:misattributed`). | Les cas R12–R14 passaient « fidèles ». |
+| 7 | Migration des ids d'Expression | Documentée dans l'ADR 0071 et outillée : une table *ancien id → nouveaux ids* (1 → n) tirée d'un IR ancien et de son ré-import, avec la notice de chaque nouvel id ; `ids-map` reste l'outil du changement de schéma (1 → 1). | Une Expression partagée se scinde ; un renommage 1 → 1 ne le dit pas. |
+| 8 | Campagne : populations appariées | Avant/après se compare sur les mêmes notices et les mêmes opérateurs appliqués des deux côtés ; ce qui n'existe que d'un côté est compté à part. | R11. |
+| 9 | Résultats publiés | Manifestes des corpus (sans les données), résumés, oracle et mutations agrégés versionnés sous `docs/eval/campaign-2026-12/`, avec la commande qui les reproduit. | Reproductibilité. |
+
+## Tableau d'avancement
+
+Légende : ⬜ à faire · 🔄 en cours · ✅ fait · 🚫 bloqué
+
+### Phase B — Noyau et garanties
+
+| # | Item | Critère de fin | Statut | Commit / note |
+|---|---|---|---|---|
+| B1 | Identité MARC21 par 001 + 003 (décision 1) | Deux notices de même 001 et de 003 différents : deux ids de notice, deux Manifestations | ⬜ | |
+| B2 | Entrée sans notice (décision 2) | `<not-a-marc-record/>` refusé ; collection vide : `validate` échoue, audit `:unchecked` sans rétention | ⬜ | |
+| B3 | Langue et type des littéraux RDF dans l'audit (décision 3) | Mutation `@fr` → `@de` signalée sur N-Triples, Turtle, JSON-LD, N-Quads, TriG | ⬜ | |
+| B4 | `carry-records` : notice absente du ré-import | Ses décisions sont rapportées (`:outcome :record-absent`), le CLI sort en 1 | ⬜ | |
+| B5 | Empreinte de la source calculée une fois par lot | Test : l'empreinte est calculée une fois quel que soit le nombre de notices ; mesure avant/après sur 2 000 notices | ⬜ | |
+| B6 | `--require-provenance` sur les graphes de faits (décision 4) | N-Quads et TriG refusés comme N-Triples ; PROV-O accepté | ⬜ | |
+| B✓ | Porte de phase B | Suite complète verte | ⬜ | |
+
+### Phase C — Responsabilité attestée et interprétation (ADR 0071)
+
+| # | Item | Critère de fin | Statut | Commit / note |
+|---|---|---|---|---|
+| C1 | Relateur attesté au socle (`:canon/relator`), MARC21, UNIMARC, INTERMARC | 100 `$4 edt`, 700 `$4 trl` : relateur affirmé dans l'IR ; MARC21 et MODS l'écrivent, DC le déclare perdu ; l'audit par ré-import le compare | ⬜ | |
+| C2 | Interprétation de la création par relateur (décision 5) | R12 : pas de création d'Œuvre pour `trl` principal, création de l'Expression par lui ; R13 : aucune création pour `edt` ; R14 : F28 du traducteur affirmée | ⬜ | |
+| C3 | Audit de l'interprétation (décision 6) | Une création dont l'acteur n'a pas le relateur qui la justifie est signalée | ⬜ | |
+| C4 | Migration des ids d'Expression et de notice (décision 7) | ADR 0071 § migration ; table 1 → n produite et testée | ⬜ | |
+| C✓ | Porte de phase C | Suite complète verte | ⬜ | |
+
+### Phase D — Instruments de mesure
+
+| # | Item | Critère de fin | Statut | Commit / note |
+|---|---|---|---|---|
+| D1 | `run.clj` audite la sortie qu'il écrit, pertes d'import par notice | `audit-record` avec `{:with-proposals? false}` ; les pertes d'import passées à une notice sont les siennes | ⬜ | |
+| D2 | Rétention agrégée avec les pertes d'import | `summarise` = présents / (contrôlés + pertes d'import) ; test sur un petit corpus | ⬜ | |
+| D3 | Oracle aligné par notice et par entité | Permutation des auteurs de deux notices : 0 % en rôle ; test de l'oracle sur fixtures | ⬜ | |
+| D4 | `rdf_out` : rôle réel ou « trouvé » seulement | Sujets et dates mesurés sur leurs prédicats, sinon rapportés comme « trouvés » et pas « en rôle » | ⬜ | |
+| D5 | Publication reproductible, populations appariées (décisions 8, 9) | `docs/eval/campaign-2026-12/` : manifestes, agrégats, commande ; comparaison appariée | ⬜ | |
+| D✓ | Porte de phase D | Suite complète verte ; tests des outils | ⬜ | |
+
+### Phase E — Campagne et rapport
+
+| # | Item | Critère de fin | Statut | Commit / note |
+|---|---|---|---|---|
+| E1 | Campagne exhaustive relancée avec les instruments corrigés | Rapport mis à jour ; limites restantes par corpus (Städel → N-Triples, YCBA → Linked Art…) | ⬜ | |
+| E2 | Proposition d'un modèle canonique des sujets et des assertions d'indexation | Document de proposition, options et questions d'arbitrage ; **aucune implémentation** | ⬜ | |
+| E3 | Garanties, CHANGELOG, README | À jour | ⬜ | |
+| E✓ | Porte finale et rapport | Suite complète verte ; rapport final ci-dessous | ⬜ | |
+
+## Rapport final
+
+*(à rédiger en fin de plan)*
