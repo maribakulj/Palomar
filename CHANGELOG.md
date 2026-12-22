@@ -591,6 +591,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **Two defects the subjects' first campaign found** (lot S5 measured on
+  LoC and BnF). A UNIMARC 608 whose `$z` came before its `$a` gave no
+  subject, and its values were lost unreported (1 BnF record, flagged on
+  MARC21 and MODS); the main part is now read wherever it stands. Dublin
+  Core, which writes no subject, reported the subject field without its
+  values, so a subdivision written for another field ("Mississippi." as a
+  place) was taken for the subject's (9 LoC MARC21 and 18 LoC MODS
+  records, flagged); each subject and each of its parts is now named.
 - **The RDF view and Linked Art say what a text is about** (ADR 0076, lot
   S6). A subject of a MARC21, UNIMARC or MODS record is linked to the
   record's own Expression by `P129_is_about`, or by `P2_has_type` for a

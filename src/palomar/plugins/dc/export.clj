@@ -29,7 +29,8 @@
             [palomar.diagnostics :as dx]
             [palomar.plugins.dc :as dc]
             [palomar.plugins.export-coverage :as cov]
-            [palomar.plugins.qualified :as qualified]))
+            [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.subjects :as subjects]))
 
 (def canon->dc
   "Ordered canonical→DC element map. Several DC elements collapsed onto one
@@ -112,6 +113,9 @@
                           :cause        :unimplemented
                           :message      "relation/source distinction not recoverable — emitted as dc:relation"})))
         (concat (cov/unexpressed record written "Dublin Core")
+                ;; no subject is written yet: each, and each of its parts,
+                ;; is named
+                (subjects/unwritten-subjects record "Dublin Core")
                 (cov/provider-losses record "Dublin Core")
                 (cov/occurrence-losses record "Dublin Core")
                 (cov/scope-losses record "dc:rights"))))

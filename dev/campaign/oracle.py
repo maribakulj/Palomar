@@ -21,8 +21,13 @@ record written for another record is not found, and a source record with no
 output of its key is counted `unaligned` (neither found nor in role).
 
 Where a target has no role for an element, the element is not scored in
-role: the RDF view writes no subject (a subject found in its output is only
-found), and its dates are in role only on a time-span.
+role. A subject is in role where the target says a subject: a 6XX `$a`, a
+MODS subject part, the heading of a node the RDF view says its Expression is
+about or has as its type (P129, P2), a Linked Art `about` reference or genre
+classification; its source value (the field's first `$a`) is in role when a
+heading there is it or begins with it (`Hugo, Victor` in `Hugo, Victor,
+1802-1885 -- Correspondence`). The RDF view's dates are in role only on a
+time-span.
 
     python3 -I dev/campaign/oracle.py <corpus-dir> [<campaign-out-dir>]
 """
@@ -89,6 +94,12 @@ def marc_like(rec, title_tag, title_code, creator_tags, date_specs, subject_tags
     return out
 
 
+# the subject fields ADR 0075 reads (MARC21 and UNIMARC); INTERMARC's wait
+# for its documentation and keep their earlier tags
+MARC21_SUBJECTS = {"600", "610", "611", "630", "647", "648", "650", "651", "653", "655"}
+UNIMARC_SUBJECTS = {"600", "601", "602", "604", "605", "606", "607", "608", "610"}
+
+
 def control(rec, tag="001"):
     for c in rec:
         if local(c.tag) == "controlfield" and c.get("tag") == tag:
@@ -100,7 +111,7 @@ def recs_marc21(root):
     for r in elements(root, "record"):
         if any(local(c.tag) == "leader" for c in r):
             yield control(r), marc_like(r, "245", "a", {"100", "110", "111"}, [("260", "c"), ("264", "c")],
-                                        {"600", "610", "650", "651"})
+                                        MARC21_SUBJECTS)
 
 
 def recs_intermarc(root):
@@ -114,7 +125,7 @@ def recs_unimarc(root):
     for r in elements(root, "record"):
         if any(local(c.tag) == "leader" for c in r):
             yield control(r), marc_like(r, "200", "a", {"700", "710"}, [("210", "d"), ("214", "d")],
-                                        {"600", "606", "607"}, join_m=True)
+                                        UNIMARC_SUBJECTS, join_m=True)
 
 
 def oai_records(root):
@@ -198,7 +209,7 @@ def marc_out_roles():
     return {"title": lambda r: sf(r, {"245"}, "a"),
             "creator": lambda r: sf(r, {"100", "110", "111"}, "a"),
             "date": lambda r: [y for y in map(year, sf(r, {"260", "264"}, "c")) if y],
-            "subject": lambda r: sf(r, {"600", "610", "650", "651"}, "a")}
+            "subject": lambda r: sf(r, MARC21_SUBJECTS, "a")}
 
 
 def mods_roles():
@@ -229,6 +240,13 @@ def rdf_out(doc):
         types = {str(t) for t in g.objects(ev, rdflib.RDF.type)}
         if any(t.endswith(("F27_Work_Creation", "F28_Expression_Creation", "E12_Production", "E65_Creation")) for t in types):
             creators |= names(actor)
+    # a subject is the heading of a node an Expression is about or has as
+    # its type
+    subjects = set()
+    for p in ("P129_is_about", "P2_has_type"):
+        for s, _, o in g.triples((None, rdflib.URIRef(CRM + p), None)):
+            if any(str(t).endswith("F2_Expression") for t in g.objects(s, rdflib.RDF.type)):
+                subjects |= names(o)
     titles, dates = set(), set()
     for s, _, t in g.triples((None, rdflib.RDF.type, None)):
         if str(t).endswith(("F1_Work", "F2_Expression", "F3_Manifestation", "E22_Human-Made_Object")):
@@ -237,8 +255,7 @@ def rdf_out(doc):
         if str(t).endswith("E52_Time-Span"):
             lits = [str(o) for o in g.objects(s) if isinstance(o, rdflib.Literal)] + list(names(s))
             dates |= {year(v) for v in lits if year(v)}
-    # the RDF view writes no subject: none is in role
-    return allv, {"title": titles, "creator": creators, "date": dates, "subject": set()}
+    return allv, {"title": titles, "creator": creators, "date": dates, "subject": subjects}
 
 
 def la_out(doc):
@@ -289,6 +306,10 @@ def la_out(doc):
                         roles["date"].add(year(n.get("content")))
         for a in d.get("about", []) + d.get("represents", []):
             roles["subject"].add(norm(a.get("_label", "")))
+        # a form is a classification of the text as a genre (aat:300435443)
+        for c in d.get("classified_as", []):
+            if any(x.get("id") == "http://vocab.getty.edu/aat/300435443" for x in c.get("classified_as", [])):
+                roles["subject"].add(norm(c.get("_label", "")))
     return allv, roles
 
 
@@ -296,7 +317,15 @@ OUTS = {"dc": lambda p: xml_out(p, dc_roles()), "marc21": lambda p: xml_out(p, m
         "mods": lambda p: xml_out(p, mods_roles()), "ntriples": rdf_out, "linked-art": la_out}
 
 
-NO_ROLE = {("ntriples", "subject")}
+NO_ROLE = set()
+
+
+def in_role(el, nv, got):
+    """A subject's source value is in role when a heading written in that
+    role is it or begins with it, then a space, a comma or a period."""
+    if nv in got:
+        return True
+    return el == "subject" and any(r.startswith(nv) and r[len(nv):len(nv) + 1] in (" ", ",", ".") for r in got)
 
 
 def outputs(path):
@@ -337,7 +366,7 @@ def score(recs, by, read, to, tally, page=None, rows=None):
                         rows.append(dict(row, unaligned=True))
                     continue
                 found = nv in allv or (el == "date" and any(nv in x for x in allv))
-                inrole = (to, el) not in NO_ROLE and nv in roles.get(el, ())
+                inrole = (to, el) not in NO_ROLE and in_role(el, nv, roles.get(el, ()))
                 t[1] += found
                 t[2] += inrole
                 if rows is not None:

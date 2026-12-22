@@ -16,8 +16,10 @@
      frag —:canon/subject-subdivision→ {:order 1 :kind :topic :text \"History\"}
      frag —:canon/subject-subdivision→ {:order 2 :kind :period :text \"1789-1799.\"}
 
-   The heading is the field's main part (its subfields before the first
-   subdivision, joined) and then each subdivision, joined by ` -- `. Every
+   The heading is the field's main part (its subfields that are neither a
+   subdivision nor a control subfield, joined: in a well-formed field those
+   before the first subdivision) and then each subdivision, joined by
+   ` -- `. Every
    claim is asserted and evidenced by the field it was read in. A subject
    field is never an agent occurrence of the record (`palomar.mentions` reads
    no subject field)."
@@ -93,10 +95,13 @@
   [spec {:keys [subfields] :as locator}]
   (let [{:keys [subdivisions control scheme id source join relation kind]} spec
         sfs   (keep (fn [[c v]] (when-let [t (text v)] [c t])) subfields)
-        [main rest] (split-with (fn [[c _]] (not (contains? subdivisions c))) sfs)
-        main  (keep (fn [[c v]] (when-not (contains? control c) v)) main)
+        ;; the main part is every subfield that is neither a subdivision nor
+        ;; a control subfield, in order: in a well-formed field those before
+        ;; the first subdivision, and still the main part when a
+        ;; subdivision comes first (a BnF 608 `$z $a`)
+        main  (keep (fn [[c v]] (when-not (or (contains? control c) (contains? subdivisions c)) v)) sfs)
         subs  (map-indexed (fn [i [c v]] {:order (inc i) :kind (subdivisions c) :text v})
-                           (filter (fn [[c _]] (contains? subdivisions c)) rest))
+                           (filter (fn [[c _]] (contains? subdivisions c)) sfs))
         first-of (fn [code] (some (fn [[c v]] (when (= code c) v)) sfs))]
     (when (seq main)
       {:heading      (str/join " -- " (cons (str/join join main) (map :text subs)))
@@ -256,6 +261,21 @@
     (if (and (seq subdivisions) (str/ends-with? heading suffix) (> (count heading) (count suffix)))
       (subs heading 0 (- (count heading) (count suffix)))
       heading)))
+
+(declare unwritten-coords)
+
+(defn unwritten-subjects
+  "For a target that writes no subject: per subject of `record`, one
+   `:dropped` export loss naming its heading, and one per coord it has
+   (`unwritten-coords`), each naming its own value, so that a value the
+   output writes for another field is not taken for the subject's."
+  [record target]
+  (concat
+   (for [{h :heading} (occurrences record)]
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/subject
+               :value h :cause :unimplemented
+               :message (str "subject " (pr-str h) " is not written by the " target " export")}))
+   (unwritten-coords record target (fn [s] {:relation (:relation s) :subdivisions []}))))
 
 (def joined-fields
   "The fields whose value is a heading, its parts joined by ` -- `: a

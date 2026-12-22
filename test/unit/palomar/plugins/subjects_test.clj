@@ -331,3 +331,24 @@
         (is (contains? lost [:canon/subject-scheme "lcsh"]))
         (is (contains? lost [:canon/subject-kind "Bourbon, House of."]) "a Group is a family, a body or a meeting")
         (is (not-any? #(#{:canon/subject :crm/P129_is_about :crm/P2_has_type} (get-in % [:detail :loss/source-field])) loss))))))
+
+(deftest dublin-core-names-each-subject-it-does-not-write
+  ;; campaign S5 (LoC): a subdivision written by DC for another field
+  ;; ("Mississippi." as a place) was taken for the subject's, unreported
+  (let [src  (marcxml (field "650" " " "0" "a" "Folk music" "z" "Mississippi.")
+                      (field "500" " " " " "a" "Mississippi."))
+        loss (:loss (export :dc (pivot :marc21 src)))
+        lost (set (keep #(when (str/starts-with? (str (get-in % [:detail :loss/source-field])) ":canon/subject")
+                           [(get-in % [:detail :loss/source-field]) (get-in % [:detail :loss/value])])
+                        loss))]
+    (is (contains? lost [:canon/subject "Folk music -- Mississippi."]))
+    (is (contains? lost [:canon/subject-subdivision "Mississippi."]))
+    (is (contains? lost [:canon/subject-scheme "lcsh"]))
+    (is (= :faithful (audit-of :dc src)))))
+
+(deftest a-subdivision-before-the-main-part-does-not-hide-the-subject
+  ;; campaign S5 (BnF, FRBNF476473290000004): a 608 whose $z comes first
+  ;; gave no subject, and its $a and $z were lost unreported
+  (let [s (subjects (pivot :unimarc (unimarc ["608" " " "z" "18e siècle" "a" "Vues perspectives" "2" "frTICO"])))]
+    (is (= {"Vues perspectives -- 18e siècle" [:genre :form "frTICO" [[1 :period "18e siècle"]]]}
+           (into {} (for [[h c] s] [h [(:canon/subject-kind c) (:canon/subject-relation c) (:canon/subject-scheme c) (sort (:subdivisions c))]]))))))
