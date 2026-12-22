@@ -442,3 +442,41 @@ l'état final signale 20 741 des 21 774 mutations qu'il permet (95,3 %).
 - Linked Art pourrait écrire l'auteur d'un texte traduit dans une partie
   distincte de la Création ; il est aujourd'hui déclaré perdu.
 - Le modèle des sujets (proposition séparée).
+
+## 10. Codes de fonction BnF lus (ADR 0073, 2026-12-22)
+
+Ce paragraphe remplace, pour la BnF, la première limite et le premier point à
+arbitrer du §9. La table `resources/palomar/vocab/bnf/function-codes.edn`
+compose trois listes publiées :
+
+- la table 2 de la LoC (UNIMARC → MARC21, 2001) ;
+- l'annexe C UNIMARC traduite par la BnF (2011) ;
+- le référentiel INTERMARC « Fonctions » de la BnF (2015), qui ne donne
+  que des libellés.
+
+Chaque code INTERMARC est contrôlé sur la conversion que la BnF fait
+elle-même des 2 481 notices servies dans les deux formats. La table lit
+101 codes UNIMARC et 37 codes INTERMARC ; les codes écartés figurent dans
+la table avec leur motif. Les deux corpus bibliographiques ont été repassés
+(2 000 notices chacun, treize cibles, oracle) au commit `dcaf8b2`.
+
+| | UNIMARC | INTERMARC |
+|---|---|---|
+| notices dont une vedette est un auteur établi | 5 → 444 | 1 118 → 1 824 |
+| auteurs présumés | 1 726 → 74 | 2 033 → 261 |
+| aucune création (graveur, illustrateur…) | 0 → 1 213 | 0 → 1 066 |
+| créateur en rôle, N-Triples publié (oracle) | 0,3 % → 30,4 % | 38,3 % → 46,3 % |
+| créateur en rôle, Linked Art (oracle) | 0,0 % → 1,6 % | 36,6 % → 45,5 % |
+| verdicts, 13 cibles | 26 000 fidèles | 26 000 fidèles |
+
+La rétention monte de 1 à 2 points sur les cibles RDF, Linked Art et
+MARC21 (le `$4` est maintenant écrit). Elle baisse en N-Quads et TriG
+(UNIMARC 0,103 → 0,096, INTERMARC 0,147 → 0,140) : ces sorties portent
+les propositions, et les créations présumées des graveurs n'existent plus.
+
+**Point à arbitrer.** Les estampes ont perdu leur création proposée. Leur
+vedette porte un code de graveur (UNIMARC 350, INTERMARC 0410), soit `egr`,
+que RDA ne compte pas parmi les créateurs de l'Œuvre. Or la zone INTERMARC
+100 est la « vedette principale auteur ». Si un graveur en vedette est le
+créateur de l'estampe, il faut une règle qui fasse primer la zone sur le
+code pour ce cas, ce que l'ADR 0071 refuse pour l'éditeur scientifique.
