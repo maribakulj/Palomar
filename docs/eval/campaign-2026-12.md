@@ -474,9 +474,8 @@ MARC21 (le `$4` est maintenant écrit). Elle baisse en N-Quads et TriG
 (UNIMARC 0,103 → 0,096, INTERMARC 0,147 → 0,140) : ces sorties portent
 les propositions, et les créations présumées des graveurs n'existent plus.
 
-**Point à arbitrer.** Les estampes ont perdu leur création proposée. Leur
-vedette porte un code de graveur (UNIMARC 350, INTERMARC 0410), soit `egr`,
-que RDA ne compte pas parmi les créateurs de l'Œuvre. Or la zone INTERMARC
-100 est la « vedette principale auteur ». Si un graveur en vedette est le
-créateur de l'estampe, il faut une règle qui fasse primer la zone sur le
-code pour ce cas, ce que l'ADR 0071 refuse pour l'éditeur scientifique.
+**Tranché (ADR 0074).** Les estampes n'ont pas de création. Leur vedette
+porte un code de graveur (UNIMARC 350, INTERMARC 0410), soit `egr`, que
+RDA ne compte pas parmi les créateurs de l'Œuvre. Le code l'emporte sur la
+zone, comme pour l'éditeur scientifique (ADR 0071) : le graveur reste
+contributeur, et son relateur est conservé.
