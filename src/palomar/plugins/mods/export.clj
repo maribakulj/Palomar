@@ -136,9 +136,9 @@
    relation `:form` is a top-level `genre` holding its heading; any other a
    `subject` whose first child names it by kind and whose following
    children are its subdivisions; its scheme `@authority`, its id
-   `@valueURI`."
-  [{:keys [heading kind relation scheme id subdivisions] :as s}]
-  (let [attrs (str (attr "authority" scheme) (attr "valueURI" id))]
+   `@valueURI` when it is a URI (a record number is none)."
+  [{:keys [heading kind relation scheme subdivisions] :as s}]
+  (let [attrs (str (attr "authority" scheme) (attr "valueURI" (subjects/iri-id s)))]
     (if (= :form relation)
       (str "  <genre" attrs ">" (xml-escape heading) "</genre>")
       (str "  <subject" attrs ">"
@@ -149,11 +149,12 @@
 (defn- subject-read-back
   "Subject `s` as a MODS re-import reads its element back (`subject-element`):
    a `genre` its heading whole, with no subdivision; an event a topic; no
-   indexing source."
+   indexing source; an id only when it is a URI."
   [{:keys [kind relation] :as s}]
-  (if (= :form relation)
-    (assoc s :source nil :kind :genre :subdivisions [])
-    (assoc s :source nil :kind (if (subject-kind->part kind) kind :topic))))
+  (let [s (assoc s :source nil :id (subjects/iri-id s))]
+    (if (= :form relation)
+      (assoc s :kind :genre :subdivisions [])
+      (assoc s :kind (if (subject-kind->part kind) kind :topic)))))
 
 (defn ->mods-xml
   "Render `record`'s canonical content as a MODS v3 `<mods>` document, or `nil` if

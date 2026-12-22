@@ -202,12 +202,16 @@
     (testing "a subject's parts and attributes, a genre a top-level genre"
       (is (str/includes? out "<subject authority=\"lcsh\" valueURI=\"http://id.loc.gov/authorities/subjects/sh85051403\"><topic>France</topic><topic>History</topic><temporal>1789-1799.</temporal></subject>") out)
       (is (str/includes? out "<genre authority=\"lcgft\">Detective and mystery fiction.</genre>")))
-    (testing "the round-trip keeps every subject and its coords but the indexing source"
-      (is (= (update-vals (coords-of (subjects r)) #(dissoc % :canon/subject-source))
+    (testing "the round-trip keeps every subject and its coords but the indexing source and an id that is no URI"
+      (is (= (update-vals (coords-of (subjects r))
+                          #(cond-> (dissoc % :canon/subject-source)
+                             (not (str/starts-with? (str (:canon/subject-id %)) "http")) (dissoc :canon/subject-id)))
              (coords-of (subjects back)))))
-    (testing "the indexing source, which MODS has no place for, is reported"
+    (testing "the indexing source, which MODS has no place for, and an id that is no URI are reported"
       (is (some #(and (= :canon/subject-source (get-in % [:detail :loss/source-field]))
-                      (= "DLC" (get-in % [:detail :loss/value]))) loss)))
+                      (= "DLC" (get-in % [:detail :loss/value]))) loss))
+      (is (some #(and (= :canon/subject-id (get-in % [:detail :loss/source-field]))
+                      (= "(DE-588)118554727" (get-in % [:detail :loss/value]))) loss)))
     (testing "no subject is reported unwritten"
       (is (not-any? #(#{:canon/subject :mods/subject :mods/genre} (get-in % [:detail :loss/source-field])) loss)))))
 
@@ -352,3 +356,13 @@
   (let [s (subjects (pivot :unimarc (unimarc ["608" " " "z" "18e siècle" "a" "Vues perspectives" "2" "frTICO"])))]
     (is (= {"Vues perspectives -- 18e siècle" [:genre :form "frTICO" [[1 :period "18e siècle"]]]}
            (into {} (for [[h c] s] [h [(:canon/subject-kind c) (:canon/subject-relation c) (:canon/subject-scheme c) (sort (:subdivisions c))]]))))))
+
+(deftest mods-writes-only-a-uri-as-a-subject-s-value-uri
+  ;; campaign S7 (BnF): a RAMEAU record number ($3) was written as
+  ;; @valueURI, which holds a URI
+  (let [src (unimarc ["606" " " "3" "13557958" "a" "Messes (musique)" "2" "rameau"])
+        {out :output loss :loss} (export :mods (pivot :unimarc src))]
+    (is (str/includes? out "<subject authority=\"rameau\"><topic>Messes (musique)</topic></subject>") out)
+    (is (some #(and (= :canon/subject-id (get-in % [:detail :loss/source-field]))
+                    (= "13557958" (get-in % [:detail :loss/value]))) loss))
+    (is (= :faithful (audit-of :unimarc :mods src)))))

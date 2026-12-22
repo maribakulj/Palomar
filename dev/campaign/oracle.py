@@ -22,7 +22,7 @@ output of its key is counted `unaligned` (neither found nor in role).
 
 Where a target has no role for an element, the element is not scored in
 role. A subject is in role where the target says a subject: a 6XX `$a`, a
-MODS subject part, the heading of a node the RDF view says its Expression is
+MODS subject part or top-level genre, the heading of a node the RDF view says its Expression is
 about or has as its type (P129, P2), a Linked Art `about` reference or genre
 classification; its source value (the field's first `$a`) is in role when a
 heading there is it or begins with it (`Hugo, Victor` in `Hugo, Victor,
@@ -220,7 +220,9 @@ def mods_roles():
         return [text(p) for n in elements(r, "name") if local(n.getparent().tag) != "subject" for p in elements(n, "namePart")]
 
     def subjects(r):
-        return [text(e) for s in elements(r, "subject") for e in s.iter() if isinstance(e.tag, str) and len(e) == 0]
+        # a subject's parts, and a top-level genre: where MODS says a form
+        top = [text(g) for g in elements(r, "genre") if local(g.getparent().tag) == "mods"]
+        return top + [text(e) for s in elements(r, "subject") for e in s.iter() if isinstance(e.tag, str) and len(e) == 0]
     return {"title": titles, "creator": names,
             "date": lambda r: [y for y in map(year, [text(e) for e in elements(r, "dateIssued")]) if y],
             "subject": subjects}

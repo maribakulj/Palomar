@@ -591,6 +591,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **MODS writes a subject's `@valueURI` only for a URI** (campaign S7). A
+  RAMEAU record number (UNIMARC `$3`) or a MARC21 `$0` control number was
+  written as `valueURI`, which holds a URI; it is now reported lost.
 - **Two defects the subjects' first campaign found** (lot S5 measured on
   LoC and BnF). A UNIMARC 608 whose `$z` came before its `$a` gave no
   subject, and its values were lost unreported (1 BnF record, flagged on
