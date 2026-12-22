@@ -1,8 +1,8 @@
 (ns palomar.plugins.subjects-test
   "A subject is an indexing assertion on the canonical floor (ADR 0075): its
    heading on `:canon/subject`, qualified by kind, relation, scheme, authority
-   id, ordered subdivisions and indexing source, read from the MARC21 and
-   UNIMARC subject fields."
+   id, ordered subdivisions and indexing source, read from the MARC21,
+   UNIMARC and INTERMARC subject fields."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -438,3 +438,86 @@
     (is (some #(and (= :canon/subject-id (get-in % [:detail :loss/source-field]))
                     (= "13557958" (get-in % [:detail :loss/value]))) loss))
     (is (= :faithful (audit-of :unimarc :mods src)))))
+
+;; --- INTERMARC (S8, ADR 0078) -------------------------------------------------
+
+(defn- intermarc
+  "An INTERMARC record, each field `[tag ind1 ind2 code value …]`."
+  [& fields]
+  (str "<srw:searchRetrieveResponse xmlns:srw=\"http://www.loc.gov/zing/srw/\"><srw:records><srw:record><srw:recordData>"
+       "<mxc:record xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\" format=\"INTERMARC\" id=\"ark:/12148/cbi1\" type=\"Bibliographic\">"
+       "<mxc:leader>     cam  22        450 </mxc:leader>"
+       "<mxc:controlfield tag=\"001\">FRBNFi1</mxc:controlfield>"
+       "<mxc:datafield tag=\"245\" ind1=\"1\" ind2=\" \"><mxc:subfield code=\"a\">Le livre</mxc:subfield></mxc:datafield>"
+       (apply str (for [[tag ind1 ind2 & sfs] fields]
+                    (str "<mxc:datafield tag=\"" tag "\" ind1=\"" ind1 "\" ind2=\"" ind2 "\">"
+                         (apply str (for [[c v] (partition 2 sfs)] (str "<mxc:subfield code=\"" c "\">" v "</mxc:subfield>")))
+                         "</mxc:datafield>")))
+       "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
+
+(def ^:private coded-17th "+* 1601......- 1700......+:XVIIe siècle:")
+
+(def ^:private intermarc-subjects
+  (intermarc ["606" " " " " "3" "11933281" "a" "Gravure" "3" "11931476" "y" "France" "3" "11975998" "z" coded-17th "zz" "1601 1700"]
+             ["600" " " " " "3" "11907966" "a" "Louis" "u" "16" "h" "XVI" "d" "1754-1793" "e" "roi de France"]
+             ["608" " " " " "3" "11933071" "a" "Clarinette" "o" "Musique de" "g" "clarinettes (2)" "z" coded-17th "x" "Parties" "g" "musique"]
+             ["606" "1" " " "3" "11931234" "a" "Bustes" "g" "sculpture" "s" "antiques" "n" "f. 3"]
+             ["610" " " " " "3" "12045373" "a" "Church of England" "3" "11934689" "x" "Liturgie"]
+             ["607" " " " " "3" "11938110" "a" "France" "z" "+* 1643......- 1715......+:1643-1715:" "g" "Louis XIV"]
+             ["607" " " " " "3" "11964673" "a" "Tibre" "g" "Italie" "g" "cours d'eau" "x" "Dans l'art"]
+             ["605" " " " " "3" "12030343" "a" "Le Tasse" "d" "1544-1595" "t" "Gerusalemme liberata"]
+             ["641" " " " " "z" "18e siècle" "a" "Paysages"]
+             ["646" " " " " "a" "Illustration"]
+             ["647" " " " " "a" "Carte"]
+             ["617" " " " " "3" "15213245" "a" "Seine" "c" "France" "g" "cours d'eau"]
+             ["616" " " " " "3" "15224031" "a" "Cartouches" "g" "ornement"]
+             ["619" " " "6" "a" "Décapitation" "x" "Aspect symbolique" "z" "HL"]
+             ["619" " " "7" "a" "Strasbourg" "g" "France" "z" "HL"]
+             ["619" " " "0" "a" "Du Four" "z" "17e siècle"]
+             ["619" " " " " "a" "Aides" "2" "GMB_BNU"]
+             ["690" " " " " "a" "Histoire"]
+             ["691" " " " " "w" "....b.fre." "h" "1020105" "a" "Les événements de la Révolution"]
+             ["676" " " " " "3" "14629829" "i" "610.5" "v" "23"]
+             ["680" "6" " " "a" "700"]
+             ["621" " " " " "u" "1680"]))
+
+(deftest an-intermarc-subject-is-read-as-the-bnf-documents-it
+  (let [s (subjects (pivot :intermarc intermarc-subjects))
+        coords (into {} (for [[h c] s] [h ((juxt :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id :canon/subject-source) c)]))]
+    (testing "each subject field, its kind, relation, scheme (the BnF's own UNIMARC's) and authority number"
+      (is (= {"Gravure -- France -- XVIIe siècle"                          [:topic :about "rameau" "11933281" nil]
+              "Louis, XVI, 1754-1793, roi de France"                       [:person :about "rameau" "11907966" nil]
+              "Clarinette, Musique de (clarinettes (2)) -- XVIIe siècle -- Parties (musique)" [:genre :form "rameau" "11933071" nil]
+              "Bustes (sculpture) antiques"                                [:topic :about "rameau" "11931234" nil]
+              "Church of England -- Liturgie"                              [:corporate :about "rameau" "12045373" nil]
+              "France -- 1643-1715 (Louis XIV)"                            [:place :about "rameau" "11938110" nil]
+              "Le Tasse, 1544-1595, Gerusalemme liberata"                  [:work :about "rameau" "12030343" nil]
+              "Tibre (Italie ; cours d'eau) -- Dans l'art"                 [:place :about "rameau" "11964673" nil]
+              "Paysages -- 18e siècle"                                     [:genre :form "frTICO" nil nil]
+              "Illustration"                                               [:genre :form "frTICO" nil nil]
+              "Carte"                                                      [:genre :form nil nil nil]
+              "Seine, France (cours d'eau)"                                [:place :about nil "15213245" nil]
+              "Cartouches (ornement)"                                      [:topic :about nil "15224031" nil]
+              "Décapitation -- Aspect symbolique"                          [:topic :about nil nil "HL"]
+              "Strasbourg (France)"                                        [:place :about nil nil "HL"]
+              "Du Four -- 17e siècle"                                      [:person :about nil nil nil]
+              "Aides"                                                      [:topic :about nil nil "GMB_BNU"]}
+             coords)))
+    (testing "a subdivision is an element of its own, its kind by its code; a coded date gives its label"
+      (is (= [[1 :place "France"] [2 :period "XVIIe siècle"]] (sort (get-in s ["Gravure -- France -- XVIIe siècle" :subdivisions]))))
+      (is (= [[1 :period "XVIIe siècle"] [2 :topic "Parties (musique)"]]
+             (sort (get-in s ["Clarinette, Musique de (clarinettes (2)) -- XVIIe siècle -- Parties (musique)" :subdivisions])))))
+    (testing "an uncontrolled term's $z is a period when it is a date, its source otherwise"
+      (is (= [[1 :period "17e siècle"]] (get-in s ["Du Four -- 17e siècle" :subdivisions]))))))
+
+(deftest an-intermarc-subject-is-what-the-record-s-expression-is-about
+  (let [r  (pivot :intermarc intermarc-subjects)
+        ts (triples-of r)
+        about (set (keep (fn [[_ p o]] (when (= (str crm "P129_is_about") p) o)) ts))
+        typed (set (keep (fn [[_ p o]] (when (= (str crm "P2_has_type") p) o)) ts))]
+    (is (= 13 (count about)))
+    (is (= 4 (count typed)))))
+
+(deftest the-audit-finds-an-intermarc-record-s-subjects-carried-or-reported
+  (is (= :faithful (audit-of :intermarc :marc21 intermarc-subjects)))
+  (is (= :faithful (audit-of :intermarc :mods intermarc-subjects))))

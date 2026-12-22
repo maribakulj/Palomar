@@ -112,6 +112,100 @@
        :source       (when source (first-of source))
        :subdivisions subs})))
 
+;; --- INTERMARC ---------------------------------------------------------------
+
+(def ^:private intermarc-619-kinds
+  "INTERMARC 619 (an uncontrolled subject term): the second indicator says
+   what the term names; blank, not stated."
+  {"0" :person "1" :corporate "3" :work "4" :work "5" :work "6" :topic "7" :place})
+
+(def intermarc-fields
+  "INTERMARC (B) subject tag -> how to read the field, as the BnF documents
+   it (ADR 0078): `:kind` (a keyword, or a function of the field's locator),
+   `:relation`, `:scheme` (the vocabulary the field implies, the one the
+   BnF's own UNIMARC of the record names: an INTERMARC subject field carries
+   no `$2`), `:parts`, the subfields that are a part of an element of the
+   heading, and `:subdivisions`, the codes that start a subdivision, with its
+   kind. Every other subfield is not part of the heading; the first `$3` is
+   the authority number. In 619, `$z` is a period when it is a date and the
+   source of the term otherwise (`:dated-only`), and so is `$2`
+   (`:sources`)."
+  (let [subdivisions {"x" :topic "y" :place "z" :period}
+        spec (fn [kind relation scheme parts & [subs]]
+               {:kind kind :relation relation :scheme scheme :parts (set (map str parts))
+                :subdivisions (or subs subdivisions) :dated-only #{} :sources #{}})]
+    {"600" (spec (fn [{:keys [ind2]}] (if (= "5" ind2) :family :person)) :about "rameau" "adeghmos7")
+     "601" (spec :work :about "rameau" "adefghios7")
+     "602" (spec :work :about "rameau" "agos7")
+     "603" (spec :work :about "rameau" "abcdefghijknopqst7")
+     "604" (spec :work :about "rameau" "abcdeghijklmopqst7")
+     "605" (spec :work :about "rameau" "abcdefghijklmopqst7")
+     "606" (spec :topic :about "rameau" "abgos7")
+     "607" (spec :place :about "rameau" "agos7")
+     "608" (spec :genre :form "rameau" "abgos7")
+     "610" (spec :corporate :about "rameau" "abcdgijklopqs7")
+     "616" (spec :topic :about nil "adgo" {})
+     "617" (spec :place :about nil "abcdgos7")
+     "619" (assoc (spec (fn [{:keys [ind2]}] (get intermarc-619-kinds ind2 :topic)) :about nil "abcdeghlmoqrstu"
+                        {"x" :topic "y" :place "i" :period "z" :period})
+                  :dated-only #{"z"} :sources #{"2"})
+     "641" (spec :genre :form "frTICO" "a" {"z" :period})
+     "646" (spec :genre :form "frTICO" "a" {})
+     "647" (spec :genre :form nil "a" {})}))
+
+(defn coded-label
+  "The label of a BnF coded value, `v` itself when it is not one: a coded
+   date `+* 1601......- 1700......+:XVIIe siècle:` gives `XVIIe siècle`, a
+   coded number `:XIV:+14+` gives `XIV`."
+  [v]
+  (or (some-> (or (re-matches #"\+\*.*\+:(.*):" v) (re-matches #":(.+):\+.*\+" v)) second str/trim not-empty)
+      v))
+
+(defn- dated? [v]
+  (or (not= v (coded-label v)) (boolean (re-find #"\d" v))))
+
+(defn- add-part
+  "Element `el` (`{:text :last}`, `:last` the code of its last part) with
+   part `v` of code `c`: a precision (`$g`) in parentheses, the precisions
+   that follow one another in one (`Tibre (Italie ; cours d'eau)`), the
+   rest of the element (`$s`) after a space, any other part after a comma."
+  [{:keys [text last] :as el} c v]
+  (assoc el
+         :last c
+         :text (cond (str/blank? text) v
+                     (and (= "g" c) (= "g" last) (str/ends-with? text ")")) (str (subs text 0 (dec (count text))) " ; " v ")")
+                     (= "g" c) (str text " (" v ")")
+                     (= "s" c) (str text " " v)
+                     :else (str text ", " v))))
+
+(defn read-intermarc
+  "The subject the INTERMARC field at `locator` states, read by `spec` (an
+   entry of `intermarc-fields`), or nil when it names nothing. Its heading
+   is built as the BnF displays it: an element is the main part or a
+   subdivision (a subdivision code starts one); `$a` is the main part's
+   wherever it stands, any other part belongs to the element it follows."
+  [{:keys [kind relation scheme parts subdivisions dated-only sources]} {:keys [subfields] :as locator}]
+  (let [sfs      (keep (fn [[c v]] (when-let [t (text v)] [c t])) subfields)
+        sub-kind (fn [c v] (when-let [k (subdivisions c)] (when (or (not (contains? dated-only c)) (dated? v)) k)))
+        els      (reduce (fn [els [c v]]
+                           (if-let [k (sub-kind c v)]
+                             (conj els {:kind k :text (coded-label v)})
+                             (if (contains? parts c)
+                               (update els (if (= "a" c) 0 (dec (count els))) add-part c (coded-label v))
+                               els)))
+                         [{:kind nil :text ""}]
+                         sfs)
+        main     (:text (first els))
+        subs     (map-indexed (fn [i {k :kind t :text}] {:order (inc i) :kind k :text t}) (rest els))]
+    (when-not (str/blank? main)
+      {:heading      (str/join " -- " (cons main (map :text subs)))
+       :kind         (if (keyword? kind) kind (kind locator))
+       :relation     relation
+       :scheme       scheme
+       :id           (some (fn [[c v]] (when (= "3" c) v)) sfs)
+       :source       (some (fn [[c v]] (when (or (contains? sources c) (and (contains? dated-only c) (not (dated? v)))) v)) sfs)
+       :subdivisions subs})))
+
 (def ^:private mods-kinds
   "MODS subject part element -> the kind it names as a subject's first part."
   {"topic" :topic "titleInfo" :work "geographic" :place "temporal" :period "genre" :genre})
@@ -162,6 +256,11 @@
       (when (= "subject" tag)
         (when-let [s (read-dc loc)]
           [s (str "*[local-name()='subject' and namespace-uri()='" ns "'][" (inc occurrence) "]")])))
+    :intermarc
+    (fn [{:keys [tag occurrence] :as loc}]
+      (when-let [spec (get intermarc-fields tag)]
+        (when-let [s (read-intermarc spec loc)]
+          [s (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")])))
     (let [specs (get fields fmt)]
       (fn [{:keys [tag occurrence] :as loc}]
         (when-let [spec (get specs tag)]
@@ -200,12 +299,13 @@
 
 (defn rule
   "The compiled `:normalize` rule that lifts the subjects of a record of
-   format `fmt` (`:marc21`, `:unimarc`, `:mods`, `:dc`) to the floor."
+   format `fmt` (`:marc21`, `:unimarc`, `:intermarc`, `:mods`, `:dc`) to the
+   floor."
   [fmt]
   (rules/compiled-rule {:id :rule.subjects/attested :phase :normalize :runner (partial runner (reader fmt))}))
 
 (def ^:private rules-by-format
-  (into {} (map (fn [fmt] [fmt (rule fmt)])) (conj (keys fields) :mods :dc)))
+  (into {} (map (fn [fmt] [fmt (rule fmt)])) (conj (keys fields) :intermarc :mods :dc)))
 
 (defn add-subjects
   "`record`, normalised, with the subjects of its format `fmt` on the floor
@@ -220,12 +320,16 @@
 
 (def heading-natives
   "The native subfields a subject heading joins (`:marc21/f650_a`,
-   `:unimarc/f606_x`…): each value is written as a part of the heading."
-  (set (for [[fmt specs] fields
-             [tag {:keys [control]}] specs
-             code subfield-codes
-             :when (not (contains? control code))]
-         (native fmt tag code))))
+   `:unimarc/f606_x`, `:intermarc/f606_g`…): each value is written as a
+   part of the heading."
+  (into (set (for [[fmt specs] fields
+                   [tag {:keys [control]}] specs
+                   code subfield-codes
+                   :when (not (contains? control code))]
+               (native fmt tag code)))
+        (for [[tag {:keys [parts subdivisions]}] intermarc-fields
+              code (concat parts (keys subdivisions))]
+          (native :intermarc tag code))))
 
 (def native-targets
   "Native subject field -> the canonical fields the subject step lifts it
@@ -240,7 +344,12 @@
                         [code target] (cond-> {"2" :canon/subject-scheme}
                                         id     (assoc id :canon/subject-id)
                                         source (assoc source :canon/subject-source))]
-                    [(native fmt tag code) #{target}]))))
+                    [(native fmt tag code) #{target}]))
+         (into {} (for [[tag {:keys [sources dated-only]}] intermarc-fields
+                        [code targets] (merge {"3" #{:canon/subject-id}}
+                                              (zipmap sources (repeat #{:canon/subject-source}))
+                                              (zipmap dated-only (repeat #{:canon/subject :canon/subject-source})))]
+                    [(native :intermarc tag code) targets]))))
 
 ;; --- reading the floor -------------------------------------------------------
 

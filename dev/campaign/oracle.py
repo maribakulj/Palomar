@@ -94,10 +94,12 @@ def marc_like(rec, title_tag, title_code, creator_tags, date_specs, subject_tags
     return out
 
 
-# the subject fields ADR 0075 reads (MARC21 and UNIMARC); INTERMARC's wait
-# for its documentation and keep their earlier tags
+# the subject fields ADR 0075 reads (MARC21 and UNIMARC) and ADR 0078
+# (INTERMARC, as the BnF documents its 6XX)
 MARC21_SUBJECTS = {"600", "610", "611", "630", "647", "648", "650", "651", "653", "655"}
 UNIMARC_SUBJECTS = {"600", "601", "602", "604", "605", "606", "607", "608", "610"}
+INTERMARC_SUBJECTS = {"600", "601", "602", "603", "604", "605", "606", "607", "608", "610",
+                      "616", "617", "619", "641", "646", "647"}
 
 
 def control(rec, tag="001"):
@@ -118,7 +120,7 @@ def recs_intermarc(root):
     for r in elements(root, "record"):
         if any(local(c.tag) == "leader" for c in r):
             yield control(r), marc_like(r, "245", "a", {"100", "110"}, [("260", "d"), ("264", "d")],
-                                        {"600", "606", "607", "610"}, join_m=True)
+                                        INTERMARC_SUBJECTS, join_m=True)
 
 
 def recs_unimarc(root):

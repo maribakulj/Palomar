@@ -68,7 +68,7 @@
    states (`subjects/add-subjects`, ADR 0075), which the projection then
    links to the record's own Expression (`subjects/add-subject-links`).
    Every spoke normalises to `:canon/*` first (in `to-wemi`)."
-  {:intermarc    (comp creation/add-creation events/add-events wemi/with-identified-agent wemi/derive-wemi relators/add-relators)
+  {:intermarc    (comp creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators (partial subjects/add-subjects :intermarc))
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
    :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators (partial subjects/add-subjects :unimarc))
    :dc           (comp subjects/add-subject-links project/project (partial subjects/add-subjects :dc))

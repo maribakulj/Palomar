@@ -591,6 +591,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **INTERMARC's subjects are read** (ADR 0078, lot S8), as the BnF's
+  INTERMARC (B) reference documents them: 600 to 608 and 610 (RAMEAU
+  headings), 616 and 617 (map themes and geographic headings), 619
+  (uncontrolled terms, kind by second indicator, `$z` a period when it is
+  a date and the term's source otherwise), 641, 646 and 647 (BnF genre
+  tables). The heading is built as the BnF displays it (`$g` in
+  parentheses, `$s` after a space, a coded date by its label); 690, 691,
+  676, 680 and 621 are not subjects. Each subject is linked to the
+  record's Expression. The re-import audit reads a coded heading part as
+  its label.
 - **Dublin Core reads and writes subjects, with their language** (ADR
   0077, lot S6). A `dc:subject` or `dcterms:subject` is a topic the
   resource is about, its `xml:lang` on the subject's fragment as

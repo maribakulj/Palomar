@@ -164,7 +164,8 @@
    (`diagnostics/loss-aspect`: a role not carried, fields collapsed) says the
    value itself is written: it accounts for no absent value of the field it
    qualifies, only for a qualifier coord's own value (a note kind dropped, a
-   subject's indexing source)."
+   subject's indexing source), and so for a native lifted to such a coord
+   among other fields, by a loss naming that very value."
   [losses rid {:keys [subject predicate value field whole]}]
   (let [own    (into #{predicate} (cov/coord-bases predicate))
         lifted (let [l (get cov/native-targets predicate)] (into (set l) (mapcat cov/coord-bases l)))
@@ -172,7 +173,11 @@
         coord? (or (contains? cov/coord-bases predicate)
                    (let [l (get cov/native-targets predicate)] (and (seq l) (every? cov/coord-bases l))))]
     (some #(when (and (or (= subject (:subject %)) (= rid (:subject %)))
-                      (or coord? (not (written-aspects (dx/loss-aspect %))))
+                      (or coord? (not (written-aspects (dx/loss-aspect %)))
+                          ;; a native lifted to a qualifier coord among
+                          ;; others (an INTERMARC 619 `$z`, a period or the
+                          ;; term's source): a loss of that coord's very value
+                          (and (contains? lifted (dx/loss-source-field %)) (contains? cov/coord-bases (dx/loss-source-field %))))
                       (let [{fs :loss/fields v :loss/value} (:detail %)
                             sf (dx/loss-source-field %)]
                         (or (and (contains? own sf)
@@ -203,9 +208,10 @@
    combined native is written only as a part of the joined value, so for one any
    decoded string containing it counts (`export-coverage/combined-natives`); a
    heading (`subjects/joined-fields`) is written part by part, so it counts
-   when each of its parts is seen."
+   when each of its parts is seen; a part of a heading that is a BnF coded
+   value is written as its label (`subjects/coded-label`)."
   [seen predicate value]
-  (let [v (norm value)]
+  (let [v (norm (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label))]
     (or (contains? seen v)
         (and (contains? subjects/joined-fields predicate)
              (every? #(contains? seen (norm %)) (subjects/heading-parts v)))
