@@ -64,7 +64,7 @@
 
 (defn- marc-relator?
   "True when relator `code` is a MARC21 relator code (three letters), not one
-   of another scheme (`unimarc:340`, ADR 0071)."
+   of another scheme (`unimarc:330`, ADR 0071)."
   [code]
   (boolean (re-matches #"[a-z]{3}" code)))
 
@@ -120,7 +120,7 @@
 
 (defn- unwritten-relators
   "One `:dropped` loss per relator an agent occurrence attests that no `$4`
-   writes: a code of another scheme (`unimarc:340`), or a publisher's (260
+   writes: a code of another scheme (`unimarc:330`), or a publisher's (260
    `$b` has no relator)."
   [record]
   (for [{nm :name role :role rs :relators} (agents/occurrences record)

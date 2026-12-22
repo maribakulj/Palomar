@@ -591,6 +591,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The BnF's function codes are read** (ADR 0073). ADR 0072 read only the
+  author and the translator among UNIMARC and INTERMARC codes: a score's
+  composer or a map's cartographer was a presumed author, its creation a
+  proposal. `resources/palomar/vocab/bnf/function-codes.edn` gives the
+  MARC21 relator of 101 UNIMARC codes (the Library of Congress's conversion
+  table, checked against the BnF's Appendix C) and 37 INTERMARC codes (the
+  BnF's label of the same UNIMARC code, checked against the BnF's own
+  conversion of 2 481 records served in both formats); excluded codes are
+  listed with the reason. On the campaign's BnF corpora, stated authors go
+  from 5 to 444 UNIMARC records and from 1 118 to 1 824 INTERMARC ones;
+  prints, whose main entry is an engraver (`egr`), have no creation instead
+  of a proposed one. `pnt`, no MARC21 code, and `prm`, which RDA does not
+  name a creator of the Work, leave the creator relators.
 - **A composer creates the Work; an unread code makes a presumed author**
   (review of 2026-12-20, found by the E1 campaign, ADR 0072). ADR 0071 made
   an author of `aut` and `cre` alone, so a composer, an artist or a

@@ -1,0 +1,186 @@
+;; The MARC21 relator code of a UNIMARC or INTERMARC function code (`$4`),
+;; for the codes whose equivalence three published lists establish:
+;;
+;; - UNIMARC: the Library of Congress's "UNIMARC to MARC 21 Conversion
+;;   Specifications" (August 2001), table 2, "Relator codes used in
+;;   subfield $4", kept where the BnF's French UNIMARC Appendix C
+;;   ("Annexe C, Codes de fonction", 2011) gives the code the same meaning
+;;   and the MARC21 code is in the current MARC Code List for Relators
+;;   (id.loc.gov/vocabulary/relators).
+;; - INTERMARC: the BnF's "Référentiel du format INTERMARC Bibliographique,
+;;   Fonctions" (July 2015), list "Auteurs": a code whose label is, word for
+;;   word, the label of a UNIMARC code in the BnF's Appendix C takes that
+;;   code's MARC21 equivalent, unless the BnF's own conversion (a record
+;;   served in both formats) gives it another UNIMARC code. 0070 (Auteur du
+;;   texte) and 0680 (Traducteur) are stated as before (ADR 0071); the BnF
+;;   converts them to 070 and 730.
+;;
+;; No code is equated by its label alone with a MARC21 term. A qualified
+;; INTERMARC code (presumed, alleged, of the model, of the reproduced work)
+;; has no MARC21 equivalent and is not here; nor is any code of the lists
+;; "Collaborateurs", "Distributeurs" and "Interprètes". A code not here is
+;; kept in its scheme (`unimarc:350` if it were absent): Palomar does not
+;; read it (ADR 0072, 0073). The comment after each code is the BnF's label.
+{:id :bnf/function-codes
+ :unimarc
+  {
+   "005" "act"  ; Acteur
+   "010" "adp"  ; Adaptateur
+   "020" "ann"  ; Annotateur
+   "030" "arr"  ; Arrangeur
+   "040" "art"  ; Artiste
+   "050" "asg"  ; Détenteur de l’autorisation d’imprimer ou de publier
+   "060" "asn"  ; Nom associé
+   "065" "auc"  ; Commissaire-priseur
+   "070" "aut"  ; Auteur
+   "072" "aqt"  ; Auteur des citations ou des fragments textuels
+   "075" "aft"  ; Auteur de la postface, du colophon, etc.
+   "080" "aui"  ; Préfacier, etc.
+   "100" "ant"  ; Antécédent bibliographique
+   "110" "bnd"  ; Relieur
+   "120" "bdd"  ; Maquettiste de la reliure
+   "130" "bkd"  ; Maquettiste
+   "140" "bjd"  ; Concepteur de la jaquette
+   "150" "bpd"  ; Concepteur de l’ex-libris
+   "160" "bsl"  ; Libraire
+   "170" "cll"  ; Calligraphe
+   "180" "ctg"  ; Cartographe
+   "190" "cns"  ; Censeur
+   "200" "chr"  ; Chorégraphe
+   "210" "cmm"  ; Commentateur
+   "212" "cwt"  ; Auteur du commentaire
+   "220" "com"  ; Compilateur
+   "230" "cmp"  ; Compositeur
+   "245" "ccp"  ; Concepteur
+   "250" "cnd"  ; Chef d’orchestre
+   "255" "csp"  ; Consultant de projet
+   "260" "cph"  ; Détenteur du copyright
+   "270" "crr"  ; Correcteur
+   "273" "cur"  ; Commissaire d’exposition
+   "275" "dnc"  ; Danseur
+   "280" "dte"  ; Dédicataire
+   "290" "dto"  ; Dédicateur
+   "295" "dgg"  ; Organisme de soutenance
+   "300" "drt"  ; Metteur en scène ou réalisateur
+   "305" "dis"  ; Candidat
+   "310" "dst"  ; Distributeur
+   "320" "dnr"  ; Donateur
+   "340" "edt"  ; Éditeur scientifique
+   "350" "egr"  ; Graveur
+   "360" "etr"  ; Aquafortiste
+   "365" "exp"  ; Expert
+   "370" "flm"  ; Monteur
+   "380" "frg"  ; Faussaire
+   "390" "fmo"  ; Ancien possesseur
+   "420" "hnr"  ; Personne honorée
+   "430" "ilu"  ; Enlumineur
+   "440" "ill"  ; Illustrateur
+   "450" "ins"  ; Auteur de l’envoi
+   "460" "ive"  ; Personne interviewée
+   "470" "ivr"  ; Intervieweur
+   "480" "lbt"  ; Librettiste
+   "490" "lse"  ; Détenteur de licence
+   "500" "lso"  ; Concédant de licence
+   "510" "ltg"  ; Lithographe
+   "520" "lyr"  ; Parolier
+   "530" "mte"  ; Graveur sur métal
+   "540" "mon"  ; Moniteur
+   "545" "mus"  ; Musicien
+   "550" "nrt"  ; Narrateur
+   "555" "opn"  ; Opposant
+   "557" "orm"  ; Organisateur de réunion
+   "560" "org"  ; Instigateur
+   "580" "ppm"  ; Fabricant du papier
+   "582" "pta"  ; Demandeur de brevet
+   "584" "inv"  ; Inventeur de brevet
+   "587" "pth"  ; Titulaire de brevet
+   "590" "prf"  ; Interprète
+   "600" "pht"  ; Photographe
+   "610" "prt"  ; Imprimeur
+   "620" "pop"  ; Imprimeur de gravures
+   "630" "pro"  ; Producteur
+   "635" "prg"  ; Programmeur
+   "640" "pfr"  ; Correcteur sur épreuves
+   "650" "pbl"  ; Éditeur commercial
+   "651" "pbd"  ; Directeur de publication
+   "660" "rcp"  ; Destinataire de lettres
+   "670" "rce"  ; Ingénieur du son
+   "673" "rth"  ; Responsable de l’équipe de recherche
+   "675" "rev"  ; Responsable du compte-rendu critique
+   "677" "rtm"  ; Membre de l’équipe de recherche
+   "680" "rbr"  ; Rubricateur
+   "690" "sce"  ; Scénariste
+   "695" "sad"  ; Conseiller scientifique
+   "700" "scr"  ; Copiste
+   "705" "scl"  ; Sculpteur
+   "710" "sec"  ; Secrétaire
+   "720" "sgn"  ; Signataire
+   "721" "sng"  ; Chanteur
+   "723" "spn"  ; Parraineur
+   "725" "stn"  ; Organisme de normalisation
+   "727" "ths"  ; Directeur de thèse
+   "730" "trl"  ; Traducteur
+   "740" "tyd"  ; Concepteur de caractères
+   "750" "tyg"  ; Typographe
+   "755" "voc"  ; Exécutant vocal 4
+   "760" "wde"  ; Graveur sur bois
+   "770" "wam"  ; Auteur du matériel d’accompagnement
+  }
+ :intermarc
+  {
+   "0010" "adp"  ; Adaptateur
+   "0050" "arr"  ; Arrangeur
+   "0070" "aut"  ; Auteur du texte
+   "0120" "cwt"  ; Auteur du commentaire
+   "0130" "wam"  ; Auteur du matériel d'accompagnement
+   "0140" "cll"  ; Calligraphe
+   "0150" "ctg"  ; Cartographe
+   "0160" "chr"  ; Chorégraphe
+   "0200" "cur"  ; Commissaire d'exposition
+   "0210" "com"  ; Compilateur
+   "0220" "cmp"  ; Compositeur
+   "0230" "ccp"  ; Concepteur
+   "0250" "sad"  ; Conseiller scientifique
+   "0270" "scr"  ; Copiste
+   "0280" "crr"  ; Correcteur
+   "0290" "dte"  ; Dédicataire
+   "0300" "dto"  ; Dédicateur
+   "0320" "rcp"  ; Destinataire de lettres
+   "0330" "pbd"  ; Directeur de publication
+   "0360" "edt"  ; Éditeur scientifique
+   "0365" "exp"  ; Expert
+   "0410" "egr"  ; Graveur
+   "0440" "ill"  ; Illustrateur
+   "0470" "lbt"  ; Librettiste
+   "0480" "ltg"  ; Lithographe
+   "0510" "lyr"  ; Parolier
+   "0530" "pht"  ; Photographe
+   "0600" "prg"  ; Programmeur
+   "0630" "sce"  ; Scénariste
+   "0640" "scl"  ; Sculpteur
+   "0680" "trl"  ; Traducteur
+   "0710" "ilu"  ; Enlumineur
+   "0820" "rbr"  ; Rubricateur
+   "0840" "sec"  ; Secrétaire
+   "4010" "fmo"  ; Ancien possesseur
+   "4040" "dnr"  ; Donateur
+   "4140" "bnd"  ; Relieur
+  }
+ ;; Codes a reader might expect above, and why they are not there.
+ :excluded
+ {:unimarc
+  {
+   "090" "LoC gives aus (screenwriter); the code now means author of dialogue (Dialoguiste)"
+   "205" "MARC21 code clb no longer in the relator list"
+   "240" "obsolete in UNIMARC"
+   "330" "LoC gives dub (dubious author); the BnF's label is presumed author (Auteur présumé), which Palomar reads as a presumed author"
+   "400" "obsolete in UNIMARC"
+   "410" "MARC21 code grt no longer in the relator list"
+   "570" "LoC gives oth (other); the BnF converts to it INTERMARC 9990 (Fonction indéterminée) and 0990 (Auteur ou responsable intellectuel), which oth does not mean"
+   "595" "LoC gives res (researcher); the BnF's label is research director (Directeur de la recherche)"}
+  :intermarc
+  {
+   "0040" "the BnF converts it to UNIMARC 212, not 020 (Annotateur)"
+   "0340" "its UNIMARC code, 090, is excluded"
+   "0650" "the BnF converts it to UNIMARC 450, not 720 (Signataire)"
+   "4020" "the BnF converts it to UNIMARC 650, not 450 (Auteur de l'envoi)"}}}

@@ -105,7 +105,9 @@
    that curation renumbers none). It depends on no other record nor on the
    order records are read in; an inserted field shifts the indices of the
    later fields of its tag, as an edited source would."
-  (:require [clojure.string :as str]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
             [palomar.agent-dates :as dates]
             [palomar.agent-equivalence :as eq]
             [palomar.agent-events :as ae]
@@ -739,12 +741,15 @@
           (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
 
 (def relator-equivalents
-  "The MARC21 relator code of a UNIMARC or INTERMARC relator code, for the
-   codes whose equivalence Palomar states: the author and the translator.
-   Any other code of those formats is kept in its own scheme
-   (`attested-relators`)."
-  {:unimarc   {"070" "aut" "730" "trl"}
-   :intermarc {"0070" "aut" "0680" "trl"}})
+  "The MARC21 relator code of a UNIMARC or INTERMARC function code, for the
+   codes whose equivalence the published lists establish
+   (`palomar/vocab/bnf/function-codes.edn`, ADR 0073): UNIMARC by the
+   Library of Congress's conversion table, checked against the BnF's
+   UNIMARC Appendix C; INTERMARC by the BnF's label of the same UNIMARC
+   code, checked against the BnF's own conversion. Any other code of those
+   formats is kept in its own scheme (`attested-relators`)."
+  (select-keys (edn/read-string (slurp (io/resource "palomar/vocab/bnf/function-codes.edn")))
+               [:unimarc :intermarc]))
 
 (defn- relator-code
   "A relator code as attested, trimmed and lowercased; an id.loc.gov relator
@@ -757,7 +762,7 @@
    repeats: a MARC21 occurrence's `$4` codes, then the codes of its `$e`
    terms that `marc-relator-terms` holds; a UNIMARC or INTERMARC
    occurrence's `$4` codes, as their MARC21 code where `relator-equivalents`
-   gives one, else as `\"<format>:<code>\"` (`\"unimarc:340\"`), a code of
+   gives one, else as `\"<format>:<code>\"` (`\"unimarc:330\"`), a code of
    that scheme. Empty for any other format: its roles are not MARC
    relators."
   [m]

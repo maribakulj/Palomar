@@ -41,7 +41,7 @@
    `:canon/relator` (added 2026-12-20, ADR 0071) qualifies a `:canon/agent`
    occurrence with what the source says the agent did: a relator code, one
    coord per code, MARC21's (`aut`, `trl`, `edt`) or, with no equivalent,
-   one of its own scheme (`unimarc:340`). It is kept apart from
+   one of its own scheme (`unimarc:330`). It is kept apart from
    `:canon/role`, which says where the record puts the agent (a 100 is
    `:creator` whatever its `$4`), and from the creation the relator is
    interpreted as (`palomar.plugins.relators`).

@@ -3,10 +3,13 @@
    (`$4` relator codes, MARC21 `$e` terms) is kept on the canonical floor as
    `:canon/relator`, whatever the creation interpretation makes of it (review
    of 2026-12-20, ADR 0071)."
-  (:require [clojure.string :as str]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
             [palomar.fidelity :as fidelity]
+            [palomar.mentions :as mentions]
             [palomar.model :as model]))
 
 (defn- marcxml [& fields]
@@ -109,3 +112,28 @@
           out (:output (convert/export-records :marc21 [(pivot :unimarc src)] {}))]
       (is (not (str/includes? out "contributor")))
       (is (= :faithful v)))))
+
+;; --- the BnF's function codes (ADR 0073) -------------------------------------
+
+(defn- read-as [fmt & codes]
+  (mentions/attested-relators {:source {:format fmt} :relators (vec codes)}))
+
+(deftest bnf-function-codes-are-read-through-the-published-lists
+  (testing "UNIMARC, by the Library of Congress's conversion table"
+    (is (= ["aut" "cmp" "egr" "ill" "art" "trl" "pbl"] (read-as :unimarc "070" "230" "350" "440" "040" "730" "650"))))
+  (testing "INTERMARC, by the BnF's label of the same UNIMARC code"
+    (is (= ["aut" "cmp" "egr" "ctg" "ill" "lbt" "trl"] (read-as :intermarc "0070" "0220" "0410" "0150" "0440" "0470" "0680"))))
+  (testing "a code whose equivalence the lists do not establish stays in its scheme"
+    ;; 090: the LoC's aus is not the code's present meaning; 330: presumed
+    ;; author; 0040: the BnF converts it to 212, not to the 020 of its label
+    (is (= ["unimarc:090" "unimarc:330" "unimarc:570"] (read-as :unimarc "090" "330" "570")))
+    (is (= ["intermarc:0040" "intermarc:0071" "intermarc:0312" "intermarc:0BE0" "intermarc:9990"]
+           (read-as :intermarc "0040" "0071" "0312" "0BE0" "9990"))))
+  (testing "the table is well formed: a code of its format's shape, a MARC21 code, no excluded code"
+    (let [t (edn/read-string (slurp (io/resource "palomar/vocab/bnf/function-codes.edn")))]
+      (doseq [[fmt shape] [[:unimarc #"\d{3}"] [:intermarc #"[0-9][0-9A-Z]{3}"]]]
+        (is (seq (get t fmt)))
+        (is (every? #(re-matches shape %) (keys (get t fmt))) (str fmt))
+        (is (every? #(re-matches #"[a-z]{3}" %) (vals (get t fmt))) (str fmt))
+        (is (not-any? (set (keys (get-in t [:excluded fmt]))) (keys (get t fmt))) (str fmt)))
+      (is (not-any? #{"clb" "grt"} (vals (:unimarc t))) "codes no longer in the MARC21 relator list"))))

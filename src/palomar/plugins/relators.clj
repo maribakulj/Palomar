@@ -15,7 +15,7 @@
      frag —:canon/relator→ \"edt\"
 
    The code is MARC21's (`aut`, `trl`, `edt`); a UNIMARC or INTERMARC code
-   with no equivalent Palomar states stays in its scheme (`unimarc:340`).
+   with no equivalent Palomar states stays in its scheme (`unimarc:330`).
    What the relator means for the creation of a Work or an Expression is the
    creation step's interpretation (`palomar.plugins.creation`); the relator
    itself is kept whatever that interpretation makes of it."

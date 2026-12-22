@@ -43,20 +43,21 @@
 
 (def author-relators
   "The MARC21 relator codes that say an agent created the Work
-   (`:canon/relator`, ADR 0071 and 0072): the author and the creator, and
-   the other creators RDA names with a MARC21 code (the architect, the
-   artist, the screenwriter, the choreographer, the composer, the compiler,
-   the cartographer, the designer, the filmmaker, the interviewee and the
-   interviewer, the librettist, the lyricist, the photographer, the painter,
-   the programmer, the printmaker, the sculptor). A contributor to an
-   Expression (an editor, an illustrator, a translator, an engraver) is not
-   one. The UNIMARC and INTERMARC author codes are read as `aut`."
+   (`:canon/relator`, ADR 0071, 0072 and 0073): the author and the creator,
+   and creators of the Work in RDA's element set that have a MARC21 code
+   (the architect, the artist, the screenwriter, the choreographer, the
+   composer, the compiler, the cartographer, the designer, the filmmaker,
+   the interviewee and the interviewer, the librettist, the lyricist, the
+   photographer, the programmer, the sculptor). A contributor to an
+   Expression or a Manifestation (an editor, an illustrator, a translator,
+   an engraver, a printmaker) is not one. A UNIMARC or INTERMARC code is
+   read through its MARC21 equivalent (`mentions/relator-equivalents`)."
   #{"aut" "cre" "arc" "art" "aus" "chr" "cmp" "com" "ctg" "dsr" "fmk" "ive" "ivr"
-    "lbt" "lyr" "pht" "pnt" "prg" "prm" "scl"})
+    "lbt" "lyr" "pht" "prg" "scl"})
 
 (defn- marc21-code?
   "Whether relator `code` is a MARC21 code, which Palomar can read: not one
-   kept in another scheme (`unimarc:350`, `intermarc:0220`)."
+   kept in another scheme (`unimarc:330`, `intermarc:0071`)."
   [code]
   (boolean (re-matches #"[a-z]{3}" (str code))))
 
@@ -76,7 +77,7 @@
   "Whether an occurrence of responsibility `role` attesting `relators` is a
    presumed author (ADR 0072): the record names it its creator (a main
    entry) and every relator it attests is a code of another scheme, which
-   Palomar keeps but does not read (`unimarc:350`). Its creation is
+   Palomar keeps but does not read (`unimarc:330`). Its creation is
    proposed, not stated."
   [role relators]
   (and (= :creator role) (seq relators) (not-any? marc21-code? relators)))

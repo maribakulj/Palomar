@@ -18,7 +18,7 @@
    attesting any other MARC21 relator (an editor, an illustrator) carries
    out no creation, its relator staying on the floor
    (`palomar.plugins.relators`). A creator's occurrence attesting only codes
-   of another scheme, which Palomar keeps but does not read (`unimarc:350`),
+   of another scheme, which Palomar keeps but does not read (`unimarc:330`),
    is a presumed author: it carries out the authors' creation, proposed
    (`agents/presumed-author?`). A translated text is
    its translator's Expression: its authors created the Work. An agent is

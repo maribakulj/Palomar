@@ -157,27 +157,52 @@
       (is (= #{[:F28_Expression_Creation "Dupont, Jean" :asserted]}
              (creations (pivot (marcxml (field "100" "a" "Dupont, Jean" "4" code))))))))
   (testing "an illustrator in a main entry contributed to the Expression: no creation"
-    (is (= #{} (creations (pivot (marcxml (field "100" "a" "Dupont, Jean" "4" "ill"))))))))
+    (is (= #{} (creations (pivot (marcxml (field "100" "a" "Dupont, Jean" "4" "ill")))))))
+  (testing "nor does an engraver or a printmaker, who make a printing surface (RDA names neither a creator of the Work)"
+    (doseq [code ["egr" "prm"]]
+      (is (= #{} (creations (pivot (marcxml (field "100" "a" "Dupont, Jean" "4" code))))) code))))
 
-(def ^:private unimarc-engraved
-  "A UNIMARC print: an engraver in the 700 main entry, `$4 350`, a code
-   whose MARC21 equivalent Palomar does not state."
+(defn- bnf-record
+  "A BnF record in `fmt` (\"UNIMARC\" or \"INTERMARC\"), as the SRU serves
+   it, with `fields` (`mxc-field`)."
+  [fmt & fields]
   (str "<srw:searchRetrieveResponse xmlns:srw=\"http://www.loc.gov/zing/srw/\"><srw:records><srw:record><srw:recordData>"
-       "<mxc:record xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\" format=\"UNIMARC\" id=\"ark:/12148/cbu2\" type=\"Bibliographic\">"
+       "<mxc:record xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\" format=\"" fmt "\" id=\"ark:/12148/cbu2\" type=\"Bibliographic\">"
        "<mxc:leader>     ckm  22        450 </mxc:leader>"
        "<mxc:controlfield tag=\"001\">FRBNFu2</mxc:controlfield>"
-       "<mxc:datafield tag=\"200\" ind1=\"1\" ind2=\" \"><mxc:subfield code=\"a\">La Crieuse de balets</mxc:subfield></mxc:datafield>"
-       "<mxc:datafield tag=\"700\" ind1=\" \" ind2=\"|\"><mxc:subfield code=\"a\">Bonnart</mxc:subfield><mxc:subfield code=\"b\">Jean-Baptiste</mxc:subfield><mxc:subfield code=\"4\">350</mxc:subfield></mxc:datafield>"
+       (apply str fields)
        "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
+
+(defn- mxc-field [tag & subfields]
+  (str "<mxc:datafield tag=\"" tag "\" ind1=\" \" ind2=\"|\">"
+       (apply str (for [[c v] (partition 2 subfields)] (str "<mxc:subfield code=\"" c "\">" v "</mxc:subfield>")))
+       "</mxc:datafield>"))
+
+(defn- unimarc-main-entry
+  "A UNIMARC record: one person in the 700 main entry, with function `code`."
+  [code]
+  (bnf-record "UNIMARC"
+              (mxc-field "200" "a" "La Crieuse de balets")
+              (mxc-field "700" "a" "Bonnart" "b" "Jean-Baptiste" "4" code)))
+
+(defn- intermarc-main-entry
+  "An INTERMARC record: one person in the 100 main entry, with function `code`."
+  [code]
+  (bnf-record "INTERMARC"
+              (mxc-field "100" "a" "Bonnart" "m" "Jean-Baptiste" "4" code)
+              (mxc-field "245" "a" "La Crieuse de balets")))
+
+(defn- bnf-pivot [from src] (first (:records (convert/to-wemi from {} src))))
 
 (deftest a-main-entry-in-another-scheme-is-a-presumed-author
   ;; campaign E1 (review of 2026-12-20): a BnF main entry whose code Palomar
   ;; does not read created nothing (UNIMARC creators in role in N-Triples:
-  ;; 98.7 % on 2026-12-17, 0.3 % after C2)
-  (let [r  (first (:records (convert/to-wemi :unimarc {} unimarc-engraved)))
+  ;; 98.7 % on 2026-12-17, 0.3 % after C2). 330, "Auteur présumé", is a
+  ;; code the function-code table leaves unread (ADR 0073)
+  (let [r  (bnf-pivot :unimarc (unimarc-main-entry "330"))
         nm (some #(when (= :canon/agent (:predicate %)) (when (string? (:value %)) (:value %))) (:assertions r))]
     (testing "its relator stays in its scheme"
-      (is (some #(and (= :canon/relator (:predicate %)) (= "unimarc:350" (:value %))) (:assertions r))))
+      (is (some #(and (= :canon/relator (:predicate %)) (= "unimarc:330" (:value %))) (:assertions r))))
     (testing "it carries out the authors' creation, proposed"
       (is (= #{[:F28_Expression_Creation "Bonnart, Jean-Baptiste" :proposed]} (creations r))))
     (testing "the published RDF states no creation; the proposals hold it, and the audit admits it"
@@ -194,3 +219,30 @@
                       (str/includes? (str (:message %)) "presumed author"))
                 (:loss (convert/export-records :linked-art [r] {}))))
       (is (some? nm)))))
+
+;; --- the BnF's function codes, read through the published lists (ADR 0073) ---
+
+(deftest a-bnf-function-code-is-read-as-its-marc21-relator
+  ;; ADR 0072 left every BnF code but the author's and the translator's
+  ;; unread: a score's composer and a map's cartographer were presumed
+  ;; authors, their creation a proposal
+  (testing "a UNIMARC composer (230) and an INTERMARC composer (0220) or cartographer (0150) create, stated"
+    (is (= #{[:F28_Expression_Creation "Bonnart, Jean-Baptiste" :asserted]}
+           (creations (bnf-pivot :unimarc (unimarc-main-entry "230")))))
+    (doseq [code ["0220" "0150"]]
+      (is (= #{[:F28_Expression_Creation "Bonnart, Jean-Baptiste" :asserted]}
+             (creations (bnf-pivot :intermarc (intermarc-main-entry code)))) code)))
+  (testing "an engraver (UNIMARC 350, INTERMARC 0410) is read as one, egr, and creates nothing"
+    (doseq [[from src] [[:unimarc (unimarc-main-entry "350")] [:intermarc (intermarc-main-entry "0410")]]]
+      (let [r (bnf-pivot from src)]
+        (is (some #(and (= :canon/relator (:predicate %)) (= "egr" (:value %))) (:assertions r)) (str from))
+        (is (= #{} (creations r)) (str from))
+        (is (= :faithful (fidelity/verdict (audit :ntriples r))) (str from)))))
+  (testing "a code the BnF qualifies as presumed (0071, Auteur présumé du texte) stays unread: a presumed author"
+    (let [r (bnf-pivot :intermarc (intermarc-main-entry "0071"))]
+      (is (some #(and (= :canon/relator (:predicate %)) (= "intermarc:0071" (:value %))) (:assertions r)))
+      (is (= #{[:F28_Expression_Creation "Bonnart, Jean-Baptiste" :proposed]} (creations r)))))
+  (testing "MARC21 writes the engraver's relator it now reads"
+    (let [out (convert/export-records :marc21 [(bnf-pivot :unimarc (unimarc-main-entry "350"))] {})]
+      (is (str/includes? (:output out) "<subfield code=\"4\">egr</subfield>"))
+      (is (not-any? #(str/includes? (str (:message %)) "not a MARC21 relator code") (:loss out))))))
