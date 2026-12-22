@@ -175,6 +175,7 @@ Le résolveur `data.culture.fr/thesaurus`, qui porte les URI ARK de Joconde, ré
 
 ## 11. Points non vérifiés
 
+- Nombre de collections de Mandragore : les annexes A et C en comptent 149 et 162. Le fichier des concepts, retéléchargé, n'en contient aucune ; l'écart n'est pas expliqué.
 - Licence de `th285` (deux mentions contradictoires) et de `th1156` (aucune) ; licence des fichiers de la Library of Congress.
 - Taille actuelle de l'AAT, de l'IA, de RAMEAU et de LCSH.
 - Texte et chiffres de Markey 1984 ; texte de Markey 1988 et de Beaudoin 2006 (accès refusé).

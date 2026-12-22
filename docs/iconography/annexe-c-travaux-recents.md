@@ -173,6 +173,7 @@ Trois conditions en découlent : ne jamais déduire une équivalence d'un lien n
 
 ## 8. Non vérifié
 
+- Nombre de collections de Mandragore : les annexes A et C en comptent 149 et 162. Le fichier des concepts, retéléchargé, n'en contient aucune ; l'écart n'est pas expliqué.
 - Licence des concordances d'Iconclass et du code sur GitHub.
 - Registre de concordances coli-conc et fiche BARTOC d'Iconclass : serveurs inaccessibles. Une concordance GND-Iconclass a pu y échapper.
 - 211 des 592 identifiants Biblissima de la concordance d'Iconclass sont absents de l'export de 2023, sans cause établie.
