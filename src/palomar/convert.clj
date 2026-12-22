@@ -65,14 +65,15 @@
    and the creation of what each record carries (`creation/add-creation`,
    ADR 0069), after keeping the relators each agent occurrence attests
    (`relators/add-relators`, ADR 0071) and lifting the subjects the record
-   states (`subjects/add-subjects`, ADR 0075).
+   states (`subjects/add-subjects`, ADR 0075), which the projection then
+   links to the record's own Expression (`subjects/add-subject-links`).
    Every spoke normalises to `:canon/*` first (in `to-wemi`)."
   {:intermarc    (comp creation/add-creation events/add-events wemi/with-identified-agent wemi/derive-wemi relators/add-relators)
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
-   :unimarc      (comp creation/add-creation events/add-events project/project relators/add-relators (partial subjects/add-subjects :unimarc))
+   :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators (partial subjects/add-subjects :unimarc))
    :dc           project/project
-   :marc21       (comp creation/add-creation events/add-events project/project relators/add-relators (partial subjects/add-subjects :marc21))
-   :mods         (comp project/project (partial subjects/add-subjects :mods))
+   :marc21       (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators (partial subjects/add-subjects :marc21))
+   :mods         (comp subjects/add-subject-links project/project (partial subjects/add-subjects :mods))
    :iiif         project/project
    :ead          ead/project
    :eac-cpf      eac/project

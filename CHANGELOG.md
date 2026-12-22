@@ -591,6 +591,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The RDF view and Linked Art say what a text is about** (ADR 0076, lot
+  S6). A subject of a MARC21, UNIMARC or MODS record is linked to the
+  record's own Expression by `P129_is_about`, or by `P2_has_type` for a
+  form, as a node labelled with its heading (its authority IRI's, else the
+  record's own); Linked Art writes it in the text's `about`, a form in its
+  `classified_as`. What neither says (scheme, source, subdivisions, some
+  kinds) is reported per subject. Dublin Core waits for a decision.
 - **MODS reads subjects; MARC21 and MODS write them, and the audit checks
   them** (ADR 0075, lots S3–S5). A MODS `subject` or `genre` reaches
   `:canon/subject`. MARC21 writes each subject in the 6XX of its kind, with

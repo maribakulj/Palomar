@@ -3,11 +3,14 @@
    heading on `:canon/subject`, qualified by kind, relation, scheme, authority
    id, ordered subdivisions and indexing source, read from the MARC21 and
    UNIMARC subject fields."
-  (:require [clojure.string :as str]
+  (:require [clojure.data.json :as json]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
             [palomar.fidelity :as fidelity]
             [palomar.mentions :as mentions]
+            [palomar.plugins.agents :as agents]
+            [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.model :as model]))
 
 (defn- marcxml [& fields]
@@ -249,3 +252,82 @@
   ;; a period subdivision written as a place
   (with-redefs [convert/exporters (tampered :marc21 #(str/replace % "<subfield code=\"y\">1789-1799.</subfield>" "<subfield code=\"z\">1789-1799.</subfield>"))]
     (is (= :flagged (audit-of :marc21 marc21-subjects)))))
+
+;; --- the RDF view (S6) --------------------------------------------------------
+
+(def ^:private crm "http://www.cidoc-crm.org/cidoc-crm/")
+
+(defn- triples-of [r]
+  (set (map (fn [[s p o]] [(or (:iri s) s) (or (:iri p) p) (or (:iri o) (:lit o))]) (nt/parse (:output (export :ntriples r))))))
+
+(deftest a-subject-is-what-the-record-s-expression-is-about
+  (let [r   (pivot :marc21 marc21-subjects)
+        ts  (triples-of r)
+        sh  "http://id.loc.gov/authorities/subjects/sh85051403"
+        about (fn [o] (some (fn [[_ p x]] (and (= (str crm "P129_is_about") p) (= o x))) ts))
+        ;; a node's string hangs on the appellation it is identified by (ADR 0022)
+        node  (fn [label] (let [a (some (fn [[s p o]] (when (and (= (str crm "P190_has_symbolic_content") p) (= label o)) s)) ts)]
+                            (some (fn [[s p o]] (when (and (= (str crm "P1_is_identified_by") p) (= a o)) s)) ts)))]
+    (testing "a subject with an authority IRI is that IRI's node, labelled with its heading"
+      (is (about sh))
+      (is (= sh (node "France -- History -- 1789-1799.")))
+      (is (contains? ts [sh "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" (str crm "E55_Type")])))
+    (testing "one without is a node of the record, labelled with its heading"
+      (let [n (node "Paris (France)")]
+        (is (some? n))
+        (is (about n))
+        (is (contains? ts [n "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" (str crm "E53_Place")]))))
+    (testing "a form is the expression's type (P2)"
+      (let [n (node "Detective and mystery fiction.")]
+        (is (some (fn [[_ p o]] (and (= (str crm "P2_has_type") p) (= n o))) ts))))
+    (testing "the subject is about the expression, the one the manifestation embodies"
+      (let [expr (some (fn [[s p o]] (when (and (= (str crm "P129_is_about") p) (= sh o)) s)) ts)]
+        (is (some (fn [[_ p o]] (and (str/ends-with? p "R4_embodies") (= expr o))) ts))))))
+
+(deftest a-subject-in-rdf-is-no-agent
+  ;; decision 8: a person named as a subject, even with an authority IRI,
+  ;; is no identified agent and no Person node
+  (let [r (pivot :marc21 (marcxml (field "600" "1" "0" "a" "Hugo, Victor" "0" "http://id.loc.gov/authorities/names/n79091479")))]
+    (is (empty? (agents/identified r)))
+    (is (not (contains? (triples-of r) ["http://id.loc.gov/authorities/names/n79091479" "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" (str crm "E21_Person")])))))
+
+(deftest the-rdf-view-reports-what-it-does-not-say-of-a-subject
+  (let [r    (pivot :marc21 marc21-subjects)
+        loss (:loss (export :ntriples r))
+        lost (set (keep #(when (str/starts-with? (str (get-in % [:detail :loss/source-field])) ":canon/subject")
+                           [(get-in % [:detail :loss/source-field]) (get-in % [:detail :loss/value])])
+                        loss))]
+    (is (contains? lost [:canon/subject-scheme "lcsh"]))
+    (is (contains? lost [:canon/subject-subdivision "History"]))
+    (is (contains? lost [:canon/subject-id "(DE-588)118554727"]) "an id that is no IRI names no node")
+    (is (contains? lost [:canon/subject-kind "Hugo, Victor, 1802-1885 -- Correspondence."]) "a person is no class of the view")
+    (is (not (contains? lost [:canon/subject-id "http://id.loc.gov/authorities/subjects/sh85051403"])))
+    (is (not-any? #(= :canon/subject (get-in % [:detail :loss/source-field])) loss))
+    (testing "and the audit finds the view faithful"
+      (is (= :faithful (audit-of :ntriples marc21-subjects))))))
+
+;; --- Linked Art (S6) ----------------------------------------------------------
+
+(deftest linked-art-says-what-the-text-is-about-and-its-genre
+  (let [r    (pivot :marc21 marc21-subjects)
+        {out :output loss :loss} (export :linked-art r)
+        doc  (some #(when (= "LinguisticObject" (get % "type")) %) (map json/read-str (str/split-lines out)))
+        abt  (into {} (map (juxt #(get % "_label") identity)) (get doc "about"))
+        cls  (into {} (map (juxt #(get % "_label") identity)) (get doc "classified_as"))]
+    (testing "a subject the text is about is a reference of its kind, its IRI's or the record's node"
+      (is (= {"id" "http://id.loc.gov/authorities/subjects/sh85051403" "type" "Type" "_label" "France -- History -- 1789-1799."}
+             (abt "France -- History -- 1789-1799.")))
+      (is (= "Place" (get-in abt ["Paris (France)" "type"])))
+      (is (= "Person" (get-in abt ["Hugo, Victor, 1802-1885 -- Correspondence." "type"])))
+      (is (= "Group" (get-in abt ["Bourbon, House of." "type"])))
+      (is (every? #(get % "id") (vals abt))))
+    (testing "a form classifies the text as a genre"
+      (is (= [{"id" "http://vocab.getty.edu/aat/300435443" "type" "Type" "_label" "Genre"}]
+             (get-in cls ["Detective and mystery fiction." "classified_as"]))))
+    (testing "what a reference does not say is reported"
+      (let [lost (set (keep #(when (str/starts-with? (str (get-in % [:detail :loss/source-field])) ":canon/subject")
+                               [(get-in % [:detail :loss/source-field]) (get-in % [:detail :loss/value])])
+                            loss))]
+        (is (contains? lost [:canon/subject-scheme "lcsh"]))
+        (is (contains? lost [:canon/subject-kind "Bourbon, House of."]) "a Group is a family, a body or a meeting")
+        (is (not-any? #(#{:canon/subject :crm/P129_is_about :crm/P2_has_type} (get-in % [:detail :loss/source-field])) loss))))))

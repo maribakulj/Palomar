@@ -24,6 +24,8 @@
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
+            [palomar.plugins.lrmoo.ntriples :as nt]
+            [palomar.plugins.lrmoo.view :as view]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]))
 
@@ -221,9 +223,9 @@
 ;; --- reading the floor -------------------------------------------------------
 
 (defn occurrences
-  "The subjects on `record`'s floor, in order: `{:heading :kind :relation
-   :scheme :id :source :subdivisions}`, its subdivisions `{:order :kind
-   :text}` sorted by order."
+  "The subjects on `record`'s floor, in order: `{:fragment :heading :kind
+   :relation :scheme :id :source :subdivisions}`, its subdivisions `{:order
+   :kind :text}` sorted by order."
   [record]
   (let [live  (remove model/out-of-force? (:assertions record))
         by-s  (group-by :subject live)
@@ -233,7 +235,8 @@
           :let [fid (get-in a [:value :value/target])
                 h   (coord fid :canon/subject)]
           :when (string? h)]
-      {:heading      h
+      {:fragment     fid
+       :heading      h
        :kind         (coord fid :canon/subject-kind)
        :relation     (coord fid :canon/subject-relation)
        :scheme       (coord fid :canon/subject-scheme)
@@ -292,3 +295,87 @@
    subject field's scheme (`$2`), id and source. A later one (a UNIMARC
    subdivision's own `$3`) is on no canonical field."
   (into #{} (keep (fn [[p ts]] (when-not (contains? ts :canon/subject) p))) native-targets))
+
+;; --- the WEMI view: what the Expression is about -----------------------------
+
+(def node-classes
+  "Subject kind -> the CRM class of its node in the WEMI view. A person, a
+   family, a body, a meeting or a work named as a subject is an
+   `E1_CRM_Entity`: typed as an agent it would read as an identified agent
+   of the record, which a subject is not (ADR 0075, decision 8); its kind is
+   not said. A form is always an `E55_Type` (`P2_has_type`)."
+  {:topic :crm/E55_Type :genre :crm/E55_Type :place :crm/E53_Place
+   :period :crm/E4_Period :event :crm/E5_Event})
+
+(defn- own-expression
+  "`[expression status]`: the Expression the record's one Manifestation
+   embodies, and how sure that link is (ADR 0070); nil when there is not
+   exactly one of each."
+  [record]
+  (let [manifs (set (map :id (view/manifestations record)))
+        r4     (filter #(and (= :lrmoo/R4_embodies (:predicate %)) (contains? manifs (:subject %))
+                             (model/reference-value? (:value %)) (not (model/out-of-force? %)))
+                       (:assertions record))
+        exprs  (distinct (map #(get-in % [:value :value/target]) r4))]
+    (when (and (= 1 (count manifs)) (= 1 (count exprs)))
+      [(first exprs) (if (every? #(= :asserted (:status %)) r4) :asserted :proposed)])))
+
+(defn iri-id
+  "Subject `s`'s id when it is an IRI, the node it names."
+  [{:keys [id]}]
+  (when (and (string? id) (re-matches #"(?i)https?://\S+" id) (nil? (nt/iri-problem id))) id))
+
+(defn- link-runner
+  [record]
+  (if-let [[expr status] (own-expression record)]
+    (let [rid (:id record)]
+      (vec
+       (apply concat
+              (for [{:keys [fragment heading kind relation] :as s} (occurrences record)
+                    :let [form?  (= :form relation)
+                          class  (if form? :crm/E55_Type (get node-classes kind :crm/E1_CRM_Entity))
+                          iri    (iri-id s)
+                          key    (or iri [(str rid) heading (str (some-> kind name))])
+                          node   (model/mint-entity-id class key)
+                          prov   (model/provenance {:pass :infer :rule :rule.subjects/link :derivation [rid]
+                                                    :evidence [{:fragment fragment}]})]]
+                [{:kind :entity :value (model/entity (cond-> {:id node :kind class :key key :provenance prov} iri (assoc :iri iri)))}
+                 {:kind :assertion :value (model/assertion {:subject node :predicate :crm/P190_has_symbolic_content :value heading
+                                                            :status :asserted :provenance prov})}
+                 {:kind :assertion :value (model/assertion {:subject expr :predicate (if form? :crm/P2_has_type :crm/P129_is_about)
+                                                            :value (model/reference node) :status status :provenance prov})}]))))
+    []))
+
+(def ^:private link-rule
+  (rules/compiled-rule {:id :rule.subjects/link :phase :infer :runner link-runner}))
+
+(defn add-subject-links
+  "`record`, projected to WEMI, with what its own Expression is about
+   (`P129_is_about`) or has as its form (`P2_has_type`): one node per
+   subject, its authority IRI's or the record's own, labelled with its
+   heading (ADR 0075, decisions 3 and 4)."
+  [record]
+  (:record (runtime/run-phase record [link-rule] :infer)))
+
+(defn linked-fragments
+  "The subject fragments of `record` the WEMI view links (`add-subject-links`)."
+  [record]
+  (into #{} (comp (filter #(and (#{:crm/P129_is_about :crm/P2_has_type} (:predicate %))
+                                (= :rule.subjects/link (get-in % [:provenance :rule]))
+                                (not (model/out-of-force? %))))
+                  (mapcat model/evidence-of)
+                  (keep :fragment))
+        (:assertions record)))
+
+(defn rdf-read-back
+  "Subject `s` as the WEMI view says it: its heading, its relation, its kind
+   when its node's class tells it (an `E55_Type` is a genre under `P2`, a
+   topic under `P129`), its id when it is an IRI; no scheme, source or
+   subdivision."
+  [{:keys [kind relation] :as s}]
+  (let [class (if (= :form relation) :crm/E55_Type (get node-classes kind))]
+    (assoc s
+           :kind (cond (nil? class) nil
+                       (= :crm/E55_Type class) (if (= :form relation) :genre :topic)
+                       :else kind)
+           :id (iri-id s) :scheme nil :source nil :subdivisions [])))

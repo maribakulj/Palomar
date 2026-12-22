@@ -946,6 +946,13 @@
                                               (mapcat #(get on (view-iri (:id %)))))
                                     (:entities record)))
           titles  (when on (on-kind #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation}))
+           ;; a subject's heading is written on the node the view links to
+           ;; the Expression, and its IRI id is that node (ADR 0075)
+          subj-node (into {} (for [a (:assertions record)
+                                   :when (and (= :crm/P190_has_symbolic_content (:predicate a))
+                                              (= :rule.subjects/link (get-in a [:provenance :rule])))
+                                   ev (model/evidence-of a) :when (:fragment ev)]
+                               [(:fragment ev) (:subject a)]))
           dates   (when on (on-kind #{:crm/E52_Time-Span}))
           here?   (fn [{:keys [subject predicate value] :as a}]
                     (if-let [alts (seq (forms view-iri langs a))]
@@ -953,7 +960,12 @@
                       (or (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))
                           (and (= :canon/agent predicate) (string? value) (heads? makers (bare value)))
                           (and (= :canon/title predicate) (string? value) (some #(contains? titles %) [(norm value) (bare value)]))
-                          (and (= :canon/date predicate) (string? value) (contains? dates (norm value))))))
+                          (and (= :canon/date predicate) (string? value) (contains? dates (norm value)))
+                          (when-let [n (subj-node subject)]
+                            (case predicate
+                              :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))
+                              :canon/subject-id (= value (view-iri n))
+                              false)))))
           all     (concat loss losses)
            ;; a value of an event is looked for where the export wrote that
            ;; event, when it says where (`convert/scopes-of`): the production's

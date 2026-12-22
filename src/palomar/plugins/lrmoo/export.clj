@@ -24,7 +24,8 @@
             [palomar.model :as model]
             [palomar.plugins.lrmoo :as lrmoo]
             [palomar.plugins.lrmoo.ntriples :as nt]
-            [palomar.plugins.qualified :as qualified]))
+            [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.subjects :as subjects]))
 
 (def rdf-type "http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
 (def crm-base "http://www.cidoc-crm.org/cidoc-crm/")
@@ -464,16 +465,39 @@
                        (bare-name (:value %))))
           as)))
 
+(declare subject-losses unwritten-losses)
+
 (defn export-losses
   "Export-edge loss (ADR 0015): this exporter serialises only the `:lrmoo/*`
    view, so every other predicate the record carries (native `:intermarc/*`,
    canonical, …) is *dropped* from the N-Triples target. One `:loss/dropped`
    diagnostic per distinct dropped predicate per subject, `:edge :export`,
    but an agent the view writes as an event's actor (`written-actors`) is
-   not lost."
+   not lost, nor a subject it links to the Expression
+   (`subjects/linked-fragments`): of that, what its node does not say
+   (`subjects/rdf-read-back`)."
   [record]
+  (let [linked (subjects/linked-fragments record)]
+    (into (subject-losses record linked)
+          (unwritten-losses record linked))))
+
+(def ^:private subject-preds
+  #{:canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
+    :canon/subject-id :canon/subject-source :canon/subject-subdivision})
+
+(defn- subject-losses
+  [record linked]
+  (subjects/unwritten-coords record "LRMoo RDF view"
+                             #(if (contains? linked (:fragment %)) (subjects/rdf-read-back %) %)))
+
+(defn- unwritten-losses
+  [record linked]
   (->> (:assertions record)
        (remove #(viewable-predicate? (:predicate %)))
+       ;; a linked subject: its fragment's claims and the record's reference
+       (remove #(and (subject-preds (:predicate %))
+                     (or (contains? linked (:subject %))
+                         (contains? linked (get-in % [:value :value/target])))))
        (remove (let [written (written-actors record)
                      ;; a floor keeping a heading's $a holds the entry element
                      ;; of the name written (`Verne` of `Verne, Jules`)

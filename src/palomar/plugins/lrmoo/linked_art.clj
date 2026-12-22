@@ -60,7 +60,8 @@
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.view :as view]
-            [palomar.plugins.qualified :as qualified]))
+            [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.subjects :as subjects]))
 
 (def context "https://linked.art/ns/v1/linked-art.json")
 
@@ -73,6 +74,7 @@
 (def ^:private aat-publishing    "http://vocab.getty.edu/aat/300054686")
 (def ^:private aat-credit        "http://vocab.getty.edu/aat/300026687")
 (def ^:private aat-rights        "http://vocab.getty.edu/aat/300435434")
+(def ^:private aat-genre         "http://vocab.getty.edu/aat/300435443")
 
 (defn- type-obj [aat label] {"id" aat "type" "Type" "_label" label})
 (defn- statement [content aat label]
@@ -307,6 +309,53 @@
 
 (defn- text-iri [m] (or (:iri m) (export/entity-iri (:id m))))
 
+(def ^:private subject-types
+  "Subject kind -> the type of its Linked Art reference; a family, a body
+   and a meeting are each a `Group`, a kind not stated a `Type`."
+  {:topic "Type" :genre "Type" :person "Person" :family "Group" :corporate "Group" :meeting "Group"
+   :place "Place" :period "Period" :event "Event" :work "PropositionalObject"})
+
+(defn- subject-links
+  "The subjects the WEMI view links to Expression `expr`
+   (`subjects/add-subject-links`): `{:assertion :subject :iri}`, the subject
+   as `subjects/occurrences` reads it, its node's IRI."
+  [record expr]
+  (let [occ  (into {} (map (juxt :fragment identity)) (subjects/occurrences record))
+        ents (into {} (map (juxt :id identity)) (:entities record))]
+    (for [a (:assertions record)
+          :when (and expr (= expr (:subject a)) (#{:crm/P129_is_about :crm/P2_has_type} (:predicate a))
+                     (= :rule.subjects/link (get-in a [:provenance :rule])) (not (model/out-of-force? a)))
+          :let [node (get-in a [:value :value/target])
+                s    (some occ (keep :fragment (model/evidence-of a)))]
+          :when s]
+      {:assertion a :subject s :iri (or (:iri (ents node)) (export/entity-iri node))})))
+
+(defn- subject-refs
+  "`[about classified]` for the text of Expression `expr`: what it is about,
+   each a reference of its kind (`subject-types`); its forms, each a `Type`
+   classified as a genre (aat:300435443)."
+  [record expr]
+  (let [ls (subject-links record expr)]
+    [(vec (for [{a :assertion {:keys [heading kind]} :subject iri :iri} ls :when (= :crm/P129_is_about (:predicate a))]
+            {"id" iri "type" (get subject-types kind "Type") "_label" heading}))
+     (vec (for [{a :assertion {:keys [heading]} :subject iri :iri} ls :when (= :crm/P2_has_type (:predicate a))]
+            {"id" iri "type" "Type" "_label" heading "classified_as" [(type-obj aat-genre "Genre")]}))]))
+
+(defn la-read-back
+  "Subject `s` as its Linked Art reference says it: its heading, its
+   relation, its kind as far as the reference's type tells it (a `Type` is
+   a genre as a classification, a topic as what the text is about; a
+   `Group` says no kind), its id when it is an IRI; no scheme, source or
+   subdivision."
+  [{:keys [kind relation] :as s}]
+  (let [t (if (= :form relation) "Type" (get subject-types kind "Type"))]
+    (assoc s
+           :kind (case t
+                   "Type"  (if (= :form relation) :genre :topic)
+                   "Group" nil
+                   kind)
+           :id (subjects/iri-id s) :scheme nil :source nil :subdivisions [])))
+
 (defn- texts
   "One `{:manif :expr :work}` per Manifestation of `record`, each following its own
    R4 (to its Expression) and that Expression's R3 (to its Work) — never the
@@ -337,6 +386,7 @@
         rights     (when record-fields? (own-rights record))
         notes      (when record-fields? (into (note-objs record) (map rights-statement (remove rights-uri? rights))))
         digis      (when record-fields? (digital-objs record))
+        [abouts forms] (when record-fields? (subject-refs record expr))
         idents     (cond-> []
                      (:iri manif)   (conj (identifier-obj (:iri manif)))
                      record-fields? (into (map identifier-obj (canon-vals record :canon/identifier))))]
@@ -358,7 +408,9 @@
                                                   work-title (assoc "_label" work-title))])
       (some rights-uri? rights) (assoc "subject_to" (mapv right-obj (filter rights-uri? rights)))
       (seq notes)             (assoc "referred_to_by" notes)
-      (seq digis)             (assoc "representation" digis))))
+      (seq digis)             (assoc "representation" digis)
+      (seq forms)             (assoc "classified_as" forms)
+      (seq abouts)            (assoc "about" abouts))))
 
 (defn- item-doc
   "The Linked Art `HumanMadeObject` for one F5 Item: a physical copy that
@@ -1138,11 +1190,35 @@
                       :message "the record does not say the object was made: written as a HumanMadeObject, Linked Art's only class for a physical object"})))
     :else            (non-object-losses record)))
 
+(def ^:private subject-preds
+  #{:canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
+    :canon/subject-id :canon/subject-source :canon/subject-subdivision})
+
+(defn- written-subjects
+  "What the text document writes of `record`'s subjects: the links, the
+   subject fragments and nodes it writes (`subject-refs`), when the record
+   has one text, which takes the record's fields."
+  [record]
+  (let [ts (texts record)
+        ls (when (= 1 (count ts)) (subject-links record (:expr (first ts))))]
+    {:links (set (map :assertion ls))
+     :frags (set (map (comp :fragment :subject) ls))
+     :nodes (set (map #(get-in % [:assertion :value :value/target]) ls))}))
+
 (defn- non-object-losses
   "The losses of a bibliographic record or a IIIF manifest (see `export-losses`)."
   [record]
   (-> (->> (:assertions record)
            (remove #(contains? expressed (:predicate %)))
+           ;; a subject the text is about or classified as: its link, its
+           ;; node's label, its fragment's claims and the record's reference
+           ;; to it are written; what the reference does not say is reported
+           ;; below (`la-read-back`)
+           (remove (let [{:keys [links frags nodes]} (written-subjects record)]
+                     #(or (contains? links %)
+                          (and (contains? nodes (:subject %)) (= :crm/P190_has_symbolic_content (:predicate %)))
+                          (and (subject-preds (:predicate %))
+                               (or (contains? frags (:subject %)) (contains? frags (get-in % [:value :value/target])))))))
            ;; an attribution is written as a Credit Line: its kind is said
            (remove #(and (= :canon/note-kind (:predicate %)) (= :attribution (:value %))))
            ;; a IIIF manifest's rights, attribution and image rights are written
@@ -1167,6 +1243,8 @@
                              :cause        :unimplemented
                              :message      (str (pr-str p) " not expressed in the Linked Art profile (V1)")}))))
       (into (if (manifest? record) (manifest-losses record) (concat (non-creator-losses record) (surrogate-rights-losses record))))
+      (into (let [{:keys [frags]} (written-subjects record)]
+              (subjects/unwritten-coords record "Linked Art" #(if (contains? frags (:fragment %)) (la-read-back %) %))))
       (into (when-not (manifest? record) (structure-losses record)))))
 
 (defn exporter
