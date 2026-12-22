@@ -91,7 +91,9 @@ decision from being read as shipped code (an audit honesty rule).
 | [0075](./0075-a-subject-is-a-qualified-indexing-assertion.md) | A subject is a qualified indexing assertion on the floor | Accepted (its views detailed by 0076; its language and Dublin Core by 0077; INTERMARC by 0078) |
 | [0076](./0076-a-subject-s-node-in-the-rdf-view-and-linked-art.md) | A subject's node in the RDF view and Linked Art | Accepted |
 | [0077](./0077-a-subject-s-language-and-dublin-core-subjects.md) | A subject's language, and Dublin Core's subjects | Accepted |
-| [0078](./0078-intermarc-subjects-as-the-bnf-documents-them.md) | INTERMARC's subjects, as the BnF documents them | Accepted |
+| [0078](./0078-intermarc-subjects-as-the-bnf-documents-them.md) | INTERMARC's subjects, as the BnF documents them | Accepted (an undated 619 `$z` amended by 0080) |
+| [0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md) | The V1 perimeter, and what counts as an error | Accepted |
+| [0080](./0080-known-errors-read-out-at-the-source.md) | Known errors, read out at the source | Accepted |
 
 ## Template
 

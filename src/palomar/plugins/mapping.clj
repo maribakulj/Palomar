@@ -384,30 +384,54 @@
         ;; (no dangling separator); the join is the only place the chain sees a
         ;; multi-source value, so the `:coerced`/`:transform-failed` accounting
         ;; mirrors the single-source path.
+        ;; a combine joins one value of each field; when a field holds two
+        ;; different values on the subject (an INTERMARC 100 repeated, or its
+        ;; `$a` repeated), which joins with which is not said: no value is
+        ;; stated, and each is reported lost (ADR 0080)
+        ambiguous
+        (fn [s triples]
+          (let [vals (for [fp from-preds]
+                       [fp (distinct (keep (fn [[s2 p2 v2]] (when (and (= s2 s) (= p2 fp) (model/primitive-value? v2)) v2))
+                                           triples))])]
+            (when (some #(< 1 (count (second %))) vals)
+              (for [[fp vs] vals v vs]
+                {:kind :diagnostic
+                 :value (dx/loss {:category     :dropped
+                                  :subject      s
+                                  :edge         :import
+                                  :source-field fp
+                                  :value        (str v)
+                                  :message      (str (pr-str fp) " " (pr-str v) " is one of several values of a field "
+                                                     rule-id " joins with others, one each: which joins with which is"
+                                                     " not said, so none is read")
+                                  :provenance   (normalize-provenance rule-id)})}))))
+
         emit-combine
         (fn [rid evidence-of idx s triples]
-          (let [found  (for [fp from-preds
-                             :let [t (some (fn [[s2 p2 v2 :as t]]
-                                             (when (and (= s2 s) (= p2 fp)
-                                                        (model/primitive-value? v2))
-                                               t))
-                                           triples)]
-                             :when t]
-                         t)
-                parts  (map #(str (nth % 2)) found)
-                ev     (mapcat evidence-of found)
-                joined (when (seq parts) (str/join sep parts))]
-            (when joined
-              (let [v' (if (empty? chain) joined (transform joined))]
-                (if (some? v')
-                  (cond-> (place rid s idx v' ev)
-                    (and lossy? (not= v' joined))
-                    (conj (coerced-production
-                           {:subject s :from (first from-preds) :chain chain :rule-id rule-id})))
-                  [(diagnostic-production
-                    {:severity :info :code :transform-failed
-                     :subject s :rule-id rule-id
-                     :message (transform-failed-message chain joined)})])))))
+          (if-let [lost (ambiguous s triples)]
+            (vec lost)
+            (let [found  (for [fp from-preds
+                               :let [t (some (fn [[s2 p2 v2 :as t]]
+                                               (when (and (= s2 s) (= p2 fp)
+                                                          (model/primitive-value? v2))
+                                                 t))
+                                             triples)]
+                               :when t]
+                           t)
+                  parts  (map #(str (nth % 2)) found)
+                  ev     (mapcat evidence-of found)
+                  joined (when (seq parts) (str/join sep parts))]
+              (when joined
+                (let [v' (if (empty? chain) joined (transform joined))]
+                  (if (some? v')
+                    (cond-> (place rid s idx v' ev)
+                      (and lossy? (not= v' joined))
+                      (conj (coerced-production
+                             {:subject s :from (first from-preds) :chain chain :rule-id rule-id})))
+                    [(diagnostic-production
+                      {:severity :info :code :transform-failed
+                       :subject s :rule-id rule-id
+                       :message (transform-failed-message chain joined)})]))))))
 
         runner
         (fn run [record]

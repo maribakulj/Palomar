@@ -34,6 +34,7 @@
             [palomar.ir :as ir]
             [palomar.model :as model]
             [palomar.ontology :as ontology]
+            [palomar.perimeter :as perimeter]
             [palomar.plugins.canonical :as canonical]
             [palomar.spokes :as spokes]))
 
@@ -197,6 +198,8 @@
                                  (dependencies) (assoc :dependencies (dependencies)))
              :from             from
              :to               to
+             ;; whether the V1 guarantees this conversion (ADR 0079)
+             :perimeter        (perimeter/status from to (or opts {}))
              :plugins          (mapv plugin-entry (keep identity [(spokes/plugin from) canonical/plugin]))
              :ontologies       (vec onto)
              ;; an input that is no regular file (a pipe, stdin) is read but

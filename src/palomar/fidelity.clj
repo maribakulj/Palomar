@@ -57,6 +57,7 @@
             [palomar.plugins.lrmoo.rdf-read :as rr]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]
+            [palomar.spokes :as spokes]
             [palomar.xml :as rx]))
 
 ;; --- decoders: every string value a document carries -------------------------
@@ -144,6 +145,14 @@
   "Loss aspects that leave the value written: only its qualifier, granularity
    or provenance is lost (`diagnostics/loss-aspects`)."
   #{:qualifier :granularity :provenance})
+
+(defn carried-import-losses
+  "The import-edge losses `record` carries on its diagnostics: what the
+   reading of its source left out, reported on the record so that a stream
+   carries them (the MARC family's non-sorting marks, a corrupt value, an
+   undated 619 `$z`; ADR 0080)."
+  [record]
+  (filter #(= :import (dx/loss-edge %)) (dx/losses (:diagnostics record))))
 
 (defn- reported?
   "The loss in `losses` (truthy) that accounts for a value: one that names `predicate` for `subject` or for the record
@@ -549,6 +558,20 @@
               (let [v (get-in % [:detail :loss/value])] (and (string? v) (= value (norm v)))))
         losses))
 
+(defn- coord-reported?
+  "True when canonical `fact` is a coord in a role (a provider's label
+   language, `[:canon/lang :provider \"en\"]`) and a loss in `losses`, about
+   one of `subjects`, names a value of a field it qualifies that the record
+   states in that same role (`mine`): the field's value is not written, and
+   takes its coord with it."
+  [losses subjects mine [field role _]]
+  (when-let [bases (and role (get cov/coord-bases field))]
+    (some #(and (contains? subjects (:subject %))
+                (contains? bases (dx/loss-source-field %))
+                (let [v (get-in % [:detail :loss/value])]
+                  (and (string? v) (contains? mine [(dx/loss-source-field %) role (norm v)]))))
+          losses)))
+
 (defn- role-reported?
   "True when a value-less loss in `losses`, about one of `subjects`, names
    `field`: the format does not carry that field's roles, so a fact read back
@@ -563,6 +586,18 @@
   "Native fields a record target writes the record's own control number in:
    the identity of the record, not a fact about the resource."
   #{:marc21/f001 :marc21/f003 :marc21/f005})
+
+(def ^:private condition-natives
+  "A native's value a mapping is restricted to (`:mapping/where {:materials
+   #{v}}`, a MARC21 540 `$3` \"digital reproduction\") -> the coord that
+   mapping states for it (`:canon/rights-scope`): the value is no fact of its
+   own, it says which mapping reads its field."
+  (into {} (for [m     (mapcat :mapping (vals spokes/plugins))
+                 :let  [mat (get-in m [:mapping/where :materials]) as (get-in m [:mapping/qualifier :as])
+                        from (:mapping/from m)]
+                 :when (and (set? mat) as (keyword? from))
+                 v     mat]
+             [[(keyword (namespace from) (str (first (str/split (name from) #"_")) "_3")) (norm v)] as])))
 
 (defn- unplaced-facts
   "What the re-import's reader could not place on the canonical floor:
@@ -588,7 +623,11 @@
                               (and (contains? cov/combined-natives p) (contains? (get cov/native-targets p) :canon/subject)
                                    (some #(str/includes? % v) parts))
                               (and (= "marc21" (namespace p)) (re-matches #"f\d{3}_4" (name p))
-                                   (contains? placed [:canon/relator v]))))
+                                   (contains? placed [:canon/relator v]))
+                              ;; a value naming which mapping reads its field,
+                              ;; placed when the coord that mapping states is
+                              (when-let [c (condition-natives [p v])]
+                                (some #(= c (:predicate %)) as))))
         own     (into #{} (keep #(when (string? (:value %)) [(:predicate %) (norm (:value %))])) (:assertions record))
         native  (for [{:keys [predicate value]} as
                       :let [v (when (string? value) (norm value))]
@@ -648,6 +687,7 @@
                                        ;; a role the source never stated may be written as any
                                        (and (nil? r) (contains? any-role [f v]))                      :present
                                        (fact-reported? losses subjects fact)                          :reported
+                                       (coord-reported? losses subjects mine fact)                    :reported
                                        (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported
                                        (and (not (contains? any-role [f v])) (elsewhere? f v)
                                             (role-reported? losses subjects f))                       :reported
@@ -991,7 +1031,10 @@
                               :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))
                               :canon/subject-id (= value (view-iri n))
                               false)))))
-          all     (concat loss losses)
+          ;; the import-edge losses the record carries (what its reading
+          ;; left out, ADR 0080) account for an absent source value as the
+          ;; importer's do; its projection diagnostics still do not
+          all     (concat loss losses (carried-import-losses record))
            ;; a value of an event is looked for where the export wrote that
            ;; event, when it says where (`convert/scopes-of`): the production's
            ;; actor in the production, not on the object
@@ -1025,8 +1068,11 @@
            ;; written anywhere (M1 review)
           attribs (when (= :iiif to) (attributions record))
           pairs   (when (and (seq attribs) (not (str/blank? output))) (attribution-pairs output))
+          ;; an output that writes nothing pairs nothing: what the record
+          ;; holds is accounted for by the export's losses, field by field
           paired? (fn [{:keys [subject predicate]}]
-                    (and (contains? attribs subject) (contains? attribution-predicates predicate)))
+                    (and (not (str/blank? output))
+                         (contains? attribs subject) (contains? attribution-predicates predicate)))
           klass   (group-by #(cond (if (paired? %) (contains? pairs (attribs (:subject %)))
                                        (if (:part? %) (part-in %) (if rdf? (here? %) (or (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
@@ -1084,7 +1130,8 @@
           per (mapv #(audit-record to % ingest export) records)
           ;; what the reading of the source dropped never reaches the output:
           ;; it counts against the retention, one per loss (ADR 0068)
-          ingest-lost (count (filter #(= :import (dx/loss-edge %)) (dx/losses ingest)))]
+          ingest-lost (count (distinct (concat (filter #(= :import (dx/loss-edge %)) (dx/losses ingest))
+                                               (mapcat carried-import-losses records))))]
       (cond-> {:target      to
                :from        from
                ;; what was stated without the source saying it in so many

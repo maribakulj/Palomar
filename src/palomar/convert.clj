@@ -15,6 +15,7 @@
    export edge (what the chosen target cannot express). The per-edge, per-field
    account is exactly `palomar.loss-report`'s artifact."
   (:require [clojure.java.io :as io]
+            [clojure.walk :as walk]
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.plugins.eac :as eac]
@@ -24,6 +25,7 @@
             [palomar.plugins.relators :as relators]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.events :as events]
+            [palomar.plugins.export-coverage :as export-coverage]
             [palomar.plugins.oai :as oai]
             [palomar.identity :as identity]
             [palomar.identity-check :as identity-check]
@@ -274,6 +276,42 @@
       (io/copy r w))
     (.formatHex (java.util.HexFormat/of) (.digest md))))
 
+(def ^:private control-character
+  "A control character that no format gives a meaning to in a value's text:
+   C0 but tab, line feed and carriage return, DEL, and C1. The MARC family's
+   non-sorting marks, which do mean something, are read before this."
+  #"[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]")
+
+(defn- corrupt? [v]
+  (boolean (some #(and (string? %) (re-find control-character %))
+                 (tree-seq coll? seq v))))
+
+(defn- withhold-corrupt
+  "`record` with each assertion whose value holds a control character
+   (`control-character`) withheld for review (ADR 0079): its status
+   `:needs-review`, so no fact target states it, and the character replaced
+   by U+FFFD, so that no output, a history included, carries it; and one
+   import-edge loss per such value read from the source. Written as is, or
+   without the character, the value would say what the source does not."
+  [record]
+  (let [bad (filter #(corrupt? (:value %)) (:assertions record))]
+    (if (empty? bad)
+      record
+      (let [mark (fn [v] (walk/postwalk #(if (string? %) (str/replace % control-character "\uFFFD") %) v))]
+        (-> record
+            (update :assertions (partial mapv #(if (corrupt? (:value %))
+                                                 (assoc % :value (mark (:value %)) :status :needs-review)
+                                                 %)))
+            (update :diagnostics (fnil into [])
+                    (for [a bad :when (not (export-coverage/derived? a))]
+                      (dx/loss {:category     :dropped
+                                :subject      (:id record)
+                                :edge         :import
+                                :source-field (:predicate a)
+                                :value        (mark (:value a))
+                                :message      (str (pr-str (:predicate a)) " holds a control character, which no format "
+                                                   "gives a meaning to: the source value is corrupt, and is withheld for review")}))))))))
+
 (defn- pivot-imported
   "Normalise and project the `records` spoke `from` imported from `source`,
    each naming the document by its digest, taken once for the batch."
@@ -281,7 +319,7 @@
   (let [to-pivot (to-pivots from)
         compiled (compiled-mappings from)
         sha      (when (and (string? source) (seq records)) (model/sha256-hex source 64))]
-    (mapv #(to-pivot (:record (runtime/run-phase (with-digest % sha) compiled :normalize)))
+    (mapv #(withhold-corrupt (to-pivot (:record (runtime/run-phase (with-digest % sha) compiled :normalize))))
           records)))
 
 (defn- to-wemi*
@@ -591,7 +629,7 @@
                     (let [norm (:record (runtime/run-phase (with-digest raw source-sha256) compiled :normalize))
                           bad  (invalid-records [norm])
                           _    (when fail-on-invalid? (refuse-invalid! bad (inc n)))
-                          wemi (to-pivot norm)
+                          wemi (withhold-corrupt (to-pivot norm))
                           _    (refuse-unchecked-identity! wemi (inc n))
                           {doc :output loss :loss w :withheld}
                           (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true

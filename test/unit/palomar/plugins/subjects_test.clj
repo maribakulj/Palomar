@@ -7,6 +7,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
+            [palomar.diagnostics :as dx]
             [palomar.fidelity :as fidelity]
             [palomar.mentions :as mentions]
             [palomar.plugins.agents :as agents]
@@ -498,8 +499,8 @@
               "Carte"                                                      [:genre :form nil nil nil]
               "Seine, France (cours d'eau)"                                [:place :about nil "15213245" nil]
               "Cartouches (ornement)"                                      [:topic :about nil "15224031" nil]
-              "Décapitation -- Aspect symbolique"                          [:topic :about nil nil "HL"]
-              "Strasbourg (France)"                                        [:place :about nil nil "HL"]
+              "Décapitation -- Aspect symbolique"                          [:topic :about nil nil nil]
+              "Strasbourg (France)"                                        [:place :about nil nil nil]
               "Du Four -- 17e siècle"                                      [:person :about nil nil nil]
               "Aides"                                                      [:topic :about nil nil "GMB_BNU"]}
              coords)))
@@ -507,8 +508,22 @@
       (is (= [[1 :place "France"] [2 :period "XVIIe siècle"]] (sort (get-in s ["Gravure -- France -- XVIIe siècle" :subdivisions]))))
       (is (= [[1 :period "XVIIe siècle"] [2 :topic "Parties (musique)"]]
              (sort (get-in s ["Clarinette, Musique de (clarinettes (2)) -- XVIIe siècle -- Parties (musique)" :subdivisions])))))
-    (testing "an uncontrolled term's $z is a period when it is a date, its source otherwise"
+    (testing "an uncontrolled term's $z is a period when it is a date"
       (is (= [[1 :period "17e siècle"]] (get-in s ["Du Four -- 17e siècle" :subdivisions]))))))
+
+(deftest an-undated-619-z-is-neither-a-source-nor-a-period
+  ;; the BnF says a 619 $z is the term's source or a chronological
+  ;; subdivision; undated, nothing documented tells which ("HL" is a source,
+  ;; "Antiquité" a period): it is not read, and reported lost (ADR 0080)
+  (let [src (intermarc ["619" " " " " "a" "Pierres gravées" "z" "Antiquité"]
+                       ["619" " " "6" "a" "Décapitation" "z" "HL"])
+        r   (pivot :intermarc src)
+        s   (subjects r)
+        lost (filter #(= :import (dx/loss-edge %)) (dx/losses (:diagnostics r)))]
+    (is (= {"Pierres gravées" nil "Décapitation" nil} (update-vals s :canon/subject-source)))
+    (is (= #{"Antiquité" "HL"} (set (keep #(when (= :intermarc/f619_z (dx/loss-source-field %)) (get-in % [:detail :loss/value])) lost))))
+    (is (= :faithful (audit-of :intermarc :marc21 src)))
+    (is (= :faithful (audit-of :intermarc :mods src)))))
 
 (deftest an-intermarc-subject-is-what-the-record-s-expression-is-about
   (let [r  (pivot :intermarc intermarc-subjects)

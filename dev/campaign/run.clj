@@ -105,7 +105,8 @@
 (defn run-record [w page rec ingest]
   (let [type (convert/resource-type rec)
         mine (subjects-of rec)
-        lost (count (filter #(contains? mine (:subject %)) (import-losses ingest)))]
+        lost (count (distinct (concat (filter #(contains? mine (:subject %)) (import-losses ingest))
+                                      (fid/carried-import-losses rec))))]
     (doseq [to targets :when (convert/accepts? to type)]
       (let [t0  (System/nanoTime)
             exp (try (let [{:keys [output loss]} (convert/export-records to [rec] export-opts)]

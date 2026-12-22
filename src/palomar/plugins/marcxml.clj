@@ -27,6 +27,7 @@
   (:require [clojure.data.xml :as xml]
             [clojure.data.xml.tree :as xml-tree]
             [clojure.string :as str]
+            [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.xml :as rx])
   (:import [clojure.data.xml.event EmptyElementEvent EndElementEvent StartElementEvent]))
@@ -47,6 +48,38 @@
   [elem]
   (let [ss (filter string? (:content elem))]
     (when (seq ss) (apply str ss))))
+
+(def ^:private non-sorting-mark
+  "The marks around the part of a value that is not sorted (ADR 0079): MARC 21
+   in Unicode uses U+0098 and U+009C (the Library of Congress's MARC 21
+   specifications, part 1, general character set issues); UNIMARC records
+   of the BnF use U+0088 and U+0089, the same marks in ISO 6630. They are
+   sorting instructions, no text."
+  #"[\u0088\u0089\u0098\u009C]")
+
+(defn read-value
+  "A subfield's text as Palomar reads it: without its non-sorting marks."
+  [v]
+  (some-> v (str/replace non-sorting-mark "")))
+
+(defn- non-sorting-losses
+  "One import-edge loss per subfield of `elem`'s data fields whose text marks
+   a part not to sort: the value is read without the marks, and the sorting
+   instruction they carry is not kept (a qualifier of the value)."
+  [ns record-id elem]
+  (for [field (:content elem)
+        :when (= "datafield" (local-name field))
+        sf    (:content field)
+        :let  [code (attr sf "code") v (text-of sf)]
+        :when (and (= "subfield" (local-name sf)) code v (re-find non-sorting-mark v))]
+    (dx/loss {:category     :dropped
+              :subject      record-id
+              :edge         :import
+              :source-field (keyword ns (str "f" (attr field "tag") "_" code))
+              :aspect       :qualifier
+              :value        (read-value v)
+              :message      (str "the non-sorting part marked in " (pr-str (read-value v))
+                                 " is not kept: the value is read without its marks")})))
 
 (defn elements
   "Depth-first seq of every element map in a parsed data.xml `tree`."
@@ -100,7 +133,7 @@
          (first
           (reduce (fn [[acc seen] sf]
                     (let [code (attr sf "code")
-                          v    (text-of sf)
+                          v    (read-value (text-of sf))
                           k    (inc (get seen code 0))]
                       (if (and (= "subfield" (local-name sf)) code v)
                         [(conj acc (model/assertion
@@ -131,7 +164,7 @@
                  {:tag tag :occurrence n :value (text-of field)}
                  (let [sfs (vec (for [sf (:content field)
                                       :when (= "subfield" (local-name sf))]
-                                  [(attr sf "code") (text-of sf)]))
+                                  [(attr sf "code") (read-value (text-of sf))]))
                        m3  (some (fn [[c v]] (when (= "3" c) (some-> v str/trim))) sfs)]
                    (cond-> {:tag        tag
                             :occurrence n
@@ -189,7 +222,8 @@
       :source     (when source (source elem))
       :fragments  (field-fragments ns rid elem)
       :assertions (vec (concat (leader-assertion ns rid elem)
-                               (field-occurrence-assertions ns rid elem)))})))
+                               (field-occurrence-assertions ns rid elem)))
+      :diagnostics (vec (non-sorting-losses ns rid elem))})))
 
 (defn parse-records
   "Parse a MARCXML `xml-string` into a vector of IR Records. The caller supplies

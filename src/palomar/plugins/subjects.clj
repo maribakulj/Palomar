@@ -127,8 +127,8 @@
    no `$2`), `:parts`, the subfields that are a part of an element of the
    heading, and `:subdivisions`, the codes that start a subdivision, with its
    kind. Every other subfield is not part of the heading; the first `$3` is
-   the authority number. In 619, `$z` is a period when it is a date and the
-   source of the term otherwise (`:dated-only`), and so is `$2`
+   the authority number. In 619, `$z` is a period when it is a date, and
+   otherwise not read (`:dated-only`, ADR 0080); `$2` is the term's source
    (`:sources`)."
   (let [subdivisions {"x" :topic "y" :place "z" :period}
         spec (fn [kind relation scheme parts & [subs]]
@@ -203,7 +203,7 @@
        :relation     relation
        :scheme       scheme
        :id           (some (fn [[c v]] (when (= "3" c) v)) sfs)
-       :source       (some (fn [[c v]] (when (or (contains? sources c) (and (contains? dated-only c) (not (dated? v)))) v)) sfs)
+       :source       (some (fn [[c v]] (when (contains? sources c) v)) sfs)
        :subdivisions subs})))
 
 (def ^:private mods-kinds
@@ -307,11 +307,35 @@
 (def ^:private rules-by-format
   (into {} (map (fn [fmt] [fmt (rule fmt)])) (conj (keys fields) :intermarc :mods :dc)))
 
+(defn- undated-losses
+  "One import-edge loss per undated value of an INTERMARC subfield read only
+   when it is a date (`:dated-only`, a 619 `$z`): the BnF documents it as the
+   term's source or a chronological subdivision, and undated nothing tells
+   which, so it is not read (ADR 0080)."
+  [record]
+  (for [{:keys [locator]} (:fragments record)
+        :let  [{:keys [dated-only]} (get intermarc-fields (:tag locator))]
+        :when (seq dated-only)
+        [c v] (:subfields locator)
+        :let  [t (text v)]
+        :when (and t (contains? dated-only c) (not (dated? t)))]
+    (dx/loss {:category     :dropped
+              :subject      (:id record)
+              :edge         :import
+              :source-field (keyword "intermarc" (str "f" (:tag locator) "_" c))
+              :value        t
+              :message      (str "INTERMARC " (:tag locator) " $" c " " (pr-str t)
+                                 " is the term's source or a period, and undated nothing tells which: not read")})))
+
 (defn add-subjects
   "`record`, normalised, with the subjects of its format `fmt` on the floor
    (see the ns doc)."
   [fmt record]
-  (:record (runtime/run-phase record [(rules-by-format fmt)] :normalize)))
+  (let [r (:record (runtime/run-phase record [(rules-by-format fmt)] :normalize))]
+    (if (= :intermarc fmt)
+      (let [ls (undated-losses r)]
+        (cond-> r (seq ls) (update :diagnostics (fnil into []) ls)))
+      r)))
 
 (def ^:private subfield-codes
   (map str (concat "abcdefghijklmnopqrstuvwxyz" "0123456789")))
@@ -348,7 +372,7 @@
          (into {} (for [[tag {:keys [sources dated-only]}] intermarc-fields
                         [code targets] (merge {"3" #{:canon/subject-id}}
                                               (zipmap sources (repeat #{:canon/subject-source}))
-                                              (zipmap dated-only (repeat #{:canon/subject :canon/subject-source})))]
+                                              (zipmap dated-only (repeat #{:canon/subject})))]
                     [(native :intermarc tag code) targets]))))
 
 ;; --- reading the floor -------------------------------------------------------

@@ -18,6 +18,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **The V1 perimeter** (ADR 0079). The conversions the V1 guarantees are
+  those the campaign measures on real corpora: seven source formats
+  (MARC21, UNIMARC, INTERMARC, MODS, Dublin Core, LIDO, IIIF, and OAI-PMH
+  responses in them) to thirteen targets. `formats` lists them, a
+  conversion outside them warns on stderr, and the run manifest records
+  `:perimeter`. ADR 0079 also names the six classes of error (altered,
+  misread, misattributed, invented, silently lost, invalid) and puts safety
+  before loss.
 - **A campaign that measures the fidelity audit on real data** (remediation
   2026-12-17, A1–A5, E1). `dev/campaign/` harvests eleven open corpora
   (BnF, Library of Congress, DNB, HAL, Städel, museum-digital, YCBA, IIIF;
@@ -591,6 +599,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **Known errors read out at the source** (ADR 0080). The MARC family's
+  non-sorting marks (U+0098/U+009C in MARC 21, U+0088/U+0089 in the BnF's
+  UNIMARC) are no longer written: a value is read without them and the
+  sorting instruction is reported lost (605 to 638 DNB records out of 2 000
+  wrote them in every target). A value holding a control character no
+  format gives a meaning to is withheld for review, the character replaced
+  by U+FFFD, and reported lost. An undated INTERMARC 619 `$z` is no longer
+  read as the term's source ("Antiquité" is a period). A repeated
+  INTERMARC 100 states no name rather than a wrong one. The audit reads the
+  import losses a record carries, and no longer flags a 540 `$3` "digital
+  reproduction", a provider's label language or an empty IIIF export's
+  attribution.
 - **INTERMARC's subjects are read** (ADR 0078, lot S8), as the BnF's
   INTERMARC (B) reference documents them: 600 to 608 and 610 (RAMEAU
   headings), 616 and 617 (map themes and geographic headings), 619

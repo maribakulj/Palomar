@@ -66,6 +66,7 @@
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
             [palomar.manifest :as manifest]
+            [palomar.perimeter :as perimeter]
             [palomar.paths :as paths]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.reconciliation :as reconciliation]
@@ -443,7 +444,8 @@
                                  (when (not= 1 (count (:deleted result))) "s")
                                  " deleted at the source: " (str/join " " (:deleted result)) ")"))
                           (invalid-note (:invalid result))
-                          (zero-records-note (:records result) from input))]
+                          (zero-records-note (:records result) from input)
+                          (when-let [w (perimeter/warning (keyword from) (keyword to) opts)] (str "\n" w)))]
           (if-let [err (publish! o out m mpath)]
             {:exit 2 :out "" :err err}
             (if out
@@ -619,7 +621,8 @@
                         (lr/format-conversion-report (:loss res))
                         (invalid-note (:invalid res))
                         (when-not sha "\nnote: the input is no regular file (a pipe): it is read once, so no record names its document by a digest\n")
-                        (zero-records-note (:records res) from input))}))
+                        (zero-records-note (:records res) from input)
+                        (when-let [w (perimeter/warning fromk (keyword to) opts)] (str "\n" w)))}))
         (catch clojure.lang.ExceptionInfo e
           (refused-or-error e))
         (catch Exception e
@@ -1035,7 +1038,12 @@
   {"formats"       {:roles no-files
                     :run   (fn [_ _] {:exit 0 :out ""
                                       :err (str (fmt-line "from: " (convert/source-formats)) "\n"
-                                                (fmt-line "to:   " (convert/target-formats)))})}
+                                                (fmt-line "to:   " (convert/target-formats)) "\n"
+                                                "guaranteed (ADR 0079), from: "
+                                                (str/join " " (sort (map name perimeter/sources)))
+                                                " (and oai of these); to: "
+                                                (str/join " " (sort (map name perimeter/targets)))
+                                                "; any other conversion is experimental")})}
    "ir-schema"     {:roles no-files
                     :run   (fn [_ _] {:exit 0 :out (ir/schema-edn) :err ""})}
    "convert"       {:roles (fn [{:strs [out manifest]} positional]
