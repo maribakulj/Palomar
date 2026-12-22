@@ -22,6 +22,7 @@
             [palomar.plugins.lido :as lido]
             [palomar.plugins.creation :as creation]
             [palomar.plugins.relators :as relators]
+            [palomar.plugins.subjects :as subjects]
             [palomar.plugins.events :as events]
             [palomar.plugins.oai :as oai]
             [palomar.identity :as identity]
@@ -63,13 +64,14 @@
    adds its publication and production events (`events/add-events`, ADR 0036)
    and the creation of what each record carries (`creation/add-creation`,
    ADR 0069), after keeping the relators each agent occurrence attests
-   (`relators/add-relators`, ADR 0071).
+   (`relators/add-relators`, ADR 0071) and lifting the subjects the record
+   states (`subjects/add-subjects`, ADR 0075).
    Every spoke normalises to `:canon/*` first (in `to-wemi`)."
   {:intermarc    (comp creation/add-creation events/add-events wemi/with-identified-agent wemi/derive-wemi relators/add-relators)
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
-   :unimarc      (comp creation/add-creation events/add-events project/project relators/add-relators)
+   :unimarc      (comp creation/add-creation events/add-events project/project relators/add-relators (partial subjects/add-subjects :unimarc))
    :dc           project/project
-   :marc21       (comp creation/add-creation events/add-events project/project relators/add-relators)
+   :marc21       (comp creation/add-creation events/add-events project/project relators/add-relators (partial subjects/add-subjects :marc21))
    :mods         project/project
    :iiif         project/project
    :ead          ead/project

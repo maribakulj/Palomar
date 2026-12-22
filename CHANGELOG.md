@@ -591,6 +591,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **Subjects reach the canonical floor from MARC21 and UNIMARC** (ADR
+  0075, lots S1–S2). Every subject field was a native field, declared
+  lost by every other target. `:canon/subject` now holds the heading, on a
+  fragment qualified by its kind, relation, scheme, authority id, indexing
+  source and ordered subdivisions (`palomar.plugins.subjects`). The targets
+  do not write it yet and declare it lost, as before; MARC21 and MODS
+  follow (S4).
 - **The BnF's function codes are read** (ADR 0073). ADR 0072 read only the
   author and the translator among UNIMARC and INTERMARC codes: a score's
   composer or a map's cartographer was a presumed author, its creation a

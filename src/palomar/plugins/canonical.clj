@@ -46,6 +46,16 @@
    `:creator` whatever its `$4`), and from the creation the relator is
    interpreted as (`palomar.plugins.relators`).
 
+   Subjects (added 2026-12-22, ADR 0075). `:canon/subject` is documentary:
+   an indexing assertion, the heading of what the resource is about or what
+   form it has, on a fragment the record references. Its coords say what
+   the heading names (`:canon/subject-kind`, `subject-kinds`), how it bears
+   on the resource (`:canon/subject-relation`, `subject-relations`), its
+   vocabulary (`:canon/subject-scheme`, a Subject Heading and Term Source
+   code), its authority id (`:canon/subject-id`), its indexing agency
+   (`:canon/subject-source`) and, one per subdivision, a structured
+   `:canon/subject-subdivision` `{:order :kind :text}`.
+
    `:canon/width` and `:canon/height` (added 2026-10-25) qualify a
    `:canon/digital-object` with the extent of the IIIF Canvas it is painted on
    (positive integers). The IIIF importer reads them from the source; a Canvas
@@ -123,6 +133,7 @@
     :canon/date
     :canon/relation
     :canon/note
+    :canon/subject
     :canon/digital-object
     :canon/loss-marker})
 
@@ -131,7 +142,9 @@
    fragment to qualify a documentary value, never documentary themselves."
   #{:canon/lang :canon/role :canon/width :canon/height :canon/note-kind
     :canon/image-rights :canon/canvas-rights :canon/agent-id :canon/rights-scope
-    :canon/note-label :canon/note-label-lang :canon/relator})
+    :canon/note-label :canon/note-label-lang :canon/relator
+    :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id
+    :canon/subject-source :canon/subject-subdivision})
 
 (def rights-scopes
   "The values a `:canon/rights-scope` coord takes on a `:canon/rights` fragment:
@@ -142,6 +155,16 @@
 (def agent-roles
   "The values a `:canon/role` coord takes on a `:canon/agent` fragment."
   #{:creator :contributor :publisher :provider})
+
+(def subject-kinds
+  "The values a `:canon/subject-kind` coord takes: what a subject's heading
+   names (ADR 0075)."
+  #{:topic :person :family :corporate :meeting :work :place :period :event :genre})
+
+(def subject-relations
+  "The values a `:canon/subject-relation` coord takes: how a subject bears on
+   the resource, what it is about, what form it has, what it shows."
+  #{:about :form :depicts})
 
 (def note-kinds
   "The values a `:canon/note-kind` coord takes on a `:canon/note` fragment."
@@ -224,13 +247,29 @@
    :phase   :validate
    :match   '[[?s ?p ?v]
               (in? ?p [:canon/title :canon/uniform-title :canon/identifier :canon/agent
-                       :canon/date :canon/relation :canon/note :canon/digital-object :canon/rights])
+                       :canon/date :canon/relation :canon/note :canon/digital-object :canon/rights
+                       :canon/subject])
               (matches? ?v "^[\\s\u00A0]*$")]
    :produce {:diagnostic {:severity :warning
                           :code     :blank-value
                           :subject  '?s
                           :message  "a canonical documentary value is blank"}}
    :doc     "Warn on a blank canonical documentary value."})
+
+(def subject-kind-known-rule
+  "A `:canon/subject-kind` takes a value from `subject-kinds`, and a
+   `:canon/subject-relation` one from `subject-relations`: another value
+   sends the subject to no field on export."
+  {:id      :rule.canonical/subject-kind-known
+   :phase   :validate
+   :match   [['?f '?p '?v]
+             (list 'in? '?p [:canon/subject-kind :canon/subject-relation])
+             (list 'not-in? '?v (vec (sort (concat subject-kinds subject-relations))))]
+   :produce {:diagnostic {:severity :warning
+                          :code     :unknown-subject-kind
+                          :subject  '?f
+                          :message  "a subject's kind or relation is outside the subject vocabulary"}}
+   :doc     "Warn on a subject kind or relation outside its vocabulary."})
 
 (def date-has-a-year-rule
   "A `:canon/date` normally carries a year (`1862`, `[1957?]`, `c1999`, an ISO
@@ -249,12 +288,12 @@
 (def rules
   "The canonical validation rule set, exercised end-to-end by
    `palomar.canonical-integration-test`: a title is present, an agent role and a
-   note kind are from their vocabularies, no documentary value is blank, a date has a year
+   note kind and a subject kind are from their vocabularies, no documentary value is blank, a date has a year
    (validation was the title rule alone, so VALID meant little).
    Each rule checks a predicate a spoke actually produces (growth discipline,
    ADR 0003 §Consequences). None is an error: they report incompleteness or
    likely defects, and the caller's policy decides what fails."
-  [title-required-rule agent-role-known-rule note-kind-known-rule no-blank-value-rule date-has-a-year-rule])
+  [title-required-rule agent-role-known-rule note-kind-known-rule subject-kind-known-rule no-blank-value-rule date-has-a-year-rule])
 
 ;; ---------------------------------------------------------------------------
 ;; Plugin map (ADR 0007)

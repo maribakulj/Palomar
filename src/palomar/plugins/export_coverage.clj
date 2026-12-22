@@ -24,17 +24,21 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.subjects :as subjects]
             [palomar.spokes :as spokes]))
 
 (def native-targets
   "Native predicate → the set of canonical predicates spoke mappings lift it to:
-   the mapping's `:mapping/to`, and for a `{:from :as}` qualifier its `:as`."
-  (reduce (fn [idx {:mapping/keys [from to qualifier]}]
-            (cond-> (reduce #(update %1 %2 (fnil conj #{}) to)
-                            idx (if (vector? from) from [from]))
-              (:from qualifier) (update (:from qualifier) (fnil conj #{}) (:as qualifier))))
-          {}
-          (mapcat :mapping (vals spokes/plugins))))
+   the mapping's `:mapping/to`, and for a `{:from :as}` qualifier its `:as`;
+   and the subject subfields the subject step lifts (`subjects/native-targets`)."
+  (merge-with into
+              (reduce (fn [idx {:mapping/keys [from to qualifier]}]
+                        (cond-> (reduce #(update %1 %2 (fnil conj #{}) to)
+                                        idx (if (vector? from) from [from]))
+                          (:from qualifier) (update (:from qualifier) (fnil conj #{}) (:as qualifier))))
+                      {}
+                      (mapcat :mapping (vals spokes/plugins)))
+              subjects/native-targets))
 
 (def conditional-natives
   "Native predicates a spoke mapping lifts only under a condition
@@ -47,9 +51,10 @@
 
 (def combined-natives
   "Native predicates a spoke mapping joins with others into one canonical value
-   (`:mapping/combine`, e.g. INTERMARC 100 $a + $m → \"Flaubert, Gustave\"):
+   (`:mapping/combine`, e.g. INTERMARC 100 $a + $m → \"Flaubert, Gustave\"),
+   and the subfields a subject heading joins (`subjects/heading-natives`):
    their value is written as a part of that value, never on its own."
-  (into #{} (comp (map :mapping/from) (filter vector?) cat)
+  (into subjects/heading-natives (comp (map :mapping/from) (filter vector?) cat)
         (mapcat :mapping (vals spokes/plugins))))
 
 (def coord-bases
@@ -66,7 +71,13 @@
    :canon/height        #{:canon/digital-object}
    :canon/image-rights  #{:canon/digital-object}
    :canon/canvas-rights #{:canon/digital-object}
-   :canon/rights-scope  #{:canon/rights}})
+   :canon/rights-scope  #{:canon/rights}
+   :canon/subject-kind        #{:canon/subject}
+   :canon/subject-relation    #{:canon/subject}
+   :canon/subject-scheme      #{:canon/subject}
+   :canon/subject-id          #{:canon/subject}
+   :canon/subject-source      #{:canon/subject}
+   :canon/subject-subdivision #{:canon/subject}})
 
 (def structured-derived
   "Fields of a structured native that its importer computed rather than read
