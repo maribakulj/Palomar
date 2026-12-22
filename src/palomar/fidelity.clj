@@ -203,18 +203,36 @@
              %)
           losses)))
 
+(defn- written-in-pieces?
+  "True when the parts of heading `v` (`subjects/heading-parts`), in order,
+   fall into runs each of which, joined, is among `seen`: a heading is
+   written part by part, or with a main part that is already a chain (an
+   INTERMARC 619 `$a`) before its subdivisions."
+  [seen v]
+  (let [parts (vec (subjects/heading-parts v))
+        n     (count parts)
+        ;; reach[i]: the first i parts fall into seen runs
+        reach (reduce (fn [reach j]
+                        (conj reach (boolean (some #(and (nth reach %)
+                                                         (contains? seen (norm (str/join " -- " (subvec parts % j)))))
+                                                   (range j)))))
+                      [true]
+                      (range 1 (inc n)))]
+    (peek reach)))
+
 (defn- present?
   "True when `value` of `predicate` is among the decoded strings `seen`. A
    combined native is written only as a part of the joined value, so for one any
    decoded string containing it counts (`export-coverage/combined-natives`); a
-   heading (`subjects/joined-fields`) is written part by part, so it counts
-   when each of its parts is seen; a part of a heading that is a BnF coded
-   value is written as its label (`subjects/coded-label`)."
+   heading (`subjects/joined-fields`) is written in pieces, so it counts
+   when its parts fall into runs each seen (`written-in-pieces?`); a part of
+   a heading that is a BnF coded value is written as its label
+   (`subjects/coded-label`)."
   [seen predicate value]
   (let [v (norm (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label))]
     (or (contains? seen v)
         (and (contains? subjects/joined-fields predicate)
-             (every? #(contains? seen (norm %)) (subjects/heading-parts v)))
+             (written-in-pieces? seen v))
         (and (contains? cov/combined-natives predicate)
              (some #(str/includes? % v) seen)))))
 

@@ -521,3 +521,10 @@
 (deftest the-audit-finds-an-intermarc-record-s-subjects-carried-or-reported
   (is (= :faithful (audit-of :intermarc :marc21 intermarc-subjects)))
   (is (= :faithful (audit-of :intermarc :mods intermarc-subjects))))
+
+(deftest a-heading-whose-main-part-is-already-joined-is-seen-written
+  ;; a 619 whose $a is a whole chain, then a period: the export writes the
+  ;; chain as its main part and the period as a subdivision
+  (let [src (intermarc ["619" " " " " "a" "Eglises protestantes -- Cantiques" "z" "17e siècle"])]
+    (is (= :faithful (audit-of :intermarc :marc21 src)))
+    (is (= :faithful (audit-of :intermarc :mods src)))))
