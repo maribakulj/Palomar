@@ -49,9 +49,18 @@
                       "a compound not said to be one" (str/replace tsv "composed entity expression" "")
                       "a missing column"      (str/replace tsv "mapping_justification" "why")
                       "a row too long"        (str tsv "a\tb\tc\td\te\tf\tg\th\ti\tj\tk\tl\n")
+                      "a prefix map on one line" (str/replace tsv #"(?s)# curie_map:\n.*?\nsubject_id" "# curie_map: {joc: 'http://x.org/'}\nsubject_id")
+                      "a prefix map that is text" (str/replace tsv #"(?s)# curie_map:\n.*?\nsubject_id" "# curie_map: none\nsubject_id")
+                      "a prefix map that is a list" (str/replace tsv #"#   joc: " "#   - joc: ")
+                      "a list in a map"       (str/replace tsv "#   ex: https" "#   - https")
                       "nothing"               ""}]
     (is (thrown? clojure.lang.ExceptionInfo (al/read-sssom bad)) what))
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"line 10" (al/read-sssom (str/replace tsv "joc:T2" "nope:T2")))))
+
+(deftest an-empty-prefix-map-is-read
+  (is (= 1 (count (:mappings (al/read-sssom (str "# mapping_set_id: https://example.org/s\n# curie_map: {}\n"
+                                                 "subject_id\tpredicate_id\tobject_id\tmapping_justification\n"
+                                                 (ic "25F") "\tskos:exactMatch\thttp://vocab.getty.edu/aat/1\tsemapv:ManualMappingCuration\n")))))))
 
 (deftest a-set-is-written-as-it-is-read
   (let [s (al/read-sssom tsv)]
@@ -73,6 +82,9 @@
     (is (not (al/curated? m2)) "a string comparison decides nothing")
     (is (al/curated? (assoc m2 :reviewers ["https://example.org/people/c"])) "unless someone reviewed it")
     (is (not (al/curated? (assoc m2 :reviewers ["https://example.org/people/c"] :reviewer-agreement -1.0))) "and agreed")
+    (testing "a reviewer who disagrees outweighs who made it, and how"
+      (doseq [j ["semapv:ManualMappingCuration" "semapv:MappingReview"]]
+        (is (not (al/curated? (assoc m1 :justification j :reviewers ["https://example.org/people/c"] :reviewer-agreement -1.0))) j)))
     (is (not (al/curated? (assoc m1 :justification "semapv:UnspecifiedMatching"))))))
 
 (deftest the-mappings-a-skos-file-states

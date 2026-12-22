@@ -13,7 +13,7 @@
               :forms []}
   :joconde   {:name "Listes d'autorités de la base Joconde (ministère de la Culture)"
               :iri "http://data.culture.fr/thesaurus/resource/ark:/67717/%s"
-              :forms ["^https?://data\\.culture\\.fr/thesaurus/(?:resource|page)/ark:/67717/([^/?#]+)/?$"]}
+              :forms ["^https?://data\\.culture\\.fr/thesaurus/(?:resource|page)/ark:/67717/([^/?#\\s]+)/?$"]}
   :aat       {:name "Art & Architecture Thesaurus" :iri "http://vocab.getty.edu/aat/%s" :marc "aat"
               :forms ["^https?://vocab\\.getty\\.edu/(?:page/)?aat/([0-9]+)/?$"]}
   :ia        {:name "Getty Iconography Authority (CONA)" :iri "http://vocab.getty.edu/ia/%s" :shows? true

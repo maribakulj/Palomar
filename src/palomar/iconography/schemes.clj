@@ -45,6 +45,11 @@
   [scheme]
   (get-in @table [scheme :marc]))
 
+(defn base
+  "The IRI the concepts of vocabulary `scheme` start with, which stands for it."
+  [scheme]
+  (str/replace (get-in @table [scheme :iri] "") "%s" ""))
+
 (defn- named [scheme local]
   {:scheme scheme :local local
    :iri    (if (= :iconclass scheme) (iconclass/notation->iri local) (format (get-in @table [scheme :iri]) local))})

@@ -156,3 +156,124 @@
 (deftest a-translation-needs-two-vocabularies
   (is (thrown? clojure.lang.ExceptionInfo (desc/context [] {:from-id :aat :to-id :aat})))
   (is (thrown? clojure.lang.ExceptionInfo (desc/context [] {:from-id :aat}))))
+
+;; --- small objects made for one question each ---------------------------------
+
+(def ^:private lion "https://iconclass.org/25F23%28LION%29")
+
+(defn- painting
+  "The record of a painting by an actor `gnd`, with `subjects`: `[type? id…]`."
+  [gnd & subjects]
+  (let [id    (fn [tag v] (str "<lido:" tag " lido:type=\"http://terminology.lido-schema.org/lido00099\">" v "</lido:" tag ">"))
+        value (fn [tag v] (str "<lido:" tag "><lido:appellationValue>" v "</lido:appellationValue></lido:" tag ">"))]
+    (->> (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID lido:type=\"local\">p1</lido:lidoRecID>"
+              "<lido:descriptiveMetadata xml:lang=\"en\"><lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
+              "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet>" "<lido:appellationValue>A lion</lido:appellationValue>" "</lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
+              "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:conceptID lido:type=\"URI\">http://terminology.lido-schema.org/lido00007</lido:conceptID><lido:term>Production</lido:term></lido:eventType>"
+              "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\">" (id "actorID" gnd) (value "nameActorSet" "Rembrandt") "</lido:actor></lido:actorInRole></lido:eventActor></lido:event></lido:eventSet></lido:eventWrap>"
+              "<lido:objectRelationWrap><lido:subjectWrap>"
+              (str/join (for [[t & ids] subjects]
+                          (str "<lido:subjectSet><lido:subject" (when t (str " lido:type=\"" t "\"")) "><lido:subjectConcept>" (str/join (map #(id "conceptID" %) ids))
+                               "<lido:term>a subject</lido:term></lido:subjectConcept></lido:subject></lido:subjectSet>")))
+              "</lido:subjectWrap></lido:objectRelationWrap></lido:descriptiveMetadata></lido:lido>")
+         (convert/to-wemi :lido {})
+         :records first)))
+
+(def ^:private rembrandt "https://d-nb.info/gnd/11859964X")
+
+(defn- links [r iri]
+  (let [ids (set (map :id (filter #(= iri (:iri %)) (:entities r))))]
+    (set (map (juxt :predicate :status) (filter #(contains? ids (get-in % [:value :value/target])) (:assertions r))))))
+
+(defn- to [scheme rows & [opts]]
+  (desc/context (map #(merge by-hand {:row 1} %) rows) (merge {:from-id :iconclass :to-id scheme} opts)))
+
+(def ^:private lexical {:justification "semapv:LexicalMatching"})
+
+(deftest a-rejection-holds-whatever-the-label
+  (let [row  {:subject lion :relation :exact :object (aat 1)}
+        once (:record (desc/translate-record (to :aat [(merge row lexical {:object-label "lions"})]) (painting rembrandt [nil lion])))
+        no   (:record (curate/curate-record once curate/reject-all))]
+    (is (= :rejected (:status (depicted no (aat 1)))))
+    (doseq [label ["Löwe" nil]
+            :let [again (:record (desc/translate-record (to :aat [(assoc row :object-label label)]) no))]]
+      (is (= (:assertions no) (:assertions again)) (pr-str label))
+      (is (not (str/includes? (:output (convert/export-records :marc21-object [again])) (aat 1)))))))
+
+(deftest a-concept-is-named-by-its-label-or-not-at-all
+  (let [row  {:subject lion :relation :exact :object (aat 1)}
+        t    (desc/translate-record (to :aat [row]) (painting rembrandt [nil lion]))
+        marc (:output (convert/export-records :marc21-object [(:record t)]))]
+    (is (= "1" (:label (first (:answers (first (:report t)))))) "a report shows its number")
+    (is (not-any? #(= "1" (:value %)) (:assertions (:record t))) "a record does not say it is its name")
+    (is (str/includes? marc (aat 1)))
+    (is (= (:assertions (:record t)) (:assertions (:record (desc/translate-record (to :aat [(assoc row :object-label "lions")]) (:record t)))))
+        "translated again with a label, it is said once still")))
+
+(deftest a-decision-is-carried-to-the-same-concept-only
+  (let [r2   (update @book :assertions (partial mapv #(if (= "Parures" (:value %)) (assoc % :value "lion") %)))
+        ctx  (fn [& rows] (desc/context (map #(merge by-hand lexical {:row 1} %) rows) {:from-id :aat :to-id :iconclass}))
+        a    {:subject (aat 1) :relation :exact :object pearl :object-label "pearl"}
+        b    {:subject (aat 1) :relation :exact :object lion :object-label "lion"}
+        ids  (fn [r iri] (some #(when (and (= :canon/subject-id (:predicate %)) (= iri (:value %))) (:subject %)) (:assertions r)))
+        both (:record (desc/translate-record (ctx a b) r2))
+        one  (:record (desc/translate-record (ctx b) r2))]
+    (is (some? (ids both lion)))
+    (is (= (ids both lion) (ids one lion)) "its fragment is the same whatever else the table gives")
+    (is (not= (ids both pearl) (ids one lion)))))
+
+(deftest each-id-of-a-subject-is-translated
+  (let [t (fn [& rows] (desc/translate-record (to :aat rows) (painting rembrandt [nil "https://iconclass.org/49C" lion])))]
+    (is (= #{[:unmapped []] [:exact [(aat 1)]]}
+           (set (map (juxt :outcome (comp (partial mapv :object) :answers)) (:report (t {:subject lion :relation :exact :object (aat 1)}))))))
+    (is (= #{(aat 1) (aat 2)}
+           (set (mapcat #(map :object (:answers %)) (:report (t {:subject lion :relation :exact :object (aat 1)}
+                                                                {:subject "https://iconclass.org/49C" :relation :exact :object (aat 2)}))))))))
+
+(deftest what-is-shown-and-what-is-meant-are-each-translated
+  (let [ctx (to :aat [{:subject lion :relation :exact :object (aat 1) :object-label "lions"}])
+        t   (desc/translate-record ctx (painting rembrandt ["interpretation" lion] ["description" lion]))]
+    (is (= #{:depicts :about} (set (map :shows (:report t)))))
+    (is (= #{[:crm/P62_depicts :asserted] [:crm/P129_is_about :asserted]} (links (:record t) (aat 1))))
+    (is (= (:record t) (:record (desc/translate-record ctx (:record t))))))
+  (testing "a concept the record states as meant is not thereby stated as shown"
+    (let [t (desc/translate-record (to :aat [{:subject lion :relation :exact :object (aat 1) :object-label "lions"}])
+                                   (painting rembrandt ["interpretation" (aat 1)] ["description" lion]))]
+      (is (contains? (links (:record t) (aat 1)) [:crm/P62_depicts :asserted])))))
+
+(defn- translation-losses [r]
+  (filter #(= :translation (dx/loss-edge %)) (:diagnostics r)))
+
+(deftest a-loss-is-what-the-last-translation-lost
+  (let [r    (painting rembrandt [nil lion])
+        row  {:subject lion :relation :exact :object (aat 1) :object-label "lions"}
+        weak (:record (desc/translate-record (to :aat [(merge row lexical)]) r))
+        sure (:record (desc/translate-record (to :aat [row]) weak))]
+    (is (= 1 (count (translation-losses weak))))
+    (is (= [] (translation-losses sure)) "what is now stated is lost no more")
+    (is (= :asserted (:status (depicted sure (aat 1)))))
+    (testing "another vocabulary's losses are its own"
+      (let [both (:record (desc/translate-record (to :gnd []) weak))]
+        (is (= 2 (count (translation-losses both))))
+        (is (= 1 (count (filter #(desc/loss-towards? :gnd %) (translation-losses both)))))))))
+
+(deftest a-proposed-link-loses-its-sure-answer
+  (let [r (update (painting rembrandt [nil lion]) :assertions
+                  (partial mapv #(cond-> % (= :crm/P62_depicts (:predicate %)) (assoc :status :proposed))))
+        t (desc/translate-record (to :aat [{:subject lion :relation :exact :object (aat 1) :object-label "lions"}]) r)]
+    (is (= [:proposed] (map :outcome (:report t))))
+    (is (= 1 (count (translation-losses (:record t)))))))
+
+(deftest a-compound-part-of-which-is-elsewhere
+  (let [t (desc/translate-record (to :aat [{:subject lion :relation :exact :object {:all [(aat 1) rembrandt]}}]) (painting rembrandt [nil lion]))]
+    (is (= [[:parts [(aat 1)]]] (map (juxt :outcome (comp (partial mapv :object) :answers)) (:report t))))
+    (is (str/includes? (:message (first (translation-losses (:record t)))) "1 part"))))
+
+(deftest an-iri-the-record-has-for-a-person-is-no-concept
+  (let [name-of "https://iconclass.org/61B2%28REMBRANDT%29"
+        t       (desc/translate-record (to :gnd [{:subject name-of :relation :exact :object rembrandt :object-label "Rembrandt"}]) (painting rembrandt [nil name-of]))
+        classes (set (map :kind (filter #(= rembrandt (:iri %)) (:entities (:record t)))))]
+    (is (= #{:crm/E21_Person} classes))
+    (is (= #{} (set (filter (comp #{:crm/P62_depicts} first) (links (:record t) rembrandt)))))
+    (is (= 1 (count (translation-losses (:record t)))) "and what is not said is a loss")
+    (is (= (:record t) (:record (desc/translate-record (to :gnd [{:subject name-of :relation :exact :object rembrandt :object-label "Rembrandt"}]) (:record t)))))))

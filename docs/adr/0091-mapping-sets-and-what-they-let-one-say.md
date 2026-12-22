@@ -28,17 +28,22 @@ that shows one of them, which is the question a translation asks.
 3. **An object may be a compound or nothing**: all of several concepts, any of
    them (ISO 25964-2), or `sssom:NoTermFound`, a search that found none.
 4. **A mapping is curated when a person decided it**: made by hand, or
-   reviewed by someone who did not disagree. A published SKOS link states
-   neither, so it is not, unless whoever imports it signs it.
+   reviewed by someone who agreed. One its reviewer disagreed with is not,
+   whoever made it. A published SKOS link states neither, so it is not, unless
+   whoever imports it signs it.
 5. **What passes from the subject to the object.** An image that shows a
    concept shows what is exactly it, what is broader, and every member of a
    compound of all. It may show what is narrower, close, one of several, or
    linked in no stated way. Being related says nothing.
 6. **An answer is asserted only when it passes surely and the mapping is
-   curated.** Any other answer is proposed. All answers are given; one that a
-   no less sure answer implies is left out.
+   curated**, for a concept its vocabulary holds. Any other answer is
+   proposed. All answers are given; one that a no less sure answer implies is
+   left out, unless a cycle makes each imply the other.
 7. **A concept with no sure mapping takes the exact or broader mapping of its
-   nearest mapped ancestors**, as a broader answer, with its distance.
+   nearest mapped ancestors**, as a broader answer, with its distance. A
+   curated `Not` row (`broadMatch`, or no stated kind) on the concept, or on
+   one between it and the ancestor, forbids that object and what is under it.
+   A denial nobody decided refutes no mapping somebody did.
 8. **Two sets compose into proposals only**, justified as
    `semapv:MappingChaining`. An unspecified step gives an unspecified chain.
 9. **Candidates are lexical, and state no relation.** Their score is a

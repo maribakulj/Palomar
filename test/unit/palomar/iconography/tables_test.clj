@@ -60,3 +60,10 @@
                  {:from-id :joconde :to-id :iconclass :from scheme})]
     (is (= [["homme" :exact] ["x1" :exact] ["femme" :unknown-label]]
            (map (juxt :label :outcome) (tables/translate-table ctx [{:record "r" :terms [{:term "homme"} {:term "x1"} {:term "femme"}]}]))))))
+
+(deftest a-word-is-made-no-id-when-no-scheme-can-tell
+  (let [ctx (desc/context [] {:from-id :joconde :to-id :iconclass})]
+    (is (= [nil nil "http://data.culture.fr/thesaurus/resource/ark:/67717/T523-1"]
+           (map :concept (tables/translate-table ctx [{:record "r" :terms [{:term "homme"} {:term "saint Jérôme 2"} {:term "T523-1"}]}])))))
+  (is (= ["http://vocab.getty.edu/aat/1"]
+         (map :concept (tables/translate-table (desc/context [] {:from-id :aat :to-id :iconclass}) [{:record "r" :terms [{:term "1"}]}])))))

@@ -27,10 +27,15 @@ with no record around it.
 3. **It is asserted when the source's claim is in force and the answer is
    sure** (ADR 0091); else proposed. A plain export withholds it, and a
    curator decides it as any proposal.
-4. **Translating again adds nothing**, and a curator's decision is kept.
+4. **Translating again adds nothing**, and a curator's decision is kept,
+   whatever has become of the label: a subject said before keeps the one it
+   had. A bibliographic translation's fragment takes its id from the source's
+   fragment and the target IRI, so a carried decision
+   ([ADR 0067](./0067-decisions-survive-a-reimport.md)) reaches that concept only.
 5. **What does not carry over is a loss on a new edge, `:translation`**: a
    concept with no answer or only proposed ones is dropped; a broader answer
-   is less precise; a compound loses that its parts were one subject.
+   is less precise; a compound loses that its parts were one subject. Each
+   translation into a vocabulary replaces the losses of the last one into it.
 6. **The fidelity audit checks a translation.** It is derived, but copies no
    value of the source, so the audit's exemption for derived values does not
    cover it.
@@ -60,5 +65,10 @@ with no record around it.
 - A proposed target leaves its type triple (`<iri> a crm:E55_Type`) in a plain
   RDF export, with nothing linking it to the object: an export keeps every
   entity that has an IRI. Changing that would concern every export.
+- A target with no label is written by its IRI, not by its number as a name.
+- Translating a translated record adds and does not withdraw: when a table is
+  corrected, translate the source again and carry the decisions.
+- An IRI the record holds as a person or a place is not said as a concept, and
+  that is a loss. Between records of one export, nothing checks it.
 - A translation says nothing of agents: `11H(JEROME)` is a subject, not an
   identity claim on a person ([ADR 0061](./0061-an-agent-is-no-skos-concept.md)).

@@ -177,7 +177,8 @@
 
       :else
       (let [{:keys [records]} (convert/to-wemi (keyword from) {} (slurp-utf8 input))
-            before (into #{} (mapcat :diagnostics) records)
+            ;; the losses of this translation are reported, those of what was done before are not
+            before (into #{} (comp (mapcat :diagnostics) (remove #(descriptions/loss-towards? (:to-id ctx) %))) records)
             {done :records :keys [report summary]} (descriptions/translate-records ctx records)
             sent   (when to (convert/export-records (keyword to) done))]
         {:exit 0

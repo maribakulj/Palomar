@@ -143,3 +143,8 @@ The first run over Joconde rejected 2 647 501 of its 2 656 137 terms as unknown
 concepts: a word was taken for an id, because an ARK has no form of its own.
 The tests, written on Iconclass, could not see it. A term is now an id only
 when the scheme holds it.
+
+These measures did not find the twelve defects a separate review of the code
+found next (`docs/iconography/audit-du-plan.md`, section 3, in French): no
+published table is decided by a person, so nothing here was asserted. Run
+again on the corrected code, they give the same numbers.

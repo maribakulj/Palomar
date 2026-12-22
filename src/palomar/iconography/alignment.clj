@@ -71,7 +71,8 @@
 (defn- read-header
   "The metadata of the header lines `[[n text]…]`, `#` taken off: `key:
    value`, a map or a list of scalars indented under `key:`. The YAML SSSOM
-   sets use; anything else is refused."
+   sets use, an empty map or list written `{}` or `[]` among it; anything
+   else is refused."
   [lines]
   (first
    (reduce (fn [[m open] [n l]]
@@ -80,9 +81,12 @@
                    [_ k2 v2] (re-matches #"\s+[\"']?([\w.-]*)[\"']?:\s+(\S.*)" l)]
                (cond
                  (str/blank? l)                        [m open]
+                 (and k (#{"{}" "[]"} (some-> v str/trim))) [(assoc m (keyword k) (if (= "{}" (str/trim v)) {} [])) nil]
+                 (and k (re-find #"^[\[{|>&*]" (str v)))  (refuse n (str "a header value written as YAML of another form: " (pr-str l)))
+                 (and (= "curie_map" k) (not (str/blank? v))) (refuse n (str "curie_map is a map of prefixes: " (pr-str l)))
                  (and k (not (str/blank? v)))          [(assoc m (keyword k) (unquote-yaml v)) nil]
                  k                                     [m (keyword k)]
-                 (and open item)                       [(update m open (fnil conj []) (unquote-yaml item)) open]
+                 (and open item (not= :curie_map open) (not (map? (m open)))) [(update m open (fnil conj []) (unquote-yaml item)) open]
                  (and open k2 (not (vector? (m open)))) [(assoc-in m [open k2] (unquote-yaml v2)) open]
                  :else                                 (refuse n (str "a header line not read: " (pr-str l))))))
            [{} nil] lines)))
@@ -249,11 +253,12 @@
 
 (defn curated?
   "True when a person decided the mapping: made by hand, or reviewed by
-   someone who did not disagree. A mapping computed, or whose making nobody
-   states, is not."
+   someone who agreed. One its reviewer disagreed with is not, whoever made
+   it; nor is one computed, or whose making nobody states."
   [{:keys [justification reviewers reviewer-agreement]}]
-  (boolean (or (contains? #{by-hand "semapv:MappingReview"} justification)
-               (and (seq reviewers) (pos? (or reviewer-agreement 1.0))))))
+  (let [agreement (or reviewer-agreement 1.0)]
+    (boolean (or (and (= by-hand justification) (not (neg? agreement)))
+                 (and (or (= "semapv:MappingReview" justification) (seq reviewers)) (pos? agreement))))))
 
 (def ^:private inverse {:broad :narrow :narrow :broad})
 

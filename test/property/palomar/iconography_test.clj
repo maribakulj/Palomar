@@ -53,6 +53,28 @@
                                    (= (count answers) (count (distinct (map :object answers)))))))
                           (map #(iri "a" %) (range size))))))
 
+;; cycles in the source's hierarchy and in the target's
+(defspec what-a-person-mapped-is-answered-and-what-they-denied-is-not 300
+  (prop/for-all [scheme a-scheme, target a-scheme, ms a-set]
+                (let [here   (fn [o] (if (map? o) (update-vals o (partial mapv #(iri "a" (last (re-find #"(\d+)$" %))))) (if (string? o) (iri "a" (last (re-find #"(\d+)$" o))) o)))
+                      ms     (mapv #(update % :object here) ms)
+                      idx    (transfer/index ms {:from scheme :to target})
+                      denied (filter #(and (:not? %) (al/curated? %)) ms)]
+                  (every? (fn [id]
+                            (let [ups  (into #{id} (map first) (schemes/ancestors scheme id))
+                                  sure (filter #(= :asserted (:status %)) (:answers (transfer/translate idx id)))]
+                              (and
+                               ;; somebody mapped it, and nobody denied anything of it or above it: something is sure
+                               (or (some (comp ups :subject) denied)
+                                   (not-any? #(and (ups (:subject %)) (not (:not? %)) (al/curated? %) (#{:exact :broad} (:relation %))
+                                                   (or (string? (:object %)) (:all (:object %)))) ms)
+                                   (seq sure))
+                               ;; an ancestor gives nothing a person denied of the concept itself
+                               (not-any? (fn [a] (and (pos? (:steps a))
+                                                      (some #(and (= id (:subject %)) (= (:object a) (:object %)) (#{:broad :unspecified} (:relation %))) denied)))
+                                         sure))))
+                          (map #(iri "a" %) (range size))))))
+
 (defspec a-set-reads-as-it-was-written 200
   (prop/for-all [ms a-set]
                 (let [ms (mapv #(assoc % :set "https://example.org/set") ms)]

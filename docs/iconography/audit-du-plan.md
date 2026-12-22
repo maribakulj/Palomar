@@ -1,6 +1,6 @@
 # Audit du plan et de son exécution
 
-22 décembre 2026. L'audit a été mené par la même session que le plan : il n'est pas indépendant. Il s'est appuyé sur des mesures plutôt que sur une relecture, en appliquant l'outil à l'export entier de Joconde, à 470 notices du Städel et à onze tables publiées. Chaque constat dit ce qui l'a révélé.
+22 décembre 2026. Les sections 1 et 2 viennent de la même session que le plan : cette part de l'audit n'est pas indépendante. La section 3 vient d'une relecture du code confiée à un second agent, à qui les conclusions de la première n'ont pas été données ; c'est encore une machine, pas un spécialiste. L'audit s'est d'abord appuyé sur des mesures plutôt que sur une relecture, en appliquant l'outil à l'export entier de Joconde, à 470 notices du Städel et à onze tables publiées. Chaque constat dit ce qui l'a révélé.
 
 ## 1. Constats qui ont changé le plan
 
@@ -30,7 +30,30 @@
 
 **A12. Le chantier dépasse la feuille de route.** Elle plaçait les alignements après la V1. Le code est isolé sous `palomar.iconography`, marqué expérimental, et peut être retenu ou retiré sans toucher au reste, sauf L9 et L10, qui corrigent le cœur et devraient être repris dans tous les cas.
 
-## 3. Ce qui ferait changer d'avis
+## 3. Relecture séparée du code
+
+Douze défauts, tous reproduits en exécutant le code, tous corrigés avec un test. Les suites de tests étaient vertes quand ils ont été trouvés.
+
+**Ce qui affirmait sans décision humaine, ou contre elle.**
+
+- **B1.** Une traduction refusée revenait comme un fait si le libellé du concept cible changeait : la décision portait sur une affirmation qui contenait le libellé. Au passage, faute de libellé, le numéro AAT était écrit comme nom du sujet.
+- **B2.** Un refus écrit dans la table (« ce lion n'est pas sous X ») était contourné par un ancêtre. À l'inverse, un refus calculé par un programme effaçait la correspondance d'une personne.
+- **B3.** Une correspondance dont le relecteur était en désaccord comptait comme décidée.
+- **B4.** Une notation fautive (`25F239`) recevait une réponse sûre par son ancêtre, sans que rien ne dise qu'elle n'existe pas.
+
+**Ce qui se perdait, ou se trompait de cible.**
+
+- **B5.** Un cycle dans la hiérarchie faisait disparaître des réponses sûres.
+- **B6.** Dans une notice MARC, la décision prise sur un concept pouvait être reportée sur un autre quand la table changeait.
+- **B7.** D'un sujet portant deux notations, seule la première était traduite.
+- **B8.** Un concept à la fois montré et évoqué perdait l'une des deux traductions.
+- **B9.** Cinq cas où la perte manquait, restait après correction, ou disait autre chose que ce qui s'était passé.
+
+**Le reste.** Une personne déjà présente dans la notice recevait aussi la classe d'un concept (B10) ; un en-tête SSSOM écrit sur une ligne faisait tomber la lecture (B11) ; sans vocabulaire source, un mot de Joconde devenait un identifiant inventé (B12), reste de A1.
+
+Quatre de ces défauts contredisaient la promesse centrale de l'outil. Ils n'apparaissaient pas dans les mesures, parce qu'aucune table publiée n'est décidée par une personne : rien n'y est affirmé, donc rien n'y est affirmé à tort. Une première table relue les aurait rencontrés.
+
+## 4. Ce qui ferait changer d'avis
 
 - Une institution fournit une table relue de quelques centaines de lignes : mener L13 et L15 sur ce corpus, puis demander l'entrée dans le périmètre garanti.
 - Aucune ne le fait d'ici la première version publiée : geler la couche, ne garder que le contrôle des tables et le compte des pertes.

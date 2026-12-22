@@ -34,7 +34,7 @@ Une institution qui possède une table de correspondance relue peut dire ses des
 | L2 | Tables SSSOM : lecture, écriture, contrôle, inversion, import SKOS (ADR 0091) | Aller-retour prouvé par propriété ; tout refus donne sa ligne | ✅ |
 | L3 | Règle de passage et composition (ADR 0091) | Propriété : aucune réponse sans ligne de table, aucune réponse sûre sans décision humaine | ✅ |
 | L4 | Traduction de notices LIDO et bibliographiques (ADR 0092) | Idempotente ; décision de curateur conservée ; pertes déclarées | ✅ |
-| L5 | Inventaires tabulés et syntaxe de Joconde | L'export Joconde entier traduit en moins d'une minute | ✅ 27 s pour trois passages |
+| L5 | Inventaires tabulés et syntaxe de Joconde | L'export Joconde entier traduit en moins d'une minute | ✅ environ 30 s pour trois passages |
 | L6 | Candidats lexicaux par fréquence d'emploi | Rang du bon concept mesuré sur les 118 liens du ministère | ✅ 40 au premier rang |
 | L7 | Commandes `align` et `translate`, API | Fichiers lus déclarés, refus en code 2 | ✅ |
 | L8 | Évaluation sur données réelles | Commandes et chiffres reproductibles | ✅ [rapport](../eval/iconography.md) |
@@ -42,6 +42,7 @@ Une institution qui possède une table de correspondance relue peut dire ses des
 | L10 † | Un sujet accepté reste montré, non évoqué, dans Linked Art | Test nommé | ✅ |
 | L11 † | `translate` dit les pertes de l'export, les propositions retenues et son statut hors périmètre V1 | Test nommé | ✅ |
 | L12 † | Un mot n'est pas pris pour un identifiant | Joconde : libellés reconnus à 93,8 % | ✅ |
+| L17 † | Corrections de la [relecture séparée](./audit-du-plan.md) du code (B1 à B12) | Un test nommé par défaut, suite complète verte | ✅ |
 | L13 † | Filtre par type (personne, scène, objet, notion) sur les candidats | Gain de précision mesuré sur une référence relue | ⬜ demande une référence plus grande que 118 liens |
 | L14 † | Lecture de JSKOS | Un partenaire qui en fournit | ⬜ pas de format sans corpus ni partenaire (feuille de route) |
 | L15 | Relecture par des iconographes des 500 concepts les plus employés de Joconde (73 % des emplois) | Deux relecteurs, accord publié | 🚫 travail humain : environ 3 h par relecteur, à vingt secondes par jugement |

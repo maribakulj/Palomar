@@ -17,10 +17,12 @@
 
    and what shows a concept shows those above it, so a concept without a
    sure mapping takes the exact or broader mappings of its nearest mapped
-   ancestors, as `:broad` answers, `:steps` up.
+   ancestors, as `:broad` answers, `:steps` up; but not where a person denied
+   that it, or a concept between, is under the object (a `Not` row).
 
    An answer is `:asserted` only when a person decided its mapping
-   (`alignment/curated?`); any other is `:proposed`, for a curator. Every
+   (`alignment/curated?`) and its vocabulary holds the concept; any other is
+   `:proposed`, for a curator. Every
    concept gets an `:outcome`, so that what finds no answer is counted
    (`outcomes`)."
   (:require [palomar.iconography.alignment :as al]
@@ -33,9 +35,21 @@
    - `:proposed`: only answers a curator must decide;
    - `:related-only`: only related concepts, which say nothing of the image;
    - `:no-equivalent`: a curator looked, and found none;
+   - `:denied`: a person denied what its mappings, or those above it, give;
    - `:unmapped`: no mapping of it or above it;
-   - `:unknown-concept`: its vocabulary holds no such concept."
-  [:exact :parts :broader :proposed :related-only :no-equivalent :unmapped :unknown-concept])
+   - `:unknown-concept`: its vocabulary holds no such concept; what its
+     mappings or those above it give is only proposed."
+  [:exact :parts :broader :proposed :related-only :no-equivalent :denied :unmapped :unknown-concept])
+
+(defn- refuter
+  "The function telling whether a row `m` is refuted by one of the denials
+   `nots`: of its subject and object, for its relation or for any. A denial
+   nobody decided does not refute a mapping somebody did."
+  [nots]
+  (let [by-pair (group-by (juxt :subject :object) nots)]
+    (fn [{:keys [subject object relation] :as m}]
+      (some #(and (contains? (hash-set relation :unspecified) (:relation %)) (or (al/curated? %) (not (al/curated? m))))
+            (by-pair [subject object])))))
 
 (defn index
   "Mapping rows ready to translate with. `:from` is the scheme of their
@@ -44,9 +58,20 @@
    objects, leaves out an answer another one implies. `:max-steps` bounds how
    far up an ancestor is taken."
   [mappings {:keys [from to max-steps]}]
-  (let [denied (into #{} (comp (filter :not?) (map (juxt :subject :relation :object))) mappings)]
+  (let [nots     (filter :not? mappings)
+        refuted? (refuter nots)
+        said     (remove #(or (:not? %) (nil? (:relation %))) mappings)]
     {:from from :to to :max-steps max-steps
-     :by-subject (group-by :subject (remove #(or (:not? %) (nil? (:relation %)) (denied ((juxt :subject :relation :object) %))) mappings))}))
+     :by-subject (group-by :subject (remove refuted? said))
+     :refuted    (into #{} (comp (filter refuted?) (map :subject)) said)
+     ;; what a person said a concept is not under
+     :not-under  (reduce (fn [m n] (update m (:subject n) (fnil conj #{}) (:object n)))
+                         {} (filter #(and (al/curated? %) (#{:broad :unspecified} (:relation %))) nots))}))
+
+(defn- under-any?
+  "True when object `o` is one of `objects`, or under one in scheme `to`."
+  [to objects o]
+  (boolean (and (seq objects) (or (objects o) (and to (some (comp objects first) (schemes/ancestors to o)))))))
 
 (defn- answers-of
   "The answers mapping `m` gives its own subject."
@@ -69,16 +94,25 @@
 
 (defn- from-ancestors
   "The answers of the nearest ancestors of `id` with an upward mapping `ok?`
-   takes: of the ancestors that have one, those not above another."
-  [{:keys [from by-subject max-steps]} id ok?]
+   takes: of the ancestors that have one, those not above another (two of a
+   cycle are above each other: both stay). An answer a person denied of `id`,
+   or of a concept between it and the ancestor, is none, unless `denied?`
+   asks for it."
+  [{:keys [from to by-subject max-steps not-under]} id ok? & [denied?]]
   (when from
-    (let [mapped (for [[a steps] (schemes/ancestors from id)
-                       :while (or (nil? max-steps) (<= steps max-steps))
-                       :let  [ms (filter #(and (upward? %) (ok? %)) (by-subject a))]
-                       :when (seq ms)]
-                   [a steps ms])
-          higher (into #{} (mapcat (fn [[a]] (map first (schemes/ancestors from a)))) mapped)]
-      (for [[a steps ms] mapped :when (not (higher a)), m ms, ans (answers-of m)]
+    (let [above   (memoize (fn [c] (into #{} (map first) (schemes/ancestors from c))))
+          ups     (schemes/ancestors from id)
+          deniers (when-not denied? (filter not-under (cons id (map first ups))))
+          barred  (fn [a] (into #{} (comp (filter #(or (= id %) ((above %) a))) (mapcat not-under)) deniers))
+          mapped  (for [[a steps] ups
+                        :while (or (nil? max-steps) (<= steps max-steps))
+                        :let  [bars (barred a)
+                               as   (->> (by-subject a) (filter #(and (upward? %) (ok? %))) (mapcat answers-of)
+                                         (remove #(under-any? to bars (:object %))))]
+                        :when (seq as)]
+                    [a steps as])
+          higher? (fn [a] (some (fn [[b]] (and (not= a b) ((above b) a) (not ((above a) b)))) mapped))]
+      (for [[a steps as] mapped :when (not (higher? a)), ans as]
         (assoc ans :relation :broad :steps steps :through a)))))
 
 (defn- sure? [a] (= :asserted (:status a)))
@@ -94,36 +128,45 @@
 
 (defn- without-implied
   "`answers` less those a no less sure one implies: the same object again, or
-   one above another's in the target scheme."
+   one above another's in the target scheme. Two of a cycle, each above the
+   other, both stay."
   [to answers]
   (let [surest (into #{} (comp (filter sure?) (map :object)) answers)
         firsts (distinct-by :object (remove #(and (not (sure? %)) (surest (:object %))) answers))
-        above  (fn [a] (if to (into #{} (map first) (schemes/ancestors to (:object a))) #{}))
-        ups    (map (juxt sure? above) (filter #(#{:exact :part :broad} (:relation %)) firsts))]
-    (vec (remove (fn [a] (some (fn [[s up]] (and (up (:object a)) (or s (not (sure? a))))) ups)) firsts))))
+        above  (memoize (fn [o] (if to (into #{} (map first) (schemes/ancestors to o)) #{})))
+        upward (filter #(#{:exact :part :broad} (:relation %)) firsts)
+        implies? (fn [b a] (and ((above (:object b)) (:object a))
+                                (not ((above (:object a)) (:object b)))
+                                (or (sure? b) (not (sure? a)))))]
+    (vec (remove (fn [a] (some #(implies? % a) upward)) firsts))))
 
 (defn translate
   "What concept `id` becomes: `{:id :outcome :answers [{:object :relation
    :status :steps :through :mapping}…]}`, the answers nearest and strongest
    first (see the ns doc)."
-  [{:keys [from to by-subject] :as idx} id]
+  [{:keys [from to by-subject refuted not-under] :as idx} id]
   (let [id     (schemes/canonical id)
+        held?  (or (nil? from) (some? (schemes/concept from id)))
         own    (by-subject id)
-        direct (strongest-first (mapcat answers-of own))
+        direct (->> (mapcat answers-of own)
+                    (remove #(and (= :part (:relation %)) (under-any? to (not-under id) (:object %))))
+                    strongest-first)
         sure   (when-not (some sure? direct) (from-ancestors idx id al/curated?))
         weak   (when (and (empty? direct) (empty? sure)) (from-ancestors idx id (constantly true)))
-        found  (without-implied to (concat direct sure weak))
+        found  (cond->> (without-implied to (concat direct sure weak))
+                 (not held?) (mapv #(assoc % :status :proposed)))
         by-rel (group-by :relation (filter sure? found))]
     {:id      id
      :answers found
      :outcome (cond
+                (not held?)                              :unknown-concept
                 (by-rel :exact)                          :exact
                 (by-rel :part)                           :parts
                 (by-rel :broad)                          :broader
                 (seq found)                              :proposed
-                (some #(= :none (:object %)) own)        :no-equivalent
-                (and from (nil? (schemes/concept from id))) :unknown-concept
-                (seq own)                                :related-only
+                (some #(and (= :none (:object %)) (al/curated? %)) own) :no-equivalent
+                (or (refuted id) (seq (from-ancestors idx id (constantly true) true))) :denied
+                (some #(= :related (:relation %)) own)   :related-only
                 :else                                    :unmapped)}))
 
 (defn- composed

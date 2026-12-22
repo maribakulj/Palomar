@@ -89,7 +89,42 @@
   (testing "it denies the relation it names only: not exact may still be broader"
     (is (= [["t-beasts" :broad :asserted 0]] (answers "lion" (m "lion" :broad "t-beasts") (m "lion" :exact "t-beasts" {:not? true}))))))
 
+(deftest a-denial-holds-against-what-an-ancestor-says
+  (is (= [] (answers "lion" (m "animal" :exact "t-animals") (m "lion" :broad "t-animals" {:not? true}))))
+  (is (= [] (answers "cub" (m "animal" :exact "t-animals") (m "lion" :broad "t-animals" {:not? true})))
+      "a cub is an animal by being a lion only")
+  (testing "on the branch it denies, not on another"
+    (is (= [["t-animals" :broad :asserted 3]] (answers "cub" (m "animal" :exact "t-animals") (m "emblem" :broad "t-animals" {:not? true})))))
+  (testing "a denial of any link denies each"
+    (is (= [] (answers "lion" (m "lion" :exact "t-lion") (m "lion" :unspecified "t-lion" {:not? true})))))
+  (testing "a link of no stated kind, denied"
+    (is (= :denied (outcome "lion" (m "lion" :unspecified "t-lion") (m "lion" :unspecified "t-lion" {:not? true})))))
+  (testing "and says so, in place of a subject nobody mapped"
+    (is (= :denied (outcome "lion" (m "animal" :exact "t-animals") (m "lion" :broad "t-animals" {:not? true}))))
+    (is (= :denied (outcome "lion" (m "lion" :exact "t-lion" computed) (m "lion" :exact "t-lion" {:not? true})))))
+  (testing "nor does what is under the denied concept pass"
+    (is (= [] (answers "lion" (m "feline" :exact "t-beasts") (m "lion" :broad "t-animals" {:not? true})))))
+  (testing "one a program computed refutes no person's mapping"
+    (is (= [["t-lion" :exact :asserted 0]] (answers "lion" (m "lion" :exact "t-lion") (m "lion" :exact "t-lion" (assoc computed :not? true)))))))
+
+(deftest a-concept-its-vocabulary-does-not-hold-gets-nothing-sure
+  (let [r (transfer/translate (transfer/index [(m "tiger" :exact "t-lion")] {:from from :to to}) "http://s/tiger")]
+    (is (= :unknown-concept (:outcome r)))
+    (is (= [:proposed] (map :status (:answers r))) "what its row says is not lost, nor sure"))
+  (let [ic (schemes/read-scheme "test/fixtures/iconography/iconclass" {:langs ["en"]})
+        r  (transfer/translate (transfer/index [(assoc (m "" :exact "t-lion") :subject "https://iconclass.org/25F23")] {:from ic :to to}) "https://iconclass.org/25F239")]
+    (is (= :unknown-concept (:outcome r)) "a digit too many")
+    (is (not-any? #(= :asserted (:status %)) (:answers r)))))
+
+(deftest a-cycle-hides-no-answer
+  (let [loop-to   (scheme {"t1" #{"t2"} "t2" #{"t1"}})
+        loop-from (scheme {"a" #{"b"} "b" #{"c"} "c" #{"b"}})
+        run (fn [opts id & ms] (let [r (transfer/translate (transfer/index ms opts) (str "http://s/" id))] [(:outcome r) (set (map #(subs (:object %) 9) (:answers r)))]))]
+    (is (= [:parts #{"t1" "t2"}] (run {:to loop-to} "x" (m "x" :exact {:all ["t1" "t2"]}))))
+    (is (= [:broader #{"t1" "t3"}] (run {:from loop-from} "a" (m "b" :exact "t1") (m "c" :exact "t3"))))))
+
 (deftest what-has-no-answer-says-why
+  (is (= :unmapped (outcome "lion" (m "lion" :exact :none computed))) "a program that finds nothing is no search by a person")
   (is (= :no-equivalent (outcome "lion" (m "lion" :exact :none))) "a curator looked")
   (is (= :unmapped (outcome "lion" (m "animal" :related "t-heraldry"))) "nobody did")
   (is (= :unknown-concept (outcome "tiger" (m "lion" :exact "t-lion"))))

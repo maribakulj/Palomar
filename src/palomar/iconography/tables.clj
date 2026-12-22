@@ -66,14 +66,15 @@
 (defn- term-description
   "Term `t` as `descriptions/say` takes it: an IRI; an Iconclass notation,
    which its syntax tells; a label of `scheme`; an id of vocabulary
-   `from-id`, which `scheme` holds when it is given; else words."
+   `from-id`, which `scheme` holds or, when none is given, one with a digit
+   in it (`homme` is no id of the Joconde lists); else words."
   [scheme from-id t]
   (let [coined (when from-id (:iri (schemes/coin from-id t)))]
     (cond
       (re-find #"^https?://" t)                            {:iris [t]}
       (and coined (= :iconclass from-id))                  {:iris [coined]}
       (and scheme (seq (schemes/by-label scheme t)))       {:label t}
-      (and coined (or (nil? scheme) (schemes/concept scheme coined))) {:iris [coined]}
+      (and coined (if scheme (schemes/concept scheme coined) (re-find #"\d" t))) {:iris [coined]}
       :else                                                {:label t})))
 
 (defn translate-table
