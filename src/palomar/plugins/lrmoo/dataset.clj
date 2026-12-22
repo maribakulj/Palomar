@@ -42,7 +42,7 @@
    the named ones, then facts, proposals, history and provenance. Empty graphs
    are left out."
   [record]
-  (let [opts  {:langs (export/title-langs record)}   ; a title's language, whichever graph states it
+  (let [opts  {:langs (export/string-langs record)}   ; a title's language, whichever graph states it
         named [[facts-graph      (export/triples (model/filter-assertions record in-force-or-unstated?) opts)]
                [proposals-graph  (export/triples (model/filter-assertions record model/pending?) opts)]
                [history-graph    (export/triples (model/filter-assertions record model/out-of-force?) opts)]

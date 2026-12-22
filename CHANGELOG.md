@@ -591,6 +591,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **Dublin Core reads and writes subjects, with their language** (ADR
+  0077, lot S6). A `dc:subject` or `dcterms:subject` is a topic the
+  resource is about, its `xml:lang` on the subject's fragment as
+  `:canon/lang`; it is no longer reported unmodelled. DC writes each
+  subject, a form too, as `dc:subject` and reports what it cannot say of
+  it. MODS reads and writes a subject's `@lang`, and the RDF view tags the
+  heading of its node; MARC21 and Linked Art report it lost. `dc:type` is
+  not read as a form.
 - **MODS writes a subject's `@valueURI` only for a URI** (campaign S7). A
   RAMEAU record number (UNIMARC `$3`) or a MARC21 `$0` control number was
   written as `valueURI`, which holds a URI; it is now reported lost.

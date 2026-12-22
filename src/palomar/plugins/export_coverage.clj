@@ -62,7 +62,7 @@
 (def coord-bases
   "Qualifier coord → the canonical fields it qualifies. A coord is covered by
    its field's loss when the field is not written."
-  {:canon/lang          #{:canon/title :canon/uniform-title :canon/note :canon/agent :canon/rights}
+  {:canon/lang          #{:canon/title :canon/uniform-title :canon/note :canon/agent :canon/rights :canon/subject}
    :canon/role          #{:canon/agent}
    :canon/relator       #{:canon/agent}
    :canon/agent-id      #{:canon/agent}

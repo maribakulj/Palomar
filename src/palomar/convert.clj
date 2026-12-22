@@ -71,7 +71,7 @@
   {:intermarc    (comp creation/add-creation events/add-events wemi/with-identified-agent wemi/derive-wemi relators/add-relators)
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
    :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators (partial subjects/add-subjects :unimarc))
-   :dc           project/project
+   :dc           (comp subjects/add-subject-links project/project (partial subjects/add-subjects :dc))
    :marc21       (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators (partial subjects/add-subjects :marc21))
    :mods         (comp subjects/add-subject-links project/project (partial subjects/add-subjects :mods))
    :iiif         project/project

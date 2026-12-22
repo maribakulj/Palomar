@@ -102,9 +102,9 @@
            (freq @oracle))
         "the LoC oracle emits its 9 known DC element types over the sample collection")))
 
-(deftest shared-documentary-spine-five-of-nine
-  (testing "Palomar and the LoC oracle share exactly the documentary spine"
-    (is (= #{"title" "date" "description" "identifier" "publisher"}
+(deftest shared-documentary-spine-six-of-nine
+  (testing "Palomar and the LoC oracle share exactly the documentary spine and the subjects (ADR 0077)"
+    (is (= #{"title" "date" "description" "identifier" "publisher" "subject"}
            (set/intersection (types @oracle) (types @palomar)))))
   (testing "the only element Palomar emits that the oracle does not is contributor — the oracle's creators"
     (is (= #{"contributor"} (set/difference (types @palomar) (types @oracle))))
@@ -115,14 +115,14 @@
     (is (every? (fn [p] (some #(str/includes? % p) (values @oracle "publisher")))
                 (values @palomar "publisher"))
         (str (values @palomar "publisher") " vs " (values @oracle "publisher"))))
-  (testing "honest headline: 5 of the oracle's 9 element types are shared exactly"
+  (testing "honest headline: 6 of the oracle's 9 element types are shared exactly"
     (is (= 9 (count (types @oracle))))
-    (is (= 5 (count (set/intersection (types @oracle) (types @palomar)))))))
+    (is (= 6 (count (set/intersection (types @oracle) (types @palomar)))))))
 
 (deftest the-gap-is-the-coded-and-controlled-axes
-  (testing "the uncovered types are language/subject/type — the floor's deliberate scope (ADR 0003) —
+  (testing "the uncovered types are language/type — the floor's deliberate scope (ADR 0003) —
             plus creator, whose agents Palomar emits as contributor"
-    (is (= #{"creator" "language" "subject" "type"}
+    (is (= #{"creator" "language" "type"}
            (set/difference (types @oracle) (types @palomar))))))
 
 (deftest date-agrees-exactly

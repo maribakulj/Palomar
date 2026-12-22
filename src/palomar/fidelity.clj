@@ -302,13 +302,14 @@
     [:iri (:iri o)]
     [:lit (norm (:lit o)) (some-> (:lang o) str/lower-case) (let [d (:datatype o)] (when-not (= xsd-string d) d))]))
 
-(defn- title-languages
-  "String → the language tag (in lower case) `record` gives that title: a
-   `:canon/title` or `:canon/uniform-title` fragment carrying a well-formed
-   `:canon/lang`; a string given two languages has none. The language an
-   entity's appellation of that string is written in."
+(defn- string-languages
+  "String → the language tag (in lower case) `record` gives that title or
+   subject heading: a `:canon/title`, `:canon/uniform-title` or
+   `:canon/subject` fragment carrying a well-formed `:canon/lang`; a string
+   given two languages has none. The language an entity's appellation of
+   that string is written in (ADR 0077)."
   [record]
-  (let [hits (for [p     [:canon/title :canon/uniform-title]
+  (let [hits (for [p     [:canon/title :canon/uniform-title :canon/subject]
                    {:keys [value coord]} (qualified/values record p :canon/lang)
                    :let  [l (export/language-tag coord)]
                    :when l]
@@ -363,7 +364,7 @@
    `forms` allows), and each entity typed by one of its classes."
   [record as]
   (let [iri   (iri-of record)
-        langs (title-languages record)]
+        langs (string-languages record)]
     (into (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
           (comp (mapcat #(forms iri langs %)) cat)
           as)))
@@ -935,7 +936,7 @@
           facts   (when (and rdf? (not (str/blank? output)))
                     (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) ((relation-parsers to) output)))
           view-iri (iri-of record)
-          langs   (title-languages record)
+          langs   (string-languages record)
            ;; an agent is written as the actor of a creation or a publication
            ;; (an F27, F28 or F30, or the CRM class it is written as): its name
            ;; on the actor's appellation, without its ISBD punctuation (ADR 0069)

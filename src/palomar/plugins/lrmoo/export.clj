@@ -194,13 +194,14 @@
     (let [t (str/replace (str/trim l) "_" "-")]
       (when (re-matches lang-tag t) t))))
 
-(defn title-langs
-  "String → language tag for the record's language-qualified canonical titles: a
-   `:canon/title` or `:canon/uniform-title` fragment carrying a well-formed
-   `:canon/lang` (`language-tag`). An entity string equal to such a title takes
-   its language; a string with two different languages takes none."
+(defn string-langs
+  "String → language tag for the record's language-qualified canonical titles
+   and subject headings: a `:canon/title`, `:canon/uniform-title` or
+   `:canon/subject` fragment carrying a well-formed `:canon/lang`
+   (`language-tag`). An entity string equal to such a value takes its
+   language; a string with two different languages takes none."
   [record]
-  (let [hits (for [p     [:canon/title :canon/uniform-title]
+  (let [hits (for [p     [:canon/title :canon/uniform-title :canon/subject]
                    {:keys [value coord]} (qualified/values record p :canon/lang)
                    :let  [l (language-tag coord)]
                    :when l]
@@ -224,13 +225,13 @@
    With `{:certified-only? true}`, only `:asserted` assertions are emitted —
    the proof-backed subgraph an institution can ship with no fabricated identity —
    and only the entities those certified claims reference are typed.
-   `:langs` gives the titles' languages when `record` is a part of a record
+   `:langs` gives the strings' languages when `record` is a part of a record
    (a dataset's graph): a title keeps its language whichever graph states it."
   ([record] (triples record {}))
   ([record {:keys [certified-only? langs]}]
    (let [idx     (iri-index record)
          iri     (fn [id] (or (get idx id) (entity-iri id)))
-         langs   (or langs (title-langs record))
+         langs   (or langs (string-langs record))
          as      (cond->> (:assertions record)
                    certified-only? (filterv model/asserted?))
          view-as (filterv #(viewable-predicate? (:predicate %)) as)
@@ -483,12 +484,20 @@
 
 (def ^:private subject-preds
   #{:canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
-    :canon/subject-id :canon/subject-source :canon/subject-subdivision})
+    :canon/subject-id :canon/subject-source :canon/subject-subdivision :canon/lang})
 
 (defn- subject-losses
+  "What the node of a linked subject does not say (`subjects/rdf-read-back`):
+   its language is said when its heading's literal is tagged with it
+   (`string-langs`)."
   [record linked]
-  (subjects/unwritten-coords record "LRMoo RDF view"
-                             #(if (contains? linked (:fragment %)) (subjects/rdf-read-back %) %)))
+  (let [langs (string-langs record)]
+    (subjects/unwritten-coords record "LRMoo RDF view"
+                               (fn [s]
+                                 (if (contains? linked (:fragment s))
+                                   (assoc (subjects/rdf-read-back s)
+                                          :lang (when (and (:lang s) (= (:lang s) (get langs (:heading s)))) (:lang s)))
+                                   s)))))
 
 (defn- unwritten-losses
   [record linked]

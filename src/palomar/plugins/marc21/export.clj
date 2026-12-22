@@ -184,12 +184,14 @@
 (defn- subject-read-back
   "Subject `s` as a MARC21 re-import reads its field back (`subject-field`):
    a 655 is a genre of relation `:form`, any other field of relation
-   `:about`; a subdivision of a kind MARC21 has no code for is a topic."
+   `:about`; a subdivision of a kind MARC21 has no code for is a topic; a
+   6XX has no place for the heading's language."
   [{:keys [kind relation] :as s}]
   (let [form? (or (= :form relation) (= :genre kind))]
     (-> s
         (assoc :kind (if form? :genre (if (subject-kind->tag kind) kind :topic))
-               :relation (if form? :form :about))
+               :relation (if form? :form :about)
+               :lang nil)
         (update :subdivisions (partial mapv #(update % :kind (fn [k] (if (subdivision-code k) k :topic))))))))
 
 (defn- xml-escape [s]

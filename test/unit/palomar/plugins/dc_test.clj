@@ -56,13 +56,13 @@
       (is (contains? (literals canon :canon/lang) "en")))))
 
 (deftest unmodelled-dc-elements-are-reported-not-silently-dropped
-  (testing "the five DCMES elements with no canonical home become :import :dropped loss"
+  (testing "the four DCMES elements with no canonical home become :import :dropped loss (a subject has one, ADR 0077)"
     (let [{:keys [ingest-diagnostics]} (ingest+normalize)
           ls (dx/losses ingest-diagnostics)]
-      (is (= 5 (count ls)))
+      (is (= 4 (count ls)))
       (is (every? #(= :loss/dropped (:code %)) ls))
       (is (every? #(= :import (get-in % [:detail :loss/edge])) ls))
-      (is (= #{:dc/subject :dc/type :dc/format :dc/language :dc/coverage}
+      (is (= #{:dc/type :dc/format :dc/language :dc/coverage}
              (set (map #(get-in % [:detail :loss/source-field]) ls))))
       (testing "and the mapped elements are NOT reported as loss"
         (is (not-any? #(contains? #{:dc/title :dc/creator :dc/date}
@@ -99,7 +99,7 @@
     (is (= :palomar/dublin-core (:id dc/plugin)))
     (is (fn? (:importer dc/plugin)))
     (is (= 29 (count (:mapping dc/plugin))))   ; 10 DCMES + 19 DCMI Terms (ADR 0037; rights, M1)
-    (is (= #{:dc/subject :dc/type :dc/format :dc/language :dc/coverage}
+    (is (= #{:dc/type :dc/format :dc/language :dc/coverage}
            dc/unmodelled-elements))
     (let [reg (plug/register plug/empty-registry dc/plugin)]
       (is (some? (mapping/compile-mappings (plug/all-mappings reg)

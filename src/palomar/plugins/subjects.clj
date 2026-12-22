@@ -128,7 +128,7 @@
    of its fragment (`palomar.plugins.mods`): its first part names what it is,
    the following are its subdivisions; a `genre` is a subject of relation
    `:form`."
-  [{:keys [tag parts authority uri]}]
+  [{:keys [tag parts authority uri lang]}]
   (when-let [[[el t ty] & more] (seq parts)]
     (let [subs (map-indexed (fn [i [e x]] {:order (inc i) :kind (mods-subdivisions e) :text x}) more)]
       {:heading      (str/join " -- " (cons t (map :text subs)))
@@ -136,17 +136,32 @@
        :relation     (if (= "genre" tag) :form :about)
        :scheme       (text authority)
        :id           (text uri)
+       :lang         (text lang)
        :subdivisions subs})))
+
+(defn read-dc
+  "The subject a Dublin Core `subject` states, from the locator of its
+   fragment (`palomar.plugins.dc`): a topic it is about, its heading whole,
+   with its language; DC says no kind, scheme or subdivision (ADR 0077)."
+  [{:keys [text lang]}]
+  (when-let [t (some-> text str/trim not-empty)]
+    {:heading t :kind :topic :relation :about :lang (some-> lang str/trim not-empty) :subdivisions []}))
 
 (defn- reader
   "Format `fmt` -> a function of a native fragment to `[subject xpath]`, or
    nil when the fragment holds no subject."
   [fmt]
-  (if (= :mods fmt)
+  (case fmt
+    :mods
     (fn [{:keys [tag occurrence] :as loc}]
       (when (#{"subject" "genre"} tag)
         (when-let [s (read-mods loc)]
           [s (str "*[local-name()='" tag "'][" (inc occurrence) "]")])))
+    :dc
+    (fn [{:keys [tag ns occurrence] :as loc}]
+      (when (= "subject" tag)
+        (when-let [s (read-dc loc)]
+          [s (str "*[local-name()='subject' and namespace-uri()='" ns "'][" (inc occurrence) "]")])))
     (let [specs (get fields fmt)]
       (fn [{:keys [tag occurrence] :as loc}]
         (when-let [spec (get specs tag)]
@@ -163,7 +178,7 @@
     (vec
      (apply concat
             (map-indexed
-             (fn [n [fid {:keys [heading kind relation scheme id source subdivisions]} xpath]]
+             (fn [n [fid {:keys [heading kind relation scheme id source lang subdivisions]} xpath]]
                (let [sid   (model/mint-fragment-id rid [:canon/subject n])
                      ev    [{:fragment fid :selector {:type :xpath :value xpath}}]
                      claim (fn [s p v] {:kind  :assertion
@@ -179,17 +194,18 @@
                   (when scheme [(claim sid :canon/subject-scheme scheme)])
                   (when id [(claim sid :canon/subject-id id)])
                   (when source [(claim sid :canon/subject-source source)])
+                  (when lang [(claim sid :canon/lang lang)])
                   (for [s subdivisions] (claim sid :canon/subject-subdivision (model/structured s))))))
              found)))))
 
 (defn rule
   "The compiled `:normalize` rule that lifts the subjects of a record of
-   format `fmt` (`:marc21`, `:unimarc`, `:mods`) to the floor."
+   format `fmt` (`:marc21`, `:unimarc`, `:mods`, `:dc`) to the floor."
   [fmt]
   (rules/compiled-rule {:id :rule.subjects/attested :phase :normalize :runner (partial runner (reader fmt))}))
 
 (def ^:private rules-by-format
-  (into {} (map (fn [fmt] [fmt (rule fmt)])) (conj (keys fields) :mods)))
+  (into {} (map (fn [fmt] [fmt (rule fmt)])) (conj (keys fields) :mods :dc)))
 
 (defn add-subjects
   "`record`, normalised, with the subjects of its format `fmt` on the floor
@@ -216,7 +232,8 @@
    to: a heading part (or a MODS subject's heading, a MODS genre) to
    `:canon/subject`, the scheme code (`$2`) to `:canon/subject-scheme`, the
    id to `:canon/subject-id`, the source to `:canon/subject-source`."
-  (merge (into {:mods/subject #{:canon/subject} :mods/genre #{:canon/subject}}
+  (merge (into {:mods/subject #{:canon/subject} :mods/genre #{:canon/subject}
+                :dc/subject #{:canon/subject} :dcterms/subject #{:canon/subject}}
                (map (fn [p] [p #{:canon/subject}])) heading-natives)
          (into {} (for [[fmt specs] fields
                         [tag {:keys [id source]}] specs
@@ -229,8 +246,8 @@
 
 (defn occurrences
   "The subjects on `record`'s floor, in order: `{:fragment :heading :kind
-   :relation :scheme :id :source :subdivisions}`, its subdivisions `{:order
-   :kind :text}` sorted by order."
+   :relation :scheme :id :source :lang :subdivisions}`, its subdivisions
+   `{:order :kind :text}` sorted by order."
   [record]
   (let [live  (remove model/out-of-force? (:assertions record))
         by-s  (group-by :subject live)
@@ -247,6 +264,7 @@
        :scheme       (coord fid :canon/subject-scheme)
        :id           (coord fid :canon/subject-id)
        :source       (coord fid :canon/subject-source)
+       :lang         (coord fid :canon/lang)
        :subdivisions (->> (by-s fid)
                           (filter #(= :canon/subject-subdivision (:predicate %)))
                           (map #(:value/fields (:value %)))
@@ -262,21 +280,6 @@
       (subs heading 0 (- (count heading) (count suffix)))
       heading)))
 
-(declare unwritten-coords)
-
-(defn unwritten-subjects
-  "For a target that writes no subject: per subject of `record`, one
-   `:dropped` export loss naming its heading, and one per coord it has
-   (`unwritten-coords`), each naming its own value, so that a value the
-   output writes for another field is not taken for the subject's."
-  [record target]
-  (concat
-   (for [{h :heading} (occurrences record)]
-     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/subject
-               :value h :cause :unimplemented
-               :message (str "subject " (pr-str h) " is not written by the " target " export")}))
-   (unwritten-coords record target (fn [s] {:relation (:relation s) :subdivisions []}))))
-
 (def joined-fields
   "The fields whose value is a heading, its parts joined by ` -- `: a
    format writes each part in its own place."
@@ -287,16 +290,23 @@
   [heading]
   (str/split heading #" -- "))
 
+(def subject-coords
+  "The coords only a subject has (ADR 0075). A target that writes the
+   subject names those it cannot carry per subject (`unwritten-coords`)."
+  #{:canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id
+    :canon/subject-source :canon/subject-subdivision})
+
 (def ^:private coord-preds
   {:kind :canon/subject-kind :relation :canon/subject-relation :scheme :canon/subject-scheme
-   :id :canon/subject-id :source :canon/subject-source :subdivisions :canon/subject-subdivision})
+   :id :canon/subject-id :source :canon/subject-source :lang :canon/lang
+   :subdivisions :canon/subject-subdivision})
 
 (defn unwritten-coords
   "One `:dropped` export loss per coord of a subject of `record` that
    `target`'s export does not carry: `written-as` gives the subject as a
    re-import of that export reads it back, each coord that differs is lost.
-   A kind or a relation lost names the heading, a scheme, id or source its
-   own value, a subdivision its text."
+   A kind or a relation lost names the heading, a scheme, id, source or
+   language its own value, a subdivision its text."
   [record target written-as]
   (for [s (occurrences record)
         :let [w (written-as s)
@@ -391,11 +401,13 @@
   "Subject `s` as the WEMI view says it: its heading, its relation, its kind
    when its node's class tells it (an `E55_Type` is a genre under `P2`, a
    topic under `P129`), its id when it is an IRI; no scheme, source or
-   subdivision."
+   subdivision. Its language is the one its heading's literal is tagged
+   with, which the view decides (`palomar.plugins.lrmoo.export`): none
+   here."
   [{:keys [kind relation] :as s}]
   (let [class (if (= :form relation) :crm/E55_Type (get node-classes kind))]
     (assoc s
            :kind (cond (nil? class) nil
                        (= :crm/E55_Type class) (if (= :form relation) :genre :topic)
                        :else kind)
-           :id (iri-id s) :scheme nil :source nil :subdivisions [])))
+           :id (iri-id s) :scheme nil :source nil :lang nil :subdivisions [])))

@@ -345,8 +345,8 @@
   "Subject `s` as its Linked Art reference says it: its heading, its
    relation, its kind as far as the reference's type tells it (a `Type` is
    a genre as a classification, a topic as what the text is about; a
-   `Group` says no kind), its id when it is an IRI; no scheme, source or
-   subdivision."
+   `Group` says no kind), its id when it is an IRI; no scheme, source,
+   language or subdivision: a reference's `_label` has no language."
   [{:keys [kind relation] :as s}]
   (let [t (if (= :form relation) "Type" (get subject-types kind "Type"))]
     (assoc s
@@ -354,7 +354,7 @@
                    "Type"  (if (= :form relation) :genre :topic)
                    "Group" nil
                    kind)
-           :id (subjects/iri-id s) :scheme nil :source nil :subdivisions [])))
+           :id (subjects/iri-id s) :scheme nil :source nil :lang nil :subdivisions [])))
 
 (defn- texts
   "One `{:manif :expr :work}` per Manifestation of `record`, each following its own
@@ -1192,7 +1192,7 @@
 
 (def ^:private subject-preds
   #{:canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
-    :canon/subject-id :canon/subject-source :canon/subject-subdivision})
+    :canon/subject-id :canon/subject-source :canon/subject-subdivision :canon/lang})
 
 (defn- written-subjects
   "What the text document writes of `record`'s subjects: the links, the

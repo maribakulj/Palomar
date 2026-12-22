@@ -188,9 +188,11 @@
 
 (defn- subject-locator
   "The locator of the fragment a `subject` (or a top-level `genre`) element at
-   position `i` is read into: its parts, its authority and its URI."
+   position `i` is read into: its parts, its authority, its URI and its
+   language."
   [tag i e parts]
   {:tag tag :occurrence i
+   :lang      (get-in e [:attrs :lang])
    :authority (or (get-in e [:attrs :authority]) (nth (first parts) 3 nil))
    :uri       (or (get-in e [:attrs :valueURI]) (nth (first parts) 4 nil))
    :parts     (mapv #(subvec % 0 3) parts)})

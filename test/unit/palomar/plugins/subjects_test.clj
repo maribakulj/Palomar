@@ -228,7 +228,8 @@
 (defn- audit-of
   ([to src] (audit-of :marc21 to src))
   ([from to src]
-   (fidelity/verdict (fidelity/audit {:from from :to to :source src :export {:with-proposals? false}}))))
+   (fidelity/verdict (fidelity/audit {:from from :to to :source src :export {:with-proposals? false}
+                                      :opts (if (= :dc from) {:record-id :rec/x} {})}))))
 
 (defn- tampered [to f]
   (let [real (var-get #'convert/exporters)]
@@ -336,19 +337,90 @@
         (is (contains? lost [:canon/subject-kind "Bourbon, House of."]) "a Group is a family, a body or a meeting")
         (is (not-any? #(#{:canon/subject :crm/P129_is_about :crm/P2_has_type} (get-in % [:detail :loss/source-field])) loss))))))
 
-(deftest dublin-core-names-each-subject-it-does-not-write
+(deftest dublin-core-writes-each-subject-and-reports-what-it-cannot-say
   ;; campaign S5 (LoC): a subdivision written by DC for another field
   ;; ("Mississippi." as a place) was taken for the subject's, unreported
   (let [src  (marcxml (field "650" " " "0" "a" "Folk music" "z" "Mississippi.")
+                      (field "655" " " "7" "a" "Fiddle tunes." "2" "lcgft")
                       (field "500" " " " " "a" "Mississippi."))
-        loss (:loss (export :dc (pivot :marc21 src)))
+        {out :output loss :loss} (export :dc (pivot :marc21 src))
         lost (set (keep #(when (str/starts-with? (str (get-in % [:detail :loss/source-field])) ":canon/subject")
                            [(get-in % [:detail :loss/source-field]) (get-in % [:detail :loss/value])])
                         loss))]
-    (is (contains? lost [:canon/subject "Folk music -- Mississippi."]))
-    (is (contains? lost [:canon/subject-subdivision "Mississippi."]))
-    (is (contains? lost [:canon/subject-scheme "lcsh"]))
+    (testing "each subject, a form too, is a dc:subject (ADR 0077)"
+      (is (str/includes? out "<dc:subject>Folk music -- Mississippi.</dc:subject>") out)
+      (is (str/includes? out "<dc:subject>Fiddle tunes.</dc:subject>") out))
+    (testing "what DC cannot say is reported per subject"
+      (is (contains? lost [:canon/subject-subdivision "Mississippi."]))
+      (is (contains? lost [:canon/subject-scheme "lcsh"]))
+      (is (contains? lost [:canon/subject-kind "Fiddle tunes."]))
+      (is (contains? lost [:canon/subject-relation "Fiddle tunes."]))
+      (is (not (contains? lost [:canon/subject "Folk music -- Mississippi."]))))
     (is (= :faithful (audit-of :dc src)))))
+
+;; --- language and Dublin Core (ADR 0077) ---------------------------------------
+
+(def ^:private dc-subjects
+  (str "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\">"
+       "<dc:title>Le climat</dc:title>"
+       "<dc:subject xml:lang=\"en\">Climate change</dc:subject>"
+       "<dc:subject xml:lang=\"fr\">Changement climatique</dc:subject>"
+       "<dc:subject>[SDE.MCG]Environmental Sciences/Global Changes</dc:subject>"
+       "<dcterms:subject>Glaciology</dcterms:subject>"
+       "<dc:type>Journal articles</dc:type>"
+       "</metadata>"))
+
+(defn- dc-pivot [src] (first (:records (convert/to-wemi :dc {:record-id :rec/x} src))))
+
+(defn- langs-of [s] (into {} (for [[h c] s] [h (:canon/lang c)])))
+
+(deftest a-dublin-core-subject-is-a-topic-with-its-language
+  (let [r (dc-pivot dc-subjects)
+        s (subjects r)]
+    (is (= {"Climate change" [:topic :about nil] "Changement climatique" [:topic :about nil]
+            "[SDE.MCG]Environmental Sciences/Global Changes" [:topic :about nil] "Glaciology" [:topic :about nil]}
+           (into {} (for [[h c] s] [h ((juxt :canon/subject-kind :canon/subject-relation :canon/subject-scheme) c)]))))
+    (is (= {"Climate change" "en" "Changement climatique" "fr"
+            "[SDE.MCG]Environmental Sciences/Global Changes" nil "Glaciology" nil}
+           (langs-of s)))
+    (testing "dc:subject is no longer reported unmodelled; dc:type, no form, still is"
+      (let [losses (:ingest (convert/to-wemi :dc {:record-id :rec/x} dc-subjects))
+            fields (set (map #(get-in % [:detail :loss/source-field]) losses))]
+        (is (not (contains? fields :dc/subject)))
+        (is (not (contains? fields :dcterms/subject)))
+        (is (contains? fields :dc/type))))))
+
+(deftest dublin-core-round-trips-a-subject-and-its-language
+  (let [{out :output} (export :dc (dc-pivot dc-subjects))]
+    (is (str/includes? out "<dc:subject xml:lang=\"en\">Climate change</dc:subject>") out)
+    (is (= (langs-of (subjects (dc-pivot dc-subjects))) (langs-of (subjects (dc-pivot out)))))
+    (is (= :faithful (audit-of :dc :dc dc-subjects)))))
+
+(def ^:private mods-lang
+  (str "<mods xmlns=\"http://www.loc.gov/mods/v3\"><titleInfo><title>T</title></titleInfo>"
+       "<recordInfo><recordIdentifier>m3</recordIdentifier></recordInfo>"
+       "<subject lang=\"ger\" authority=\"gnd\"><topic>Klimaänderung</topic></subject>"
+       "<genre lang=\"eng\">Essays</genre></mods>"))
+
+(deftest mods-reads-and-writes-a-subject-s-language
+  (let [r (pivot :mods mods-lang)
+        {out :output} (export :mods r)]
+    (is (= {"Klimaänderung" "ger" "Essays" "eng"} (langs-of (subjects r))))
+    (is (str/includes? out "lang=\"ger\"") out)
+    (is (= (langs-of (subjects r)) (langs-of (subjects (pivot :mods out)))))
+    (is (= :faithful (audit-of :mods :mods mods-lang)))))
+
+(deftest a-target-that-cannot-say-a-subject-s-language-reports-it
+  (let [r (dc-pivot dc-subjects)]
+    (doseq [to [:marc21 :linked-art]]
+      (testing (name to)
+        (is (some #(and (= :canon/lang (get-in % [:detail :loss/source-field]))
+                        (= "en" (get-in % [:detail :loss/value])))
+                  (:loss (export to r))))))
+    (testing "the RDF view tags the subject's heading with its language"
+      (is (str/includes? (:output (export :ntriples r)) "\"Climate change\"@en")))
+    (doseq [to [:marc21 :mods :ntriples :linked-art]]
+      (is (= :faithful (audit-of :dc to dc-subjects)) (name to)))))
 
 (deftest a-subdivision-before-the-main-part-does-not-hide-the-subject
   ;; campaign S5 (BnF, FRBNF476473290000004): a 608 whose $z comes first

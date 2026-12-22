@@ -15,8 +15,11 @@
      reported as `:under-specified`;
    - `dc:relation` and `dc:source` both import to `:canon/relation`, so export
      cannot tell them apart and emits `dc:relation`.
-   The five DCMES elements with no canonical home (subject, type, …) were already
-   dropped at import; they simply do not reappear — the round-trip's hard loss.
+   A subject, a form included, is a `dc:subject` with its `xml:lang`; what DC
+   cannot say of it (kind, relation, scheme, id, source, subdivisions) is
+   reported per subject (ADR 0077). The four DCMES elements with no canonical
+   home (type, format, …) were already dropped at import; they simply do not
+   reappear — the round-trip's hard loss.
 
    Output is built as a string (correct XML escaping, a stable `dc:` prefix, the
    predefined `xml:` prefix for `xml:lang`) rather than via `data.xml/emit`, for
@@ -38,6 +41,7 @@
    collapse as loss (see ns doc). Ordered so the serialisation is deterministic."
   [[:canon/title      "title"]
    [:canon/agent      "creator"]        ; per :canon/role, see `role->dc`; no role -> creator (lossy)
+   [:canon/subject    "subject"]        ; a form too; its kind, scheme… reported (ADR 0077)
    [:canon/date       "date"]
    [:canon/identifier "identifier"]
    [:canon/relation   "relation"]       ; source also -> relation (lossy)
@@ -84,10 +88,18 @@
            (str/join "\n" lines)
            "\n</metadata>"))))
 
+(defn- subject-read-back
+  "Subject `s` as a DC re-import reads its `dc:subject` back: a topic it is
+   about, its heading whole, its language; no scheme, id, source or
+   subdivision (ADR 0077)."
+  [s]
+  (assoc s :kind :topic :relation :about :scheme nil :id nil :source nil :subdivisions []))
+
 (def ^:private written
   "The canonical fields and coords the DC export writes (a rights scope is
-   reported: `dc:rights` cannot say it)."
-  (into #{:canon/role :canon/lang :canon/rights-scope} (map first) canon->dc))
+   reported: `dc:rights` cannot say it; a subject's coords, per subject, by
+   `subject-read-back`)."
+  (into (into #{:canon/role :canon/lang :canon/rights-scope} subjects/subject-coords) (map first) canon->dc))
 
 (defn export-losses
   "Export-edge loss (ADR 0015) for the canonical→DC projection: agents whose role
@@ -113,9 +125,7 @@
                           :cause        :unimplemented
                           :message      "relation/source distinction not recoverable — emitted as dc:relation"})))
         (concat (cov/unexpressed record written "Dublin Core")
-                ;; no subject is written yet: each, and each of its parts,
-                ;; is named
-                (subjects/unwritten-subjects record "Dublin Core")
+                (subjects/unwritten-coords record "Dublin Core" subject-read-back)
                 (cov/provider-losses record "Dublin Core")
                 (cov/occurrence-losses record "Dublin Core")
                 (cov/scope-losses record "dc:rights"))))

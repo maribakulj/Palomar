@@ -135,10 +135,11 @@
   "The MODS element for subject `s` (`subjects/occurrences`): one of
    relation `:form` is a top-level `genre` holding its heading; any other a
    `subject` whose first child names it by kind and whose following
-   children are its subdivisions; its scheme `@authority`, its id
-   `@valueURI` when it is a URI (a record number is none)."
-  [{:keys [heading kind relation scheme subdivisions] :as s}]
-  (let [attrs (str (attr "authority" scheme) (attr "valueURI" (subjects/iri-id s)))]
+   children are its subdivisions; its language `@lang`, its scheme
+   `@authority`, its id `@valueURI` when it is a URI (a record number is
+   none)."
+  [{:keys [heading kind relation scheme lang subdivisions] :as s}]
+  (let [attrs (str (attr "lang" lang) (attr "authority" scheme) (attr "valueURI" (subjects/iri-id s)))]
     (if (= :form relation)
       (str "  <genre" attrs ">" (xml-escape heading) "</genre>")
       (str "  <subject" attrs ">"

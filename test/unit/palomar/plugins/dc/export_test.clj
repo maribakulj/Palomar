@@ -1,8 +1,8 @@
 (ns palomar.plugins.dc.export-test
   "Round-trip tests (WP-4): DC → canonical → DC. The real W3C fixture imports to
    the canonical floor, exports back to Dublin Core XML, and the test pins down
-   exactly what survived and what the floor cost (ADR 0015): the five unmodelled
-   elements gone, relation/source collapsed, the agent roles kept — then proves
+   exactly what survived and what the floor cost (ADR 0015): the four unmodelled
+   elements gone, the subjects kept with their language (ADR 0077), relation/source collapsed, the agent roles kept — then proves
    the trip is stable on a second pass."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -12,19 +12,21 @@
             [palomar.plugins.dc :as dc]
             [palomar.plugins.dc.export :as dce]
             [palomar.plugins.mapping :as mapping]
+            [palomar.plugins.subjects :as subjects]
             [palomar.runtime :as runtime]))
 
 (def ^:private fixture
   (slurp "test/fixtures/documentary/dublin-core/w3c_dc_example1.xml"))
 
 (defn- ->canonical
-  "Import a DC `xml` string and normalise it to the canonical floor."
+  "Import a DC `xml` string and normalise it to the canonical floor, its
+   subjects lifted (ADR 0077)."
   [xml rid]
   (let [reg      (plug/register plug/empty-registry dc/plugin)
         compiled (mapping/compile-mappings (plug/all-mappings reg)
                                            (plug/effective-transforms reg))
         {:keys [records diagnostics]} (dc/importer {:record-id rid} xml)]
-    {:canon  (:record (runtime/run-phase (first records) compiled :normalize))
+    {:canon  (subjects/add-subjects :dc (:record (runtime/run-phase (first records) compiled :normalize)))
      :ingest diagnostics}))
 
 (deftest exports-the-mapped-fields-back-to-dc
@@ -45,12 +47,14 @@
         (is (= 2 (count (re-seq #"<dc:relation>" out))))
         (is (not (str/includes? out "<dc:source>")))))))
 
-(deftest the-five-unmodelled-elements-do-not-survive-the-trip
-  (testing "subject/type/format/language/coverage are gone from the output"
+(deftest the-four-unmodelled-elements-do-not-survive-the-trip
+  (testing "type/format/language/coverage are gone from the output"
     (let [{:keys [canon]} (->canonical fixture :dc/rt)
           out             (dce/->dc-xml canon)]
-      (doseq [el ["subject" "type" "format" "language" "coverage"]]
-        (is (not (str/includes? out (str "<dc:" el))) (str "dc:" el " should be dropped"))))))
+      (doseq [el ["type" "format" "language" "coverage"]]
+        (is (not (str/includes? out (str "<dc:" el))) (str "dc:" el " should be dropped")))
+      (testing "a subject comes back with its language (ADR 0077)"
+        (is (str/includes? out "<dc:subject xml:lang=\"en\">Dublin Core Meta Tags</dc:subject>") out)))))
 
 (deftest rights-come-back-as-dc-rights
   (testing "dc:rights reaches the floor as :canon/rights and is written back (M1)"
@@ -124,14 +128,14 @@
           (is (= #{"Alan Kelsey" "The Dublin Core Task Force" "Alan Kelsey, Ltd."} agents)))))))
 
 (deftest the-round-trip-loss-report-accounts-for-the-whole-gap
-  (testing "import (5 dropped) + export (1 under-specified) is the round-trip's full loss"
+  (testing "import (4 dropped) + export (1 under-specified) is the round-trip's full loss"
     (let [{:keys [canon ingest]} (->canonical fixture :dc/rt)
           export-loss (dce/export-losses canon)
           report      (lr/conversion-report (concat ingest export-loss) {:records 1})]
-      (is (= 5 (get-in report [:by-edge :import :total])))
+      (is (= 4 (get-in report [:by-edge :import :total])))
       (is (= 1 (get-in report [:by-edge :export :total])))
       (is (= 1 (get-in report [:by-category :under-specified])))
-      (is (= 5 (get-in report [:by-category :dropped])))
+      (is (= 4 (get-in report [:by-category :dropped])))
       (testing "renders for an institutional audit"
         (let [text (lr/format-conversion-report report)]
           (is (str/includes? text "import edge"))
