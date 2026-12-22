@@ -1,6 +1,8 @@
 # Proposition — un modèle canonique des sujets et des assertions d'indexation
 
-- Statut : **proposition, à arbitrer avant toute implémentation**
+- Statut : **arbitrée le 2026-12-22** : les huit réponses recommandées ont
+  été retenues ; la décision est l'ADR 0075, le plan
+  `docs/cleanup/subjects-2026-12-22.md`
 - Date : 2026-12-20
 - Origine : revue indépendante du 2026-12-20, § 4 (« préparer ensuite une
   proposition distincte de modèle canonique des sujets et des assertions
