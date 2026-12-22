@@ -1,0 +1,604 @@
+11DD3|le Christ adulte - DD - Christ imberbe
+11D|le Christ
+11H(...)36|saints (avec NOM) - pénitence du saint
+11H(...)3|saints (avec NOM) - dévotion personnelle du saint
+11H(...)|saints (avec NOM)
+11H(JEROME)36|St Jérôme comme pénitent au désert, à demi-nu, à genoux devant un crucifix et tenant un caillou en main avec laquelle il se frappe la poitrine; une tête de mort (et autres symboles de la Vanité humaine) se trouve(nt) à côté de lui, ainsi que parfois un scorpion et un serpent
+11H(JEROME)3|dévotion personnelle de St Jérôme
+11H(JEROME)|Jérôme, moine et ermite, attributs possibles : livre, chapeau de cardinal, crucifix, sablier, lion, tête de mort, caillou
+11H|saints
+11k0|variante
+11k111|Dieu le Père sous la forme de lumière
+11k11|Dieu le Père
+11k121|Christ (barbu)
+11k122|Christ (imberbe)
+11k12|le Christ
+11k131|le Saint-Esprit (sous une autre forme que celle d'une colombe)
+11k13|le Saint-Esprit (sous la forme d'une colombe)
+11k1|la Sainte Trinité
+11k2|Marie
+11k31|anges flottant dans les airs
+11k3|ange(s)
+11k4|diable(s)
+11k5|donateur(s), suppliant(s), avec ou sans saint(s) patron(s)
+11|Religion chrétienne
+1|Religion et Magie
+25F23(...)|animaux prédateurs (avec NOM)
+25F23(LION)|animaux prédateurs : lion
+25F23|animaux prédateurs
+25F2|mammifères
+25F62|poissons osseux
+25F6|poissons
+25Fk0|variante
+25Fk11|bestiaires, 'Physiologus'
+25Fk12|animaux héraldiques
+25Fk13|animaux comme attributs
+25Fk14|animaux dans une caricature
+25Fk151|animaux ornementaux placés symétriquement
+25Fk152|animaux ornementaux partiellement combinés
+25Fk153|animaux ornementaux partiellement entrelacés
+25Fk154|animaux ornementaux placés symmétriquement de part et d'autre d'une figure (humaine) ou d'un objet
+25Fk15|variantes ornementales d'animaux
+25Fk1|animaux utilisés symboliquement
+25Fk21|jeune animal
+25Fk22|animal mâle
+25Fk23|animal femelle
+25Fk24|très vieil animal
+25Fk2|sexe et âge des animaux; propagation des animaux
+25Fk31|squelette de l'animal
+25Fk3211|organes sexuels de l'animal mâle
+25Fk3212|organes sexuels de l'animal femelle
+25Fk321|organes sexuels de l'animal
+25Fk322|fesses d'un animal
+25Fk323|entrailles, organes internes d'un animal
+25Fk32|tronc de l'animal
+25Fk331|crâne d'un animal
+25Fk332|bois, ramure d'un animal
+25Fk333|oreilles d'un animal
+25Fk334|croc, défense
+25Fk335|museau, joue, bec
+25Fk336|langue d'un animal
+25Fk337|yeux d'un animal
+25Fk33|tête d'un animal
+25Fk341|serres, griffes, pinces d'un animal
+25Fk342|ailes d'un animal
+25Fk343|queue d'un animal
+25Fk349|piste, traces d'un animal
+25Fk34|membres, pattes d'un animal
+25Fk351|peau, toison, fourrure, cuir
+25Fk352|plumes
+25Fk353|écailles d'un animal
+25Fk35|aspect extérieur de l'animal
+25Fk36|coquille, carapace, etc.
+25Fk3|anatomie de l'animal
+25Fk411|naissance depuis un oeuf
+25Fk412|couver, éclosion
+25Fk413|'larva', larve, asticot
+25Fk414|'pupa', chrysalide
+25Fk41|naissance d'un animal
+25Fk421|nid, tanière, repaire
+25Fk422|animal 'éduquant' ses jeunes, jouant avec eux
+25Fk429|animal tuant sa propre espèce
+25Fk42|nourrir et soigner les jeunes animaux
+25Fk431|animaux courtisant
+25Fk432|animaux s'accouplant
+25Fk43|animaux courtisant et s'accouplant
+25Fk441|troupeau, harde, groupe d'animaux
+25Fk442|animaux jouant ensemble
+25Fk44|relations entre les animaux
+25Fk451|animal à la recherche de nourriture
+25Fk452|animal avec sa proie
+25Fk4591|excrément, crotte, bouse, etc. d'animal
+25Fk459|animal excrétant
+25Fk45|animaux buvant et mangeant
+25Fk461|hibernation d'animal
+25Fk46|animal(animaux) dormant
+25Fk4711|migration d' animal(animaux)
+25Fk4712|animaux nichant; faisant leur nid, hutte, toile, etc.
+25Fk471|instinct animal
+25Fk47|psychologie animale
+25Fk4811|animal(animaux) changeant leur aspect extérieur en été
+25Fk4812|animal(animaux) changeant leur aspect extérieur en hiver
+25Fk4813|transition, métamorphose de l'animal
+25Fk4814|changement de l'aspect extérieur de l'animal en période de rut
+25Fk481|animal(animaux) changeant leur aspect extérieur en fonction de la saison
+25Fk4821|animal(animaux) se dépouillant de leur peau
+25Fk482|animaux se renouvelant
+25Fk4831|animal(animaux) changeant de couleur
+25Fk483|changements extérieurs de l'animal en fonction de son environnement
+25Fk48|changement de l'aspect extérieur de l'animal
+25Fk491|moyens de communication silencieux de l'animal : agiter la queue, etc.
+25Fk49|moyens de communication auditifs de l'animal : rugir, crier, chanter, aboyer, miauler, hennir, pépier, etc.
+25Fk4|comportement de l'animal
+25Fk511|animal(animaux) menaçant
+25Fk512|animal(animaux) attaquant
+25Fk513|animal(animaux) à la poursuite
+25Fk514|animal(animaux) tuant
+25Fk5151|animal(animaux) cherchant la mort, se sacrifiant eux-mêmes
+25Fk515|animal se tuant soi-même
+25Fk51|animaux se battant; relations agressives
+25Fk5211|animal marchant
+25Fk5212|animal courant
+25Fk5213|animal roulant
+25Fk5214|animal marchant sur les pattes avant
+25Fk5215|animal chevauchant
+25Fk5219|animal reculant
+25Fk521|mouvement vers l'avant de l'animal
+25Fk5221|animal(animaux) sautant
+25Fk5222|animal(animaux) grimpant
+25Fk5223|animal se hissant
+25Fk5227|animal piétinant, marchant, tapant quelqu'un ou quelque chose
+25Fk522|mouvement vers le haut et vers le bas de l'animal
+25Fk5231|animal tombant
+25Fk5232|animal étant porté
+25Fk523|mouvement passif de l'animal
+25Fk5241|animal(animaux) jetant quelque chose
+25Fk5242|animal(animaux) tendant le bras pour prendre quelque chose
+25Fk5243|animal(animaux) frappant quelque chose
+25Fk5244|animal(animaux) saisissant quelque chose
+25Fk5245|animal(animaux) tenant quelque chose
+25Fk5246|animal(animaux) portant quelque chose
+25Fk5247|animal(animaux) tirant quelque chose
+25Fk52481|animal (animaux) faisant tourner quelque chose
+25Fk5248|animal(animaux) poussant quelque chose
+25Fk524|mouvement de l'animal par rapport à un autre animal, une personne ou un objet
+25Fk5251|animal s'enroulant, se pelotonnant
+25Fk5252|animal s'étirant
+25Fk5253|animal pivotant, tournant
+25Fk525|autres mouvements de l'animal
+25Fk5262|animal(animaux) volant
+25Fk5263|animal(animaux) flottant dans l'air
+25Fk526|animal(animaux) se déplaçant dans l'air
+25Fk5273|animal(animaux) nageant
+25Fk5274|animal(animaux) flottant sur l'eau
+25Fk5278|animal(animaux) sortant de l'eau
+25Fk527|animal(animaux) se déplaçant dans l'eau
+25Fk52|mouvements de l'animal
+25Fk531|animal debout
+25Fk532|animal se penchant
+25Fk533|animal à genoux
+25Fk534|animal se ramassant, qui se tapit
+25Fk535|animal assis
+25Fk536|animal couché
+25Fk5371|animal pendu la tête en bas
+25Fk537|animal pendu
+25Fk539|autres positions de l'animal, non mentionnées ou impliquées ci-dessus
+25Fk53|position de l'animal
+25Fk541|animal tenant la tête droite
+25Fk542|animal avec la tête tournée sur le côté
+25Fk543|animal avec la tête penchée en arrière
+25Fk544|animal avec la tête penchée en avant; animal s'inclinant, saluant
+25Fk547|animal regardant par dessus son épaule
+25Fk54|position de la tête ~ animal
+25Fk551|animal avec les pattes avant levées
+25Fk552|animal avec les pattes avant tendues vers l'avant
+25Fk553|animal avec les pattes avant tendues sur le côté
+25Fk5541|animal tenant une patte sur le coeur
+25Fk5542|animal avec les pattes avant repliées sur le ventre
+25Fk554|animal avec les pattes avant tenues devant son corps
+25Fk5551|animal avec les patttes avant croisées
+25Fk5552|animal avec les pattes avant l'une contre l'autre
+25Fk555|positions corrélées des pattes avant d'un animal
+25Fk5561|animal pointant avec sa patte avant vers le front
+25Fk5562|patte(s) avant vers l'oeil, ou les yeux
+25Fk5563|patte(s) avant vers le nez
+25Fk5564|patte(s) avant vers la gueule, museau, etc.
+25Fk5565|patte(s) avant vers une/les oreille(s)
+25Fk556|positions des pattes avant d'un animal en relation avec sa tête
+25Fk5571|animal saisissant un autre animal, être humain ou objet
+25Fk557|positions des pattes avant d'un animal en relation avec un autre animal, être humain ou objet
+25Fk559|encore d'autres positions des pattes avant de l'animal
+25Fk55|positions des pattes avant de l'animal
+25Fk561|animal se tenant sur ses pattes arrière
+25Fk562|animal assis les pattes croisées
+25Fk56|positions des pattes postérieures de l'animal
+25Fk5711|animal regardant vers le haut
+25Fk5712|animal regardant vers le bas
+25Fk5713|animal regardant vers le côté
+25Fk5717|animal regardant vers l'arrière
+25Fk571|morphologie de l'expression animale ~ yeux
+25Fk5731|animal souriant
+25Fk57321|animal avec langue pendante
+25Fk5732|animal avec gueule entrouverte
+25Fk57331|animal avec gueule grande ouverte et les dents serrées les unes contre les autres
+25Fk5733|animal avec gueule grande ouverte
+25Fk573|morphologie de l'expression animale ~ gueule, museau, bouche, etc.
+25Fk57|morphologie de l'expression animale (en général)
+25Fk58|relations à caractère neutre ou amical, non-agressif (connotations expressives ~ animaux)
+25Fk5|animal(animaux) en mouvement; positions, expressions de l'animal
+25Fk61|animal(animaux) malade(s); souffrant de maladie
+25Fk621|animal(animaux) atteint(s), touché(s), pris
+25Fk62|animal(animaux) blessé(s)
+25Fk63|animal agonisant; mort de l'animal; animal mort
+25Fk641|animal abattu, massacré
+25Fk64|animal tué par l'homme
+25Fk65|soins donnés à l'animal malade
+25Fk66|charogne
+25Fk67|animal empaillé
+25Fk6|maladie et mort de l'animal
+25Fk71|observation des animaux
+25Fk72|expériences faites avec des animaux (aspects biologiques)
+25Fk79|race animale disparue
+25Fk7|animaux ~ études biologiques
+25Fk81|l'animal utilisé comme bétail, cheptel
+25Fk82|animaux domestiques
+25Fk83|nettoyer un animal, p.ex. laver, panser
+25Fk891|animaux utilisés en remplacement de l'homme
+25Fk892|animaux utilisés dans la recherche médicale
+25Fk893|vivisection
+25Fk89|expériences faites avec des animaux (médecine)
+25Fk8|l'homme et l'animal
+25Fk911|ponte
+25Fk91|oeuf
+25Fk92|poison ~ sécrétion animale
+25Fk93|perle ~ sécrétion animale
+25Fk9|sécrétions, matières animales
+25F|animaux
+25|la terre, le monde en tant que corps céleste
+26A|nuages
+26|phénomènes météorologiques
+2k0|variante
+2|Nature
+31AA231|figure debout - AA - figure féminine
+31AA23|attitudes de la figure humaine - AA - figure féminine
+31AA2|anatomie (non médicale) - AA - figure féminine
+31AA|figure d'homme (nu); 'Corpo humano' (Ripa) - AA - figure féminine
+31A|figure d'homme (nu); 'Corpo humano' (Ripa)
+31k0|variante
+31k1|vu de face
+31k21|vu de dos avec profil perdu
+31k2|vu de dos
+31k31|côté gauche visible; gauche - (main g., pied g., etc.)
+31k32|côté droit visible; droit - (main d., pied d., etc.)
+31k33|vu d'en haut
+31k3|profil, vu par le côté
+31k4|vu de trois-quarts
+31k511|debout sur la tête ou sur les mains
+31k51|debout
+31k52|prenant appui
+31k53|assis
+31k54|agenouillé
+31k55|assis par terre
+31k56|couché
+31k571|suspendu la tête en bas
+31k57|suspendu
+31k5|positions (de la figure humaine)
+31k61|en avant
+31k62|en arrière
+31k63|en haut
+31k64|en bas
+31k65|sur le côté
+31k66|circulaire
+31k6|direction des mouvements
+31k71|une personne
+31k72|deux personnes
+31k73|trois personnes
+31k74|quatre personnes
+31k75|cinq personnes
+31k76|six personnes
+31k77|sept personnes
+31k78|huit personnes
+31k79|plus de huit personnes
+31k7|nombre de personnes
+31k811|jeune homme (être humain)
+31k812|homme adulte (être humain)
+31k813|vieil homme (être humain)
+31k81|homme (masculin) - (à ne pas utiliser là où -A- est prescrit)
+31k821|jeune femme (être humain)
+31k822|femme adulte (être humain)
+31k823|vieille femme (être humain)
+31k82|femme (à ne pas utiliser là où -AA- est prescrit)
+31k89|nu, personne nue
+31k8|sexe et âge (de l'homme)
+31k9111|exprimer sa gratitude
+31k9112|inviter
+31k9113|prendre congé, départ
+31k911|saluer, rendre hommage à
+31k9121|féliciter
+31k9129|offrir des condoléances
+31k912|rire, manifester de la joie
+31k9131|faire signe
+31k913|balancer, agiter
+31k9141|réconcilier
+31k914|pardonner
+31k915|bénir
+31k9161|protéger
+31k9162|sauver
+31k9163|délivrer
+31k9164|réconforter, consoler
+31k916|aider
+31k917|solliciter
+31k918|caresser, faire la cour, aimer
+31k919|autres relations à caractère amical non mentionnées ci-dessus
+31k91|relations à caractère amical, non-agressif (connotations expressives)
+31k9211|accuser
+31k9212|défier
+31k9213|conspirer, comploter
+31k921|menacer; fureur
+31k9221|se disputer
+31k9222|se bagarrer à coups de poing
+31k9223|attaquer quelqu'un
+31k9224|poursuivre quelqu'un
+31k9225|tuer
+31k922|combattre
+31k9231|rester à l'écart
+31k9232|refuser quelqu'un ou quelque chose
+31k923|se défendre
+31k924|craindre, se méfier de
+31k925|être effrayé
+31k926|désespérer
+31k9271|châtier
+31k927|punir
+31k9281|se moquer d'une personne
+31k928|se réjouir de la malchance d'autrui
+31k929|autres connotations
+31k92|relations à caractère agressif, hostile (connotations expressives)
+31k931|indiquer, pointer vers
+31k9321|parler
+31k9322|commander
+31k93231|prier, solliciter
+31k9323|demander
+31k9324|avertir, prévenir
+31k9325|se plaindre
+31k932|s'adresser
+31k9331|tenir une draperie gonflée par le vent
+31k933|tenir quelque chose
+31k9341|remettre, tendre, donner
+31k934|étendre le bras pour prendre quelqu'un ou quelque chose, saisir quelque chose, toucher
+31k935|recevoir quelque chose
+31k936|s'étirer
+31k9371|s'habiller ou se déshabiller
+31k937|arranger, ajuster ses vêtements
+31k938|penser, méditer
+31k939|autres connotations
+31k93|relations à caractère neutre (connotations expressives)
+31k9411|avoir du chagrin, être peiné, pleurer, deuil
+31k94121|soupirer
+31k9412|avoir un chagrin d'amour
+31k941|être triste, souffrir, être affligé
+31k942|être amère
+31k943|être tourmenté
+31k94|relations à caractère triste (connotations expressives)
+31k9|connotations expressives
+31|l'homme, dans le sens biologique du terme
+3k0|variante
+3|L'Etre Humain, l'Homme en général
+48k0|variante
+48k101|l'artiste et sa muse
+48k10|inspiration
+48k111|en plein air
+48k11|dans l'atelier ou le studio
+48k121|faire des dessins préliminaires, des croquis, esquisser
+48k122|artiste étudiant des vestiges de l'antiquité classique
+48k123|faire un modèle
+48k1241|travailler d'après un modèle habillé
+48k1242|travailler d'après un modèle déshabillé, d'après un nu
+48k124|travailler d'après un modèle vivant
+48k12|situations de travail
+48k13|modèle
+48k141|endroits ou institutions pour l'apprentissage et la formation des artistes, p.ex. académie des beaux-arts
+48k142|talent prodigieux du jeune artiste
+48k143|artiste formant un ou des élèves
+48k14|apprentissage, enseignement de l'artiste
+48k15|artiste au travail avec des assistants ou des élèves
+48k16|objets d'atelier nécessaires à l'artiste
+48k17|vêtements professionnels de l'artiste
+48k19|artiste détruisant son oeuvre
+48k1|artiste au travail
+48k21|Renommée ~ artiste
+48k22|l'artiste et sa famille, ses parents, etc.
+48k23|cercle, club d'artiste
+48k24|vie de bohème
+48k25|le génie méconnu de l'artiste
+48k26|l'artiste sur son lit de mort
+48k27|portrait, autoportrait de l'artiste
+48k2|l'artiste dans ses moments de loisir
+48k31|architecture
+48k321|relief ~ sculpture
+48k32|sculpture
+48k331|travail de joaillerie; travail de métaux précieux
+48k332|travail de métal vil
+48k333|fabrication de poterie, de céramique
+48k334|soufflage du verre
+48k335|tissage de tapisserie
+48k336|ébénisterie
+48k33|arts appliqués
+48k341|travail de mosaïque
+48k342|peinture murale
+48k343|fabrication de vitraux
+48k34|art monumental
+48k3511|grisaille
+48k351|peinture
+48k352|miniature
+48k353|illustration de livre
+48k354|dessin
+48k3551|xylographie, gravure sur bois
+48k3552|estampe, gravure, eau-forte
+48k3553|lithographie
+48k355|arts graphiques
+48k35|peinture, dessin, arts graphiques
+48k361|photographier
+48k362|filmer
+48k36|photographie, cinématographie
+48k371|composer
+48k372|exécuter ~ musique
+48k373|chanter
+48k374|diriger ~ musique
+48k37|musique
+48k381|ballet
+48k382|théâtre
+48k383|opéra
+48k384|opérette
+48k385|cabaret
+48k386|film, oeuvre cinématographique
+48k38|arts de la scène
+48k391|écrire (composer un ouvrage écrit)
+48k39|littérature
+48k3|types d'art
+48k411|présentation préliminaire d'une oeuvre d'art, esquisse, modèle
+48k412|étude, répétition d'une oeuvre d'art
+48k413|version finale d'une oeuvre d'art
+48k414|oeuvre d'art inachevée
+48k41|stades de la réalisation de l'oeuvre d'art
+48k421|sauver une oeuvre d'art de la destruction imminente ou empêcher qu'elle soit endommagée
+48k42211|oeuvre d'art endommagée par l'iconoclaste
+48k4221|oeuvre d'art endommagée
+48k422|destruction d'une oeuvre d'art
+48k423|restauration ~ oeuvre d'art
+48k42|dégât et remise en état d'une oeuvre d'art
+48k4311|plagiat ~ oeuvre d'art
+48k4312|faux, contrefaçon ~ oeuvre d'art
+48k431|copie, copier ~ oeuvre d'art
+48k43|reproduction ~ oeuvre d'art
+48k49|parodie, caricature ~ oeuvre d'art
+48k4|l'oeuvre d'art et sa réalisation
+48k51|organisation professionnelle ~ arts
+48k52|association d'amateurs et de connaisseurs ~ arts
+48k53|réunions ~ arts
+48k54|compétitions, concours ~ arts
+48k5|organisation ~ les arts
+48k611|métaux précieux ~ arts
+48k6121|cuivre ~ arts
+48k6122|bronze ~ arts
+48k6123|zinc ~ arts
+48k612|métaux vils ~ arts
+48k61|métaux ~ arts
+48k621|pierre (semi-)précieuse ~ arts
+48k622|marbre ~ arts
+48k62|pierre ~ arts
+48k631|céramique ~ arts
+48k632|verre ~ arts
+48k633|plâtre ~ arts
+48k63|argile, sable, etc. ~ arts
+48k641|roseaux, joncs ~ arts
+48k642|branchettes ~ arts
+48k643|bois, p.ex. : panneau ~ arts
+48k644|papier ~ arts
+48k64|matériel végétal ~ arts
+48k6511|parchemin ~ arts
+48k651|peau, cuir ~ arts
+48k652|os, ivoire ~ arts
+48k65|matériel animal ~ arts
+48k661|toile, tissu ~ arts
+48k66|textiles ~ arts
+48k671|peinture (couleur) ~ arts
+48k672|vernis ~ arts
+48k67|matériel de peinture ~ arts
+48k6|matériel ~ arts
+48k71|styles dans l'art ~ période préhistorique
+48k721|art égyptien
+48k722|art archaïque du Proche-Orient
+48k723|art minoen et mycénien, préhellénique
+48k7241|art archaïque
+48k7242|art classique
+48k7243|art hellénistique
+48k724|art grec
+48k725|art étrusque
+48k726|art romain
+48k72|styles dans l'art ~ période archaïque de l'histoire
+48k73|styles dans l'art ~ développements de l'art européen païen
+48k7411|art copte
+48k7412|art byzantin
+48k741|art chrétien primitif
+48k74211|art carolingien
+48k74212|art ottonien
+48k74213|art roman
+48k7421|art du haut moyen-âge
+48k742211|l'art international gothique
+48k74221|art gothique
+48k74222|art de la pré-Renaissance
+48k7422|art du bas moyen-âge
+48k742|art médiéval
+48k743|art de la Renaissance
+48k744|maniérisme
+48k745|art baroque et classique
+48k746|rococo
+48k747|néoclassicisme
+48k748|développements ultérieurs
+48k74|styles dans l'art d'occident
+48k75|art islamique
+48k761111|chinoiserie, interprétation européenne de l'art chinois
+48k76111|art chinois
+48k761121|japonisme, imitation européenne de l'art japonais
+48k76112|art japonais
+48k7611|art de l'Asie orientale
+48k76121|art indien
+48k7612|art de l'Asie méridionale
+48k7613|art du nord et du centre de l'Asie
+48k761|art asiatique
+48k7621|art précolombien
+48k7622|art indien de l'Amérique du nord
+48k762|art primitif de l'Amérique
+48k763|art africain
+48k764|art océanique
+48k76|autres développements de l'art non-européens
+48k7|styles de l'art
+49C|aspects (en général) de la science
+49k0|variante
+49k101|savant ou scientifique avec sa muse
+49k10|inspiration
+49k11|dans son laboratoire
+49k12|assistant, aides, collaborateur, 'famulus'
+49k13|femme savante, ou femme en tant que personne scientifique
+49k14|enfant savant, ou enfant en tant que personne scientifique
+49k1|savant, scientifique (au travail)
+49k21|Renommée ~ savant, scientifique
+49k22|savant, scientifique incompris
+49k2|savant, scientifique dans ses moments de loisir
+49k3|portrait de savant, scientifique
+49k4|vêtements professionnels de savant, scientifique
+49k51|théorie, approche théorique ~ recherche scientifique
+49k52|outils, instruments; équipement de laboratoire ~ recherche scientifique
+49k531|recherche sur le terrain ~ recherche scientifique
+49k53|observation ~ recherche scientifique
+49k541|domaine de l'expérience ~ recherche scientifique
+49k54|expérience ~ recherche scientifique
+49k551|premier exemplaire d'une invention ~ recherche scientifique
+49k55|invention ~ recherche scientifique
+49k561|prévention d'un accident ~ recherche scientifique
+49k56|accident ~ recherche scientifique
+49k57|phase opérationnelle, installation ~ recherche scientifique
+49k591|destruction de l'installation ou des résultats d'une recherche par le scientifique lui-même
+49k59|destruction de l'installation ou des résultats d'une recherche
+49k5|recherche scientifique
+49k61|savant, scientifique avec ses étudiants, ses élèves; cours (leçon), discussion, académie savante
+49k62|démonstration ~ résultats de la recherche
+49k63|exposition, présentation ~ résultats de la recherche
+49k64|vulgarisation ~ résultats de la recherche
+49k6|divulgation des résultats de la recherche
+49k7|phénomènes et processus de base des sciences naturelles
+49k8|plagiat ~ sciences
+49k9|contrefaçon, faux, falsification ~ sciences
+49|éducation, science et le savoir
+4k0|variante
+4|Société, Civilisation, Culture
+61BB2|personnages historiques - BB - femme
+61BB|personnages historiques (portraits et scènes de leur vie) - BB - femme
+61Bk0|variante
+61Bk1|personnage ou scène historique dans un cadre ou une composition allégorique ou symbolique; ou bien avec des accessoires allégoriques ou symboliques
+61Bk2|portrait historié de toutes sortes : portrait mythologique, portrait allégorique, 'Rollenporträt', etc.
+61Bk31|représentation idéale ou héroïque d'un personnage historique
+61Bk32|portrait d'apparat, portrait officiel
+61Bk33|portrait à l'antique
+61Bk34|portrait mortuaire
+61Bk35|une des personnes représentées défunte
+61Bk3|façons déterminées de représentation de personnages historiques
+61Bk4|caricature ~ portrait
+61Bk511|portrait de face
+61Bk512|portrait de trois-quarts
+61Bk513|portrait de profil
+61Bk514|'imago clipeata' (portrait)
+61Bk51|tête (et épaules) (portrait)
+61Bk521|portrait de face (en buste, torse)
+61Bk522|portrait de trois-quarts (en buste, torse)
+61Bk523|portrait de profil (en buste, torse)
+61Bk52|portrait en buste, torse
+61Bk53|portrait à mi-corps
+61Bk54|portrait de trois-quarts
+61Bk55|portrait en pieds
+61Bk56|différentes vues d'une et même personne sur la même représentation
+61Bk5|variantes de composition du portrait
+61B|personnages historiques (portraits et scènes de leur vie)
+61|événements et situations historiques; personnages historiques
+6k0|variante
+6|Histoire

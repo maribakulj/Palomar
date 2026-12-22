@@ -1,0 +1,117 @@
+N 1
+$
+N 11
+K 11k
+R 7
+$
+N 11D
+K 11k
+$
+N 11DD3
+K 11k
+$
+N 11H
+K 11k
+$
+N 11H(...)
+K 11k
+$
+N 11H(...)3
+K 11k
+$
+N 11H(...)36
+K 11k
+$
+N 11H(JEROME)
+K 11k
+$
+N 11H(JEROME)3
+K 11k
+$
+N 11H(JEROME)36
+K 11k
+$
+N 2
+K 2k
+$
+N 25
+K 2k
+$
+N 25F
+K 25Fk
+R 34
+$
+N 25F2
+K 25Fk
+$
+N 25F23
+K 25Fk
+R 34B11
+; 34B12
+$
+N 25F23(...)
+K 25Fk
+$
+N 25F23(LION)
+K 25Fk
+R 25F(+12)
+$
+N 25F6
+K 25Fk
+$
+N 25F62
+K 25Fk
+$
+N 26
+K 2k
+$
+N 26A
+K 2k
+R 26B1
+$
+N 3
+K 3k
+$
+N 31
+K 3k
+$
+N 31A
+K 31k
+R 31A7
+$
+N 31AA
+K 31k
+$
+N 31AA2
+K 31k
+$
+N 31AA23
+K 31k
+$
+N 31AA231
+K 31k
+$
+N 4
+K 4k
+$
+N 49
+K 48k
+$
+N 49C
+K 49k
+$
+N 6
+K 6k
+$
+N 61
+K 6k
+$
+N 61B
+K 61Bk
+$
+N 61BB
+K 61Bk
+$
+N 61BB2
+K 61Bk
+$

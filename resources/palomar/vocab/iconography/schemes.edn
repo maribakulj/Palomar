@@ -1,0 +1,36 @@
+;; The vocabularies an iconographic description is written in, each told by
+;; the IRIs that name its concepts. `:forms` are the forms of its IRIs met in
+;; records and in published alignments, each with one group, the concept's
+;; local id; `:iri` is the one form Palomar writes. `:marc` is the source
+;; code MARC21 gives the vocabulary (Library of Congress source code lists),
+;; when it gives one. `:shows? true` marks a vocabulary of what images
+;; show: a subject in it is depicted unless the record says otherwise.
+;; Iconclass has its own reader (palomar.iconography.iconclass).
+{:id     :iconography/schemes
+ :source "The IRI documentation of each vocabulary; the forms were met in LIDO records (test/fixtures/documentary/lido), in the thesauri of the Joconde database and in Wikidata, 2026-12"
+ :schemes
+ {:iconclass {:name "Iconclass" :iri "https://iconclass.org/%s" :marc "iconclass" :shows? true
+              :forms []}
+  :joconde   {:name "Listes d'autorités de la base Joconde (ministère de la Culture)"
+              :iri "http://data.culture.fr/thesaurus/resource/ark:/67717/%s"
+              :forms ["^https?://data\\.culture\\.fr/thesaurus/(?:resource|page)/ark:/67717/([^/?#]+)/?$"]}
+  :aat       {:name "Art & Architecture Thesaurus" :iri "http://vocab.getty.edu/aat/%s" :marc "aat"
+              :forms ["^https?://vocab\\.getty\\.edu/(?:page/)?aat/([0-9]+)/?$"]}
+  :ia        {:name "Getty Iconography Authority (CONA)" :iri "http://vocab.getty.edu/ia/%s" :shows? true
+              :forms ["^https?://vocab\\.getty\\.edu/(?:page/)?ia/([0-9]+)/?$"]}
+  :ulan      {:name "Union List of Artist Names" :iri "http://vocab.getty.edu/ulan/%s" :marc "ulan"
+              :forms ["^https?://vocab\\.getty\\.edu/(?:page/)?ulan/([0-9]+)/?$"]}
+  :tgn       {:name "Getty Thesaurus of Geographic Names" :iri "http://vocab.getty.edu/tgn/%s" :marc "tgn"
+              :forms ["^https?://vocab\\.getty\\.edu/(?:page/)?tgn/([0-9]+)/?$"]}
+  :gnd       {:name "Gemeinsame Normdatei" :iri "https://d-nb.info/gnd/%s" :marc "gnd"
+              :forms ["^https?://d-nb\\.info/gnd/([0-9X-]+)/?$"]}
+  :lcsh      {:name "Library of Congress Subject Headings" :iri "http://id.loc.gov/authorities/subjects/%s" :marc "lcsh"
+              :forms ["^https?://id\\.loc\\.gov/authorities/subjects/(sh[0-9]+)(?:\\.html)?/?$"]}
+  :lctgm     {:name "Thesaurus for Graphic Materials" :iri "http://id.loc.gov/vocabulary/graphicMaterials/%s" :marc "lctgm"
+              :forms ["^https?://id\\.loc\\.gov/vocabulary/graphicMaterials/(tgm[0-9]+)(?:\\.html)?/?$"]}
+  :bnf       {:name "Authorities of the Bibliothèque nationale de France (RAMEAU among them)" :iri "https://data.bnf.fr/ark:/12148/%s"
+              :forms ["^https?://(?:data|catalogue)\\.bnf\\.fr/ark:/12148/(cb[0-9a-z]+)(?:#.*)?/?$"]}
+  :wikidata  {:name "Wikidata" :iri "http://www.wikidata.org/entity/%s"
+              :forms ["^https?://(?:www\\.|m\\.)?wikidata\\.org/(?:entity|wiki)/(Q[0-9]+)/?$"]}
+  :biblissima {:name "Biblissima authority files" :iri "https://data.biblissima.fr/entity/%s"
+               :forms ["^https?://data\\.biblissima\\.fr/(?:entity/|w/Item:)(Q[0-9]+)/?$"]}}}

@@ -1,0 +1,604 @@
+11DD3|Christ as adult - DD - Christ beardless
+11D|Christ
+11H(...)36|male saints (with NAME) - penitence of male saint
+11H(...)3|male saints (with NAME) - personal devotion of male saint
+11H(...)|male saints (with NAME)
+11H(JEROME)36|St. Jerome as penitent in the desert, half naked, kneeling before a crucifix and holding a stone in his hand to beat his breast; a skull (and other 'Vanitas' symbols), sometimes a scorpion and a snake beside him
+11H(JEROME)3|personal devotion of St. Jerome
+11H(JEROME)|the monk and hermit Jerome (Hieronymus); possible attributes: book, cardinal's hat, crucifix, hour-glass, lion, skull, stone
+11H|saints
+11k0|variant
+11k111|God the Father in the form of light
+11k11|God the Father
+11k121|Christ (bearded)
+11k122|Christ (not bearded)
+11k12|Christ
+11k131|Holy Ghost (not as dove)
+11k13|Holy Ghost (as a dove)
+11k1|Holy Trinity
+11k2|Mary
+11k31|angels floating in the air
+11k3|angel(s)
+11k4|devil(s)
+11k5|donor(s), supplicant(s), whether or not with patron saint(s)
+11|Christian religion
+1|Religion and Magic
+25F23(...)|beasts of prey, predatory animals (with NAME)
+25F23(LION)|beasts of prey, predatory animals: lion
+25F23|beasts of prey, predatory animals
+25F2|mammals
+25F62|bony fishes
+25F6|fishes
+25Fk0|variant
+25Fk11|bestiaries, 'Physiologus'
+25Fk12|heraldic animals
+25Fk13|animals as attributes
+25Fk14|animals in caricature
+25Fk151|symmetrically placed ornamental animals
+25Fk152|ornamental animals, partly joined
+25Fk153|ornamental animals, partly interlaced
+25Fk154|symmetrically placed ornamental animals, divided by a (human) figure or an object
+25Fk15|ornamental variants of animals
+25Fk1|animals used symbolically
+25Fk21|young animal
+25Fk22|male animal
+25Fk23|female animal
+25Fk24|very old animal
+25Fk2|sex and age of animals; propagation of animals
+25Fk31|skeleton of an animal
+25Fk3211|sexual organs of a male animal
+25Fk3212|sexual organs of a female animal
+25Fk321|sexual organs of an animal
+25Fk322|buttocks of an animal
+25Fk323|entrails, internal organs of an animal
+25Fk32|trunk of an animal
+25Fk331|skull of an animal
+25Fk332|antlers; horn
+25Fk333|ears of an animal
+25Fk334|fang, tusk
+25Fk335|snout, jaw, beak, nib
+25Fk336|tongue of an animal
+25Fk337|eyes of an animal
+25Fk33|head of an animal
+25Fk341|claws, paws of an animal
+25Fk342|wings of an animal
+25Fk343|tail of an animal
+25Fk349|track, trail of an animal
+25Fk34|limbs of an animal
+25Fk351|skin, fleece, hide, fur, leather
+25Fk352|feathers
+25Fk353|scales of an animal
+25Fk35|external appearance of animals
+25Fk36|shell, snail-shell etc.
+25Fk3|anatomy of animals
+25Fk411|birth from an egg
+25Fk412|brooding, hatching
+25Fk413|'larva', grub
+25Fk414|'pupa', chrysalis
+25Fk41|birth of an animal
+25Fk421|nest, den, burrow
+25Fk422|animal 'educating the young', playing with young
+25Fk429|animal killing its own breed
+25Fk42|feeding and care of young
+25Fk431|animals courting
+25Fk432|animals mating
+25Fk43|animals courting and mating
+25Fk441|herd, group of animals
+25Fk442|animals playing together
+25Fk44|relationship between animals
+25Fk451|animal in search of food
+25Fk452|animal with prey
+25Fk4591|excrement, dung of animal(s)
+25Fk459|animal excreting
+25Fk45|animals eating and drinking
+25Fk461|hibernation of animal(s)
+25Fk46|sleeping animal(s)
+25Fk4711|migration of animal(s)
+25Fk4712|animals nesting; making nests, lodges, webs, etc.
+25Fk471|instinct of animal
+25Fk47|animal psychology
+25Fk4811|animal(s) changing external appearance in summer
+25Fk4812|animal(s) changing external appearance in winter
+25Fk4813|transition, metamorphosis of animals
+25Fk4814|changes in external appearance of animals ~ rutting season
+25Fk481|animal(s) changing external appearance in connection with seasons
+25Fk4821|shedding of skin of animal(s)
+25Fk482|renewal of exterior of animals
+25Fk4831|animal(s) changing colour
+25Fk483|external changes of animal(s) in relation to their environment
+25Fk48|changes in external appearance of animal(s)
+25Fk491|silent means of communication of animal(s): wagging of tail etc.
+25Fk49|audible means of communication of animal(s): roaring, crying, singing, barking, mewing, neighing, chirping, etc.
+25Fk4|animal behaviour
+25Fk511|animal(s) threatening
+25Fk512|animal(s) attacking
+25Fk513|animal(s) in pursuit
+25Fk514|animal(s) killing
+25Fk5151|animal(s) seeking death, self-sacrifice of animal(s)
+25Fk515|animal(s) killing itself (themselves)
+25Fk51|fighting animals; aggressive relations
+25Fk5211|walking animal
+25Fk5212|running animal
+25Fk5213|rolling animal
+25Fk5214|animal walking on the forelegs
+25Fk5215|animal riding
+25Fk5219|backward movement of animal
+25Fk521|forward movement of animal(s)
+25Fk5221|jumping animal(s)
+25Fk5222|climbing animal(s)
+25Fk5223|animal pulling itself up
+25Fk5227|animal trampling, treading, stamping on someone or something
+25Fk522|upward and downward movement of animal(s)
+25Fk5231|falling animal(s)
+25Fk5232|animal(s) being carried
+25Fk523|passive motion of animal(s)
+25Fk5241|animal(s) throwing something
+25Fk5242|animal(s) reaching for something
+25Fk5243|animal(s) hitting something
+25Fk5244|animal(s) grasping, seizing something
+25Fk5245|animal(s) holding something
+25Fk5246|animal(s) carrying something
+25Fk5247|animal(s) pulling, drawing something
+25Fk52481|animal(s) turning something
+25Fk5248|animal(s) pushing something
+25Fk524|movement of animal(s) in relation to an other animal, human figure, or object
+25Fk5251|animal curling up
+25Fk5252|animal stretching out
+25Fk5253|animal rotating, twisting
+25Fk525|some other movements of animal(s)
+25Fk5262|flying animal(s)
+25Fk5263|animal(s) floating in the air
+25Fk526|animal(s) moving in the air
+25Fk5273|swimming animal(s)
+25Fk5274|animal(s) floating in water
+25Fk5278|animal(s) emerging from the water
+25Fk527|animal(s) moving in water
+25Fk52|movements of animal(s)
+25Fk531|standing animal
+25Fk532|leaning animal
+25Fk533|kneeling animal
+25Fk534|squatting, crouching animal
+25Fk535|sitting animal
+25Fk536|lying animal
+25Fk5371|animal hanging upside down
+25Fk537|hanging animal
+25Fk539|other postures of animals, not meant or mentioned above
+25Fk53|postures, positions of animal(s)
+25Fk541|animal with head in upright position
+25Fk542|animal with head turned sideways
+25Fk543|animal with head bent backwards
+25Fk544|animal with head bent forward; bowing animal
+25Fk547|animal looking over the shoulder
+25Fk54|postures of the head ~ animal
+25Fk551|animal with forelegs raised upward
+25Fk552|animal with forelegs stretched foreward
+25Fk553|animal with forelegs stretched sidewards
+25Fk5541|animal with forepaw, claw on the heart
+25Fk5542|animal with forepaws, claws, folded over the abdomen
+25Fk554|animal with forelegs held in front of the body
+25Fk5551|animal with forepaws crossed
+25Fk5552|animal with forepaws against each other
+25Fk555|postures of animal forelegs, forepaws, claws in relation to each other
+25Fk5561|animal pointing with forepaw towards the forehead
+25Fk5562|forepaw(s) towards the eye(s)
+25Fk5563|forepaw(s) towards the nose
+25Fk5564|forepaw(s) towards the mouth
+25Fk5565|forepaw(s) towards the ear(s)
+25Fk556|postures of animal forelegs, forepaws, claws in relation to the head
+25Fk5571|animal gripping another animal, human figure, or object
+25Fk557|postures and gestures of animal forelegs, forepaws, claws in relation to another animal, human figure, or object
+25Fk559|still other postures and gestures of animal forelegs, forepaws, claws
+25Fk55|postures of forelegs, forepaws, claws of animal(s)
+25Fk561|animal(s) standing on the hind legs
+25Fk562|animal sitting cross-legged
+25Fk56|postures of hind leg(s) of animal(s)
+25Fk5711|animal looking upwards
+25Fk5712|animal looking downwards
+25Fk5713|animal looking sideways
+25Fk5717|animal looking backwards
+25Fk571|morphology of facial expression of animal(s) ~ eyes
+25Fk5731|animal smiling
+25Fk57321|animal with tongue stuck out
+25Fk5732|animal with mouth slightly open
+25Fk57331|animal with mouth wide open, teeth pressed together
+25Fk5733|animal with mouth wide open
+25Fk573|morphology of facial expression of animal(s) ~ mouth
+25Fk57|morphology of expression of animal(s) (in general)
+25Fk58|relations with neutral or friendly, non-aggressive character (expressive connotations ~ animals)
+25Fk5|animal(s) in motion; positions, expressions of animals
+25Fk61|animal(s) being sick; having a disease
+25Fk621|animal(s) being hit, shot, caught
+25Fk62|animal(s) being wounded
+25Fk63|dying animal; death of animal; dead animal
+25Fk641|slaughtered animal
+25Fk64|animal killed by man
+25Fk65|caring for sick animal
+25Fk66|carrion
+25Fk67|stuffed animal
+25Fk6|disease and death of animal(s)
+25Fk71|observation of animals
+25Fk72|experiments with animals (biological aspects)
+25Fk79|extinct animals
+25Fk7|animals ~ biological investigation
+25Fk81|animals used as cattle, livestock
+25Fk82|domestic animals
+25Fk83|cleaning an animal, e.g. washing, grooming
+25Fk891|animals used as substitute for man
+25Fk892|animals used in medical research
+25Fk893|vivisection of animals
+25Fk89|experiments with animals (medicine)
+25Fk8|man and animal
+25Fk911|egg-laying
+25Fk91|egg
+25Fk92|poison ~ product of animal
+25Fk93|pearl ~ product of animal
+25Fk9|products of animals
+25F|animals
+25|earth, world as celestial body
+26A|clouds
+26|meteorological phenomena
+2k0|variant
+2|Nature
+31AA231|standing figure - AA - female human figure
+31AA23|postures of the human figure - AA - female human figure
+31AA2|anatomy (non-medical) - AA - female human figure
+31AA|the (nude) human figure; 'Corpo humano' (Ripa) - AA - female human figure
+31A|the (nude) human figure; 'Corpo humano' (Ripa)
+31k0|variant
+31k1|front view
+31k21|back view with lost profile
+31k2|back view
+31k31|left side visible; left - (l. hand, l. foot, etc.)
+31k32|right side visible; right - (r. hand, r. foot, etc.)
+31k33|seen from above
+31k3|sideview, profile
+31k4|three-quarter view
+31k511|standing on the head or on the hands
+31k51|standing
+31k52|leaning
+31k53|sitting
+31k54|kneeling
+31k55|sitting on the ground
+31k56|lying
+31k571|hanging upside down
+31k57|hanging
+31k5|positions (of the human figure)
+31k61|forward
+31k62|backward
+31k63|upward
+31k64|downward
+31k65|sideways
+31k66|circular
+31k6|direction of movements
+31k71|one person
+31k72|two persons
+31k73|three persons
+31k74|four persons
+31k75|five persons
+31k76|six persons
+31k77|seven persons
+31k78|eight persons
+31k79|more than eight persons
+31k7|number of persons
+31k811|young male (human being)
+31k812|adult male (human being)
+31k813|old male (human being)
+31k81|male human being (not to be used where -A- is prescribed)
+31k821|young female (human being)
+31k822|adult female (human being)
+31k823|old female (human being)
+31k82|female (human being) (not to be used where -AA- is prescribed)
+31k89|nude human being
+31k8|sex and age (of human being)
+31k9111|expressing one's gratitude
+31k9112|inviting
+31k9113|taking leave
+31k911|saluting, showing reverence
+31k9121|congratulating
+31k9129|condoling
+31k912|laughing, joy
+31k9131|beckoning
+31k913|swinging, waving
+31k9141|reconciling
+31k914|forgiving
+31k915|blessing
+31k9161|protecting
+31k9162|rescuing
+31k9163|freeing
+31k9164|comforting, consoling
+31k916|helping
+31k917|beseeching
+31k918|caressing, courting, making love
+31k919|other relations with friendly character not mentioned above
+31k91|relations with friendly, non-aggressive character (expressive connotations)
+31k9211|accusing
+31k9212|challenging
+31k9213|conspiring, plotting
+31k921|threatening; fury
+31k9221|quarrelling
+31k9222|fistfight
+31k9223|attacking somebody
+31k9224|pursuing somebody
+31k9225|killing
+31k922|fighting
+31k9231|keeping off
+31k9232|refusing somebody or something
+31k923|defending oneself
+31k924|fearing, being suspicious
+31k925|being frightened
+31k926|despairing
+31k9271|chastising
+31k927|punishing
+31k9281|laughing at a person
+31k928|having pleasure in the misfortune of others
+31k929|other connotations
+31k92|relations with aggressive, hostile character (expressive connotations)
+31k931|indicating, pointing at
+31k9321|speaking
+31k9322|commanding
+31k93231|begging
+31k9323|asking
+31k9324|warning, admonishing
+31k9325|complaining
+31k932|addressing
+31k9331|holding a piece of drapery which blows out
+31k933|holding something
+31k9341|reaching, handing, giving
+31k934|reaching for somebody or something, seizing something, touching
+31k935|receiving something
+31k936|stretching oneself
+31k9371|dressing or undressing
+31k937|arranging, straightening one's clothes
+31k938|thinking, meditating
+31k939|other neutral connotations
+31k93|relations with neutral character (expressive connotations)
+31k9411|grieving, mourning, lamenting, bewailing
+31k94121|sighing
+31k9412|suffering heartache, heart-break
+31k941|being sad, suffering, sorrowing
+31k942|being bitter
+31k943|being tormented
+31k94|relations with sad character (expressive connotations)
+31k9|expressive connotations
+31|man in a general biological sense
+3k0|variant
+3|Human Being, Man in General
+48k0|variant
+48k101|the artist and his muse
+48k10|inspiration
+48k111|out of doors
+48k11|in workshop or studio
+48k121|making preliminary designs, sketching
+48k122|artist studying classical remains
+48k123|making a model
+48k1241|working from clothed model
+48k1242|working from nude model
+48k124|working from live model
+48k12|working situations
+48k13|model, sitter
+48k141|place or institution of education and training, e.g.: academy of art
+48k142|prodigious talent of the young artist
+48k143|artist training pupil(s)
+48k14|education, tuition of the artist
+48k15|artist at work with assistants or pupils
+48k16|studio requisites of artist
+48k17|professional clothes of artist
+48k19|artist destroying his own work
+48k1|artist at work
+48k21|Fame ~ artist
+48k22|the artist and his family, relatives, etc.
+48k23|circle, club of artists
+48k24|Bohemian life
+48k25|the artist's genius unrecognized
+48k26|artist on his deathbed
+48k27|portrait, self-portrait of artist
+48k2|artist in non-work situation
+48k31|architecture
+48k321|relief ~ sculpture
+48k32|sculpture
+48k331|working in jewelry; working in precious metals
+48k332|working in base metals
+48k333|making pottery, ceramics
+48k334|glass-blowing
+48k335|tapestry weaving, gobelin making
+48k336|joining, cabinet making
+48k33|applied arts
+48k341|mosaic making
+48k342|mural painting
+48k343|making stained glass
+48k34|monumental art
+48k3511|grisaille
+48k351|painting
+48k352|miniature painting
+48k353|book-illumination
+48k354|drawing
+48k3551|woodcutting, wood-engraving ~ graphic arts
+48k3552|engraving, etching
+48k3553|lithographing
+48k355|graphic arts
+48k35|painting, drawing, graphic arts
+48k361|photographing
+48k362|filming
+48k36|photography, cinematography
+48k371|composing
+48k372|performing ~ music
+48k373|singing
+48k374|conducting ~ music
+48k37|music
+48k381|ballet
+48k382|theatre
+48k383|opera
+48k384|operetta
+48k385|cabaret
+48k386|moving picture, film
+48k38|arts of the stage
+48k391|writing
+48k39|literature
+48k3|types of art
+48k411|preliminary presentation of work of art, sketch, model
+48k412|study, rehearsal of work of art
+48k413|final version of work of art
+48k414|unfinished version of work of art
+48k41|stadia of production of work of art
+48k421|rescuing a work of art from imminent destruction or damage
+48k42211|work of art damaged by iconoclasm
+48k4221|work of art damaged
+48k422|destroying a work of art
+48k423|restoration ~ work of art
+48k42|damage and repair of work of art
+48k4311|plagiary ~ work of art
+48k4312|fake, forgery ~ work of art
+48k431|copy, copying ~ work of art
+48k43|reproduction ~ work of art
+48k49|parody, caricature ~ work of art
+48k4|the work of art and its production
+48k51|professional organization ~ arts
+48k52|organization of amateurs and connoisseurs ~ arts
+48k53|meetings ~ arts
+48k54|competitions, contests ~ arts
+48k5|organization ~ arts
+48k611|precious metals ~ arts
+48k6121|copper ~ arts
+48k6122|bronze ~ arts
+48k6123|zinc ~ arts
+48k612|base metals ~ arts
+48k61|metals ~ arts
+48k621|(semi-)precious stone ~ arts
+48k622|marble ~ arts
+48k62|stone ~ arts
+48k631|ceramics ~ arts
+48k632|glass ~ arts
+48k633|plaster ~ arts
+48k63|clay, sand, etc. ~ arts
+48k641|reeds, rushes ~ arts
+48k642|twigs ~ arts
+48k643|wood, e.g.: panel ~ arts
+48k644|paper ~ arts
+48k64|plant material ~ arts
+48k6511|parchment ~ arts
+48k651|skins, leather ~ arts
+48k652|bone, ivory ~ arts
+48k65|animal material ~ arts
+48k661|linen, cloth ~ arts
+48k66|textiles ~ arts
+48k671|paint ~ arts
+48k672|varnish ~ arts
+48k67|painting materials ~ arts
+48k6|materials ~ arts
+48k71|styles in art ~ prehistoric period
+48k721|Egyptian art
+48k722|ancient near-Eastern art
+48k723|Minoan and Mycenaean, pre-Hellenic, pre-Greek art
+48k7241|archaic art
+48k7242|classical art
+48k7243|Hellenistic art
+48k724|Greek art
+48k725|Etruscan art
+48k726|Roman art
+48k72|styles in art ~ ancient historical period
+48k73|styles in art ~ pre-Christian European art developments
+48k7411|Coptic art
+48k7412|Byzantine art
+48k741|early Christian art
+48k74211|Carolingian art
+48k74212|Ottonian art
+48k74213|Romanesque art
+48k7421|early medieval art
+48k742211|international Gothic art
+48k74221|Gothic art
+48k74222|proto-renaissance art
+48k7422|late medieval art
+48k742|medieval art
+48k743|renaissance art
+48k744|mannerism
+48k745|baroque and classicism
+48k746|rococo
+48k747|neo-classicism
+48k748|later developments
+48k74|styles in western art
+48k75|Islamic art
+48k761111|chinoiserie, European interpretation of Chinese art
+48k76111|Chinese art
+48k761121|Japonisme, European imitation of Japanese art
+48k76112|Japanese art
+48k7611|eastern Asian art
+48k76121|Indian art
+48k7612|southern Asian art
+48k7613|northern and central Asian art
+48k761|Asian art
+48k7621|pre-Columbian art
+48k7622|Indian art of North-America
+48k762|primeval American art
+48k763|African art
+48k764|Oceanic art
+48k76|other non-European art developments
+48k7|styles in art
+49C|aspects of science in general
+49k0|variant
+49k101|scholar or scientist with muse
+49k10|inspiration
+49k11|in workshop, laboratory
+49k12|scholar's assistant, helper, 'famulus'
+49k13|woman as scholar or scientist
+49k14|child as scholar or scientist
+49k1|scholar, scientist (at work)
+49k21|Fame ~ scholar, scientist
+49k22|scholar, scientist misunderstood
+49k2|scholar, scientist in non-work situations
+49k3|portrait of scholar, scientist
+49k4|professional clothes of scholar, scientist
+49k51|theory, theoretical approach ~ scientific research
+49k52|tools, instruments; laboratory equipment ~ scientific research
+49k531|fieldwork ~ scientific research
+49k53|observation ~ scientific research
+49k541|subject of experiment ~ scientific research
+49k54|experiment ~ scientific research
+49k551|first copy of invention ~ scientific research
+49k55|invention ~ scientific research
+49k561|prevention of accident ~ scientific research
+49k56|accident ~ scientific research
+49k57|operational phase, installation ~ scientific research
+49k591|destroying an installation or the result of research by the scientist himself
+49k59|destroying an installation or the results of research
+49k5|scientific research
+49k61|scholar, scientist with pupils; lecture, discussion, learned academy
+49k62|demonstration ~ results of research
+49k63|collection, exhibition ~ results of research
+49k64|popularization ~ results of research
+49k6|divulgation of the results of research
+49k7|basic phenomena and processes in the natural sciences
+49k8|plagiary ~ sciences
+49k9|counterfeit, fake, forgery ~ sciences
+49|education, science and learning
+4k0|variant
+4|Society, Civilization, Culture
+61BB2|historical persons - BB - woman
+61BB|historical persons (portraits and scenes from the life) - BB - woman
+61Bk0|variant
+61Bk1|historical person or scene in allegorical or symbolic frame or setting; or with allegorical or symbolic accessories
+61Bk2|all kinds of 'portrait historié': mythological portrait, allegorical portrait, 'Rollenporträt', etc.
+61Bk31|ideal or heroic representation of historical persons
+61Bk32|state-portrait
+61Bk33|'portrait à l'antique'
+61Bk34|death-portrait
+61Bk35|one of the portrayed persons deceased
+61Bk3|specific ways of representation of historical persons
+61Bk4|caricature ~ portrait
+61Bk511|full face portrait
+61Bk512|three-quarter view portrait
+61Bk513|profile portrait
+61Bk514|'imago clipeata' (portrait)
+61Bk51|head (and shoulders) (portrait)
+61Bk521|full face portrait
+61Bk522|three-quarter view portrait
+61Bk523|profile portrait
+61Bk52|(full) bust portrait
+61Bk53|half-length portrait
+61Bk54|three-quarter length portrait
+61Bk55|full length portrait
+61Bk56|different views of one person in one representation
+61Bk5|compositional variants of portrait
+61B|historical persons (portraits and scenes from the life)
+61|historical events and situations; historical persons
+6k0|variant
+6|History

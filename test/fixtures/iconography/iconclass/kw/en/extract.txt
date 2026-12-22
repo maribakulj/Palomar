@@ -1,0 +1,769 @@
+11D|Christ
+11H(...)36|penitence
+11H(...)36|self-castigation
+11H(...)3|devotion
+11H(JEROME)36|Vanitas
+11H(JEROME)36|beating
+11H(JEROME)36|chest (breast)
+11H(JEROME)36|desert
+11H(JEROME)36|kneeling
+11H(JEROME)36|penitence
+11H(JEROME)36|scorpion
+11H(JEROME)36|self-castigation
+11H(JEROME)36|snake
+11H(JEROME)36|symbol
+11H(JEROME)36|vanity
+11H(JEROME)|Jerome (St.)
+11H(JEROME)|book
+11H(JEROME)|cardinal's insignia
+11H(JEROME)|crucifix
+11H(JEROME)|hat
+11H(JEROME)|hermit
+11H(JEROME)|hourglass
+11H(JEROME)|lion
+11H(JEROME)|skull
+11H(JEROME)|stone
+11H|saint
+11k0|variant
+11k111|ray of light
+11k11|God
+11k121|beard
+11k122|beardless
+11k12|Christ
+11k13|Holy Ghost
+11k13|dove
+11k1|Trinity
+11k2|Mary (Virgin)
+11k31|air (in the)
+11k3|angel
+11k4|devil
+11k5|donor
+11k5|patron
+11k5|saint
+11k5|supplicant
+11|Christian religion
+11|religion
+1|supernatural
+25F23(LION)|lion
+25F23|predatory animal
+25F2|mammal
+25F62|bony fishes
+25F6|fish
+25Fk0|variant
+25Fk11|Physiologus
+25Fk11|bestiary
+25Fk12|heraldry
+25Fk13|attribute
+25Fk14|caricature
+25Fk151|symmetry
+25Fk152|joining
+25Fk153|interlace
+25Fk154|symmetry
+25Fk15|ornament
+25Fk1|symbol
+25Fk21|young (animal)
+25Fk22|male
+25Fk23|female
+25Fk24|old age
+25Fk2|age
+25Fk2|procreation
+25Fk2|sex
+25Fk31|skeleton
+25Fk3211|male
+25Fk3212|female
+25Fk321|genitals
+25Fk322|buttocks
+25Fk323|entrails
+25Fk32|trunk (body)
+25Fk331|skull
+25Fk332|antlers
+25Fk332|horn
+25Fk333|ear
+25Fk334|fang
+25Fk334|ivory
+25Fk334|tusk
+25Fk335|beak
+25Fk335|jaw
+25Fk335|snout
+25Fk336|tongue
+25Fk337|eye
+25Fk33|head (animal)
+25Fk341|claw
+25Fk341|foot
+25Fk342|wing
+25Fk343|tail
+25Fk349|track
+25Fk34|limb
+25Fk351|fleece
+25Fk351|fur
+25Fk351|hide
+25Fk351|leather
+25Fk351|skin
+25Fk352|feather
+25Fk353|scale (plate)
+25Fk36|shell
+25Fk36|snail-shell
+25Fk3|anatomy
+25Fk411|egg
+25Fk412|egg
+25Fk412|hatching
+25Fk413|grub
+25Fk413|larva
+25Fk414|pupa
+25Fk41|birth
+25Fk421|burrow
+25Fk421|den
+25Fk421|hole
+25Fk421|nest
+25Fk422|playing
+25Fk422|upbringing
+25Fk429|killing (animal)
+25Fk42|care
+25Fk42|feeding
+25Fk42|young (animal)
+25Fk431|courting
+25Fk432|mating
+25Fk441|group
+25Fk441|herd
+25Fk442|playing
+25Fk44|relationship
+25Fk451|searching
+25Fk452|prey
+25Fk4591|dung
+25Fk4591|excrement
+25Fk4591|faeces
+25Fk459|defecation
+25Fk45|drinking
+25Fk45|eating
+25Fk461|hibernation
+25Fk46|sleeping
+25Fk4711|migration
+25Fk4712|burrow
+25Fk4712|cobweb
+25Fk4712|den
+25Fk4712|hole
+25Fk4712|lodge
+25Fk4712|nest
+25Fk471|instinct
+25Fk47|psychology
+25Fk4811|summer
+25Fk4812|winter
+25Fk4813|metamorphosis
+25Fk4814|rutting
+25Fk481|season
+25Fk4821|shedding
+25Fk4821|skin
+25Fk4831|colour
+25Fk483|environment
+25Fk483|protection
+25Fk48|change
+25Fk491|tail
+25Fk491|wagging
+25Fk49|acoustics
+25Fk49|barking
+25Fk49|chirping
+25Fk49|communication
+25Fk49|cry
+25Fk49|mewing
+25Fk49|miaow
+25Fk49|neighing
+25Fk49|roaring
+25Fk49|singing
+25Fk49|sound
+25Fk4|behaviour
+25Fk511|threatening
+25Fk512|attacking
+25Fk513|pursuing
+25Fk514|killing (animal)
+25Fk5151|self-sacrifice
+25Fk515|suicide
+25Fk51|fighting (animal)
+25Fk5211|walking
+25Fk5212|running
+25Fk5213|rolling
+25Fk5214|foreleg
+25Fk5214|standing on the head
+25Fk5214|walking
+25Fk5215|riding
+25Fk5215|riding (on horseback)
+25Fk5219|backwards
+25Fk5221|jumping
+25Fk5222|climbing
+25Fk5223|pulling
+25Fk5227|stamping
+25Fk5227|trampling
+25Fk522|downwards
+25Fk522|upwards
+25Fk5231|falling
+25Fk5232|carrying
+25Fk5241|throwing
+25Fk5242|reaching
+25Fk5243|hitting
+25Fk5244|gripping
+25Fk5245|holding
+25Fk5246|carrying
+25Fk5247|hoisting
+25Fk5247|pulling
+25Fk52481|circle
+25Fk52481|rotating
+25Fk52481|turning
+25Fk52481|wheel
+25Fk5248|pushing
+25Fk5251|curling up
+25Fk5252|stretching
+25Fk5253|rotating
+25Fk5253|twisting
+25Fk5262|flying
+25Fk5263|air (in the)
+25Fk526|air (in the)
+25Fk5273|swimming
+25Fk5274|floating
+25Fk5278|emerging
+25Fk527|water
+25Fk531|standing
+25Fk532|leaning
+25Fk533|kneeling
+25Fk534|crouching
+25Fk534|squatting
+25Fk535|sitting
+25Fk536|lying
+25Fk5371|hanging
+25Fk537|hanging
+25Fk542|sideways
+25Fk543|backwards
+25Fk543|bending
+25Fk544|bending
+25Fk544|bowing
+25Fk544|forwards
+25Fk547|looking
+25Fk547|shoulder
+25Fk54|head (animal)
+25Fk54|posture
+25Fk551|arm raised
+25Fk551|upwards
+25Fk552|arm stretched
+25Fk552|forwards
+25Fk553|arm stretched
+25Fk553|sideways
+25Fk5541|heart
+25Fk5542|abdomen
+25Fk5542|folding
+25Fk5551|crossed arms
+25Fk5561|forehead
+25Fk5562|eye
+25Fk5563|nose
+25Fk5564|mouth
+25Fk5565|ear
+25Fk556|face
+25Fk556|head
+25Fk5571|gripping
+25Fk5571|touching
+25Fk55|claw
+25Fk55|foreleg
+25Fk55|hand
+25Fk55|posture
+25Fk561|hind leg
+25Fk561|standing
+25Fk562|crossed legs
+25Fk562|sitting
+25Fk56|hind leg
+25Fk56|posture
+25Fk5711|looking
+25Fk5711|upwards
+25Fk5712|downwards
+25Fk5712|looking
+25Fk5713|looking
+25Fk5713|sideways
+25Fk5717|backwards
+25Fk5717|looking
+25Fk571|eye
+25Fk571|face
+25Fk5731|smiling
+25Fk57321|tongue
+25Fk5732|open mouth
+25Fk57331|tooth
+25Fk5733|open mouth
+25Fk573|face
+25Fk573|mouth
+25Fk57|expression
+25Fk58|friendliness
+25Fk5|motion
+25Fk5|posture
+25Fk61|disease
+25Fk621|catching
+25Fk621|hitting
+25Fk621|shooting
+25Fk62|wound
+25Fk63|death
+25Fk63|dying animal
+25Fk641|slaughtering
+25Fk64|killing (animal)
+25Fk65|care
+25Fk66|carcass
+25Fk67|stuffed animal
+25Fk71|watching
+25Fk72|biology
+25Fk72|experiment
+25Fk79|extinct
+25Fk7|biology
+25Fk7|investigation
+25Fk81|cattle
+25Fk82|domestic animal
+25Fk83|cleaning
+25Fk83|grooming
+25Fk83|washing
+25Fk891|substitution
+25Fk892|research
+25Fk893|vivisection
+25Fk89|experiment
+25Fk89|medicine
+25Fk8|human being
+25Fk911|egg-laying
+25Fk911|laying eggs
+25Fk91|egg
+25Fk92|poison
+25Fk93|pearl
+25Fk9|product
+25F|animal
+25|earth
+25|world
+26A|cloud
+26|meteorological phenomena
+26|phenomena
+26|weather
+2k0|variant
+2|nature
+31AA231|leg
+31AA231|standing
+31AA23|posture
+31AA2|anatomy
+31A|Corpo humano
+31A|Ripa
+31A|body
+31A|human figure
+31A|man
+31A|nude
+31A|woman
+31k0|variant
+31k1|front view
+31k21|lost profile
+31k21|profile
+31k2|back view
+31k31|left (opposite to right)
+31k32|right (opposite to left)
+31k33|bird's eye view
+31k3|profile
+31k4|three-quarter
+31k511|standing on the head
+31k51|standing
+31k52|leaning
+31k53|sitting
+31k54|kneeling
+31k55|ground
+31k55|sitting
+31k56|lying
+31k571|upside down
+31k57|hanging
+31k5|posture
+31k61|forwards
+31k62|backwards
+31k63|upwards
+31k64|downwards
+31k65|sideways
+31k66|circle
+31k66|turning
+31k6|direction
+31k6|motion
+31k71|one
+31k72|two
+31k73|three
+31k74|four
+31k75|five
+31k76|six
+31k77|seven
+31k78|eight
+31k79|group
+31k7|number
+31k811|young
+31k811|youth (adolescent)
+31k812|adult
+31k813|old man
+31k81|male
+31k81|man
+31k821|girl
+31k821|young
+31k821|youth (adolescent)
+31k822|adult
+31k823|old woman
+31k82|woman
+31k89|nude
+31k8|age
+31k8|sex
+31k9111|thanking
+31k9112|inviting
+31k9113|leave-taking
+31k911|honouring
+31k911|saluting
+31k9121|congratulating
+31k9129|condoling
+31k912|joy
+31k912|laughing
+31k9131|beckoning
+31k913|waving
+31k9141|reconciliation
+31k914|forgiving
+31k915|blessing
+31k9161|protection
+31k9162|rescuing
+31k9163|liberating
+31k9164|comforting
+31k9164|consoling
+31k916|help
+31k917|asking
+31k918|caressing
+31k918|courting
+31k918|love
+31k91|friendliness
+31k9211|accusing
+31k9212|challenging
+31k9213|conspiracy
+31k9213|plotting
+31k921|anger
+31k921|threatening
+31k9221|quarrelling
+31k9222|fist-fight
+31k9223|attacking
+31k9224|pursuing
+31k9225|killing
+31k922|fighting
+31k9232|refusing
+31k923|defending
+31k924|fear
+31k924|suspicion
+31k925|fear
+31k926|despair
+31k9271|chastising
+31k927|punishment
+31k9281|laughing
+31k928|mocking
+31k92|aggression
+31k931|pointing
+31k9321|speaking
+31k9322|ordering
+31k93231|asking
+31k93231|beggar
+31k9323|asking
+31k9324|admonishing
+31k9324|warning
+31k9325|complaining
+31k932|addressing
+31k9331|drapery
+31k9331|wind
+31k933|holding
+31k9341|giving
+31k934|gripping
+31k934|reaching
+31k934|touching
+31k935|receiving
+31k936|stretching
+31k9371|dressing
+31k9371|undressing
+31k937|arranging one's clothes
+31k937|clothes
+31k938|meditating
+31k938|thought
+31k9411|grieving
+31k9411|lamenting
+31k9411|mourning
+31k94121|sighs
+31k9412|heartache
+31k941|sadness
+31k941|sorrow
+31k941|suffering
+31k942|bitter
+31k942|bitterness
+31k943|tormenting
+31k94|sadness
+31k9|expression
+31|biology
+3k0|variant
+3|human being
+48k0|variant
+48k101|Muses
+48k10|inspiration
+48k111|outdoors
+48k11|studio
+48k121|design
+48k121|sketch
+48k122|classical remains
+48k122|studying
+48k123|model
+48k1241|clothes
+48k1242|nude
+48k124|model (sitter)
+48k13|model (sitter)
+48k141|academy
+48k142|prodigy
+48k142|talent
+48k142|youth (adolescent)
+48k143|pupil
+48k143|training
+48k14|teaching
+48k15|assistant
+48k15|pupil
+48k16|requisite
+48k17|costume
+48k19|destruction
+48k19|work of art
+48k1|artist
+48k21|fame
+48k22|family
+48k23|club
+48k24|Bohemian life
+48k25|genius
+48k25|ingloriousness
+48k25|lack
+48k26|deathbed
+48k27|portrait
+48k27|self-portrait
+48k31|architecture
+48k321|relief
+48k32|sculpture
+48k331|jewels
+48k331|precious metal
+48k332|base metal
+48k333|ceramics
+48k333|pottery
+48k334|glass-blowing
+48k335|gobelin making
+48k335|tapestry
+48k335|weaving
+48k336|cabinet making
+48k336|joining
+48k33|applied art
+48k341|mosaic
+48k342|mural painting
+48k343|glass
+48k343|stained glass
+48k34|monumental art
+48k3511|grisaille
+48k351|painting
+48k352|miniature
+48k353|book-illumination
+48k354|drawing
+48k3551|engraving
+48k3551|woodcut
+48k3552|engraving
+48k3552|etching
+48k3553|lithography
+48k355|graphic arts
+48k361|photography
+48k362|cinematography
+48k362|filming
+48k371|composing
+48k372|performance
+48k373|singing
+48k374|conducting
+48k37|music
+48k381|ballet
+48k382|theatre
+48k383|opera
+48k384|operetta
+48k385|cabaret
+48k386|motion picture
+48k38|stage (theatre)
+48k391|writing
+48k39|literature
+48k3|art
+48k411|model
+48k411|sketch
+48k412|rehearsal
+48k413|completeness
+48k413|perfection
+48k414|imperfection
+48k414|incompleteness
+48k421|rescuing
+48k42211|iconoclasm
+48k4221|damage
+48k422|destruction
+48k423|restoration
+48k42|damage
+48k42|repairing
+48k4311|plagiary
+48k4312|falsification
+48k431|copy
+48k43|reproduction
+48k49|caricature
+48k4|production
+48k4|work of art
+48k51|guild
+48k51|trade union
+48k52|amateur
+48k52|connoisseur
+48k53|meeting
+48k54|contest
+48k5|organization
+48k611|precious metal
+48k6121|copper
+48k6122|bronze
+48k6123|zinc
+48k612|base metal
+48k61|metal
+48k621|precious stone
+48k622|marble
+48k62|stone
+48k631|ceramics
+48k632|glass
+48k633|plaster
+48k63|clay
+48k63|sand
+48k641|reed
+48k642|twig
+48k643|wood(en)
+48k644|paper
+48k64|plant material
+48k6511|parchment
+48k651|hide
+48k651|leather
+48k652|bone
+48k652|ivory
+48k65|animal material
+48k661|cloth
+48k661|linen
+48k671|paint
+48k672|varnish
+48k6|material
+48k71|prehistory
+48k721|Egyptian art
+48k722|ancient near-Eastern art
+48k723|Minoan art
+48k723|Mycenaean art
+48k723|pre-Greek art
+48k723|pre-Hellenic art
+48k7241|archaic art
+48k7242|classical art
+48k7243|Hellenistic art
+48k724|Greek art
+48k725|Etruscan art
+48k726|Roman art
+48k72|ancient history
+48k73|European art
+48k7411|Coptic art
+48k7412|Byzantine art
+48k741|Christian art
+48k741|early Christian art
+48k74211|Carolingian art
+48k74212|Ottonian art
+48k74213|Romanesque art
+48k7421|early medieval art
+48k742211|international Gothic art
+48k74221|Gothic art
+48k74222|proto-renaissance art
+48k7422|late medieval art
+48k742|medieval art
+48k743|Renaissance art
+48k744|mannerism
+48k745|baroque
+48k745|classicism
+48k746|rococo
+48k747|neo-classicism
+48k74|European art
+48k74|western European art
+48k75|Islamic art
+48k76111|Chinese art
+48k76112|Japanese art
+48k7611|eastern Asian art
+48k76121|Indian art
+48k7612|southern Asian art
+48k7613|central Asian art
+48k7613|northern Asian art
+48k761|Asian art
+48k7621|pre-Columbian art
+48k7622|Native American art
+48k762|primeval American art
+48k763|African art
+48k763|tribal art
+48k764|Oceanic art
+48k7|style
+49k0|variant
+49k101|Muses
+49k10|inspiration
+49k11|laboratory
+49k11|study
+49k11|workshop
+49k12|assistant
+49k12|famulus
+49k13|woman
+49k14|child
+49k1|scholar
+49k21|fame
+49k22|misunderstanding
+49k2|scholar
+49k3|portrait
+49k3|scholar
+49k4|costume
+49k51|theory
+49k52|laboratory equipment
+49k52|tool
+49k531|fieldwork
+49k53|observation
+49k53|watching
+49k54|experiment
+49k551|first copy
+49k55|invention
+49k561|preventing
+49k56|accident
+49k57|installation
+49k59|destruction
+49k59|explosion
+49k5|research
+49k61|discussing
+49k61|learned society
+49k61|lecture
+49k61|pupil
+49k62|demonstration
+49k63|collection
+49k63|exhibition
+49k64|popularization
+49k6|revealing
+49k7|natural science
+49k7|phenomena
+49k8|plagiary
+49k9|falsification
+49|learning
+49|occupations
+49|science
+4k0|variant
+4|civilization
+4|culture
+4|society
+61Bk0|variant
+61Bk1|allegory
+61Bk1|symbol
+61Bk2|Rollenporträt
+61Bk2|allegory
+61Bk2|mythology
+61Bk2|portrait historié
+61Bk31|heroic portrait
+61Bk31|ideal portrait
+61Bk32|state-portrait
+61Bk33|portrait à l'antique
+61Bk34|death-portrait
+61Bk35|corpse
+61Bk4|caricature
+61Bk511|full face
+61Bk512|three-quarter
+61Bk513|profile
+61Bk514|imago clipeata
+61Bk51|head
+61Bk51|shoulder
+61Bk521|full face
+61Bk522|three-quarter
+61Bk523|profile
+61Bk52|bust
+61Bk53|half-length
+61Bk54|three-quarter
+61Bk55|full length
+61Bk56|multitude
+6k0|variant
+6|history

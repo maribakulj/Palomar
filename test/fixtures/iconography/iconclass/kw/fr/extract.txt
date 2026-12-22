@@ -1,0 +1,781 @@
+11D|Christ
+11H(...)36|autopunition
+11H(...)36|pénitence
+11H(...)3|dévotion
+11H(JEROME)36|Vanitas
+11H(JEROME)36|agenouiller
+11H(JEROME)36|autopunition
+11H(JEROME)36|battre
+11H(JEROME)36|désert
+11H(JEROME)36|poitrine
+11H(JEROME)36|pénitence
+11H(JEROME)36|scorpion
+11H(JEROME)36|serpent
+11H(JEROME)36|symbole
+11H(JEROME)36|vanité
+11H(JEROME)|Jérôme (St)
+11H(JEROME)|chapeau
+11H(JEROME)|crucifix
+11H(JEROME)|crâne
+11H(JEROME)|ermite
+11H(JEROME)|insignes du cardinal
+11H(JEROME)|lion
+11H(JEROME)|livre
+11H(JEROME)|pierre
+11H(JEROME)|sablier
+11H|saint
+11k0|variante
+11k111|rayon de lumière
+11k11|Dieu
+11k121|barbe
+11k122|imberbe
+11k12|Christ
+11k13|Saint-Esprit
+11k13|colombe
+11k1|Trinité
+11k2|Marie (Vierge)
+11k31|air (dans l')
+11k3|ange
+11k4|diable
+11k5|donateur
+11k5|patron
+11k5|saint
+11k5|suppliant
+11|religion
+11|religion chrétienne
+1|supra-naturelle
+25F23(LION)|lion
+25F23|prédateur
+25F2|mammifère
+25F62|poisson osseux
+25F6|poisson
+25Fk0|variante
+25Fk11|Physiologus
+25Fk11|bestiaire
+25Fk12|héraldique
+25Fk13|attribut
+25Fk14|caricature
+25Fk151|symétrie
+25Fk152|joindre
+25Fk153|entrelacer
+25Fk154|symétrie
+25Fk15|ornement
+25Fk1|symbole
+25Fk21|jeune (animal)
+25Fk22|mâle
+25Fk23|femelle
+25Fk24|vieillesse
+25Fk2|procréation
+25Fk2|sexe
+25Fk2|âge
+25Fk31|squelette
+25Fk3211|mâle
+25Fk3212|femelle
+25Fk321|organes génitaux
+25Fk322|fesses
+25Fk323|entrailles
+25Fk32|tronc (torse)
+25Fk331|crâne
+25Fk332|bois (cervidés)
+25Fk332|corne
+25Fk332|ramure (cervidés)
+25Fk333|oreille
+25Fk334|croc
+25Fk334|défense
+25Fk334|ivoire
+25Fk335|bec
+25Fk335|joue
+25Fk335|museau
+25Fk336|langue
+25Fk337|oeil
+25Fk33|tête (animal)
+25Fk341|griffe
+25Fk341|pied
+25Fk342|aile
+25Fk343|queue
+25Fk349|piste
+25Fk349|trace
+25Fk34|membre
+25Fk351|cuir
+25Fk351|fourrure
+25Fk351|peau
+25Fk351|toison
+25Fk352|plume
+25Fk353|écaille
+25Fk36|coquille
+25Fk36|coquille d'escargot
+25Fk3|anatomie
+25Fk411|oeuf
+25Fk412|couver
+25Fk412|oeuf
+25Fk413|asticot
+25Fk413|larve
+25Fk414|pupa
+25Fk41|naissance
+25Fk421|nid
+25Fk421|tanière
+25Fk421|terrier
+25Fk422|jouer
+25Fk422|éduquer
+25Fk429|tuer (animal)
+25Fk42|jeune (animal)
+25Fk42|nourrir
+25Fk42|soin
+25Fk431|courtiser
+25Fk432|accoupler
+25Fk441|groupe
+25Fk441|troupeau
+25Fk442|jouer
+25Fk44|relations
+25Fk451|chercher
+25Fk452|proie
+25Fk4591|crotte
+25Fk4591|excrément
+25Fk4591|fumier
+25Fk4591|fèces
+25Fk459|défécation
+25Fk45|boire
+25Fk45|manger
+25Fk461|hibernation
+25Fk46|dormir
+25Fk4711|migration
+25Fk4712|hutte
+25Fk4712|nid
+25Fk4712|toile d'araignée
+25Fk471|instinct
+25Fk47|psychologie
+25Fk4811|eté
+25Fk4812|hiver
+25Fk4813|métamorphose
+25Fk4814|rut
+25Fk481|saison
+25Fk4821|peau
+25Fk4821|perdre
+25Fk4831|couleur
+25Fk483|environnement
+25Fk483|protection
+25Fk48|changement
+25Fk491|agiter la queue
+25Fk491|queue
+25Fk49|aboyer
+25Fk49|acoustique
+25Fk49|chanter
+25Fk49|communication
+25Fk49|cri
+25Fk49|hennir
+25Fk49|miaou
+25Fk49|miauler
+25Fk49|pépier
+25Fk49|rugir
+25Fk49|son
+25Fk4|comportement
+25Fk511|menacer
+25Fk512|attaquer
+25Fk513|poursuivre
+25Fk514|tuer (animal)
+25Fk5151|sacrifice de soi
+25Fk515|suicide
+25Fk51|combattre (animal)
+25Fk5211|marcher
+25Fk5212|courir
+25Fk5213|rouler
+25Fk5214|debout sur la tête
+25Fk5214|marcher
+25Fk5214|patte avant
+25Fk5215|monter à cheval
+25Fk5215|monter à dos
+25Fk5219|en arrière
+25Fk5221|sauter
+25Fk5222|grimper
+25Fk5222|monter
+25Fk5223|tirer
+25Fk5227|fouler aux pieds
+25Fk5227|taper du pied
+25Fk522|en bas
+25Fk522|vers le haut
+25Fk5231|tomber
+25Fk5232|porter
+25Fk5241|jetter
+25Fk5242|étendre
+25Fk5243|frapper
+25Fk5244|saisir
+25Fk5245|tenir
+25Fk5246|porter
+25Fk5247|hisser
+25Fk5247|tirer
+25Fk52481|cercle
+25Fk52481|pivoter
+25Fk52481|roue
+25Fk52481|tourner
+25Fk5248|pousser
+25Fk5251|s'enrouler
+25Fk5252|s'étirer
+25Fk5253|pivoter
+25Fk5253|tourner
+25Fk5262|voler (dans l'air)
+25Fk5263|air (dans l')
+25Fk526|air (dans l')
+25Fk5273|nager
+25Fk5274|flotter
+25Fk5278|émerger
+25Fk527|eau
+25Fk531|debout
+25Fk532|se pencher
+25Fk533|agenouiller
+25Fk534|s'accroupir
+25Fk534|tapir
+25Fk535|asseoir
+25Fk536|coucher
+25Fk5371|suspendre
+25Fk537|suspendre
+25Fk542|de côté
+25Fk543|courber
+25Fk543|en arrière
+25Fk544|courber
+25Fk544|en avant
+25Fk544|incliner
+25Fk547|regarder
+25Fk547|épaule
+25Fk54|position
+25Fk54|tête (animal)
+25Fk551|bras levé
+25Fk551|vers le haut
+25Fk552|bras étendu
+25Fk552|en avant
+25Fk553|bras étendu
+25Fk553|de côté
+25Fk5541|coeur
+25Fk5542|plier
+25Fk5542|ventre
+25Fk5551|bras croisés
+25Fk5561|front
+25Fk5562|oeil
+25Fk5563|nez
+25Fk5564|bouche
+25Fk5565|oreille
+25Fk556|tête
+25Fk556|visage
+25Fk5571|saisir
+25Fk5571|toucher
+25Fk55|griffe
+25Fk55|main
+25Fk55|patte avant
+25Fk55|position
+25Fk561|debout
+25Fk561|patte postérieure
+25Fk562|asseoir
+25Fk562|jambes croisées
+25Fk56|patte postérieure
+25Fk56|position
+25Fk5711|regarder
+25Fk5711|vers le haut
+25Fk5712|en bas
+25Fk5712|regarder
+25Fk5713|de côté
+25Fk5713|regarder
+25Fk5717|en arrière
+25Fk5717|regarder
+25Fk571|oeil
+25Fk571|visage
+25Fk5731|sourire
+25Fk57321|langue
+25Fk5732|bouche ouverte
+25Fk57331|dent
+25Fk5733|bouche ouverte
+25Fk573|bouche
+25Fk573|visage
+25Fk57|expression
+25Fk58|amabilité
+25Fk5|mouvement
+25Fk5|position
+25Fk61|maladie
+25Fk621|attraper
+25Fk621|frapper
+25Fk621|tirer (arme)
+25Fk62|plaie
+25Fk63|mort
+25Fk63|mourant
+25Fk641|abattre
+25Fk64|tuer (animal)
+25Fk65|soin
+25Fk66|carcasse (animal)
+25Fk67|animal empaillé
+25Fk71|surveiller
+25Fk72|biologie
+25Fk72|expérimenter
+25Fk79|disparu
+25Fk7|biologie
+25Fk7|investigation
+25Fk81|bétail
+25Fk82|animal domestique
+25Fk83|laver
+25Fk83|nettoyer
+25Fk83|panser
+25Fk891|substitution
+25Fk892|recherche scientifique
+25Fk893|vivisection
+25Fk89|expérimenter
+25Fk89|médecine
+25Fk8|être humain
+25Fk911|ponte
+25Fk911|ponte d'oeufs
+25Fk91|oeuf
+25Fk92|poison
+25Fk93|perle
+25Fk9|produit
+25F|animal
+25|monde
+25|terre
+26A|nuage
+26|phénomène
+26|phénomène météorologies
+26|temps
+2k0|variante
+2|nature
+31AA231|debout
+31AA231|jambe
+31AA23|position
+31AA2|anatomie
+31A|Corpo humano
+31A|Ripa
+31A|corps
+31A|femme
+31A|figure humaine
+31A|homme
+31A|nu
+31k0|variante
+31k1|vue de face
+31k21|profil
+31k21|profil perdu
+31k2|vu de dos
+31k31|gauche (contraire de droite)
+31k32|droit (contraire de gauche)
+31k33|vue panoramique
+31k3|profil
+31k4|trois-quarts
+31k511|debout sur la tête
+31k51|debout
+31k52|se pencher
+31k53|asseoir
+31k54|agenouiller
+31k55|asseoir
+31k55|terre
+31k56|coucher
+31k571|tête en bas
+31k57|suspendre
+31k5|position
+31k61|en avant
+31k62|en arrière
+31k63|vers le haut
+31k64|en bas
+31k65|de côté
+31k66|cercle
+31k66|tourner
+31k6|direction
+31k6|mouvement
+31k71|un
+31k72|deux
+31k73|trois
+31k74|quatre
+31k75|cinq
+31k76|six
+31k77|sept
+31k78|huit
+31k79|groupe
+31k7|nombre
+31k811|jeune
+31k811|jeune homme
+31k812|adulte
+31k813|vieillard
+31k81|homme
+31k81|mâle
+31k821|fille
+31k821|jeune
+31k821|jeune homme
+31k822|adulte
+31k823|vieille femme
+31k82|femme
+31k89|nu
+31k8|sexe
+31k8|âge
+31k9111|remercier
+31k9112|inviter
+31k9113|adieux
+31k911|honorer
+31k911|saluer
+31k9121|féliciter
+31k9129|condoléances
+31k912|joie
+31k912|rire
+31k9131|faire signe
+31k913|agiter
+31k9141|réconciliation
+31k914|pardonner
+31k915|bénir
+31k9161|protection
+31k9162|sauver
+31k9163|libérer
+31k9164|consoler
+31k916|aide
+31k917|demander
+31k918|amour
+31k918|caresser
+31k918|courtiser
+31k91|amabilité
+31k9211|accuser
+31k9212|défier
+31k9213|comploter
+31k9213|conspiration
+31k921|colère
+31k921|menacer
+31k9221|querelle
+31k9222|bagarre aux poings
+31k9223|attaquer
+31k9224|poursuivre
+31k9225|tuer
+31k922|combattre
+31k9232|refuser
+31k923|défense
+31k924|peur
+31k924|soupçon
+31k925|peur
+31k926|désespoir
+31k9271|châtiment
+31k927|punition
+31k9281|rire
+31k928|moquer
+31k92|agression
+31k931|indiquer
+31k9321|parler
+31k9322|commander
+31k9322|ordonner
+31k93231|demander
+31k93231|mendiant
+31k9323|demander
+31k9324|admonester
+31k9324|avertir
+31k9325|se plaindre
+31k932|adresser
+31k9331|draperie
+31k9331|vent
+31k933|tenir
+31k9341|donner
+31k934|saisir
+31k934|toucher
+31k934|étendre
+31k935|recevoir
+31k936|s'étirer
+31k9371|déshabiller
+31k9371|habiller
+31k937|arranger ses vêtements
+31k937|vêtements
+31k938|méditer
+31k938|pensée
+31k9411|avoir du chagrin
+31k9411|deuil
+31k9411|lamenter
+31k9411|pleurer
+31k9411|pleurer la mort
+31k9411|être peiné
+31k94121|soupirs
+31k9412|chagrin
+31k9412|chagrin d'amour
+31k9412|douleur
+31k9412|peine
+31k941|chagrin
+31k941|souffrance
+31k941|tristesse
+31k942|amertune
+31k942|amère
+31k943|tourmenter
+31k94|tristesse
+31k9|expression
+31|biologie
+3k0|variante
+3|être humain
+48k0|variante
+48k101|Muses
+48k10|inspiration
+48k111|dehors
+48k11|atelier
+48k121|esquisse
+48k121|plan
+48k122|vestiges de l'antiquité classique
+48k122|étudier
+48k123|modèle
+48k1241|vêtements
+48k1242|nu
+48k124|modèle (modèle d'artiste)
+48k13|modèle (modèle d'artiste)
+48k141|académie
+48k142|jeune homme
+48k142|prodige
+48k142|talent
+48k143|dressage
+48k143|élève
+48k14|enseigner
+48k15|assistant
+48k15|élève
+48k16|accessoires
+48k17|costume
+48k19|destruction
+48k19|oeuvre d'art
+48k1|artiste
+48k21|célébrité
+48k21|renommée
+48k22|famille
+48k23|club
+48k24|vie de bohème
+48k25|absence
+48k25|déshonneur
+48k25|génie
+48k25|manque
+48k25|méconnaissance
+48k26|lit de mort
+48k27|autoportrait
+48k27|portrait
+48k31|architecture
+48k321|relief
+48k32|sculpture
+48k331|bijou
+48k331|métaux précieux
+48k332|métal vil
+48k333|céramique
+48k333|poterie
+48k334|soufflage du verre
+48k335|manufacture des Gobelins
+48k335|tapisserie
+48k335|tisser
+48k336|joindre
+48k336|ébénisterie
+48k33|art appliqué
+48k341|mosaïque
+48k342|peinture murale
+48k343|verre
+48k343|vitrail
+48k34|art monumental
+48k3511|grisaille
+48k351|peinture
+48k352|miniature
+48k353|enluminure
+48k354|dessin
+48k3551|gravure
+48k3551|gravure sur bois
+48k3552|eau-forte
+48k3552|gravure
+48k3553|lithographie (procédée)
+48k355|arts graphiques
+48k361|photographie
+48k362|cinématographie
+48k362|filmer
+48k371|composer
+48k372|spectacle
+48k373|chanter
+48k374|diriger
+48k37|musique
+48k381|ballet
+48k382|théâtre
+48k383|opéra
+48k384|opérette
+48k385|cabaret
+48k386|film
+48k38|scène (théâtre)
+48k391|écrire
+48k39|littérature
+48k3|art
+48k411|esquisse
+48k411|modèle
+48k412|répétition
+48k413|complete (oeuvre)
+48k413|perfection
+48k414|imperfection
+48k414|incomplétude
+48k421|sauver
+48k42211|iconoclasme
+48k4221|dommage
+48k422|destruction
+48k423|restauration
+48k42|dommage
+48k42|réparer
+48k4311|plagiat
+48k4312|falsification
+48k431|copie
+48k43|reproduction
+48k49|caricature
+48k4|fabrication
+48k4|oeuvre d'art
+48k51|guilde
+48k51|syndicat
+48k52|amateur
+48k52|connaisseur
+48k53|rencontrer
+48k54|combat
+48k54|compétition
+48k5|organisation
+48k611|métaux précieux
+48k6121|cuivre
+48k6122|bronze
+48k6123|zinc
+48k612|métal vil
+48k61|métal
+48k621|pierre précieuse
+48k622|marbre
+48k62|pierre
+48k631|céramique
+48k632|verre
+48k633|plâtre
+48k63|argile
+48k63|sable
+48k641|roseau
+48k642|brindille
+48k642|petite branche
+48k643|bois
+48k644|papier
+48k64|matière végétale
+48k6511|parchemin
+48k651|cuir
+48k651|peau
+48k652|ivoire
+48k652|os
+48k65|matière animale
+48k661|lin
+48k661|tissu
+48k671|couleurs
+48k672|vernis
+48k6|matière
+48k71|préhistoire
+48k721|art égyptien
+48k722|art archaïque du Proche-Orient
+48k723|art minoen
+48k723|art mycénien
+48k723|art pre-hellénic
+48k723|art pré-grec
+48k7241|art archaïque
+48k7242|art classique
+48k7243|art hellénistique
+48k724|art grec
+48k725|art étrusque
+48k726|art romain
+48k72|histoire ancienne
+48k73|art européen
+48k7411|art copte
+48k7412|art Byzantin
+48k741|art chrétien
+48k741|art chrétien primitif
+48k74211|art carolingien
+48k74212|art ottonien
+48k74213|art roman
+48k7421|art du haut moyen-âge
+48k742211|art international gothique
+48k74221|art gothique
+48k74222|art de la pré-Renaissance
+48k7422|art du bas moyen-âge
+48k742|art médiéval
+48k743|art de la Renaissance
+48k744|maniérisme
+48k745|baroque
+48k745|classicisme
+48k746|rococo
+48k747|néoclassicisme
+48k74|art de l'Europe occidentale
+48k74|art européen
+48k75|art islamique
+48k76111|art chinois
+48k76112|art japonais
+48k7611|art de l'Asie orientale
+48k76121|art indien
+48k7612|art du sud de l'Asie
+48k7613|art de l'Asie centrale
+48k7613|art du nord de l'Asie
+48k761|art asiatique
+48k7621|art précolombien
+48k7622|art des Indiens d'Amérique
+48k762|art primitif de l'Amérique
+48k763|art africain
+48k763|art tribal
+48k764|art océanique
+48k7|mode
+49k0|variante
+49k101|Muses
+49k10|inspiration
+49k11|atelier
+49k11|cabinet de travail
+49k11|laboratoire
+49k12|assistant
+49k12|famulus
+49k13|femme
+49k14|enfant
+49k1|savant
+49k21|célébrité
+49k21|renommée
+49k22|incompréhension
+49k22|mésentente
+49k2|savant
+49k3|portrait
+49k3|savant
+49k4|costume
+49k51|théorie
+49k52|outil
+49k52|équipement de laboratoire
+49k531|recherches sur le terrain
+49k53|observation
+49k53|surveiller
+49k54|expérimenter
+49k551|première exemplaire
+49k55|invention
+49k561|empêcher
+49k56|accident
+49k57|installation
+49k59|destruction
+49k59|explosion
+49k5|recherche scientifique
+49k61|académie des sciences
+49k61|discours
+49k61|discuter
+49k61|élève
+49k62|démonstration
+49k63|collection
+49k63|exposition
+49k64|vulgarisation
+49k6|révéler
+49k7|phénomène
+49k7|science naturelle
+49k8|plagiat
+49k9|falsification
+49|occupations humaines
+49|savoir
+49|science
+4k0|variante
+4|civilisation
+4|culture
+4|société
+61Bk0|variante
+61Bk1|allégorie
+61Bk1|symbole
+61Bk2|Rollenporträt
+61Bk2|allégorie
+61Bk2|mythologie
+61Bk2|portrait historié
+61Bk31|portrait héroïque
+61Bk31|portrait idéalisé
+61Bk32|portrait officiel
+61Bk33|portrait à l'antique
+61Bk34|portrait mortuaire
+61Bk35|cadavre
+61Bk4|caricature
+61Bk511|de face
+61Bk512|trois-quarts
+61Bk513|profil
+61Bk514|imago clipeata
+61Bk51|tête
+61Bk51|épaule
+61Bk521|de face
+61Bk522|trois-quarts
+61Bk523|profil
+61Bk52|buste
+61Bk53|à mi-corps
+61Bk54|trois-quarts
+61Bk55|en pied
+61Bk56|multitude
+6k0|variante
+6|histoire
