@@ -56,6 +56,7 @@
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.rdf-read :as rr]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.subjects :as subjects]
             [palomar.xml :as rx]))
 
 ;; --- decoders: every string value a document carries -------------------------
@@ -94,6 +95,19 @@
   (let [body (str/replace doc #"<\?xml[^>]*\?>" "")]
     (set (xml-node-strings (rx/parse-str (str "<fidelity-wrap>" body "</fidelity-wrap>"))))))
 
+(defn- marc21-strings
+  "The strings of a MARCXML document, and the Subject Heading and Term
+   Source Code a subject field's second indicator names (`0`: lcsh): MARC21
+   states that scheme by the indicator, not in a subfield."
+  [doc]
+  (let [body (str/replace doc #"<\?xml[^>]*\?>" "")
+        tree (rx/parse-str (str "<fidelity-wrap>" body "</fidelity-wrap>"))
+        els  (tree-seq map? (comp (partial filter map?) :content) tree)]
+    (into (set (xml-node-strings tree))
+          (keep (fn [{{:keys [tag ind2]} :attrs}]
+                  (when (and tag (re-matches #"6\d\d" tag)) (subjects/marc21-schemes ind2))))
+          els)))
+
 (def ^:private decoders
   {:ntriples   nt-strings
    :crm        nt-strings
@@ -103,7 +117,7 @@
    :linked-art json-strings
    :iiif       json-strings
    :dc         xml-strings
-   :marc21     xml-strings
+   :marc21     marc21-strings
    :marc21-archival xml-strings
    :marc21-fonds    xml-strings
    :marc21-authority xml-strings
@@ -149,11 +163,14 @@
    A loss that touched only a value's qualifier, granularity or provenance
    (`diagnostics/loss-aspect`: a role not carried, fields collapsed) says the
    value itself is written: it accounts for no absent value of the field it
-   qualifies, only for a qualifier coord's own value (a note kind dropped)."
+   qualifies, only for a qualifier coord's own value (a note kind dropped, a
+   subject's indexing source)."
   [losses rid {:keys [subject predicate value field whole]}]
   (let [own    (into #{predicate} (cov/coord-bases predicate))
         lifted (let [l (get cov/native-targets predicate)] (into (set l) (mapcat cov/coord-bases l)))
-        coord? (contains? cov/coord-bases predicate)]
+        ;; a coord, or a native lifted to coords only (a subject's $5)
+        coord? (or (contains? cov/coord-bases predicate)
+                   (let [l (get cov/native-targets predicate)] (and (seq l) (every? cov/coord-bases l))))]
     (some #(when (and (or (= subject (:subject %)) (= rid (:subject %)))
                       (or coord? (not (written-aspects (dx/loss-aspect %))))
                       (let [{fs :loss/fields v :loss/value} (:detail %)
@@ -184,10 +201,14 @@
 (defn- present?
   "True when `value` of `predicate` is among the decoded strings `seen`. A
    combined native is written only as a part of the joined value, so for one any
-   decoded string containing it counts (`export-coverage/combined-natives`)."
+   decoded string containing it counts (`export-coverage/combined-natives`); a
+   heading (`subjects/joined-fields`) is written part by part, so it counts
+   when each of its parts is seen."
   [seen predicate value]
   (let [v (norm value)]
     (or (contains? seen v)
+        (and (contains? subjects/joined-fields predicate)
+             (every? #(contains? seen (norm %)) (subjects/heading-parts v)))
         (and (contains? cov/combined-natives predicate)
              (some #(str/includes? % v) seen)))))
 
@@ -460,24 +481,46 @@
    author and an illustrator are both `:canon/agent`, and only the role tells
    them apart. A relator (`:canon/relator`, ADR 0071) is the relator of one
    agent: its role is that agent's name, normalised, so that a relator
-   written on another agent is not the same fact."
+   written on another agent is not the same fact. A subject's heading
+   (`:canon/subject`, ADR 0075) has its kind as its role; its scheme, id and
+   source are of that heading (their role is the heading, normalised), and
+   each subdivision is its text, of that heading and of its kind."
   [as]
-  (let [role  (roles-of as)
-        named (into {} (keep (fn [{:keys [subject predicate value]}]
-                               (when (and (= :canon/agent predicate) (string? value)) [subject (norm value)])))
-                    as)]
+  (let [role    (roles-of as)
+        named   (into {} (keep (fn [{:keys [subject predicate value]}]
+                                 (when (and (= :canon/agent predicate) (string? value)) [subject (norm value)])))
+                      as)
+        heading (into {} (keep (fn [{:keys [subject predicate value]}]
+                                 (when (and (= :canon/subject predicate) (string? value)) [subject (norm value)])))
+                      as)
+        kind    (into {} (keep (fn [{:keys [subject predicate value]}]
+                                 (when (= :canon/subject-kind predicate) [subject value])))
+                      as)]
     (into #{}
           (keep (fn [{:keys [subject predicate value]}]
-                  (when (and (= "canon" (namespace predicate)) (string? value))
-                    [predicate (if (= :canon/relator predicate) (named subject) (role subject)) (norm value)])))
+                  (cond
+                    (and (= :canon/subject-subdivision predicate) (= :structured (:value/kind value)))
+                    (let [{k :kind t :text} (:value/fields value)]
+                      (when (string? t) [predicate [(heading subject) k] (norm t)]))
+
+                    (and (= "canon" (namespace predicate)) (string? value))
+                    [predicate
+                     (case predicate
+                       :canon/relator (named subject)
+                       :canon/subject (kind subject)
+                       (:canon/subject-scheme :canon/subject-id :canon/subject-source) (heading subject)
+                       (role subject))
+                     (norm value)])))
           as)))
 
 (defn- fact-reported?
   "True when a loss in `losses`, about one of `subjects`, names canonical
-   `fact`'s field and its very value."
+   `fact`'s field, or a coord of it (a subject's kind lost names its
+   heading), and its very value."
   [losses subjects [field _ value]]
   (some #(and (contains? subjects (:subject %))
-              (= field (dx/loss-source-field %))
+              (let [sf (dx/loss-source-field %)]
+                (or (= field sf) (contains? (get cov/coord-bases sf) field)))
               (let [v (get-in % [:detail :loss/value])] (and (string? v) (= value (norm v)))))
         losses))
 
@@ -500,7 +543,7 @@
   "What the re-import's reader could not place on the canonical floor:
    `[field nil value]` for each ingest loss (`:unread` when the reader names
    the element it dropped, not its value), and for each
-   native string value of its records (`:marc21/f600_a`, `:dc/subject`…) that
+   native string value of its records (`:marc21/f300_a`, `:dc/subject`…) that
    no mapping lifts to a canonical fact of the re-import with that value
    (`export-coverage/native-targets`), unless `record` states that very native
    value itself (a native round-trip) or it is the record's control number
@@ -511,9 +554,14 @@
         placed  (into #{} (keep #(when (and (= "canon" (namespace (:predicate %))) (string? (:value %)))
                                    [(:predicate %) (norm (:value %))]))
                       as)
+        ;; a part of a subject heading is placed as a part of it, or as a
+        ;; subdivision (ADR 0075)
+        parts   (into #{} (mapcat (fn [[p v]] (when (= :canon/subject p) (cons v (subjects/heading-parts v))))) placed)
         ;; a relator code (`$4`) is read onto the floor by the relator
         ;; step, not by a mapping (ADR 0071)
         lifted? (fn [p v] (or (some #(contains? placed [% v]) (get cov/native-targets p))
+                              (and (contains? cov/combined-natives p) (contains? (get cov/native-targets p) :canon/subject)
+                                   (some #(str/includes? % v) parts))
                               (and (= "marc21" (namespace p)) (re-matches #"f\d{3}_4" (name p))
                                    (contains? placed [:canon/relator v]))))
         own     (into #{} (keep #(when (string? (:value %)) [(:predicate %) (norm (:value %))])) (:assertions record))

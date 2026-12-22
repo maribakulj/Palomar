@@ -45,8 +45,10 @@
    (`:mapping/where`, e.g. a MARC21 264 `$b` with second indicator 1, a
    publisher): a value the condition left out is on no canonical field, so
    the native is written through its canonical field only value by value
-   (`unlifted`)."
-  (into #{} (comp (filter :mapping/where) (map :mapping/from) (remove vector?))
+   (`unlifted`). So are a subject field's scheme, id and source subfields,
+   of which the subject step lifts the first (`subjects/first-only-natives`:
+   a UNIMARC subdivision's own `$3` is not)."
+  (into subjects/first-only-natives (comp (filter :mapping/where) (map :mapping/from) (remove vector?))
         (mapcat :mapping (vals spokes/plugins))))
 
 (def combined-natives

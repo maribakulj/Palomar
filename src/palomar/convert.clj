@@ -72,7 +72,7 @@
    :unimarc      (comp creation/add-creation events/add-events project/project relators/add-relators (partial subjects/add-subjects :unimarc))
    :dc           project/project
    :marc21       (comp creation/add-creation events/add-events project/project relators/add-relators (partial subjects/add-subjects :marc21))
-   :mods         project/project
+   :mods         (comp project/project (partial subjects/add-subjects :mods))
    :iiif         project/project
    :ead          ead/project
    :eac-cpf      eac/project

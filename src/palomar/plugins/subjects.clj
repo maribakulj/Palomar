@@ -22,13 +22,14 @@
    field is never an agent occurrence of the record (`palomar.mentions` reads
    no subject field)."
   (:require [clojure.string :as str]
+            [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]))
 
-(def ^:private marc21-schemes
-  "MARC21 second indicator -> the Subject Heading and Term Source Code it
-   names; 7 is `$2`, 4 and blank name none."
+(def marc21-schemes
+  "MARC21 second indicator of a subject field -> the Subject Heading and
+   Term Source Code it names; 7 is `$2`, 4 and blank name none."
   {"0" "lcsh" "1" "lcshac" "2" "mesh" "3" "nal" "5" "cash" "6" "rvm"})
 
 (def ^:private marc21-653-kinds
@@ -104,43 +105,84 @@
        :source       (when source (first-of source))
        :subdivisions subs})))
 
+(def ^:private mods-kinds
+  "MODS subject part element -> the kind it names as a subject's first part."
+  {"topic" :topic "titleInfo" :work "geographic" :place "temporal" :period "genre" :genre})
+
+(def ^:private mods-name-kinds
+  {"personal" :person "corporate" :corporate "conference" :meeting "family" :family})
+
+(def ^:private mods-subdivisions
+  "MODS subject part element -> the kind it gives as a subdivision."
+  {"topic" :topic "name" :topic "titleInfo" :topic "geographic" :place "temporal" :period "genre" :form})
+
+(defn read-mods
+  "The subject a MODS `subject` or top-level `genre` states, from the locator
+   of its fragment (`palomar.plugins.mods`): its first part names what it is,
+   the following are its subdivisions; a `genre` is a subject of relation
+   `:form`."
+  [{:keys [tag parts authority uri]}]
+  (when-let [[[el t ty] & more] (seq parts)]
+    (let [subs (map-indexed (fn [i [e x]] {:order (inc i) :kind (mods-subdivisions e) :text x}) more)]
+      {:heading      (str/join " -- " (cons t (map :text subs)))
+       :kind         (if (= "name" el) (get mods-name-kinds ty :person) (mods-kinds el))
+       :relation     (if (= "genre" tag) :form :about)
+       :scheme       (text authority)
+       :id           (text uri)
+       :subdivisions subs})))
+
+(defn- reader
+  "Format `fmt` -> a function of a native fragment to `[subject xpath]`, or
+   nil when the fragment holds no subject."
+  [fmt]
+  (if (= :mods fmt)
+    (fn [{:keys [tag occurrence] :as loc}]
+      (when (#{"subject" "genre"} tag)
+        (when-let [s (read-mods loc)]
+          [s (str "*[local-name()='" tag "'][" (inc occurrence) "]")])))
+    (let [specs (get fields fmt)]
+      (fn [{:keys [tag occurrence] :as loc}]
+        (when-let [spec (get specs tag)]
+          (when-let [s (read-field spec loc)]
+            [s (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")]))))))
+
 (defn- runner
-  "One canonical subject fragment per subject field of `record`, for
-   source format `fmt`."
-  [fmt record]
-  (let [specs (get fields fmt)
-        rid   (:id record)]
+  "One canonical subject fragment per subject the native fragments of
+   `record` hold, read by `read-subject` (`reader`)."
+  [read-subject record]
+  (let [rid (:id record)
+        found (keep (fn [{fid :id loc :locator}] (when loc (when-let [[s xp] (read-subject loc)] [fid s xp])))
+                    (:fragments record))]
     (vec
      (apply concat
             (map-indexed
-             (fn [n {fid :id loc :locator}]
-               (when-let [{:keys [heading kind relation scheme id source subdivisions]} (read-field (get specs (:tag loc)) loc)]
-                 (let [sid (model/mint-fragment-id rid [:canon/subject n])
-                       ev  [{:fragment fid :selector {:type :xpath :value (str "*[local-name()='datafield'][@tag='" (:tag loc) "'][" (inc (:occurrence loc)) "]")}}]
-                       claim (fn [s p v] {:kind  :assertion
-                                          :value (model/assertion {:subject s :predicate p :value v :status :asserted
-                                                                   :provenance (model/provenance {:pass :normalize :rule :rule.subjects/attested
-                                                                                                  :evidence ev})})})]
-                   (concat
-                    [{:kind :fragment :value (model/fragment {:id sid :source [:normalize :canon/subject n]})}
-                     (claim rid :canon/subject (model/reference sid))
-                     (claim sid :canon/subject heading)
-                     (claim sid :canon/subject-kind kind)
-                     (claim sid :canon/subject-relation relation)]
-                    (when scheme [(claim sid :canon/subject-scheme scheme)])
-                    (when id [(claim sid :canon/subject-id id)])
-                    (when source [(claim sid :canon/subject-source source)])
-                    (for [s subdivisions] (claim sid :canon/subject-subdivision (model/structured s)))))))
-             (filter #(contains? specs (get-in % [:locator :tag])) (:fragments record)))))))
+             (fn [n [fid {:keys [heading kind relation scheme id source subdivisions]} xpath]]
+               (let [sid   (model/mint-fragment-id rid [:canon/subject n])
+                     ev    [{:fragment fid :selector {:type :xpath :value xpath}}]
+                     claim (fn [s p v] {:kind  :assertion
+                                        :value (model/assertion {:subject s :predicate p :value v :status :asserted
+                                                                 :provenance (model/provenance {:pass :normalize :rule :rule.subjects/attested
+                                                                                                :evidence ev})})})]
+                 (concat
+                  [{:kind :fragment :value (model/fragment {:id sid :source [:normalize :canon/subject n]})}
+                   (claim rid :canon/subject (model/reference sid))
+                   (claim sid :canon/subject heading)
+                   (claim sid :canon/subject-kind kind)
+                   (claim sid :canon/subject-relation relation)]
+                  (when scheme [(claim sid :canon/subject-scheme scheme)])
+                  (when id [(claim sid :canon/subject-id id)])
+                  (when source [(claim sid :canon/subject-source source)])
+                  (for [s subdivisions] (claim sid :canon/subject-subdivision (model/structured s))))))
+             found)))))
 
 (defn rule
-  "The compiled `:normalize` rule that lifts the subject fields of a record
-   of format `fmt` (`:marc21`, `:unimarc`) to the floor."
+  "The compiled `:normalize` rule that lifts the subjects of a record of
+   format `fmt` (`:marc21`, `:unimarc`, `:mods`) to the floor."
   [fmt]
-  (rules/compiled-rule {:id :rule.subjects/attested :phase :normalize :runner (partial runner fmt)}))
+  (rules/compiled-rule {:id :rule.subjects/attested :phase :normalize :runner (partial runner (reader fmt))}))
 
 (def ^:private rules-by-format
-  (into {} (map (fn [fmt] [fmt (rule fmt)])) (keys fields)))
+  (into {} (map (fn [fmt] [fmt (rule fmt)])) (conj (keys fields) :mods)))
 
 (defn add-subjects
   "`record`, normalised, with the subjects of its format `fmt` on the floor
@@ -163,14 +205,90 @@
          (native fmt tag code))))
 
 (def native-targets
-  "Native subject subfield -> the canonical fields the subject step lifts it
-   to: a heading part to `:canon/subject`, the scheme code (`$2`) to
-   `:canon/subject-scheme`, the id to `:canon/subject-id`, the source to
-   `:canon/subject-source`."
-  (merge (into {} (map (fn [p] [p #{:canon/subject}])) heading-natives)
+  "Native subject field -> the canonical fields the subject step lifts it
+   to: a heading part (or a MODS subject's heading, a MODS genre) to
+   `:canon/subject`, the scheme code (`$2`) to `:canon/subject-scheme`, the
+   id to `:canon/subject-id`, the source to `:canon/subject-source`."
+  (merge (into {:mods/subject #{:canon/subject} :mods/genre #{:canon/subject}}
+               (map (fn [p] [p #{:canon/subject}])) heading-natives)
          (into {} (for [[fmt specs] fields
                         [tag {:keys [id source]}] specs
                         [code target] (cond-> {"2" :canon/subject-scheme}
                                         id     (assoc id :canon/subject-id)
                                         source (assoc source :canon/subject-source))]
                     [(native fmt tag code) #{target}]))))
+
+;; --- reading the floor -------------------------------------------------------
+
+(defn occurrences
+  "The subjects on `record`'s floor, in order: `{:heading :kind :relation
+   :scheme :id :source :subdivisions}`, its subdivisions `{:order :kind
+   :text}` sorted by order."
+  [record]
+  (let [live  (remove model/out-of-force? (:assertions record))
+        by-s  (group-by :subject live)
+        coord (fn [fid p] (some #(when (= p (:predicate %)) (:value %)) (by-s fid)))]
+    (for [a live
+          :when (and (= (:id record) (:subject a)) (= :canon/subject (:predicate a)) (model/reference-value? (:value a)))
+          :let [fid (get-in a [:value :value/target])
+                h   (coord fid :canon/subject)]
+          :when (string? h)]
+      {:heading      h
+       :kind         (coord fid :canon/subject-kind)
+       :relation     (coord fid :canon/subject-relation)
+       :scheme       (coord fid :canon/subject-scheme)
+       :id           (coord fid :canon/subject-id)
+       :source       (coord fid :canon/subject-source)
+       :subdivisions (->> (by-s fid)
+                          (filter #(= :canon/subject-subdivision (:predicate %)))
+                          (map #(:value/fields (:value %)))
+                          (sort-by :order)
+                          vec)})))
+
+(defn main-part
+  "The main part of subject `s`: its heading less the subdivisions that end
+   it (the heading whole when they do not)."
+  [{:keys [heading subdivisions]}]
+  (let [suffix (apply str (map #(str " -- " (:text %)) subdivisions))]
+    (if (and (seq subdivisions) (str/ends-with? heading suffix) (> (count heading) (count suffix)))
+      (subs heading 0 (- (count heading) (count suffix)))
+      heading)))
+
+(def joined-fields
+  "The fields whose value is a heading, its parts joined by ` -- `: a
+   format writes each part in its own place."
+  #{:canon/subject :mods/subject :mods/genre})
+
+(defn heading-parts
+  "The parts of a heading joined by ` -- ` (`joined-fields`)."
+  [heading]
+  (str/split heading #" -- "))
+
+(def ^:private coord-preds
+  {:kind :canon/subject-kind :relation :canon/subject-relation :scheme :canon/subject-scheme
+   :id :canon/subject-id :source :canon/subject-source :subdivisions :canon/subject-subdivision})
+
+(defn unwritten-coords
+  "One `:dropped` export loss per coord of a subject of `record` that
+   `target`'s export does not carry: `written-as` gives the subject as a
+   re-import of that export reads it back, each coord that differs is lost.
+   A kind or a relation lost names the heading, a scheme, id or source its
+   own value, a subdivision its text."
+  [record target written-as]
+  (for [s (occurrences record)
+        :let [w (written-as s)
+              h (:heading s)]
+        [k p] coord-preds
+        v (cond (= :subdivisions k) (map :text (remove (set (:subdivisions w)) (:subdivisions s)))
+                (= (get s k) (get w k)) nil
+                (#{:kind :relation} k) [h]
+                :else (when (get s k) [(get s k)]))]
+    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
+              :value v :aspect :qualifier :cause :unimplemented
+              :message (str "the " (name p) " of subject " (pr-str h) " is not carried by the " target " export")})))
+
+(def first-only-natives
+  "The native subfields of which the subject step lifts the first only: a
+   subject field's scheme (`$2`), id and source. A later one (a UNIMARC
+   subdivision's own `$3`) is on no canonical field."
+  (into #{} (keep (fn [[p ts]] (when-not (contains? ts :canon/subject) p))) native-targets))

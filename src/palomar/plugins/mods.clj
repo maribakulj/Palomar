@@ -31,6 +31,16 @@
    | `abstract`, `tableOfContents`, `note` | `:canon/note` (`:canon/note-kind` `:abstract`, `:contents`; a `note[@type=performers]` `:credits`) |
    | `location/url`                  | `:canon/digital-object` |
    | `accessCondition` (use and reproduction, or untyped): its text, its `xlink:href` | `:canon/rights` (`displayLabel=\"digital reproduction\"`: `:canon/rights-scope :digital-surrogate`) |
+   | `subject`, `genre`              | `:canon/subject`, by the subject step (`palomar.plugins.subjects`, ADR 0075) |
+
+   A `subject` is read as its heading (native `:mods/subject`) and a fragment
+   that keeps its parts in order (`subject-parts`): the first names what it is
+   (`topic`, `name`, `titleInfo`, `geographic`, `temporal`, `genre`), the
+   following are its subdivisions; its `@authority` and `@valueURI`, else
+   those of its first part. A top-level `genre` is a subject of relation
+   `:form` (native `:mods/genre`). Any other child of a `subject`
+   (`hierarchicalGeographic`, `cartographics`, `geographicCode`,
+   `occupation`) is reported as import loss.
 
    `titleInfo/subTitle` is captured as native `:mods/subtitle`, and the title
    of a `titleInfo` of another type (`alternative`, `abbreviated`,
@@ -39,7 +49,7 @@
 
    ## Loss (no silent drop)
 
-   Unmodelled top-level MODS elements (subject, genre, typeOfResource,
+   Unmodelled top-level MODS elements (typeOfResource,
    classification, language, physicalDescription, relatedItem, …) are reported as
    import-edge `:loss/dropped` (ADR 0015) — report-at-ingest, like Dublin Core.
    An `accessCondition` of another type (a restriction on access) is no rights
@@ -111,7 +121,7 @@
   "Top-level MODS elements this V1 parser reads; every other top-level element is
    reported as import loss rather than silently dropped."
   #{"titleInfo" "name" "originInfo" "identifier" "abstract" "tableOfContents" "note" "location"
-    "recordInfo" "accessCondition"})
+    "recordInfo" "accessCondition" "subject" "genre"})
 
 (defn- href-of
   "The `xlink:href` of element `e`, if any."
@@ -154,6 +164,52 @@
    among them."
   [e nm]
   (map-indexed vector (children-named e nm)))
+
+(def subject-part-elements
+  "The children of a `subject` read as its parts, in document order."
+  #{"topic" "name" "titleInfo" "geographic" "temporal" "genre"})
+
+(defn- subject-part
+  "`[element text name-type authority uri]` for a part of a `subject`, or nil
+   when it holds no text."
+  [e]
+  (let [el (local-name e)
+        t  (case el
+             "name"      (some-> (name-string e) not-empty)
+             "titleInfo" (some-> (child-named e "title") text-of str/trim not-empty)
+             (some-> (text-of e) str/trim not-empty))]
+    (when t
+      [el t (get-in e [:attrs :type]) (get-in e [:attrs :authority]) (get-in e [:attrs :valueURI])])))
+
+(defn- subject-parts
+  "The parts of a `subject` element (`subject-part`), in document order."
+  [subj]
+  (keep #(when (contains? subject-part-elements (local-name %)) (subject-part %)) (child-elems subj)))
+
+(defn- subject-locator
+  "The locator of the fragment a `subject` (or a top-level `genre`) element at
+   position `i` is read into: its parts, its authority and its URI."
+  [tag i e parts]
+  {:tag tag :occurrence i
+   :authority (or (get-in e [:attrs :authority]) (nth (first parts) 3 nil))
+   :uri       (or (get-in e [:attrs :valueURI]) (nth (first parts) 4 nil))
+   :parts     (mapv #(subvec % 0 3) parts)})
+
+(defn- subject-fragments
+  "One fragment per `subject` with a part and per top-level `genre` with a
+   text, `[fragment heading xpath native-pred]`."
+  [rid mods]
+  (concat
+   (for [[i subj] (indexed-children mods "subject")
+         :let [parts (subject-parts subj)] :when (seq parts)]
+     [(model/fragment {:id (model/mint-fragment-id rid [:mods/subject i]) :source [:mods "subject" i]
+                       :locator (subject-locator "subject" i subj parts)})
+      (str/join " -- " (map second parts)) (step "subject" i) "subject"])
+   (for [[i g] (indexed-children mods "genre")
+         :let [t (some-> (text-of g) str/trim not-empty)] :when t]
+     [(model/fragment {:id (model/mint-fragment-id rid [:mods/genre i]) :source [:mods "genre" i]
+                       :locator (subject-locator "genre" i g [["genre" t nil nil nil]])})
+      t (step "genre" i) "genre"])))
 
 (defn- record-assertions [rid mods]
   (concat
@@ -234,6 +290,14 @@
                :edge         :import
                :source-field :mods/accessCondition
                :message      (str "accessCondition of type " (pr-str t) " is no rights statement; not carried")}))
+   (for [nm (distinct (for [subj (children-named mods "subject") c (child-elems subj)
+                            :let [nm (local-name c)] :when (not (contains? subject-part-elements nm))]
+                        nm))]
+     (dx/loss {:category     :dropped
+               :subject      rid
+               :edge         :import
+               :source-field (keyword "mods" (str "subject-" nm))
+               :message      (str "subject/" nm " is not read as a subject part (ADR 0075); not carried")}))
    (when (some #(and (use-and-reproduction? %) (str/blank? (text-of %)) (str/blank? (href-of %)))
                (children-named mods "accessCondition"))
      [(dx/loss {:category     :dropped
@@ -277,11 +341,19 @@
   (filter #(= "mods" (local-name %)) (elements (rx/parse-str xml-string))))
 
 (defn- record-of [opts mods]
-  (let [rid (record-id-of opts mods)]
+  (let [rid   (record-id-of opts mods)
+        subjs (subject-fragments rid mods)]
     (model/record {:id         rid
                    :kind       (or (:kind opts) :mods/record)
                    :source     (record-identifier mods)
-                   :assertions (vec (record-assertions rid mods))})))
+                   :fragments  (mapv first subjs)
+                   :assertions (vec (concat (record-assertions rid mods)
+                                            (for [[f heading xpath pred] subjs]
+                                              (model/assertion
+                                               {:subject rid :predicate (keyword "mods" pred) :value heading
+                                                :provenance (model/provenance
+                                                             {:pass :ingest
+                                                              :evidence [{:selector {:type :xpath :value xpath} :fragment (:id f)}]})}))))})))
 
 (defn ingest
   "Parse a MODS `xml-string` (a bare `<mods>` or a `<modsCollection>`) into Records

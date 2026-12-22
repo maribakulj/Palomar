@@ -591,6 +591,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **MODS reads subjects; MARC21 and MODS write them, and the audit checks
+  them** (ADR 0075, lots S3–S5). A MODS `subject` or `genre` reaches
+  `:canon/subject`. MARC21 writes each subject in the 6XX of its kind, with
+  its scheme in the second indicator or `$2`, its subdivisions, `$0` and
+  `$5`; MODS writes it as a `subject` or a `genre`. What a target does not
+  carry is reported coord by coord. The re-import audit takes the kind as
+  the role of a heading and ties scheme, id, source and subdivisions to it;
+  the 6XX fields are no longer reported as dropped by the floor. A UNIMARC
+  subdivision's own `$3` is reported, not carried.
 - **Subjects reach the canonical floor from MARC21 and UNIMARC** (ADR
   0075, lots S1–S2). Every subject field was a native field, declared
   lost by every other target. `:canon/subject` now holds the heading, on a

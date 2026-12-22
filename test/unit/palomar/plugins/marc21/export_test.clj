@@ -83,16 +83,16 @@
   (testing "001 round-trips via :source, so it is not a floor-coverage drop"
     (let [canon (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b)]
       (is (not (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f001)))
-      (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f650_a))   ; subject
+      (is (not (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f650_a)))   ; a subject, carried (ADR 0075)
       (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f300_a))))) ; physical
 
 (deftest the-round-trip-loss-report-quantifies-the-whole-gap
-  (testing "18 floor-coverage drops (import) + 3 collapses and the blanked indicators (export) = the trip's loss"
+  (testing "16 floor-coverage drops (import) + 3 collapses and the blanked indicators (export) = the trip's loss"
     (let [canon  (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b)
           report (lr/conversion-report (mex/export-losses canon) {:records 1})]
-      (is (= 18 (get-in report [:by-edge :import :total])))   ; the leader reported; the 003 written back
+      (is (= 16 (get-in report [:by-edge :import :total])))   ; the leader reported; the 003 written back; the 650s carried
       (is (= 4 (get-in report [:by-edge :export :total])))
-      (is (= 19 (get-in report [:by-category :dropped])))
+      (is (= 17 (get-in report [:by-category :dropped])))
       (is (some #(= :marc21/indicators (get-in % [:detail :loss/source-field])) (mex/export-losses canon)))
       (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/leader))
       (is (= 3 (get-in report [:by-category :under-specified])))

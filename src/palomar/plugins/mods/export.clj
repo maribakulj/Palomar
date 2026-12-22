@@ -35,7 +35,8 @@
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.mods :as mods]
             [palomar.plugins.qualified :as qualified]
-            [palomar.plugins.record-id :as record-id]))
+            [palomar.plugins.record-id :as record-id]
+            [palomar.plugins.subjects :as subjects]))
 
 (defn- xml-escape [s]
   (-> (str s)
@@ -111,6 +112,49 @@
       [(str "<accessCondition type=\"use and reproduction\" displayLabel=\"" digital-reproduction "\">") close (:value o)]
       [open close (:value o)])))
 
+(def ^:private subject-kind->part
+  "The `subject` child that names a subject of a kind; MODS has none for an
+   event, written as a `topic`."
+  {:person    ["<name type=\"personal\"><namePart>" "</namePart></name>"]
+   :family    ["<name type=\"family\"><namePart>" "</namePart></name>"]
+   :corporate ["<name type=\"corporate\"><namePart>" "</namePart></name>"]
+   :meeting   ["<name type=\"conference\"><namePart>" "</namePart></name>"]
+   :work      ["<titleInfo><title>" "</title></titleInfo>"]
+   :place     ["<geographic>" "</geographic>"]
+   :period    ["<temporal>" "</temporal>"]
+   :genre     ["<genre>" "</genre>"]
+   :topic     ["<topic>" "</topic>"]})
+
+(def ^:private subdivision-part
+  {:topic ["<topic>" "</topic>"] :place ["<geographic>" "</geographic>"]
+   :period ["<temporal>" "</temporal>"] :form ["<genre>" "</genre>"]})
+
+(defn- attr [k v] (when v (str " " k "=\"" (xml-escape v) "\"")))
+
+(defn- subject-element
+  "The MODS element for subject `s` (`subjects/occurrences`): one of
+   relation `:form` is a top-level `genre` holding its heading; any other a
+   `subject` whose first child names it by kind and whose following
+   children are its subdivisions; its scheme `@authority`, its id
+   `@valueURI`."
+  [{:keys [heading kind relation scheme id subdivisions] :as s}]
+  (let [attrs (str (attr "authority" scheme) (attr "valueURI" id))]
+    (if (= :form relation)
+      (str "  <genre" attrs ">" (xml-escape heading) "</genre>")
+      (str "  <subject" attrs ">"
+           (let [[o c] (subject-kind->part kind (:topic subject-kind->part))] (str o (xml-escape (subjects/main-part s)) c))
+           (apply str (for [{k :kind t :text} subdivisions :let [[o c] (subdivision-part k)]] (str o (xml-escape t) c)))
+           "</subject>"))))
+
+(defn- subject-read-back
+  "Subject `s` as a MODS re-import reads its element back (`subject-element`):
+   a `genre` its heading whole, with no subdivision; an event a topic; no
+   indexing source."
+  [{:keys [kind relation] :as s}]
+  (if (= :form relation)
+    (assoc s :source nil :kind :genre :subdivisions [])
+    (assoc s :source nil :kind (if (subject-kind->part kind) kind :topic))))
+
 (defn ->mods-xml
   "Render `record`'s canonical content as a MODS v3 `<mods>` document, or `nil` if
    it carries nothing exportable. `recordInfo/recordIdentifier` comes from `:source`
@@ -124,7 +168,7 @@
                                      :canon/rights (rights-elements record open close)
                                      (for [v (canon-literals record p)] [open close v]))]
                 (element-line open close v))
-        lines (cond-> (vec body)
+        lines (cond-> (into (vec body) (map subject-element) (subjects/occurrences record))
                 rid (conj (element-line "<recordInfo><recordIdentifier>"
                                         "</recordIdentifier></recordInfo>" rid)))]
     (when (seq lines)
@@ -148,7 +192,9 @@
        set))
 
 (def ^:private mapped-natives
-  (into #{} (map :mapping/from) mods/mapping))
+  "The native elements the floor carries: those the mods mapping lifts, and
+   `subject` and `genre`, which the subject step lifts (ADR 0075)."
+  (into #{:mods/subject :mods/genre} (map :mapping/from) mods/mapping))
 
 (defn pivot-dropped-fields
   "Distinct native `:mods/*` predicates on `record` that no canonical mapping lifts
@@ -170,8 +216,12 @@
 
 (def ^:private written-canon
   "The canonical fields and coords the MODS export writes (`canon->mods`; the role
-   picks name vs originInfo/publisher)."
-  (into #{:canon/role :canon/note-kind :canon/rights-scope} (map first) canon->mods))
+   picks name vs originInfo/publisher; a subject and its coords,
+   `subject-element`, whose read-back reports what an element does not carry)."
+  (into #{:canon/role :canon/note-kind :canon/rights-scope
+          :canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
+          :canon/subject-id :canon/subject-source :canon/subject-subdivision}
+        (map first) canon->mods))
 
 (defn- unplaced-note-kinds
   "One `:dropped` loss per note kind MODS has no field for (an attribution):
@@ -193,6 +243,7 @@
   (concat
    (cov/unexpressed record written-canon "mods" "MODS")
    (unplaced-note-kinds record)
+   (subjects/unwritten-coords record "MODS" subject-read-back)
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")
    (for [f (pivot-dropped-fields record)]

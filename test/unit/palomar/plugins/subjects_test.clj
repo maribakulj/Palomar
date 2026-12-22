@@ -6,6 +6,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
+            [palomar.fidelity :as fidelity]
             [palomar.mentions :as mentions]
             [palomar.model :as model]))
 
@@ -126,3 +127,125 @@
   (let [r (pivot :marc21 (marcxml (field "500" " " " " "a" "A note.")))]
     (is (empty? (subjects r)))
     (is (not-any? #(str/starts-with? (str (:predicate %)) ":canon/subject") (:assertions r)))))
+
+(def ^:private mods-subjects
+  (str "<mods xmlns=\"http://www.loc.gov/mods/v3\" xmlns:xlink=\"http://www.w3.org/1999/xlink\">"
+       "<titleInfo><title>Le livre</title></titleInfo>"
+       "<recordInfo><recordIdentifier>m1</recordIdentifier></recordInfo>"
+       "<subject authority=\"lcsh\" valueURI=\"http://id.loc.gov/authorities/subjects/sh85051403\">"
+       "<geographic>France</geographic><topic>History</topic><temporal>1789-1799</temporal></subject>"
+       "<subject authority=\"lcsh\"><name type=\"personal\"><namePart>Hugo, Victor</namePart><namePart type=\"date\">1802-1885</namePart></name><genre>Correspondence</genre></subject>"
+       "<subject><topic>gravure sur cuivre</topic><cartographics><scale>1:25000</scale></cartographics></subject>"
+       "<genre authority=\"lcgft\" valueURI=\"http://id.loc.gov/authorities/genreForms/gf2014026045\">Detective and mystery fiction</genre>"
+       "</mods>"))
+
+(deftest a-mods-subject-or-genre-is-a-qualified-heading-on-the-floor
+  (let [r (pivot :mods mods-subjects)
+        s (subjects r)]
+    (is (= {"France -- History -- 1789-1799"   [:place :about "lcsh" "http://id.loc.gov/authorities/subjects/sh85051403"]
+            "Hugo, Victor 1802-1885 -- Correspondence" [:person :about "lcsh" nil]
+            "gravure sur cuivre"               [:topic :about nil nil]
+            "Detective and mystery fiction"    [:genre :form "lcgft" "http://id.loc.gov/authorities/genreForms/gf2014026045"]}
+           (into {} (for [[h c] s] [h ((juxt :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id) c)]))))
+    (testing "the children after the first are its subdivisions, in order"
+      (is (= [[1 :topic "History"] [2 :period "1789-1799"]] (sort (get-in s ["France -- History -- 1789-1799" :subdivisions]))))
+      (is (= [[1 :form "Correspondence"]] (get-in s ["Hugo, Victor 1802-1885 -- Correspondence" :subdivisions]))))
+    (testing "a child of a subject the floor does not read is reported, not dropped"
+      (let [losses (:ingest (convert/to-wemi :mods {} mods-subjects))]
+        (is (some #(str/includes? (str (:message %)) "cartographics") losses))
+        (is (not-any? #(= :mods/subject (get-in % [:detail :loss/source-field])) losses))
+        (is (not-any? #(= :mods/genre (get-in % [:detail :loss/source-field])) losses))))))
+
+;; --- export (S4) --------------------------------------------------------------
+
+(defn- coords-of [s]
+  (into {} (for [[h c] s] [h (assoc (select-keys c [:canon/subject-kind :canon/subject-relation :canon/subject-scheme
+                                                    :canon/subject-id :canon/subject-source])
+                                    :subdivisions (sort (:subdivisions c)))])))
+
+(defn- export [to r] (convert/export-records to [r] {}))
+
+(def ^:private marc21-subjects
+  (marcxml (field "600" "1" "7" "a" "Hugo, Victor," "d" "1802-1885" "v" "Correspondence." "2" "gnd" "0" "(DE-588)118554727")
+           (field "600" "3" "0" "a" "Bourbon, House of.")
+           (field "650" " " "0" "a" "France" "x" "History" "y" "1789-1799." "0" "http://id.loc.gov/authorities/subjects/sh85051403")
+           (field "651" " " "4" "a" "Paris (France)" "5" "DLC")
+           (field "655" " " "7" "a" "Detective and mystery fiction." "2" "lcgft")))
+
+(deftest marc21-writes-each-subject-in-its-field-and-reads-it-back
+  (let [r   (pivot :marc21 marc21-subjects)
+        {out :output loss :loss} (export :marc21 r)]
+    (testing "the field by kind, the scheme by the second indicator or $2, the subdivisions by kind"
+      (is (str/includes? out "<datafield tag=\"650\" ind1=\" \" ind2=\"0\"><subfield code=\"a\">France</subfield><subfield code=\"x\">History</subfield><subfield code=\"y\">1789-1799.</subfield><subfield code=\"0\">http://id.loc.gov/authorities/subjects/sh85051403</subfield></datafield>") out)
+      (is (str/includes? out "<datafield tag=\"600\" ind1=\"3\" ind2=\"0\"><subfield code=\"a\">Bourbon, House of.</subfield></datafield>"))
+      (is (str/includes? out "<datafield tag=\"655\" ind1=\" \" ind2=\"7\"><subfield code=\"a\">Detective and mystery fiction.</subfield><subfield code=\"2\">lcgft</subfield></datafield>")))
+    (testing "the round-trip keeps every subject and its coords"
+      (is (= (coords-of (subjects r)) (coords-of (subjects (pivot :marc21 out))))))
+    (testing "no subject field is reported dropped, no subject coord unwritten"
+      (is (not-any? #(re-find #"^:?(marc21/f6|canon/subject)" (str (subs (str (get-in % [:detail :loss/source-field])) 1))) loss)
+          (pr-str (map #(get-in % [:detail :loss/source-field]) loss))))))
+
+(deftest a-unimarc-subject-is-written-to-marc21-with-its-scheme-in-2
+  (let [r   (pivot :unimarc (unimarc ["606" " " "3" "11933281" "a" "Gravure" "y" "France" "z" "17e siècle" "2" "rameau"]
+                                     ["608" " " "a" "Estampes" "2" "rameau"]))
+        out (:output (export :marc21 r))]
+    (is (str/includes? out "<datafield tag=\"650\" ind1=\" \" ind2=\"7\"><subfield code=\"a\">Gravure</subfield><subfield code=\"z\">France</subfield><subfield code=\"y\">17e siècle</subfield><subfield code=\"2\">rameau</subfield><subfield code=\"0\">11933281</subfield></datafield>") out)
+    (is (= (coords-of (subjects r)) (coords-of (subjects (pivot :marc21 out)))))))
+
+(deftest mods-writes-each-subject-and-reads-it-back
+  (let [r   (pivot :marc21 marc21-subjects)
+        {out :output loss :loss} (export :mods r)
+        back (pivot :mods out)]
+    (testing "a subject's parts and attributes, a genre a top-level genre"
+      (is (str/includes? out "<subject authority=\"lcsh\" valueURI=\"http://id.loc.gov/authorities/subjects/sh85051403\"><topic>France</topic><topic>History</topic><temporal>1789-1799.</temporal></subject>") out)
+      (is (str/includes? out "<genre authority=\"lcgft\">Detective and mystery fiction.</genre>")))
+    (testing "the round-trip keeps every subject and its coords but the indexing source"
+      (is (= (update-vals (coords-of (subjects r)) #(dissoc % :canon/subject-source))
+             (coords-of (subjects back)))))
+    (testing "the indexing source, which MODS has no place for, is reported"
+      (is (some #(and (= :canon/subject-source (get-in % [:detail :loss/source-field]))
+                      (= "DLC" (get-in % [:detail :loss/value]))) loss)))
+    (testing "no subject is reported unwritten"
+      (is (not-any? #(#{:canon/subject :mods/subject :mods/genre} (get-in % [:detail :loss/source-field])) loss)))))
+
+(deftest a-subject-a-target-cannot-place-is-reported
+  (testing "a genre named as a subject (relation about), written as a 655, is read back as a form: its relation is reported"
+    (let [r (pivot :mods (str "<mods xmlns=\"http://www.loc.gov/mods/v3\"><titleInfo><title>T</title></titleInfo>"
+                              "<recordInfo><recordIdentifier>m2</recordIdentifier></recordInfo>"
+                              "<subject><genre>Estampes</genre></subject></mods>"))
+          {loss :loss} (export :marc21 r)]
+      (is (some #(= :canon/subject-relation (get-in % [:detail :loss/source-field])) loss)))))
+
+;; --- the re-import audit (S5) -------------------------------------------------
+
+(defn- audit-of
+  ([to src] (audit-of :marc21 to src))
+  ([from to src]
+   (fidelity/verdict (fidelity/audit {:from from :to to :source src :export {:with-proposals? false}}))))
+
+(defn- tampered [to f]
+  (let [real (var-get #'convert/exporters)]
+    (update-in real [to :render] (fn [render] (comp f render)))))
+
+(deftest the-audit-finds-the-subjects-round-trip-faithful
+  (testing "MARC21 and MODS write each subject in its field, or report what they do not"
+    (is (= :faithful (audit-of :marc21 marc21-subjects)))
+    (is (= :faithful (audit-of :mods marc21-subjects))))
+  (testing "a UNIMARC record's subjects, written to MARC21"
+    (is (= :faithful (audit-of :unimarc :marc21 (unimarc ["606" " " "3" "11933281" "a" "Gravure" "y" "France" "z" "17e siècle" "2" "rameau"]
+                                                         ["608" " " "a" "Estampes" "z" "17e siècle" "2" "rameau"]))))))
+
+(deftest the-audit-sees-a-subject-written-as-another-kind
+  ;; a place written as a topic: the heading is in the output, under the
+  ;; wrong kind
+  (with-redefs [convert/exporters (tampered :marc21 #(str/replace % "tag=\"651\"" "tag=\"650\""))]
+    (is (= :flagged (audit-of :marc21 marc21-subjects)))))
+
+(deftest the-audit-sees-a-scheme-moved-to-another-subject
+  (with-redefs [convert/exporters (tampered :marc21 #(-> % (str/replace ">gnd<" ">@@<") (str/replace ">lcgft<" ">gnd<") (str/replace ">@@<" ">lcgft<")))]
+    (is (= :flagged (audit-of :marc21 marc21-subjects)))))
+
+(deftest the-audit-sees-a-subdivision-of-another-kind
+  ;; a period subdivision written as a place
+  (with-redefs [convert/exporters (tampered :marc21 #(str/replace % "<subfield code=\"y\">1789-1799.</subfield>" "<subfield code=\"z\">1789-1799.</subfield>"))]
+    (is (= :flagged (audit-of :marc21 marc21-subjects)))))

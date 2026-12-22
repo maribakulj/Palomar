@@ -10,7 +10,7 @@
    accounts the whole gap (ADR 0015):
 
    - **import edge, `:dropped`** — every native MARC field the floor never carried
-     (subjects 6xx, physical 300, the leader/008, …): `pivot-dropped-*`. This is
+     (physical 300, the leader/008, …; a subject field is carried, ADR 0075): `pivot-dropped-*`. This is
      the floor's MARC coverage gap, measured per field against the retained
      natives — the MARC analogue of the Dublin Core spoke's report-at-ingest loss.
    - **export edge, `:under-specified`** — the many-to-one collapses the floor
@@ -31,7 +31,8 @@
    native field fragments), so blanks are emitted. Like
    the LRMoo/DC exporters this is kept out of the plugin `:exporter` slot to avoid
    a require cycle — wiring is a later assembly step."
-  (:require [clojure.string :as str]
+  (:require [clojure.set :as set]
+            [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.mentions :as mentions]
             [palomar.model :as model]
@@ -39,7 +40,8 @@
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.marc21 :as marc21]
             [palomar.plugins.qualified :as qualified]
-            [palomar.plugins.record-id :as record-id]))
+            [palomar.plugins.record-id :as record-id]
+            [palomar.plugins.subjects :as subjects]))
 
 (def canon->marc
   "Ordered canonical→MARC `[predicate tag subfield]`. Several MARC fields
@@ -150,6 +152,46 @@
     (cond-> ["540" (if (re-matches #"(?i)https?://\S+" v) "u" "a") v]
       scope (conj [["3" "digital reproduction"]]))))
 
+(def ^:private subject-kind->tag
+  "MARC21 subject field for a subject of a kind; one of relation `:form`
+   is a 655 whatever its kind."
+  {:person "600" :family "600" :corporate "610" :meeting "611" :work "630" :event "647"
+   :period "648" :topic "650" :place "651" :genre "655"})
+
+(def ^:private scheme->ind2
+  "The second indicator that names a Subject Heading and Term Source Code;
+   any other code is ind2 7 and `$2`."
+  (set/map-invert subjects/marc21-schemes))
+
+(def ^:private subdivision-code {:form "v" :topic "x" :period "y" :place "z"})
+
+(defn- subject-field
+  "`[tag subfields [ind1 ind2]]` for subject `s` (`subjects/occurrences`):
+   the field by its kind (`:form` a 655), the family name's first indicator
+   3, the scheme in the second indicator or `$2` (none: 4, not specified),
+   the main part in `$a`, each subdivision by its kind, its id in `$0`, its
+   indexing source in `$5`."
+  [{:keys [kind relation scheme id source subdivisions] :as s}]
+  (let [ind2 (cond (nil? scheme) "4" (scheme->ind2 scheme) (scheme->ind2 scheme) :else "7")]
+    [(if (= :form relation) "655" (subject-kind->tag kind "650"))
+     (cond-> [["a" (subjects/main-part s)]]
+       :always (into (for [{k :kind t :text} subdivisions] [(subdivision-code k "x") t]))
+       (= "7" ind2) (conj ["2" scheme])
+       id (conj ["0" id])
+       source (conj ["5" source]))
+     [(if (= :family kind) "3" " ") ind2]]))
+
+(defn- subject-read-back
+  "Subject `s` as a MARC21 re-import reads its field back (`subject-field`):
+   a 655 is a genre of relation `:form`, any other field of relation
+   `:about`; a subdivision of a kind MARC21 has no code for is a topic."
+  [{:keys [kind relation] :as s}]
+  (let [form? (or (= :form relation) (= :genre kind))]
+    (-> s
+        (assoc :kind (if form? :genre (if (subject-kind->tag kind) kind :topic))
+               :relation (if form? :form :about))
+        (update :subdivisions (partial mapv #(update % :kind (fn [k] (if (subdivision-code k) k :topic))))))))
+
 (defn- xml-escape [s]
   (-> (str s)
       (str/replace "&" "&amp;")
@@ -163,17 +205,18 @@
    Any other field: blank, undefined."
   {"024" ["8" " "]})
 
-(defn- datafield-line [tag subfields]
-  (str "  <datafield tag=\"" tag "\" ind1=\"" (get-in indicators [tag 0] " ")
-       "\" ind2=\"" (get-in indicators [tag 1] " ") "\">"
+(defn- datafield-line [tag subfields [ind1 ind2]]
+  (str "  <datafield tag=\"" tag "\" ind1=\"" (or ind1 (get-in indicators [tag 0] " "))
+       "\" ind2=\"" (or ind2 (get-in indicators [tag 1] " ")) "\">"
        (apply str (for [[code value] subfields]
                     (str "<subfield code=\"" code "\">" (xml-escape value) "</subfield>")))
        "</datafield>"))
 
 (defn- datafields
-  "`[tag [[code value] …]]` for `record`, sorted by tag (MARC field order). Each
-   field is its own datafield except 260, whose publishers ($b) and dates ($c)
-   make one imprint field, as MARC has them."
+  "`[tag [[code value] …] inds]` for `record`, sorted by tag (MARC field
+   order). Each field is its own datafield except 260, whose publishers ($b)
+   and dates ($c) make one imprint field, as MARC has them; a subject field
+   states its indicators (`subject-field`)."
   [record]
   (let [fields (for [[p tag code] canon->marc
                      f (case p
@@ -185,7 +228,8 @@
         imprint (->> fields (filter #(= "260" (first %))) (sort-by second) (mapv (fn [[_ c v]] [c v])))]
     (sort-by first
              (cond-> (vec (for [[tag code v pre post] fields :when (not= "260" tag)] [tag (into (conj (vec pre) [code v]) post)]))
-               (seq imprint) (conj ["260" imprint])))))
+               (seq imprint) (conj ["260" imprint])
+               :always (into (map subject-field (subjects/occurrences record)))))))
 
 (defn ->marcxml
   "Render `record`'s canonical content as a MARC21slim `<record>` document, or
@@ -205,8 +249,8 @@
                                    (xml-escape ctrl) "</controlfield>"))
                 (and ctrl org) (conj (str "  <controlfield tag=\"003\">"
                                           (xml-escape org) "</controlfield>"))
-                :always (into (for [[tag subfields] (datafields record)]
-                                (datafield-line tag subfields))))]
+                :always (into (for [[tag subfields inds] (datafields record)]
+                                (datafield-line tag subfields inds))))]
     (when (seq lines)
       (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\">\n"
            (str/join "\n" lines)
@@ -228,7 +272,10 @@
        set))
 
 (def ^:private mapped-natives
-  (into #{} (map :mapping/from) marc21/mapping))
+  "The native fields the floor carries: those the marc21 mapping lifts, and
+   the subject fields' subfields the subject step lifts (ADR 0075)."
+  (into (set (filter #(= "marc21" (namespace %)) (keys subjects/native-targets)))
+        (map :mapping/from) marc21/mapping))
 
 (def ^:private otherwise-reconstructed
   "Native MARC fields the exporter rebuilds other than from the canonical floor —
@@ -253,8 +300,12 @@
 (def ^:private written-canon
   "The canonical fields and coords the MARC21 export writes (`canon->marc`; the
    role picks 100/700/260 $b; a MARC21 relator is a $4, `unwritten-relators`
-   reports any other)."
-  (into #{:canon/role :canon/relator :canon/note-kind :canon/rights-scope} (map first) canon->marc))
+   reports any other; a subject and its coords, `subject-field`, whose
+   read-back reports what a field does not carry)."
+  (into #{:canon/role :canon/relator :canon/note-kind :canon/rights-scope
+          :canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
+          :canon/subject-id :canon/subject-source :canon/subject-subdivision}
+        (map first) canon->marc))
 
 (defn- unplaced-note-kinds
   "One `:dropped` loss per note kind MARC21 has no field for (an attribution):
@@ -278,6 +329,7 @@
    (cov/unexpressed record written-canon "marc21" "MARC21")
    (unplaced-note-kinds record)
    (unwritten-relators record)
+   (subjects/unwritten-coords record "MARC21" subject-read-back)
    (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
                (:fragments record))
      [(dx/loss {:category     :dropped

@@ -46,13 +46,13 @@
       (is (= 2 (count (literals canon :canon/note)))))))               ; two notes
 
 (deftest unmodelled-top-level-elements-are-reported-not-dropped
-  (testing "subject/genre/typeOfResource/… become :import :dropped loss"
+  (testing "typeOfResource/language/… become :import :dropped loss; subject and genre are read (ADR 0075)"
     (let [{:keys [ingest]} (ingest+normalize "loc_mods_book")
           ls (dx/losses ingest)]
       (is (every? #(= :loss/dropped (:code %)) ls))
       (is (every? #(= :import (get-in % [:detail :loss/edge])) ls))
-      (is (= #{:mods/typeOfResource :mods/genre :mods/language
-               :mods/physicalDescription :mods/subject :mods/classification}
+      (is (= #{:mods/typeOfResource :mods/language
+               :mods/physicalDescription :mods/classification}
              (set (map #(get-in % [:detail :loss/source-field]) ls)))))))
 
 (deftest the-host-relateditem-is-not-read-as-the-records-own-title
