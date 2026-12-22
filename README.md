@@ -426,6 +426,11 @@ clojure -M:run convert path/to/record.xml --from marc21 --to linked-art
 # Stream a large flat MARC dump in bounded memory, writing to a file (WP-7).
 clojure -M:run convert big.xml --from marc21 --to ntriples --stream --out out.nt
 
+# Say what images show in another vocabulary, by a reviewed SSSOM table
+# (experimental; docs/iconography/README.md).
+clojure -M:run translate records.xml --from lido --mappings table.sssom.tsv \
+  --from-vocabulary iconclass --to-vocabulary aat --to linked-art
+
 # Validate against the canonical rules; exits non-zero on failure (CI gate).
 clojure -M:run validate path/to/record.xml --from marc21 --policy errors-and-warnings
 

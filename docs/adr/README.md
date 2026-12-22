@@ -94,6 +94,9 @@ decision from being read as shipped code (an audit honesty rule).
 | [0078](./0078-intermarc-subjects-as-the-bnf-documents-them.md) | INTERMARC's subjects, as the BnF documents them | Accepted (an undated 619 `$z` amended by 0080) |
 | [0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md) | The V1 perimeter, and what counts as an error | Accepted |
 | [0080](./0080-known-errors-read-out-at-the-source.md) | Known errors, read out at the source | Accepted |
+| [0090](./0090-iconographic-vocabularies-as-concept-schemes.md) | Iconographic vocabularies as concept schemes | Accepted (0081 to 0089 are left to the V1 plan) |
+| [0091](./0091-mapping-sets-and-what-they-let-one-say.md) | Mapping sets, and what they let one say | Accepted |
+| [0092](./0092-an-iconographic-description-in-another-vocabulary.md) | An iconographic description, in another vocabulary | Accepted |
 
 ## Template
 

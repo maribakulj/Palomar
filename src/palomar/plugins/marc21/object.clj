@@ -34,14 +34,18 @@
 (defn- xml-escape [s]
   (-> (str s) (str/replace "&" "&amp;") (str/replace "<" "&lt;") (str/replace ">" "&gt;")))
 
-(defn- in-force [record p] (filter #(and (= p (:predicate %)) (model/in-force? %)) (:assertions record)))
+(defn- given
+  "The claims of `record` with predicate `p`: the proposed ones too, which an
+   export withholds before it calls this profile, unless asked for them."
+  [record p]
+  (filter #(and (= p (:predicate %)) (not (model/out-of-force? %))) (:assertions record)))
 
-(defn- strings [record p] (keep #(when (string? (:value %)) (:value %)) (in-force record p)))
+(defn- strings [record p] (keep #(when (string? (:value %)) (:value %)) (given record p)))
 
 (defn- fields [record p]
-  (keep #(when (model/structured-value? (:value %)) (:value/fields (:value %))) (in-force record p)))
+  (keep #(when (model/structured-value? (:value %)) (:value/fields (:value %))) (given record p)))
 
-(defn- event-strings [record p k] (keep #(when (and (string? (:value %)) (= k (lido/event-key %))) (:value %)) (in-force record p)))
+(defn- event-strings [record p k] (keep #(when (and (string? (:value %)) (= k (lido/event-key %))) (:value %)) (given record p)))
 
 (defn- datafield [tag ind1 ind2 subfields]
   (str "  <datafield tag=\"" tag "\" ind1=\"" ind1 "\" ind2=\"" ind2 "\">"
@@ -200,7 +204,7 @@
                  (for [v (strings record :lido/measurements)] (datafield "300" " " " " [["c" v]]))
                  ;; the production's materials, or those of no event: never a
                  ;; restoration's
-                 (for [a (in-force record :lido/materials)
+                 (for [a (given record :lido/materials)
                        :when (and (string? (:value a)) (lido/of-production? (lido/material-keys record) (lido/event-key a)))]
                    (datafield "340" " " " " [["a" (:value a)]]))
                  (for [v (strings record :lido/inscription)] (datafield "500" " " " " [["a" v]]))
@@ -283,7 +287,7 @@
                             :lido/subject-place #{:name :uri}
                             :lido/title-name #{:content}}
                            "in the MARC21 object profile")
-     (for [a (in-force record :lido/materials)
+     (for [a (given record :lido/materials)
            :when (and (string? (:value a)) (not (lido/of-production? (lido/material-keys record) (lido/event-key a))))]
        (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/materials :value (:value a)
                  :message (str "materials " (pr-str (:value a)) " of another event than the production are not the object's: no field")}))
@@ -299,6 +303,6 @@
      (for [ev (fields record :lido/event) :when (and (= "production" (:kind ev)) (not= (:index prod) (:index ev)) (:date ev))]
        (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/date :value (:date ev)
                  :message (str "the date " (pr-str (:date ev)) " of another production than the first has no field in the MARC21 object profile")}))
-     (when (some #(not= (:index prod) (lido/event-key %)) (in-force record :lido/event-place))
+     (when (some #(not= (:index prod) (lido/event-key %)) (given record :lido/event-place))
        [(dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/event-place
                   :message "the place of an event other than the production has no field in the MARC21 object profile"})]))))

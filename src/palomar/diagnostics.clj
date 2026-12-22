@@ -184,8 +184,9 @@
 
 (def loss-edges
   "Where loss is measured: :import (source→floor), :projection (floor→WEMI view,
-   ADR 0033) or :export (pivot→target)."
-  #{:import :projection :export})
+   ADR 0033), :translation (a subject said in another vocabulary, ADR 0092) or
+   :export (pivot→target)."
+  #{:import :projection :translation :export})
 
 (def loss-aspects
   "What a loss touched (ADR 0033), orthogonal to its category: a `:value`, a

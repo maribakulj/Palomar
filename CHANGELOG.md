@@ -18,6 +18,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **Iconographic descriptions in another vocabulary** (experimental; ADR
+  0090, 0091, 0092). `palomar translate` says the subjects of a record, or of
+  an inventory table (the Joconde syntax included), in another vocabulary, by
+  SSSOM mapping sets: what a person mapped is asserted, any other equivalent
+  is proposed, and what does not carry over is a loss on the new
+  `:translation` edge. `palomar align` checks, imports from SKOS, inverts and
+  composes sets, and lists lexical candidates to review. Iconclass is read
+  from its published files, keys and names included. The API gains
+  `read-scheme`, `read-mappings`, `mapping-problems` and `translate`. The
+  scientific review, the architecture study, the plan and its audit are in
+  `docs/iconography/`; the measures on Joconde, the Städel and seven public
+  tables in `docs/eval/iconography.md`.
+
 - **The V1 perimeter** (ADR 0079). The conversions the V1 guarantees are
   those the campaign measures on real corpora: seven source formats
   (MARC21, UNIMARC, INTERMARC, MODS, Dublin Core, LIDO, IIIF, and OAI-PMH
@@ -598,6 +611,11 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   `:sandbox` rewiring (ADR 0006).
 
 ### Fixed
+
+- **A subject proposed, then accepted, was only `about` in Linked Art**, not
+  among what the work `represents`; the MARC21 object profile left every
+  proposed subject out of an export asked for its proposals. Both now follow
+  the claim's standing, as the other exporters do (ADR 0092).
 
 - **Known errors read out at the source** (ADR 0080). The MARC family's
   non-sorting marks (U+0098/U+009C in MARC 21, U+0088/U+0089 in the BnF's

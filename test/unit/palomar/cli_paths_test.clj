@@ -36,13 +36,16 @@
    "reconcile"     {:reads #{"the input file" "--authorities" "--model"} :writes #{"--manifest"}}
    "authorities"   {:reads #{"the dump"} :writes #{"--out"}}
    "apply-repairs" {:reads #{"the input file"} :writes #{}}
+   "align"         {:reads #{"the input file" "--source-scheme" "--target-scheme" "--table"} :writes #{}}
+   "translate"     {:reads #{"the input file" "--mappings" "--source-scheme" "--target-scheme"} :writes #{}}
    "conformance"   {:reads #{"the input file"} :writes #{}}})
 
 (def ^:private every-flag
   "A value for every flag the CLI reads, so that each role a command declares
    shows."
   (into {} (for [f ["out" "manifest" "authorities" "model" "from" "to" "policy" "profile" "record-id"
-                    "engine" "format" "mention" "built" "metadata-prefix" "by" "lanes"]]
+                    "engine" "format" "mention" "built" "metadata-prefix" "by" "lanes"
+                    "source-scheme" "target-scheme" "mappings" "table"]]
              [f (str "p-" f)])))
 
 (deftest every-command-declares-the-files-it-reads-and-writes
@@ -56,6 +59,7 @@
         (when (fn? roles)
           (let [{:keys [reads writes]} (roles every-flag (case c
                                                            "authorities" ["index" "p-dump"]
+                                                           "align"       ["compose" "p-a" "p-b"]
                                                            "reconcile"   ["p-input"]
                                                            ["p-input"]))]
             (is (= (expected-roles c) {:reads (set (map first reads)) :writes (set (map first writes))}))))))

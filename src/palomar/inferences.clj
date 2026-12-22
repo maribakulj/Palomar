@@ -61,6 +61,11 @@
      :crm/P2_has_type
      "a form or genre the record states is the type of the record's own Expression, as sure as the link to it (ADR 0075)"}}
 
+   :rule.iconography/translate
+   {:infers
+    (let [why "what the source says its object shows or its text is about, said in another vocabulary: by a mapping a person decided, of the same concept or of a broader one, its own or an ancestor's (ADR 0092)"]
+      {:crm/P62_depicts why :crm/P129_is_about why :crm/P2_has_type why :canon/subject why})}
+
    ;; the LRMoo floor proposes its Work, and states only the record's own
    ;; Expression
    :rule.lrmoo/project

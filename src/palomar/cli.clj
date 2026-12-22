@@ -18,6 +18,8 @@
      palomar conformance   <input-file> --from <fmt> --profile <p> [--policy <p>] [--record-id <id>]
      palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]
      palomar carry-decisions <curated-ir-file> <reimported-ir-file>
+     palomar align check|import|invert|compose|candidates …
+     palomar translate     <input-file> --from <fmt>|table --mappings <set.sssom.tsv> --from-vocabulary <v> --to-vocabulary <v> …
      palomar formats
      palomar ir-schema
      palomar --help
@@ -44,6 +46,11 @@
    - `carry-decisions` — carry a curated IR document's decisions onto its
                        re-import, each on the claim its fingerprint finds once
                        (ADR 0067); exit 1 when one is not applied.
+   - `align`         — check, import, invert, chain or prepare mappings between two
+                       vocabularies, as SSSOM tables (ADR 0091).
+   - `translate`     — say what a record's object shows, or its text is about, in
+                       another vocabulary, by such tables; what does not carry
+                       over is reported (ADR 0092).
    - `conformance`   — check the WEMI projection against an institutional profile
                        (WP-6); exits non-zero under the acceptance-threshold policy.
 
@@ -62,6 +69,7 @@
             [palomar.diagnostics :as dx]
             [palomar.fidelity :as fidelity]
             [palomar.authority-index :as index]
+            [palomar.iconography.commands :as iconography]
             [palomar.ids :as ids]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
@@ -76,84 +84,95 @@
 (def ^:private usage
   (str/join
    "\n"
-   ["palomar — documentary-metadata conversion through the LRMoo pivot"
-    ""
-    "Usage:"
-    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--require-provenance] [--base-iri <iri>] [--manifest <file>] [--record-id <id>] [--out <file>]"
-    "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
-    "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
-    "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
-    "  palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]"
-    "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]"
-    "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
-    "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
-    "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
-    "                        [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
-    "  palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
-    "  palomar reconcile clusters <input-file> --from <fmt> --authorities <file|index> [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
-    "  palomar authorities index <dump.jsonl[.gz]> --out <index> [--built YYYY-MM-DD]"
-    "  palomar apply-repairs <input-file> --from <fmt> [--policy <p>] [--to <fmt>] [--by <curator>] [--record-id <id>]"
-    "  palomar conformance   <input-file> --from <fmt> --profile <p> [--policy <p>] [--record-id <id>]"
-    "  palomar formats          list the supported source and target formats"
-    "  palomar ir-schema        print the schema of a pivot record (the EDN IR, --from/--to edn)"
-    "  palomar --help"
-    ""
-    "  --from        source format (a spoke; edn, the pivot written by --to edn; oai, an OAI-PMH response)"
-    "  --to          target serialisation (convert, report)"
-    "  --profile     conformance profile: linked-art, intermarc, iiif"
-    "  --policy      validate / conformance: errors-only (default), errors-and-warnings, strict, never"
-    "                apply-repairs: flag (default), accept, reject"
-    "  --record-id   record id for single-record spokes (Dublin Core; default: from the filename)"
-    "  --authorities reconcile: a MADS or SKOS authority file (RDF/XML, or N-Triples as .nt), an EAC-CPF record, BnF INTERMARC authority records,"
-    "                or an authority index (palomar authorities index) to match names against; a dump is never read here"
-    "  --engine      reconcile: historical (default; the canonical floor's names, by token-set similarity) or"
-    "                probabilistic (every mention, with its dates, roles and events, scored by a Fellegi-Sunter model;"
-    "                a confidence only where the model's calibration proves it). explain and clusters are probabilistic"
-    "  --model       reconcile --engine probabilistic, explain, clusters: a model parameter file (EDN, counts for every"
-    "                feature, 0 < prior < 1, 0 < review <= propose < 1, no :calibration); default the shipped"
-    "                palomar/models/agent-match.edn, fitted in-sample on the BnF M2 records and not calibrated;"
-    "                palomar/models/agent-match-n3.edn names the one fitted on the hard benchmark's train split (N4)"
-    "  --lanes       reconcile --engine probabilistic, explain, clusters: the candidate lanes, comma-separated: name (default;"
-    "                the decisions as before) and identifier (the ids the mention states: INTERMARC $1, MARC21 $0 and $1,"
-    "                UNIMARC $o, LIDO actorID, EAC-CPF entityId and otherRecordId, against the authorities' ids; never a $3;"
-    "                a candidate no name agrees with is for review at most). The historical engine reads the name lane alone"
-    "  --mention     reconcile explain: the mention id, as EDN, e.g. '[:bnf/cb123 \"700\" 0]'"
-    "  --built       authorities index: the build date the index records (default: today, UTC); same dump and date, same bytes"
-    "  --metadata-prefix  convert --from oai: the OAI metadata format (oai_dc, marcxml, mods; default oai_dc)"
-    "  --out         write the output to a file instead of stdout (convert)"
-    "  --stream      convert in bounded memory, streaming a large MARC dump or LIDO lidoWrap to --out (WP-7)"
-    "  --base-iri    convert: the IRI prefix (ending in / or #) the minted nodes are named under, instead of"
-    "                urn:palomar:, in every RDF target and in Linked Art"
-    "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
-    "                provenance; without it, the loss report counts such facts"
-    "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
-    "                    (one that carries an error: today a LIDO record its XSD rejects; the wrap is not checked)"
-    "  --with-proposals  convert: also state the proposed claims (uncurated inferences) as facts; by default a"
-    "                plain RDF or record export holds facts only, and trig/nquads/prov keep each claim with its status"
-    "  --manifest    convert: write the run manifest (versions, digests, options, loss) as EDN;"
-    "                reconcile: the same, naming each authority file or index matched against, the engine and its model"
-    "  --format      report output: text (default), edn or json (the raw loss-report map, ADR 0015);"
-    "                audit: text (default), edn or json (the raw audit map, ADR 0065);"
-    "                reconcile, explain, clusters: text (default) or edn (the result map palomar.api returns)"
-    ""
-    "convert writes the document to stdout, the loss report to stderr;"
-    "validate writes the diagnostics report to stderr and exits non-zero on failure;"
-    "report writes the X→Y loss report to stdout (no document; --format edn|json for the raw map);"
-    "audit writes the X→Y fidelity audit to stdout, both ways (lost, invented; ADR 0065):"
-    "  exit 0 faithful, 1 flagged, 3 when the output could not be read back (--format edn|json for the raw map);"
-    "ids-map writes the map of entity ids between schemes (ADR 0066) to stdout, as TSV: of one IR document's ids"
-    "  onto scheme 1, or of an old (scheme 1) document's ids onto a re-import's; --same-as as owl:sameAs N-Triples,"
-    "  --migrate as the old document moved onto the new ids, its curation decisions with it (exit 1 if any id is unmapped);"
-    "  --by-record as the record, Manifestation, Expression and Work ids of each record, old onto new, one id onto"
-    "  several where an identity split (ADR 0071; exit 1 if an old record has no re-imported one);"
-    "carry-decisions writes the re-imported IR document with the curated one's decisions to stdout, each on the claim"
-    "  its fingerprint finds once (ADR 0067); the counts to stderr; exit 1 if a decision is not applied;"
-    "inspect writes what the source parses to (the canonical floor + minted entities) to stdout;"
-    "reconcile writes the cross-record agent reconciliation (by authority id, then the engine's decisions) to stdout;"
-    "reconcile explain writes why one mention was decided so; reconcile clusters, the mentions grouped into persons;"
-    "authorities index writes the index to --out and a summary to stderr;"
-    "apply-repairs curates the inferred :proposed claims (ADR 0005) and writes the outcome to stdout;"
-    "conformance reports profile diagnostics to stderr and exits non-zero under the acceptance policy."]))
+   (concat
+    ["palomar — documentary-metadata conversion through the LRMoo pivot"
+     ""
+     "Usage:"
+     "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--require-provenance] [--base-iri <iri>] [--manifest <file>] [--record-id <id>] [--out <file>]"
+     "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
+     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
+     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
+     "  palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]"
+     "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]"
+     "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
+     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
+     "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
+     "                        [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
+     "  palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
+     "  palomar reconcile clusters <input-file> --from <fmt> --authorities <file|index> [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
+     "  palomar authorities index <dump.jsonl[.gz]> --out <index> [--built YYYY-MM-DD]"
+     "  palomar apply-repairs <input-file> --from <fmt> [--policy <p>] [--to <fmt>] [--by <curator>] [--record-id <id>]"
+     "  palomar conformance   <input-file> --from <fmt> --profile <p> [--policy <p>] [--record-id <id>]"]
+    iconography/usage
+    ["  palomar formats          list the supported source and target formats"
+     "  palomar ir-schema        print the schema of a pivot record (the EDN IR, --from/--to edn)"
+     "  palomar --help"
+     ""
+     "  --from        source format (a spoke; edn, the pivot written by --to edn; oai, an OAI-PMH response)"
+     "  --to          target serialisation (convert, report)"
+     "  --profile     conformance profile: linked-art, intermarc, iiif"
+     "  --policy      validate / conformance: errors-only (default), errors-and-warnings, strict, never"
+     "                apply-repairs: flag (default), accept, reject"
+     "  --record-id   record id for single-record spokes (Dublin Core; default: from the filename)"
+     "  --authorities reconcile: a MADS or SKOS authority file (RDF/XML, or N-Triples as .nt), an EAC-CPF record, BnF INTERMARC authority records,"
+     "                or an authority index (palomar authorities index) to match names against; a dump is never read here"
+     "  --engine      reconcile: historical (default; the canonical floor's names, by token-set similarity) or"
+     "                probabilistic (every mention, with its dates, roles and events, scored by a Fellegi-Sunter model;"
+     "                a confidence only where the model's calibration proves it). explain and clusters are probabilistic"
+     "  --model       reconcile --engine probabilistic, explain, clusters: a model parameter file (EDN, counts for every"
+     "                feature, 0 < prior < 1, 0 < review <= propose < 1, no :calibration); default the shipped"
+     "                palomar/models/agent-match.edn, fitted in-sample on the BnF M2 records and not calibrated;"
+     "                palomar/models/agent-match-n3.edn names the one fitted on the hard benchmark's train split (N4)"
+     "  --lanes       reconcile --engine probabilistic, explain, clusters: the candidate lanes, comma-separated: name (default;"
+     "                the decisions as before) and identifier (the ids the mention states: INTERMARC $1, MARC21 $0 and $1,"
+     "                UNIMARC $o, LIDO actorID, EAC-CPF entityId and otherRecordId, against the authorities' ids; never a $3;"
+     "                a candidate no name agrees with is for review at most). The historical engine reads the name lane alone"
+     "  --mention     reconcile explain: the mention id, as EDN, e.g. '[:bnf/cb123 \"700\" 0]'"
+     "  --built       authorities index: the build date the index records (default: today, UTC); same dump and date, same bytes"
+     "  --metadata-prefix  convert --from oai: the OAI metadata format (oai_dc, marcxml, mods; default oai_dc)"
+     "  --out         write the output to a file instead of stdout (convert)"
+     "  --stream      convert in bounded memory, streaming a large MARC dump or LIDO lidoWrap to --out (WP-7)"
+     "  --base-iri    convert: the IRI prefix (ending in / or #) the minted nodes are named under, instead of"
+     "                urn:palomar:, in every RDF target and in Linked Art"
+     "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
+     "                provenance; without it, the loss report counts such facts"
+     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
+     "                    (one that carries an error: today a LIDO record its XSD rejects; the wrap is not checked)"
+     "  --with-proposals  convert: also state the proposed claims (uncurated inferences) as facts; by default a"
+     "                plain RDF or record export holds facts only, and trig/nquads/prov keep each claim with its status"
+     "  --manifest    convert: write the run manifest (versions, digests, options, loss) as EDN;"
+     "                reconcile: the same, naming each authority file or index matched against, the engine and its model"
+     "  --mappings    translate: mapping sets, SSSOM/TSV, comma-separated"
+     "  --source-scheme, --target-scheme  a vocabulary: Iconclass's data directory, or a SKOS file (RDF/XML, or N-Triples as .nt);"
+     "                gives a concept with no mapping those of its broader concepts, its labels, and the checks of a set"
+     "  --labels      translate: a subject with no id is a term of the source vocabulary, found by its label"
+     "  --max-steps   translate: how many levels up a broader concept's mapping is taken (default: any)"
+     "  --format      report output: text (default), edn or json (the raw loss-report map, ADR 0015);"
+     "                audit: text (default), edn or json (the raw audit map, ADR 0065);"
+     "                reconcile, explain, clusters: text (default) or edn (the result map palomar.api returns)"
+     ""
+     "convert writes the document to stdout, the loss report to stderr;"
+     "validate writes the diagnostics report to stderr and exits non-zero on failure;"
+     "report writes the X→Y loss report to stdout (no document; --format edn|json for the raw map);"
+     "audit writes the X→Y fidelity audit to stdout, both ways (lost, invented; ADR 0065):"
+     "  exit 0 faithful, 1 flagged, 3 when the output could not be read back (--format edn|json for the raw map);"
+     "ids-map writes the map of entity ids between schemes (ADR 0066) to stdout, as TSV: of one IR document's ids"
+     "  onto scheme 1, or of an old (scheme 1) document's ids onto a re-import's; --same-as as owl:sameAs N-Triples,"
+     "  --migrate as the old document moved onto the new ids, its curation decisions with it (exit 1 if any id is unmapped);"
+     "  --by-record as the record, Manifestation, Expression and Work ids of each record, old onto new, one id onto"
+     "  several where an identity split (ADR 0071; exit 1 if an old record has no re-imported one);"
+     "carry-decisions writes the re-imported IR document with the curated one's decisions to stdout, each on the claim"
+     "  its fingerprint finds once (ADR 0067); the counts to stderr; exit 1 if a decision is not applied;"
+     "inspect writes what the source parses to (the canonical floor + minted entities) to stdout;"
+     "reconcile writes the cross-record agent reconciliation (by authority id, then the engine's decisions) to stdout;"
+     "reconcile explain writes why one mention was decided so; reconcile clusters, the mentions grouped into persons;"
+     "authorities index writes the index to --out and a summary to stderr;"
+     "apply-repairs curates the inferred :proposed claims (ADR 0005) and writes the outcome to stdout;"
+     "align check writes the problems of a mapping set to stdout and exits 1 if any; the other align commands write a set;"
+     "translate writes the records with their subjects also said in the other vocabulary to stdout (--to, default edn), or the"
+     "  report of each subject (--format tsv|edn; a table: tsv); the counts and what does not carry over to stderr. Only what a"
+     "  person mapped is stated: any other equivalent is proposed, for apply-repairs;"
+     "conformance reports profile diagnostics to stderr and exits non-zero under the acceptance policy."])))
 
 (defn- parse-args
   "Parse `args` into {:command :positional [..] :flags {str str} :help?}.
@@ -171,6 +190,7 @@
           (#{"--with-proposals"} a) (recur (rest as) (assoc-in m [:flags "with-proposals"] true)) ; boolean
           (#{"--fail-on-invalid"} a) (recur (rest as) (assoc-in m [:flags "fail-on-invalid"] true)) ; boolean
           (#{"--require-provenance"} a) (recur (rest as) (assoc-in m [:flags "require-provenance"] true)) ; boolean
+          (#{"--labels"} a)         (recur (rest as) (assoc-in m [:flags "labels"] true)) ; boolean
           (#{"--same-as"} a)        (recur (rest as) (assoc-in m [:flags "same-as"] true)) ; boolean
           (#{"--migrate"} a)        (recur (rest as) (assoc-in m [:flags "migrate"] true)) ; boolean
           (#{"--by-record"} a)      (recur (rest as) (assoc-in m [:flags "by-record"] true)) ; boolean
@@ -1073,6 +1093,8 @@
                                {:reads [] :writes []}))
                     :run   do-authorities}
    "apply-repairs" {:roles input-only :run (fn [flags positional] (do-apply-repairs flags (first positional)))}
+   "align"         {:roles iconography/align-roles :run (fn [flags positional] (guard #(iconography/align flags positional)))}
+   "translate"     {:roles iconography/translate-roles :run (fn [flags positional] (guard #(iconography/translate flags positional)))}
    "conformance"   {:roles input-only :run (fn [flags positional] (do-conformance flags (first positional)))}})
 
 (defn run

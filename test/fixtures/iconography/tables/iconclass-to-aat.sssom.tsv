@@ -1,0 +1,11 @@
+# mapping_set_id: https://example.org/sets/ic-aat
+# license: https://creativecommons.org/publicdomain/zero/1.0/
+# curie_map:
+#   aat: http://vocab.getty.edu/aat/
+#   ic: https://iconclass.org/
+subject_id	subject_label	predicate_id	object_id	object_label	mapping_justification
+ic:41D26611	pearl necklace	skos:exactMatch	aat:1	pearl necklaces	semapv:ManualMappingCuration
+ic:41D2663	ear-rings	skos:broadMatch	aat:2	jewelry	semapv:ManualMappingCuration
+ic:42E411	mourning dress	skos:exactMatch	aat:3	widow weeds	semapv:LexicalMatching
+ic:25F23%28LION%29	lion	skos:exactMatch	aat:4	lions	semapv:ManualMappingCuration
+ic:11H%28JEROME%29	St Jerome	skos:mappingRelation	aat:5	Jerome	semapv:UnspecifiedMatching

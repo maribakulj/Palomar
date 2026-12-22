@@ -470,6 +470,12 @@
   {:topic :crm/E55_Type :genre :crm/E55_Type :place :crm/E53_Place
    :period :crm/E4_Period :event :crm/E5_Event})
 
+(defn node-class
+  "The CRM class of the node of a subject of `kind` that bears on the
+   resource by `relation`: a form is always an `E55_Type`."
+  [kind relation]
+  (if (= :form relation) :crm/E55_Type (get node-classes kind :crm/E1_CRM_Entity)))
+
 (defn- own-expression
   "`[expression status]`: the Expression the record's one Manifestation
    embodies, and how sure that link is (ADR 0070); nil when there is not
@@ -496,7 +502,7 @@
        (apply concat
               (for [{:keys [fragment heading kind relation] :as s} (occurrences record)
                     :let [form?  (= :form relation)
-                          class  (if form? :crm/E55_Type (get node-classes kind :crm/E1_CRM_Entity))
+                          class  (node-class kind relation)
                           iri    (iri-id s)
                           key    (or iri [(str rid) heading (str (some-> kind name))])
                           node   (model/mint-entity-id class key)
@@ -520,12 +526,27 @@
   [record]
   (:record (runtime/run-phase record [link-rule] :infer)))
 
+(def ^:private link-rules
+  "The rules that say what the Expression is about: the record's own
+   subjects, and their translations into another vocabulary."
+  #{:rule.subjects/link :rule.iconography/translate})
+
+(defn subject-claim?
+  "True for a claim of the WEMI view about a subject's node: its link to the
+   Expression, or its label."
+  [a]
+  (contains? link-rules (get-in a [:provenance :rule])))
+
+(defn subject-link?
+  "True for an in-force or pending link from the Expression to a subject's
+   node."
+  [a]
+  (and (#{:crm/P129_is_about :crm/P2_has_type} (:predicate a)) (subject-claim? a) (not (model/out-of-force? a))))
+
 (defn linked-fragments
   "The subject fragments of `record` the WEMI view links (`add-subject-links`)."
   [record]
-  (into #{} (comp (filter #(and (#{:crm/P129_is_about :crm/P2_has_type} (:predicate %))
-                                (= :rule.subjects/link (get-in % [:provenance :rule]))
-                                (not (model/out-of-force? %))))
+  (into #{} (comp (filter subject-link?)
                   (mapcat model/evidence-of)
                   (keep :fragment))
         (:assertions record)))

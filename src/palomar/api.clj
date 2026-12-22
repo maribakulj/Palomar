@@ -20,6 +20,9 @@
   (:require [palomar.convert :as convert]
             [palomar.curate :as curate]
             [palomar.fidelity :as fidelity]
+            [palomar.iconography.alignment :as alignment]
+            [palomar.iconography.descriptions :as descriptions]
+            [palomar.iconography.schemes :as schemes]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
             [palomar.manifest :as manifest]
@@ -262,3 +265,34 @@
   "The published shape of a pivot record, as a malli form (data)."
   []
   (ir/schema-form))
+
+;; --- iconographic descriptions -----------------------------------------------
+
+(defn read-scheme
+  "The vocabulary at `path`: Iconclass's data directory, or a SKOS file
+   (N-Triples or RDF/XML). `:langs` are the languages read of Iconclass's
+   texts (default English)."
+  ([path] (read-scheme path {:langs ["en"]}))
+  ([path opts] (schemes/read-scheme path opts)))
+
+(defn read-mappings
+  "The mapping set of SSSOM/TSV text: `{:set {slot value} :mappings [mapping…]}`
+   (ADR 0091). Refuses what it cannot read, by its line."
+  [sssom]
+  (alignment/read-sssom sssom))
+
+(defn mapping-problems
+  "What is wrong with `mappings`: `[{:problem :rows :subject :object :message}…]`;
+   more is found given the schemes they map, `{:from :to}`."
+  ([mappings] (mapping-problems mappings {}))
+  ([mappings schemes] (alignment/problems mappings schemes)))
+
+(defn translate
+  "Projected `records` with what they show, or are about, said in another
+   vocabulary: `{:records :report :summary}` (ADR 0092). `opts`: `:mappings`,
+   `:from-id` and `:to-id` (`:iconclass`, `:aat`, `:joconde`…), and, when read,
+   their schemes `:from` and `:to`; `:labels?`, `:max-steps`, `:lang`. Only
+   what a person mapped is asserted; any other equivalent is proposed, for
+   `curate`."
+  [{:keys [mappings] :as opts} records]
+  (descriptions/translate-records (descriptions/context mappings (dissoc opts :mappings)) records))

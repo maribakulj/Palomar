@@ -156,7 +156,7 @@
                           (str "\n  " (name edge) " edge — " (:total er)
                                " (" (category-line (:by-category er)) ")"
                                "\n    fields: " (top-fields (:by-source-field er) 8))))]
-       (str head (edge-block :import) (edge-block :projection) (edge-block :export))))
+       (str head (edge-block :import) (edge-block :projection) (edge-block :translation) (edge-block :export))))
    ;; what the fact export left out is not lost, but it is not in the output
    ;; either: say so, and how to get it (ADR 0042)
    (when (and withheld-proposals (pos? withheld-proposals))

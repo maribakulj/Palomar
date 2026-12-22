@@ -32,7 +32,8 @@
             validate valid-record? explain-record audit audit-verdict format-audit loss-report manifest
             ir-version ->edn read-edn ir-schema
             read-authorities reconciliation-model reconcile reconcile-explain reconcile-clusters
-            format-reconciliation format-explanation format-clusters}
+            format-reconciliation format-explanation format-clusters
+            read-scheme read-mappings mapping-problems translate}
          (set (keys (ns-publics 'palomar.api))))
       "adding to the API is a minor change; removing or renaming is a breaking one"))
 

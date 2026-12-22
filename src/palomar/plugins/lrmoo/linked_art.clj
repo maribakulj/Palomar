@@ -323,8 +323,7 @@
   (let [occ  (into {} (map (juxt :fragment identity)) (subjects/occurrences record))
         ents (into {} (map (juxt :id identity)) (:entities record))]
     (for [a (:assertions record)
-          :when (and expr (= expr (:subject a)) (#{:crm/P129_is_about :crm/P2_has_type} (:predicate a))
-                     (= :rule.subjects/link (get-in a [:provenance :rule])) (not (model/out-of-force? a)))
+          :when (and expr (= expr (:subject a)) (subjects/subject-link? a))
           :let [node (get-in a [:value :value/target])
                 s    (some occ (keep :fragment (model/evidence-of a)))]
           :when s]
@@ -724,14 +723,14 @@
                    (assoc "representation" (vec (distinct (map #(digital-obj (:url %)) (filter #(re-find #"(?i)image" (str (:format %))) (flds :lido/resource))))))
                    visual? (assoc "shows" [{"id" (visual-iri record) "type" "VisualItem"}]))
         depicted (set (for [a (:assertions record)
-                            :when (and (= :crm/P62_depicts (:predicate a)) (= :asserted (:status a)) (model/reference-value? (:value a)))]
+                            :when (and (= :crm/P62_depicts (:predicate a)) (not (model/out-of-force? a)) (model/reference-value? (:value a)))]
                         (:value/target (:value a))))
         ;; what the CRM view's rules say it depicts it represents; any other
         ;; subject, a concept, a person or a place, it is about (K5, N7)
         ;; one node the CRM view says it depicts and is about (two subject
         ;; sets) is written in both (N7 review)
         meant    (set (for [a (:assertions record)
-                            :when (and (= :crm/P129_is_about (:predicate a)) (= :asserted (:status a)) (model/reference-value? (:value a)))]
+                            :when (and (= :crm/P129_is_about (:predicate a)) (not (model/out-of-force? a)) (model/reference-value? (:value a)))]
                         (:value/target (:value a))))
         about?   (fn [n] (or (meant n) (not (depicted n))))
         node     #(lido-rules/concept-node (:id record) %)

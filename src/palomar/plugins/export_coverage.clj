@@ -133,11 +133,19 @@
     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field p :fields extra
               :message (str (pr-str p) ": " (str/join ", " (map name extra)) " not written " edge-note)})))
 
+(defn- said-anew?
+  "True for a subject said in another vocabulary (ADR 0092), as a record
+   holds it: a rule states it, and it copies no value of the source."
+  [a]
+  (and (= :rule.iconography/translate (get-in a [:provenance :rule]))
+       (contains? #{"canon" "lido"} (namespace (:predicate a)))))
+
 (defn derived?
   "True when assertion `a` was derived by an inference or repair pass rather
-   than read from the source or mapped from it."
+   than read from the source or mapped from it, and so only copies values
+   the record holds elsewhere."
   [a]
-  (contains? #{:infer :repair} (get-in a [:provenance :pass])))
+  (and (contains? #{:infer :repair} (get-in a [:provenance :pass])) (not (said-anew? a))))
 
 (defn- expressed? [written own-ns p]
   (cond

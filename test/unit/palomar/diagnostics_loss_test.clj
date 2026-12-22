@@ -52,7 +52,7 @@
 (deftest loss-categories-and-edges-are-closed
   (is (= #{:dropped :coerced :under-specified :ambiguity-collapsed}
          dx/loss-categories))
-  (is (= #{:import :projection :export} dx/loss-edges)))
+  (is (= #{:import :projection :translation :export} dx/loss-edges)))
 
 (deftest a-loss-names-the-aspect-it-touched
   (let [d (dx/loss {:category :under-specified :subject :record/r1 :edge :projection

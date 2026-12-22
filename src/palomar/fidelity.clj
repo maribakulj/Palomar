@@ -1015,7 +1015,7 @@
            ;; the Expression, and its IRI id is that node (ADR 0075)
           subj-node (into {} (for [a (:assertions record)
                                    :when (and (= :crm/P190_has_symbolic_content (:predicate a))
-                                              (= :rule.subjects/link (get-in a [:provenance :rule])))
+                                              (subjects/subject-claim? a))
                                    ev (model/evidence-of a) :when (:fragment ev)]
                                [(:fragment ev) (:subject a)]))
           dates   (when on (on-kind #{:crm/E52_Time-Span}))
