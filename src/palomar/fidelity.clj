@@ -1188,6 +1188,30 @@
                               :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))
                               :canon/subject-id (= value (view-iri n))
                               false)))))
+          ;; a native the view writes through its canonical twin: a fact of
+          ;; a field the native is lifted to, read from the same source
+          ;; field, of the same value (or holding it, for a native joined
+          ;; with others into one value), and present itself (ADR 0092)
+          frags   (when on
+                    (reduce (fn [m a] (update m [(:subject a) (:predicate a) (:value a)] (fnil into #{})
+                                              (keep :fragment (model/evidence-of a))))
+                            {} (:assertions record)))
+          by-frag (when on
+                    (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (keep :fragment (model/evidence-of a))))
+                            {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (*stated?* %))
+                                       (:assertions record))))
+          twin?   (fn [{:keys [subject predicate value]}]
+                    (when-let [to-fields (and on (string? value) (not= "canon" (namespace predicate))
+                                              (cov/native-targets predicate))]
+                      (let [v (norm value) b (bare value)]
+                        (some (fn [c]
+                                (and (contains? to-fields (:predicate c))
+                                     (let [w (norm (:value c))]
+                                       (or (= w v) (= (bare (:value c)) b)
+                                           (and (contains? cov/combined-natives predicate)
+                                                (re-find (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])")) w))))
+                                     (here? c)))
+                              (mapcat by-frag (get frags [subject predicate value]))))))
           ;; the import-edge losses the record carries (what its reading
           ;; left out, ADR 0080) account for an absent source value as the
           ;; importer's do; its projection diagnostics still do not
@@ -1231,9 +1255,9 @@
                     (and (not (str/blank? output))
                          (contains? attribs subject) (contains? attribution-predicates predicate)))
           klass   (group-by #(cond (if (paired? %) (contains? pairs (attribs (:subject %)))
-                                       (if (:part? %) (part-in %) (if rdf? (here? %) (or (present? seen (:predicate %) (:value %))
+                                       (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %)) (or (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
-                                                                                         (contains? seen (bare (:value %))))))) :present
+                                                                                                        (contains? seen (bare (:value %))))))) :present
                                    (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                    (reported? all (:id record) %)                               :reported
                                    :else                                                        :unaccounted)

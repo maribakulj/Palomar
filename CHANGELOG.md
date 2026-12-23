@@ -599,6 +599,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The RDF view reports no loss of what it writes** (ADR 0092). A
+  source field read into the floor is written through its canonical twin
+  (a 653 keyword as a subject, a 245 `$a` as the title): the view's loss
+  report no longer says it is lost, nor the floor's title and date, which
+  it writes on the WEMI entities and a time-span; the audit counts such a
+  field present in RDF. On 100 DNB records the measured RDF retention is
+  0.44, where the false losses made it 0.30.
 - **Descriptive retention and the record's own fields** (ADR 0091).
   `palomar.retention` declares, per format and from its own
   documentation (LoC, IFLA, BnF, LIDO), the fields that describe the

@@ -23,6 +23,7 @@
             [palomar.identity :as identity]
             [palomar.model :as model]
             [palomar.plugins.lrmoo :as lrmoo]
+            [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]))
@@ -499,19 +500,64 @@
                                           :lang (when (and (:lang s) (= (:lang s) (get langs (:heading s)))) (:lang s)))
                                    s)))))
 
+(defn- norm-text [s] (str/replace (str/trim (str s)) #"\s+" " "))
+
+(defn- strings-on
+  "The strings the view writes on `record`'s entities of `kinds`, as the
+   audit reads them (whitespace-insensitive)."
+  [record kinds]
+  (let [ids (into #{} (keep #(when (kinds (:kind %)) (:id %))) (:entities record))]
+    (into #{} (keep #(when (and (ids (:subject %)) (string? (:value %)) (viewable-predicate? (:predicate %)))
+                       (norm-text (:value %))))
+          (:assertions record))))
+
+(defn- written-by-view
+  "A predicate of `record`'s floor or of its source the view writes,
+   value by value: `(f assertion)` is true when the view writes its value.
+   A linked subject's claims are written on its node; an agent the view
+   writes as an event's actor (`written-actors`); a title on the record's
+   WEMI entities, a date on its time-spans, as the audit looks for them; and
+   a native field through its canonical twin, the fact read from the same
+   source field into a field the native is lifted to, of the same value (or
+   holding it, for a native joined with others), that the view writes
+   (ADR 0092)."
+  [record linked]
+  (let [written (written-actors record)
+        ;; a floor keeping a heading's $a holds the entry element
+        ;; of the name written (`Verne` of `Verne, Jules`)
+        heads?  (fn [v] (some #(or (= v %) (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) written))
+        titles  (strings-on record #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation})
+        dates   (strings-on record #{:crm/E52_Time-Span})
+        canon?  (fn [{:keys [predicate value] :as a}]
+                  (or (and (subject-preds predicate)
+                           (or (contains? linked (:subject a)) (contains? linked (get-in a [:value :value/target]))))
+                      (and (string? value)
+                           (case predicate
+                             :canon/agent (boolean (heads? (bare-name value)))
+                             :canon/title (or (contains? titles (norm-text value)) (contains? titles (norm-text (bare-name value))))
+                             :canon/date  (contains? dates (norm-text value))
+                             false))))
+        by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (keep :fragment (model/evidence-of a))))
+                        {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (canon? %))
+                                   (:assertions record)))
+        twin?   (fn [{:keys [predicate value] :as a}]
+                  (when-let [to-fields (and (string? value) (cov/native-targets predicate))]
+                    (let [v (norm-text value) b (norm-text (bare-name value))]
+                      (some (fn [c]
+                              (and (contains? to-fields (:predicate c))
+                                   (let [w (norm-text (:value c))]
+                                     (or (= w v) (= (norm-text (bare-name (:value c))) b)
+                                         (and (contains? cov/combined-natives predicate)
+                                              (re-find (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])")) w))))))
+                            (mapcat by-frag (keep :fragment (model/evidence-of a)))))))]
+    (fn [{:keys [predicate] :as a}]
+      (if (= "canon" (namespace predicate)) (canon? a) (boolean (twin? a))))))
+
 (defn- unwritten-losses
   [record linked]
   (->> (:assertions record)
        (remove #(viewable-predicate? (:predicate %)))
-       ;; a linked subject: its fragment's claims and the record's reference
-       (remove #(and (subject-preds (:predicate %))
-                     (or (contains? linked (:subject %))
-                         (contains? linked (get-in % [:value :value/target])))))
-       (remove (let [written (written-actors record)
-                     ;; a floor keeping a heading's $a holds the entry element
-                     ;; of the name written (`Verne` of `Verne, Jules`)
-                     heads?  (fn [v] (some #(or (= v %) (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) written))]
-                 #(and (= :canon/agent (:predicate %)) (string? (:value %)) (heads? (bare-name (:value %))))))
+       (remove (written-by-view record linked))
        (map (juxt :subject :predicate))
        distinct
        (mapv (fn [[subject pred]]
