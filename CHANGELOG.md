@@ -599,6 +599,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A loss accounts only for what it names** (ADR 0085). The MODS export
+  reported a contributor's role not carried with one loss naming no value,
+  which the audit took for every role-less name: a creator's role dropped
+  went unseen on any record with a contributor (39 of 125 mutations on the
+  BnF's UNIMARC records). The loss now names each contributor, and only a
+  value-less loss about the roles themselves excuses a role-less name.
+  Linked Art counts every subject a shared node stands for as written: a
+  second "Portraits" subject was reported as not expressed, and that loss
+  excused the first one's heading, dropped.
 - **An index term of no stated type** (ADR 0084). A MARC 21 653 of blank
   second indicator, a UNIMARC 610, an INTERMARC 619 of blank second
   indicator and a `dc:subject` state no type, and were read as topics: the

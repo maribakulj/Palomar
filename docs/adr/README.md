@@ -98,6 +98,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0082](./0082-the-audit-s-blind-spots.md) | The audit's blind spots | Accepted |
 | [0083](./0083-a-unimarc-name-is-read-within-its-field.md) | A UNIMARC name is read within its field | Accepted |
 | [0084](./0084-an-index-term-of-no-stated-type.md) | An index term of no stated type | Accepted |
+| [0085](./0085-a-loss-accounts-only-for-what-it-names.md) | A loss accounts only for what it names | Accepted |
 
 ## Template
 

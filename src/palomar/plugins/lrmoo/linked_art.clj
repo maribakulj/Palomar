@@ -1197,12 +1197,17 @@
 (defn- written-subjects
   "What the text document writes of `record`'s subjects: the links, the
    subject fragments and nodes it writes (`subject-refs`), when the record
-   has one text, which takes the record's fields."
+   has one text, which takes the record's fields. Two subjects of one heading
+   and kind share a node and one link, which names both fragments: both are
+   written."
   [record]
-  (let [ts (texts record)
-        ls (when (= 1 (count ts)) (subject-links record (:expr (first ts))))]
+  (let [ts  (texts record)
+        ls  (when (= 1 (count ts)) (subject-links record (:expr (first ts))))
+        occ (into #{} (map :fragment) (subjects/occurrences record))]
     {:links (set (map :assertion ls))
-     :frags (set (map (comp :fragment :subject) ls))
+     :frags (into (set (map (comp :fragment :subject) ls))
+                  (comp (mapcat #(model/evidence-of (:assertion %))) (keep :fragment) (filter occ))
+                  ls)
      :nodes (set (map #(get-in % [:assertion :value :value/target]) ls))}))
 
 (defn- non-object-losses

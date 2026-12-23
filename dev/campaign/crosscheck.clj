@@ -17,7 +17,8 @@
 ;; <out-dir>/crosscheck-<a>-<b>.edn holds the tally and up to 30 examples per
 ;; field and side; the summary goes to stdout.
 
-(require '[clojure.data.json :as json]
+(require '[clojure.set]
+         '[clojure.data.json :as json]
          '[clojure.java.io :as io]
          '[palomar.convert :as convert]
          '[palomar.fidelity :as fid])
@@ -59,14 +60,26 @@
   (doseq [ark shared
           :let [fa (facts (ra ark)) fb (facts (rb ark))]]
     (when (= fa fb) (swap! agree inc))
-    (doseq [[side only] [[na (remove fb fa)] [nb (remove fa fb)]]
-            [field role value] only]
-      (swap! tally update [field side] (fnil inc 0))
-      (swap! ex update [field side] (fn [xs] (if (< (count xs) 30) (conj (or xs []) [ark role value]) xs)))))
+    ;; a value both state in one field under another role (a subject's
+    ;; kind, an agent's role) is one difference, tallied by its two roles
+    (let [fv-b (group-by (fn [[f _ v]] [f v]) (remove fa fb))]
+      (doseq [[field role value] (remove fb fa)
+              :let [others (map second (get fv-b [field value]))]
+              :when (seq others)]
+        (doseq [k [[field :role (str role " / " (first others))]]]
+          (swap! tally update k (fnil inc 0))
+          (swap! ex update k (fn [xs] (if (< (count xs) 30) (conj (or xs []) [ark role value]) xs))))))
+    (let [fv (fn [xs] (set (map (fn [[f _ v]] [f v]) xs)))
+          shared-fv (clojure.set/intersection (fv (remove fb fa)) (fv (remove fa fb)))]
+      (doseq [[side only] [[na (remove fb fa)] [nb (remove fa fb)]]
+              [field role value] only
+              :when (not (contains? shared-fv [field value]))]
+        (swap! tally update [field side] (fnil inc 0))
+        (swap! ex update [field side] (fn [xs] (if (< (count xs) 30) (conj (or xs []) [ark role value]) xs))))))
   (println (format "%s x %s: %d records shared, %d with the same facts" na nb (count shared) @agree))
-  (doseq [[[field side] n] (sort-by (comp - val) @tally)]
-    (println (format "  %-28s only in %-18s %6d   e.g. %s" (str field) side n
-                     (pr-str (vec (take 2 (map rest (get @ex [field side]))))))))
+  (doseq [[[field side pair :as k] n] (sort-by (comp - val) @tally)]
+    (println (format "  %-28s %-34s %6d   e.g. %s" (str field) (if (= :role side) (str "role " pair) (str "only in " side)) n
+                     (pr-str (vec (take 2 (map rest (get @ex k))))))))
   (.mkdirs (io/file out))
   (spit (io/file out (str "crosscheck-" na "-" nb ".edn"))
         (pr-str {:shared (count shared) :agree @agree :tally @tally :examples @ex}))

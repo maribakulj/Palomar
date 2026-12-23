@@ -219,11 +219,12 @@
        distinct
        (sort-by str)))
 
-(defn- name-role-lost?
-  "True when an agent exported as a bare `<name>` had a stated contributor
-   role — the one agent distinction this export does not carry."
+(defn- role-lost-names
+  "The names of the agents exported as a bare `<name>` whose stated role was
+   contributor — the one agent distinction this export does not carry. Each
+   is reported by its name: a role written for no other name is lost."
   [record]
-  (boolean (some #(= :contributor (:role %)) (agents/occurrences record))))
+  (distinct (keep #(when (= :contributor (:role %)) (:name %)) (agents/occurrences record))))
 
 (def ^:private written-canon
   "The canonical fields and coords the MODS export writes (`canon->mods`; the role
@@ -264,21 +265,25 @@
                :source-field f
                :cause        :unimplemented
                :message      (str (name f) " captured natively but not lifted to the floor — dropped on a pivot round-trip")}))
+   (for [nm (role-lost-names record)]
+     (dx/loss {:category     :under-specified
+               :subject      (:id record)
+               :edge         :export
+               :source-field :canon/agent
+               :value        nm
+               :aspect       :qualifier
+               :cause        :unimplemented
+               :message      "contributor role not carried by MODS <name> on export"}))
    (for [p (sort-by str collapsed-predicates)
-         :when (and (seq (canon-literals record p))
-                    (case p
-                      :canon/agent (name-role-lost? record)
-                      :canon/note  false              ; the kind brings the element back
-                      true))]
+         :when (and (not= :canon/agent p) (not= :canon/note p) ; the kind brings the element back
+                    (seq (canon-literals record p)))]
      (dx/loss {:category     :under-specified
                :subject      (:id record)
                :edge         :export
                :source-field p
-               :aspect       (if (= :canon/agent p) :qualifier :granularity)
+               :aspect       :granularity
                :cause        :unimplemented
-               :message      (if (= :canon/agent p)
-                               "contributor role not carried by MODS <name> on export"
-                               (str (name p) " collapsed several MODS elements at import; the original element is not recoverable"))}))))
+               :message      (str (name p) " collapsed several MODS elements at import; the original element is not recoverable")}))))
 
 (defn exporter
   "ADR 0007 exporter: render the canonical view of `records` as MODS v3 XML and

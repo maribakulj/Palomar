@@ -573,13 +573,26 @@
                   (and (string? v) (contains? mine [(dx/loss-source-field %) role (norm v)]))))
           losses)))
 
-(defn- role-reported?
+(defn- field-reported?
   "True when a value-less loss in `losses`, about one of `subjects`, names
-   `field`: the format does not carry that field's roles, so a fact read back
-   with no role lost its role, declared."
+   `field`: what the format does not carry of that field, declared for the
+   field as a whole (a field not written, its kinds collapsed)."
   [losses subjects field]
   (some #(and (contains? subjects (:subject %))
               (= field (dx/loss-source-field %))
+              (not (string? (get-in % [:detail :loss/value]))))
+        losses))
+
+(defn- role-reported?
+  "True when a value-less loss in `losses`, about one of `subjects`, says
+   that `field`'s roles are not carried (aspect `:qualifier`): the format
+   writes none, so a fact read back with no role lost its role, declared. A
+   loss naming a value accounts for that value alone (`fact-reported?`), and
+   a loss of another aspect (an occurrence collapsed) for no role (ADR 0085)."
+  [losses subjects field]
+  (some #(and (contains? subjects (:subject %))
+              (= field (dx/loss-source-field %))
+              (= :qualifier (dx/loss-aspect %))
               (not (string? (get-in % [:detail :loss/value]))))
         losses))
 
@@ -710,7 +723,7 @@
                                        (coord-reported? losses subjects mine fact)                    :reported
                                        (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported
                                        (and (not (contains? any-role [f v])) (elsewhere? f v)
-                                            (role-reported? losses subjects f))                       :reported
+                                            (field-reported? losses subjects f))                      :reported
                                        :else                                                          :unaccounted))
                                checked)
             explained? (fn [[f r v :as fact]]

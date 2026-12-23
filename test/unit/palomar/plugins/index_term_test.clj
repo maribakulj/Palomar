@@ -73,3 +73,16 @@
     (doseq [from [:marc21 :unimarc :intermarc]]
       (with-redefs [convert/exporters (update-in real [:marc21 :render] (fn [render] (comp f render)))]
         (is (= :flagged (fid/verdict (fid/audit {:from from :to :marc21 :source (sources from)}))) (name from))))))
+
+(deftest a-subject-s-kind-lost-excuses-no-absent-heading
+  ;; a genre's kind is not carried by Linked Art, and the loss names its
+  ;; heading: the genre itself dropped from the output is flagged all the same
+  (let [src  (mxc "UNIMARC" ["608" " " " " "a" "Portraits" "2" "frTICO"])
+        real (var-get #'convert/exporters)
+        drop (fn [doc] (str/join "\n" (for [l (str/split-lines doc)]
+                                        (str/replace l #",?\"classified_as\":\[\{\"id\":\"urn:palomar:ent:E55_Type[^\]]*\]\}\]" ""))))]
+    (is (= :faithful (fid/verdict (fid/audit {:from :unimarc :to :linked-art :source src}))))
+    (with-redefs [convert/exporters (update-in real [:linked-art :render] (fn [render] (comp drop render)))]
+      (let [out (:output (convert/convert {:from :unimarc :to :linked-art :source src}))]
+        (is (not (str/includes? out "Portraits")) out))
+      (is (= :flagged (fid/verdict (fid/audit {:from :unimarc :to :linked-art :source src})))))))
