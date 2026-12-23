@@ -182,6 +182,43 @@
      [n rdf-type {:iri appellation-class}]
      [n symbolic-content (cond-> {:lit v} lang (assoc :lang lang))]]))
 
+(def identifier-class
+  "IRI of `E42_Identifier` (CIDOC CRM): the class of the node an
+   identifier of the Manifestation is written on (ADR 0093)."
+  (str crm-base "E42_Identifier"))
+
+(defn identifier-iri
+  "A deterministic IRI for the identifier `v` of the entity at `entity-iri`,
+   under `*base-iri*` when it is bound."
+  [entity-iri v]
+  (str (if *base-iri* (str *base-iri* "identifier/") "urn:palomar:identifier:")
+       (model/sha256-hex (str entity-iri "|" v) 16)))
+
+(defn manifestation
+  "The record's one Manifestation, or nil when it has none or several."
+  [record]
+  (let [fs (filter #(= :lrmoo/F3_Manifestation (:kind %)) (:entities record))]
+    (when (= 1 (count fs)) (first fs))))
+
+(defn- identifier-triples
+  "The record's identifiers (`:canon/identifier`, in `as`) written on its
+   Manifestation: F3 —P1_is_identified_by→ E42_Identifier
+   —P190_has_symbolic_content→ \"v\" (ADR 0093). E42 is a symbolic object,
+   so the string sits on it, not on an appellation of it. No type is
+   written: the floor does not say which scheme an identifier is of."
+  [record as iri]
+  (when-let [m (manifestation record)]
+    (let [mi (iri (:id m))]
+      (for [v (distinct (keep #(when (and (= :canon/identifier (:predicate %)) (= (:id record) (:subject %))
+                                          (string? (:value %)) (not (str/blank? (:value %))) (not (model/out-of-force? %)))
+                                 (:value %))
+                              as))
+            :let [n (identifier-iri mi v)]
+            t [[mi identified-by {:iri n}]
+               [n rdf-type {:iri identifier-class}]
+               [n symbolic-content {:lit v}]]]
+        t))))
+
 (def ^:private lang-tag
   "A well-formed BCP 47 tag, by its syntax only (`fr`, `en-GB`, `zh-Hant-TW`):
    what N-Triples and Turtle accept after `@`."
@@ -269,7 +306,8 @@
 
                     :else
                     [[(iri (:subject a)) (term-iri (:predicate a)) {:lit v}]])))
-              view-as)))))
+              view-as)
+      (identifier-triples record as iri)))))
 
 (defn- nt-escape [s]
   (-> (str s)
@@ -536,6 +574,8 @@
                              :canon/agent (boolean (heads? (bare-name value)))
                              :canon/title (or (contains? titles (norm-text value)) (contains? titles (norm-text (bare-name value))))
                              :canon/date  (contains? dates (norm-text value))
+                             :canon/identifier (and (= (:id record) (:subject a)) (some? (manifestation record))
+                                                    (not (str/blank? value)))
                              false))))
         by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (keep :fragment (model/evidence-of a))))
                         {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (canon? %))

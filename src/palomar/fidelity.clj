@@ -394,15 +394,31 @@
         (or (string? value) (number? value) (boolean? value))
         (for [p (predicate-iris predicate)] [[s p [:lit (norm value) nil nil]]])))))
 
+(defn- identifier-forms
+  "The triples that write the record's identifiers among `as` on its one
+   Manifestation: F3 —P1→ E42 —P190→ \"v\" (ADR 0093)."
+  [record iri as]
+  (when-let [m (export/manifestation record)]
+    (let [mi (iri (:id m))]
+      (for [a as
+            :when (and (= :canon/identifier (:predicate a)) (= (:id record) (:subject a))
+                       (string? (:value a)) (not (str/blank? (:value a))))
+            :let [n (export/identifier-iri mi (:value a))]
+            t [[mi export/identified-by [:iri n]]
+               [n export/rdf-type [:iri export/identifier-class]]
+               [n export/symbolic-content [:lit (norm (:value a)) nil nil]]]]
+        t))))
+
 (defn- expected-triples
   "Every triple the RDF view of `record`'s assertions `as` may write (the set
-   `forms` allows), and each entity typed by one of its classes."
+   `forms` allows, and its identifiers, `identifier-forms`), and each entity
+   typed by one of its classes."
   [record as]
   (let [iri   (iri-of record)
         langs (string-languages record)]
-    (into (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
-          (comp (mapcat #(forms iri langs %)) cat)
-          as)))
+    (-> (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
+        (into (comp (mapcat #(forms iri langs %)) cat) as)
+        (into (identifier-forms record iri as)))))
 
 (defn- in-scope
   "The assertions of `record` an RDF `doc`'s graph `g` may state: for a dataset
@@ -1176,6 +1192,8 @@
                                    ev (model/evidence-of a) :when (:fragment ev)]
                                [(:fragment ev) (:subject a)]))
           dates   (when on (on-kind #{:crm/E52_Time-Span}))
+           ;; an identifier is written on the Manifestation (ADR 0093)
+          idents  (when on (on-kind #{:lrmoo/F3_Manifestation}))
           here?   (fn [{:keys [subject predicate value] :as a}]
                     (if-let [alts (seq (forms view-iri langs a))]
                       (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
@@ -1183,6 +1201,7 @@
                           (and (= :canon/agent predicate) (string? value) (heads? makers (bare value)))
                           (and (= :canon/title predicate) (string? value) (some #(contains? titles %) [(norm value) (bare value)]))
                           (and (= :canon/date predicate) (string? value) (contains? dates (norm value)))
+                          (and (= :canon/identifier predicate) (string? value) (contains? idents (norm value)))
                           (when-let [n (subj-node subject)]
                             (case predicate
                               :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))

@@ -106,6 +106,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0090](./0090-a-guarded-conversion.md) | A guarded conversion writes only what the audit vouches for | Accepted |
 | [0091](./0091-the-record-s-own-fields.md) | The record's own fields, and descriptive retention | Accepted |
 | [0092](./0092-a-field-written-through-its-twin.md) | A source field written through its canonical twin is written | Accepted |
+| [0093](./0093-identifiers-in-the-rdf-view.md) | The RDF view writes the record's identifiers on its Manifestation | Accepted |
 
 ## Template
 

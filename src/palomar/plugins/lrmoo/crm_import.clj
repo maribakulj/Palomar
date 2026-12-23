@@ -139,8 +139,13 @@
                          [s pred (node o)]))
         string-of (group-by first (filter (fn [[_ p o]] (and (#{export/symbolic-content r33-iri} p) (:lit o)))
                                           triples))
+        ;; an appellation is typed E41 (or F12, or not typed, as earlier
+        ;; exports wrote it): an E42 identifier the entity is identified by
+        ;; is no string of it, no title (ADR 0093)
+        appel?    (fn [n] (let [ts (into #{} (map (comp :iri #(nth % 2))) (get types n))]
+                            (or (empty? ts) (some appellation-types ts))))
         appel-of  (for [[s p o] triples
-                        :when (and (= p export/identified-by) (typed s) (string-of (node o)))]
+                        :when (and (= p export/identified-by) (typed s) (string-of (node o)) (appel? (node o)))]
                     [s (node o)])
         appels    (set (map second appel-of))
         strings   (vec (concat

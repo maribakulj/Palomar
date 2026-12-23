@@ -599,6 +599,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The RDF view writes the record's identifiers** (ADR 0093). An ISBN,
+  an ISSN, an LCCN, a 024 or 035 number, a BnF record number or ARK, a DC
+  `dc:identifier`: the floor's `:canon/identifier`, written by Linked Art,
+  DC, MODS and MARC 21, was lost in every RDF target. It is now written on
+  the record's one Manifestation, F3 —P1_is_identified_by→ E42_Identifier
+  —P190_has_symbolic_content→ the value, with no type the floor does not
+  give. The audit expects these triples and flags one on another node. The
+  CRM re-import, which read any node an entity is identified by as its
+  title, no longer reads an identifier as one: it reports the E42 triples
+  as unrecovered.
 - **The RDF view reports no loss of what it writes** (ADR 0092). A
   source field read into the floor is written through its canonical twin
   (a 653 keyword as a subject, a 245 `$a` as the title): the view's loss
