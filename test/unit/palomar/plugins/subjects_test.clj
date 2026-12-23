@@ -218,10 +218,14 @@
 
 (deftest a-subject-a-target-cannot-place-is-reported
   (testing "a genre named as a subject (relation about), written as a 655, is read back as a form: its relation is reported"
+    ;; MODS's type of resource is not read yet, so MARC 21 writes no record
+    ;; from MODS (ADR 0081): the record's leader stands in for it here
     (let [r (pivot :mods (str "<mods xmlns=\"http://www.loc.gov/mods/v3\"><titleInfo><title>T</title></titleInfo>"
                               "<recordInfo><recordIdentifier>m2</recordIdentifier></recordInfo>"
                               "<subject><genre>Estampes</genre></subject></mods>"))
-          {loss :loss} (export :marc21 r)]
+          r (update r :assertions conj {:subject (:id r) :predicate :marc21/leader :value "00000nam a2200000 i 4500"})
+          {out :output loss :loss} (export :marc21 r)]
+      (is (str/includes? out "tag=\"655\""))
       (is (some #(= :canon/subject-relation (get-in % [:detail :loss/source-field])) loss)))))
 
 ;; --- the re-import audit (S5) -------------------------------------------------
@@ -412,8 +416,10 @@
     (is (= :faithful (audit-of :mods :mods mods-lang)))))
 
 (deftest a-target-that-cannot-say-a-subject-s-language-reports-it
+  ;; (MARC 21 writes no record from Dublin Core, ADR 0081, and reports every
+  ;; value lost: the subject's heading, its language with it)
   (let [r (dc-pivot dc-subjects)]
-    (doseq [to [:marc21 :linked-art]]
+    (doseq [to [:linked-art]]
       (testing (name to)
         (is (some #(and (= :canon/lang (get-in % [:detail :loss/source-field]))
                         (= "en" (get-in % [:detail :loss/value])))

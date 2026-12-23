@@ -292,25 +292,43 @@
    `:needs-review`, so no fact target states it, and the character replaced
    by U+FFFD, so that no output, a history included, carries it; and one
    import-edge loss per such value read from the source. Written as is, or
-   without the character, the value would say what the source does not."
+   without the character, the value would say what the source does not.
+   The character is replaced wherever else the record holds it too: a
+   rule's provenance keeps the values it bound (ADR 0081)."
   [record]
-  (let [bad (filter #(corrupt? (:value %)) (:assertions record))]
-    (if (empty? bad)
+  (let [bad  (filter #(corrupt? (:value %)) (:assertions record))
+        mark (fn [v] (walk/postwalk #(if (string? %) (str/replace % control-character "\uFFFD") %) v))]
+    (if (and (empty? bad) (not (corrupt? record)))
       record
-      (let [mark (fn [v] (walk/postwalk #(if (string? %) (str/replace % control-character "\uFFFD") %) v))]
-        (-> record
-            (update :assertions (partial mapv #(if (corrupt? (:value %))
-                                                 (assoc % :value (mark (:value %)) :status :needs-review)
-                                                 %)))
-            (update :diagnostics (fnil into [])
-                    (for [a bad :when (not (export-coverage/derived? a))]
-                      (dx/loss {:category     :dropped
-                                :subject      (:id record)
-                                :edge         :import
-                                :source-field (:predicate a)
-                                :value        (mark (:value a))
-                                :message      (str (pr-str (:predicate a)) " holds a control character, which no format "
-                                                   "gives a meaning to: the source value is corrupt, and is withheld for review")}))))))))
+      (mark
+       (-> record
+           (update :assertions (partial mapv #(if (corrupt? (:value %))
+                                                (assoc % :value (mark (:value %)) :status :needs-review)
+                                                %)))
+           (update :diagnostics (fnil into [])
+                   (for [a bad :when (not (export-coverage/derived? a))]
+                     (dx/loss {:category     :dropped
+                               :subject      (:id record)
+                               :edge         :import
+                               :source-field (:predicate a)
+                               :value        (mark (:value a))
+                               :message      (str (pr-str (:predicate a)) " holds a control character, which no format "
+                                                  "gives a meaning to: the source value is corrupt, and is withheld for review")}))))))))
+
+(defn- in-nfc
+  "`record` with its text in Unicode NFC (ADR 0081): a letter and its
+   combining accent (NFD, as MARC-8 conversions write it) and the precomposed
+   letter are one text, which the mappings, the tables and the outputs see
+   in one form. Canonically equivalent, so nothing is lost. A record already
+   in NFC is returned as is."
+  [record]
+  (let [nfc? #(java.text.Normalizer/isNormalized ^String % java.text.Normalizer$Form/NFC)]
+    (if (every? nfc? (filter string? (tree-seq coll? seq record)))
+      record
+      (walk/postwalk #(if (and (string? %) (not (nfc? %)))
+                        (java.text.Normalizer/normalize ^String % java.text.Normalizer$Form/NFC)
+                        %)
+                     record))))
 
 (defn- pivot-imported
   "Normalise and project the `records` spoke `from` imported from `source`,
@@ -319,7 +337,7 @@
   (let [to-pivot (to-pivots from)
         compiled (compiled-mappings from)
         sha      (when (and (string? source) (seq records)) (model/sha256-hex source 64))]
-    (mapv #(withhold-corrupt (to-pivot (:record (runtime/run-phase (with-digest % sha) compiled :normalize))))
+    (mapv #(withhold-corrupt (to-pivot (:record (runtime/run-phase (with-digest (in-nfc %) sha) compiled :normalize))))
           records)))
 
 (defn- to-wemi*
@@ -626,7 +644,7 @@
                     ;; validity is read after normalisation, as in batch; an
                     ;; invalid record stops the stream before it is written
                     ;; when asked to; else it is counted
-                    (let [norm (:record (runtime/run-phase (with-digest raw source-sha256) compiled :normalize))
+                    (let [norm (:record (runtime/run-phase (with-digest (in-nfc raw) source-sha256) compiled :normalize))
                           bad  (invalid-records [norm])
                           _    (when fail-on-invalid? (refuse-invalid! bad (inc n)))
                           wemi (withhold-corrupt (to-pivot norm))

@@ -599,6 +599,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **What every output is** (ADR 0081). Every output of a guaranteed
+  conversion holds no control character, is in Unicode NFC and is valid
+  in its syntax: MARCXML against the MARC 21 slim schema, MODS against MODS
+  3.7 (both vendored, never fetched), Dublin Core to the fifteen elements,
+  RDF through Jena, IIIF and Linked Art as JSON documents with their
+  context. A property test checks it on generated hostile records of the
+  seven source formats, and every campaign on every record. Text is read
+  in NFC (the DNB corpus came in NFD). The MARC 21 export now writes the
+  leader the schema requires, its type of record and bibliographic level
+  from the source's own leader through documented code tables (MARC 21,
+  UNIMARC, INTERMARC); a record whose source states no type MARC 21 has a
+  code for is not written, and the export says so and reports every value
+  lost. No MARC 21 output was valid MARCXML before.
 - **Known errors read out at the source** (ADR 0080). The MARC family's
   non-sorting marks (U+0098/U+009C in MARC 21, U+0088/U+0089 in the BnF's
   UNIMARC) are no longer written: a value is read without them and the

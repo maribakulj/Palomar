@@ -94,6 +94,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0078](./0078-intermarc-subjects-as-the-bnf-documents-them.md) | INTERMARC's subjects, as the BnF documents them | Accepted (an undated 619 `$z` amended by 0080) |
 | [0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md) | The V1 perimeter, and what counts as an error | Accepted |
 | [0080](./0080-known-errors-read-out-at-the-source.md) | Known errors, read out at the source | Accepted |
+| [0081](./0081-what-every-output-is.md) | What every output is | Accepted |
 
 ## Template
 

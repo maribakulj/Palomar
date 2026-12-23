@@ -246,21 +246,25 @@
       (is (str/includes? (:output (run :dc)) (str "<dc:rights>" cc "</dc:rights>")))
       (is (some #{:canon/rights-scope} (get-in (run :dc) [:loss :source-fields])) "DC cannot say the scope: reported")
       (is (str/includes? (:output (run :mods)) (str "<accessCondition type=\"use and reproduction\" displayLabel=\"digital reproduction\">" cc "</accessCondition>")))
-      (is (str/includes? (:output (run :marc21)) (str "<datafield tag=\"540\" ind1=\" \" ind2=\" \"><subfield code=\"3\">digital reproduction</subfield><subfield code=\"u\">" cc "</subfield></datafield>")))
+      ;; a manifest states no type of record: no MARC 21 record is written,
+      ;; and its rights are reported (ADR 0081)
+      (is (not (str/includes? (str (:output (run :marc21))) "<record")))
+      (is (some #{:canon/rights} (get-in (run :marc21) [:loss :source-fields])))
       (doseq [to [:dc :mods :marc21]]
         (testing (str to ": a Canvas's rights and the provider have no field there: reported")
           (is (some #{:canon/canvas-rights} (get-in (run to) [:loss :source-fields])))
           (is (some #{:canon/agent} (get-in (run to) [:loss :source-fields])))
           (is (not (str/includes? (:output (run to)) ">Example Herbarium<")) "the provider is not written")))
       (doseq [to [:mods :marc21]]
-        (testing (str to ": the attribution is a general note, its kind reported")
+        (testing (str to ": the attribution is a general note, or not written: its kind reported")
           (is (some #{:canon/note-kind} (get-in (run to) [:loss :source-fields]))))))))
 
 (deftest a-provider-never-becomes-an-agent-of-the-work
   (testing "after IIIF -> DC, MODS or MARC21 -> re-import, the provider is no creator, publisher or contributor,
             keys no Work and is no Linked Art creator (M1 review)"
+    ;; (MARC 21 writes no record from a manifest, ADR 0081)
     (let [recs (:records (convert/to-wemi :iiif {} rights-fixture))]
-      (doseq [to [:dc :mods :marc21]]
+      (doseq [to [:dc :mods]]
         (testing to
           (let [out  (:output (convert/export-records to recs {}))
                 back (:records (convert/to-wemi to {:record-id :x/back} out))]

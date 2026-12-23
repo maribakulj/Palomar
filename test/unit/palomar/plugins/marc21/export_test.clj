@@ -106,6 +106,7 @@
 
 (def ^:private main-and-added-entry
   (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+       "<leader>00000nam a2200000 i 4500</leader>"
        "<controlfield tag=\"001\">42</controlfield>"
        "<datafield tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Hugo, Victor</subfield></datafield>"
        "<datafield tag=\"245\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Notre-Dame de Paris</subfield></datafield>"
@@ -130,6 +131,7 @@
           rec {:id rid :kind :document
                :fragments  [{:id fid :source [:test]}]
                :assertions [{:subject rid :predicate :canon/title :value "X"}
+                            {:subject rid :predicate :marc21/leader :value "00000nam a2200000 i 4500"}
                             {:subject rid :predicate :canon/agent :value {:value/kind :reference :value/target fid}}
                             {:subject fid :predicate :canon/agent :value "Gallimard"}
                             {:subject fid :predicate :canon/role :value :publisher}]}
@@ -141,6 +143,7 @@
 (deftest the-imprint-is-one-260-and-fields-are-in-tag-order
   (testing "a creator who is also the publisher keeps both 100 and 260 $b; $b and $c share one 260 (audit S4/S8)"
     (let [xml (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+                   "<leader>00000nam a2200000 i 4500</leader>"
                    "<controlfield tag=\"001\">9</controlfield>"
                    "<datafield tag=\"260\" ind1=\" \" ind2=\" \"><subfield code=\"b\">Hugo, Victor</subfield>"
                    "<subfield code=\"c\">1862</subfield></datafield>"
@@ -156,6 +159,7 @@
 (deftest rights-come-back-as-a-540
   (testing "a rights URI is 540 $u, a rights text 540 $a, and both read back as :canon/rights (M1)"
     (let [xml (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+                   "<leader>00000nam a2200000 i 4500</leader>"
                    "<controlfield tag=\"001\">7</controlfield>"
                    "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\"><subfield code=\"a\">T</subfield></datafield>"
                    "<datafield tag=\"540\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Free to use.</subfield></datafield>"
@@ -171,6 +175,7 @@
 (deftest digital-reproduction-rights-keep-their-scope
   (testing "a 540 with $3 digital reproduction reads back as rights of the digital surrogate (M1 review 2)"
     (let [xml (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+                   "<leader>00000nam a2200000 i 4500</leader>"
                    "<controlfield tag=\"001\">8</controlfield>"
                    "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\"><subfield code=\"a\">T</subfield></datafield>"
                    "<datafield tag=\"540\" ind1=\" \" ind2=\" \"><subfield code=\"3\">digital reproduction</subfield>"

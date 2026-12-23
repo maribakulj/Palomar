@@ -19,6 +19,9 @@
 ;; source lost counts against the retention (ADR 0068): each row carries the
 ;; import losses about its record (`:ingest-lost`), and <out-dir>/<corpus>.pages.edn
 ;; the page's losses about no record (`:unattributed`).
+;; Every output of a perimeter target is checked against what every output is
+;; (ADR 0081, `palomar.eval.output-invariants`): a row carries its first
+;; violations as `:invariant-errors`, and the summary counts them.
 
 (require '[clojure.edn :as edn]
          '[clojure.java.io :as io]
@@ -26,6 +29,7 @@
          '[clojure.string :as str]
          '[palomar.convert :as convert]
          '[palomar.diagnostics :as dx]
+         '[palomar.eval.output-invariants :as inv]
          '[palomar.fidelity :as fid])
 
 (def format->spoke
@@ -110,7 +114,9 @@
     (doseq [to targets :when (convert/accepts? to type)]
       (let [t0  (System/nanoTime)
             exp (try (let [{:keys [output loss]} (convert/export-records to [rec] export-opts)]
-                       {:bytes (count output) :losses (count loss)})
+                       ;; what every output is (ADR 0081)
+                       {:bytes (count output) :losses (count loss)
+                        :invariants (when (inv/checked-targets to) (inv/errors to (str output)))})
                      (catch Throwable e {:error (short-ex e)}))
             t1  (System/nanoTime)
             aud (try (audit to rec ingest)
@@ -120,6 +126,7 @@
                          :export-ms (/ (- t1 t0) 1e6) :audit-ms (ms t1)}
                   (:error exp) (assoc :export-error (:error exp))
                   (:bytes exp) (assoc :bytes (:bytes exp) :export-losses (:losses exp))
+                  (seq (:invariants exp)) (assoc :invariant-errors (vec (take 3 (:invariants exp))))
                   (:error aud) (assoc :audit-error (:error aud))
                   (and (not (:error aud)) (not (:unchecked aud)))
                   (merge (counts aud) {:verdict (fid/verdict aud)} (let [s (sample aud)] (when (seq s) {:sample s})))
@@ -159,6 +166,7 @@
       {:to to :n n
        :verdicts vs
        :export-errors (count (filter :export-error rs))
+       :invariant-errors (count (filter :invariant-errors rs))
        :checked (sum :checked) :present (sum :present) :ingest-lost (+ (sum :ingest-lost) unattributed)
        :retention (when (pos? den) (double (/ (sum :present) den)))
        :reported-share (let [c (sum :checked)] (when (pos? c) (double (/ (sum :reported) c))))
@@ -200,12 +208,12 @@
   (let [rows (with-open [r (io/reader rows-f)] (doall (map edn/read-string (line-seq r))))
         summ (summarise rows (reduce + (map :unattributed @pages)))]
     (spit (io/file out (str name ".summary.edn")) (pr-str {:source name :from from :records @seen
-                                                          :errors (count @errs) :seconds (/ (ms t0) 1000)
-                                                          :targets (vec summ)}))
+                                                           :errors (count @errs) :seconds (/ (ms t0) 1000)
+                                                           :targets (vec summ)}))
     (println (format "%s (%s): %d records, %d import errors, %.0f s" name (clojure.core/name from) @seen (count @errs) (/ (ms t0) 1000)))
-    (doseq [{:keys [to n verdicts export-errors retention reported-share ms-per-record]} summ]
-      (println (format "  %-17s n=%-5d %-60s exp-err=%-3d retention=%s reported=%s %.1f ms/rec"
-                       (clojure.core/name to) n (pr-str verdicts) export-errors
+    (doseq [{:keys [to n verdicts export-errors invariant-errors retention reported-share ms-per-record]} summ]
+      (println (format "  %-17s n=%-5d %-60s exp-err=%-3d inv-err=%-3d retention=%s reported=%s %.1f ms/rec"
+                       (clojure.core/name to) n (pr-str verdicts) export-errors invariant-errors
                        (if retention (format "%.3f" retention) "-") (if reported-share (format "%.3f" reported-share) "-")
                        ms-per-record)))))
 (shutdown-agents)

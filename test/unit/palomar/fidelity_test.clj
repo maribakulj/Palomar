@@ -52,13 +52,12 @@
             to   (sort (fidelity/reimport-targets))
             :when (convert/accepts? to (convert/source-resource-type from))]
       (let [{:keys [roles invented]} (audit from to)]
-        (if (= [:intermarc-ng :marc21] [from to])
-          ;; its MARC21 output has no 001, which the MARC21 reader requires
-          (is (:unchecked roles) (str from " -> " to))
-          (do (when-not (and (= :iiif to) (not= :iiif from))   ; no canvas, no manifest written
-                (is (pos? (:checked roles)) (str from " -> " to ": no role checked")))
-              (is (empty? (:unaccounted roles)) (str from " -> " to ": misplaced " (pr-str (take 3 (:unaccounted roles))) " invented " (pr-str (take 3 invented))))
-              (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))))
+        (when-not (or (and (= :iiif to) (not= :iiif from))   ; no canvas, no manifest written
+                          ;; no type of record, no MARC 21 record written (ADR 0081)
+                      (and (= :marc21 to) (not (#{:marc21 :unimarc :intermarc} from))))
+          (is (pos? (:checked roles)) (str from " -> " to ": no role checked")))
+        (is (empty? (:unaccounted roles)) (str from " -> " to ": misplaced " (pr-str (take 3 (:unaccounted roles))) " invented " (pr-str (take 3 invented))))
+        (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))
 
 (deftest an-honest-linked-art-export-keeps-every-role
   (testing "B5: on every LIDO fixture (YCBA included), each label the Linked Art
@@ -146,13 +145,14 @@
     (let [dc   (slurp (fixtures :dc))
           mods (slurp (fixtures :mods))
           marc (slurp (fixtures :marc21))
-          im   (slurp (fixtures :intermarc))]
+          im   (slurp (fixtures :intermarc))
+          um   (slurp (fixtures :unimarc))]
       (doseq [[label from to src re]
-              [["DC -> MARC21, the 100/700 fields" :dc :marc21 dc #"(?s)<datafield tag=\"[17]00\".*?</datafield>"]
+              [["UNIMARC -> MARC21, the 100/700 fields" :unimarc :marc21 um #"(?s)<datafield tag=\"[17]00\".*?</datafield>"]
                ["DC -> MODS, every name" :dc :mods dc #"(?s)<name\b.*?</name>"]
                ["DC -> DC, dc:relation" :dc :dc dc #"(?s)<dc:relation[^>]*>.*?</dc:relation>"]
                ["MODS -> DC, dc:creator" :mods :dc mods #"(?s)<dc:creator[^>]*>.*?</dc:creator>"]
-               ["MODS -> MARC21, 260/264" :mods :marc21 mods #"(?s)<datafield tag=\"26[04]\".*?</datafield>"]
+               ["INTERMARC -> MARC21, 260/264" :intermarc :marc21 im #"(?s)<datafield tag=\"26[04]\".*?</datafield>"]
                ["MARC21 -> MARC21, 700" :marc21 :marc21 marc #"(?s)<datafield tag=\"700\".*?</datafield>"]
                ["MARC21 -> MARC21, 024" :marc21 :marc21 marc #"(?s)<datafield tag=\"024\".*?</datafield>"]
                ["INTERMARC -> MODS, every name" :intermarc :mods im #"(?s)<name\b.*?</name>"]]]
@@ -477,9 +477,15 @@
             entries and declares their creator role lost (a qualifier loss).
             That loss says the name is written: an exporter that drops one
             700 is flagged, the name unaccounted, not excused by it"
-    (let [src  "test/fixtures/documentary/dublin-core/hal-oai-dc-one-record.xml"
-          run  #(fidelity/audit {:from :oai :to :marc21 :source (slurp src) :opts {:metadata-prefix "oai_dc"}
-                                 :export {:with-proposals? false}})
+    ;; a MARC 21 source: Dublin Core states no type of record, and no MARC 21
+    ;; record is written from it (ADR 0081)
+    (let [src  (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+                    "<leader>00000nam a2200000 i 4500</leader><controlfield tag=\"001\">hal1</controlfield>"
+                    "<datafield tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Kuhn, Anne</subfield><subfield code=\"4\">aut</subfield></datafield>"
+                    "<datafield tag=\"245\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Un article</subfield></datafield>"
+                    "<datafield tag=\"700\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Tilmant, Pascal</subfield><subfield code=\"4\">aut</subfield></datafield>"
+                    "</record></collection>")
+          run  #(fidelity/audit {:from :marc21 :to :marc21 :source src :export {:with-proposals? false}})
           real (var-get #'convert/exporters)
           drop-700 #(str/replace-first % #"<datafield tag=\"700\"[^\n]*?</datafield>" "")]
       (is (= :faithful (fidelity/verdict (run))))

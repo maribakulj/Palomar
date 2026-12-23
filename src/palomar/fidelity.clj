@@ -55,6 +55,7 @@
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.rdf-read :as rr]
+            [palomar.plugins.marc21.export :as marc21-export]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]
             [palomar.spokes :as spokes]
@@ -587,6 +588,15 @@
    the identity of the record, not a fact about the resource."
   #{:marc21/f001 :marc21/f003 :marc21/f005})
 
+(defn- written-leader?
+  "True when `v` is the MARC 21 leader the export writes for `record`: its
+   status, type of record and bibliographic level (05 to 07) those the
+   source's own leader gives (`marc21-export/record-type`, ADR 0081); its
+   other positions are the export's stated conventions."
+  [record predicate v]
+  (and (= :marc21/leader predicate) (= 24 (count v))
+       (= (subs v 5 8) (apply str (marc21-export/record-type record)))))
+
 (def ^:private condition-natives
   "A native's value a mapping is restricted to (`:mapping/where {:materials
    #{v}}`, a MARC21 540 `$3` \"digital reproduction\") -> the coord that
@@ -636,6 +646,7 @@
                                  ;; WEMI view the re-import derives from them)
                                  (contains? #{"dc" "mods" "marc21" "iiif"} (namespace predicate))
                                  (not (identity-natives predicate))
+                                 (not (written-leader? record predicate v))
                                  (not (lifted? predicate v))
                                  (not (contains? own [predicate v])))]
                   [predicate nil v])

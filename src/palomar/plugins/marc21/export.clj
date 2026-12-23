@@ -233,6 +233,76 @@
                (seq imprint) (conj ["260" imprint])
                :always (into (map subject-field (subjects/occurrences record)))))))
 
+(def ^:private marc21-types
+  "MARC 21 Leader/06, type of record."
+  #{"a" "c" "d" "e" "f" "g" "i" "j" "k" "m" "o" "p" "r" "t"})
+
+(def ^:private marc21-levels
+  "MARC 21 Leader/07, bibliographic level."
+  #{"a" "b" "c" "d" "i" "m" "s"})
+
+(def ^:private intermarc-types
+  "INTERMARC (B) guide position 22, type of document -> MARC 21 Leader/06,
+   where one code says what the other does (ADR 0081): a printed text is
+   language material, a moving image a projected medium, an object and a
+   numismatic object three-dimensional artifacts. The others name no one
+   MARC 21 type: music is printed or manuscript (`c` or `d`), a fixed image
+   projectable or not (`g` or `k`), a sound recording musical or not."
+  {"a" "a" "h" "g" "o" "r" "p" "r"})
+
+(def ^:private intermarc-levels
+  "INTERMARC (B) guide position 08, type of record -> MARC 21 Leader/07: a
+   monograph, a serial, a collection of pieces gathered (`c`, a made-up
+   collection). An analytic (`d`) is a part of a monograph or of a serial."
+  {"m" "m" "s" "s" "c" "c"})
+
+(def ^:private unimarc-types
+  "UNIMARC record label position 6, type of record -> MARC 21 Leader/06,
+   where the two definitions say the same (ADR 0081): language, music and
+   cartographic resources, manuscript or not; projected and video
+   resources; sound recordings; two-dimensional graphics, which UNIMARC
+   keeps apart from projected ones as MARC 21 does; electronic resources,
+   whose classes are MARC 21's computer files; three-dimensional
+   artefacts. UNIMARC's multimedia (`m`) is no MARC 21 kit, which is
+   intended for instruction."
+  {"a" "a" "b" "t" "c" "c" "d" "d" "e" "e" "f" "f" "g" "g" "i" "i" "j" "j" "k" "k" "l" "m" "r" "r"})
+
+(def ^:private unimarc-levels
+  "UNIMARC record label position 7 -> MARC 21 Leader/07. An analytic (`a`)
+   is a part of a monograph or of a serial, which MARC 21 tells apart."
+  {"m" "m" "s" "s" "i" "i" "c" "c"})
+
+(defn- native-leader [record ns]
+  (some #(when (and (= (keyword ns "leader") (:predicate %)) (string? (:value %)) (model/in-force? %)
+                    (= 24 (count (:value %))))
+           (:value %))
+        (:assertions record)))
+
+(defn record-type
+  "The record's status, type of record and bibliographic level as MARC 21's
+   Leader/05, 06 and 07 (`[status type level]`), from its source's leader
+   (ADR 0081), or nil when the source states no type or level MARC 21 has a
+   code for: MARC 21 has no code for \"unknown\" there."
+  [record]
+  (or (when-let [l (native-leader record "marc21")]
+        (let [[st ty lv] (map str (subs l 5 8))]
+          (when (and (marc21-types ty) (marc21-levels lv))
+            [(if (#{"a" "c" "d" "n" "p"} st) st "n") ty lv])))
+      (when-let [l (native-leader record "unimarc")]
+        (let [st (subs l 5 6) ty (unimarc-types (subs l 6 7)) lv (unimarc-levels (subs l 7 8))]
+          (when (and ty lv) [(if (#{"c" "d" "n" "p"} st) st "n") ty lv])))
+      (when-let [l (native-leader record "intermarc")]
+        (let [st (subs l 5 6) ty (intermarc-types (subs l 22 23)) lv (intermarc-levels (subs l 8 9))]
+          (when (and ty lv) [(if (#{"c" "d" "n"} st) st "n") ty lv])))))
+
+(defn- leader
+  "The leader written for `[status type level]`: lengths and base address
+   left at zero, which a MARC tool computes; Unicode (09 `a`) and two
+   indicators and subfield code characters, as the output is; encoding level
+   and cataloguing form unknown (`u`), the floor carrying neither."
+  [[status type level]]
+  (str "00000" status type level " a22" "00000" "uu " "4500"))
+
 (defn ->marcxml
   "Render `record`'s canonical content as a MARC21slim `<record>` document, or
    `nil` if it carries nothing exportable. `001` comes from `:source` (the
@@ -240,9 +310,12 @@
    id-stable round-trip (the 003 qualifies the id). The floor carries no
    indicators, so a datafield has blank indicators (`ind1`/`ind2` \" \"),
    which MARC reads as undefined, not as a stated value, unless its tag says
-   one whatever the record (`indicators`)."
+   one whatever the record (`indicators`). A record whose type of record is
+   not known (`record-type`) is not written: MARCXML requires a leader, and
+   its Leader/06 has no code for an unknown type (ADR 0081)."
   [record]
-  (let [ctrl  (record-id/source-identifier record)
+  (let [rtype (record-type record)
+        ctrl  (record-id/source-identifier record)
         org   (some #(when (and (= :marc21/f003 (:predicate %)) (string? (:value %)) (model/in-force? %))
                        (:value %))
                     (:assertions record))
@@ -253,8 +326,9 @@
                                           (xml-escape org) "</controlfield>"))
                 :always (into (for [[tag subfields inds] (datafields record)]
                                 (datafield-line tag subfields inds))))]
-    (when (seq lines)
+    (when (and rtype (seq lines))
       (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\">\n"
+           "  <leader>" (leader rtype) "</leader>\n"
            (str/join "\n" lines)
            "\n</record>"))))
 
@@ -327,53 +401,64 @@
    per other predicate the export does not write (`export-coverage/unexpressed`:
    a relation, a language, another spoke's native fields)."
   [record]
-  (concat
-   (cov/unexpressed record written-canon "marc21" "MARC21")
-   (unplaced-note-kinds record)
-   (unwritten-relators record)
-   (subjects/unwritten-coords record "MARC21" subject-read-back)
-   (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
-               (:fragments record))
-     [(dx/loss {:category     :dropped
-                :subject      (:id record)
-                :edge         :export
-                :source-field :marc21/indicators
-                :aspect       :qualifier
-                :cause        :unimplemented
-                :message      "field indicators are not carried by the floor; every datafield is written with blank indicators"})])
-   (cov/provider-losses record "MARC21")
-   (cov/occurrence-losses record "MARC21")
+  (if-not (record-type record)
+    (cons (dx/loss {:category     :dropped
+                    :severity     :warning
+                    :subject      (:id record)
+                    :edge         :export
+                    :source-field :marc21/leader
+                    :cause        :inexpressible
+                    :message      (str "no MARC 21 record written: its leader requires a type of record and a "
+                                       "bibliographic level (Leader/06, 07), which the source does not state in a "
+                                       "form MARC 21 has a code for")})
+          (map #(assoc-in % [:detail :loss/cause] :inexpressible) (cov/unexpressed record #{} "MARC21")))
+    (concat
+     (cov/unexpressed record written-canon "marc21" "MARC21")
+     (unplaced-note-kinds record)
+     (unwritten-relators record)
+     (subjects/unwritten-coords record "MARC21" subject-read-back)
+     (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
+                 (:fragments record))
+       [(dx/loss {:category     :dropped
+                  :subject      (:id record)
+                  :edge         :export
+                  :source-field :marc21/indicators
+                  :aspect       :qualifier
+                  :cause        :unimplemented
+                  :message      "field indicators are not carried by the floor; every datafield is written with blank indicators"})])
+     (cov/provider-losses record "MARC21")
+     (cov/occurrence-losses record "MARC21")
    ;; a creator after the first is a 700 added entry, which a MARC21 reader
    ;; takes for a contributor: the role is not carried
-   (let [main (first (agents/creators record))]
-     (for [nm (distinct (keep #(when (and (= :creator (:role %)) (not= main (:name %))) (:name %))
-                              (agents/occurrences record)))]
+     (let [main (first (agents/creators record))]
+       (for [nm (distinct (keep #(when (and (= :creator (:role %)) (not= main (:name %))) (:name %))
+                                (agents/occurrences record)))]
+         (dx/loss {:category     :under-specified
+                   :subject      (:id record)
+                   :edge         :export
+                   :source-field :canon/agent
+                   :aspect       :qualifier
+                   :value        nm
+                 ;; its relator, when the source attests one, is written as
+                 ;; its $4; the floor's creator role is not
+                   :cause        :unimplemented
+                   :message      (str "co-creator " nm " is written as a 700 added entry, read as a contributor: MARC21 keeps one main entry, so the creator role is not carried")})))
+     (for [f (pivot-dropped-fields record)]
+       (dx/loss {:category     :dropped
+                 :subject      (:id record)
+                 :edge         :import
+                 :source-field f
+                 :cause        :unimplemented
+                 :message      (str (name f) " not carried onto the canonical floor — dropped on a pivot round-trip")}))
+     (for [p (sort-by str collapsed-predicates)
+           :when (seq (canon-literals record p))]
        (dx/loss {:category     :under-specified
                  :subject      (:id record)
                  :edge         :export
-                 :source-field :canon/agent
-                 :aspect       :qualifier
-                 :value        nm
-                 ;; its relator, when the source attests one, is written as
-                 ;; its $4; the floor's creator role is not
+                 :source-field p
+                 :aspect       :granularity
                  :cause        :unimplemented
-                 :message      (str "co-creator " nm " is written as a 700 added entry, read as a contributor: MARC21 keeps one main entry, so the creator role is not carried")})))
-   (for [f (pivot-dropped-fields record)]
-     (dx/loss {:category     :dropped
-               :subject      (:id record)
-               :edge         :import
-               :source-field f
-               :cause        :unimplemented
-               :message      (str (name f) " not carried onto the canonical floor — dropped on a pivot round-trip")}))
-   (for [p (sort-by str collapsed-predicates)
-         :when (seq (canon-literals record p))]
-     (dx/loss {:category     :under-specified
-               :subject      (:id record)
-               :edge         :export
-               :source-field p
-               :aspect       :granularity
-               :cause        :unimplemented
-               :message      (str (name p) " collapsed several MARC fields at import; the original MARC tag is not recoverable")}))))
+                 :message      (str (name p) " collapsed several MARC fields at import; the original MARC tag is not recoverable")})))))
 
 (defn exporter
   "ADR 0007 exporter: render the canonical view of `records` as MARC21slim XML and

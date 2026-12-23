@@ -333,11 +333,18 @@
 (deftest a-surrogate-s-rights-are-not-the-text-s
   (testing "rights of a digital reproduction (IIIF -> MODS or MARC21 -> re-import) are not put on the text's
             LinguisticObject (M1 review)"
-    (doseq [via [:mods :marc21]]
+    ;; IIIF writes no MARC 21 record (it states no type of record, ADR
+    ;; 0081): the MARC 21 is the record a MARC 21 export of it would be
+    (doseq [[via mid] [[:mods (:output (convert/convert {:from :iiif :to :mods
+                                                         :source (slurp "test/fixtures/documentary/iiif/manifest_rights.json")}))]
+                       [:marc21 (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+                                     "<leader>00000nam a2200000uu 4500</leader><controlfield tag=\"001\">r1</controlfield>"
+                                     "<datafield tag=\"245\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Two leaves of a herbarium</subfield></datafield>"
+                                     "<datafield tag=\"540\" ind1=\" \" ind2=\" \"><subfield code=\"3\">digital reproduction</subfield>"
+                                     "<subfield code=\"u\">http://creativecommons.org/licenses/by/4.0/</subfield></datafield>"
+                                     "</record></collection>")]]]
       (testing via
-        (let [mid (:output (convert/convert {:from :iiif :to via
-                                             :source (slurp "test/fixtures/documentary/iiif/manifest_rights.json")}))
-              {:keys [output loss]} (convert/convert {:from via :to :linked-art :source mid})
+        (let [{:keys [output loss]} (convert/convert {:from via :to :linked-art :source mid})
               doc (json/read-str (first (str/split-lines output)))]
           (is (= "LinguisticObject" (get doc "type")))
           (is (nil? (get doc "subject_to")))
