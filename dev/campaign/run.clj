@@ -19,6 +19,9 @@
 ;; source lost counts against the retention (ADR 0068): each row carries the
 ;; import losses about its record (`:ingest-lost`), and <out-dir>/<corpus>.pages.edn
 ;; the page's losses about no record (`:unattributed`).
+;; The summary gives the descriptive retention beside it: the same, without
+;; the facts of fields that describe the record or a copy (ADR 0091,
+;; `palomar.retention`).
 ;; Every output of a perimeter target is checked against what every output is
 ;; (ADR 0081, `palomar.eval.output-invariants`): a row carries its first
 ;; violations as `:invariant-errors`, and the summary counts them.
@@ -54,6 +57,7 @@
 
 (defn- counts [a]
   {:checked (:checked a) :present (:present a) :reported (:reported a)
+   :record-checked (:record-checked a 0) :record-present (:record-present a 0)
    :unaccounted (count (:unaccounted a))
    :invented (count (:invented a))
    :rel-unaccounted (count (:unaccounted (:relations a)))
@@ -169,6 +173,10 @@
        :invariant-errors (count (filter :invariant-errors rs))
        :checked (sum :checked) :present (sum :present) :ingest-lost (+ (sum :ingest-lost) unattributed)
        :retention (when (pos? den) (double (/ (sum :present) den)))
+       ;; the same, without the facts of fields that describe the record or
+       ;; a copy (ADR 0091); what the reading lost counts as descriptive
+       :descriptive-retention (let [d (- den (sum :record-checked))]
+                                (when (pos? d) (double (/ (- (sum :present) (sum :record-present)) d))))
        :reported-share (let [c (sum :checked)] (when (pos? c) (double (/ (sum :reported) c))))
        :ms-per-record (double (/ (sum :export-ms) (max 1 n)))
        :audit-ms-per-record (double (/ (sum :audit-ms) (max 1 n)))})))
@@ -211,9 +219,11 @@
                                                            :errors (count @errs) :seconds (/ (ms t0) 1000)
                                                            :targets (vec summ)}))
     (println (format "%s (%s): %d records, %d import errors, %.0f s" name (clojure.core/name from) @seen (count @errs) (/ (ms t0) 1000)))
-    (doseq [{:keys [to n verdicts export-errors invariant-errors retention reported-share ms-per-record]} summ]
-      (println (format "  %-17s n=%-5d %-60s exp-err=%-3d inv-err=%-3d retention=%s reported=%s %.1f ms/rec"
+    (doseq [{:keys [to n verdicts export-errors invariant-errors retention descriptive-retention reported-share ms-per-record]} summ]
+      (println (format "  %-17s n=%-5d %-60s exp-err=%-3d inv-err=%-3d retention=%s descriptive=%s reported=%s %.1f ms/rec"
                        (clojure.core/name to) n (pr-str verdicts) export-errors invariant-errors
-                       (if retention (format "%.3f" retention) "-") (if reported-share (format "%.3f" reported-share) "-")
+                       (if retention (format "%.3f" retention) "-")
+                       (if descriptive-retention (format "%.3f" descriptive-retention) "-")
+                       (if reported-share (format "%.3f" reported-share) "-")
                        ms-per-record)))))
 (shutdown-agents)

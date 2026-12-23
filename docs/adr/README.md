@@ -104,6 +104,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0088](./0088-an-authority-record-is-no-description.md) | A MARC authority record is not a bibliographic description | Accepted |
 | [0089](./0089-an-occurrence-accounts-for-no-other.md) | An occurrence of a value accounts for no other | Accepted |
 | [0090](./0090-a-guarded-conversion.md) | A guarded conversion writes only what the audit vouches for | Accepted |
+| [0091](./0091-the-record-s-own-fields.md) | The record's own fields, and descriptive retention | Accepted |
 
 ## Template
 

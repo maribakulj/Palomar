@@ -599,6 +599,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **Descriptive retention and the record's own fields** (ADR 0091).
+  `palomar.retention` declares, per format and from its own
+  documentation (LoC, IFLA, BnF, LIDO), the fields that describe the
+  record or a copy; the audit counts their facts apart (`:record-checked`,
+  `:record-present`) and gives each reported value's field and cause
+  (`:lost-fields`); the campaign prints the descriptive retention beside
+  the raw one; `dev/campaign/losses.clj` tallies the losses by field and
+  class. Dublin Core, which has no element for the record, now reports
+  such a field `:inexpressible`.
 - **A guarded conversion** (ADR 0090). `convert --guard` (`:guard? true`)
   audits each record as it writes it and quarantines, instead of writing,
   any record the audit flags or cannot check, that its target does not

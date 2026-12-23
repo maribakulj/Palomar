@@ -48,6 +48,7 @@
             [palomar.inferences :as inferences]
             [palomar.mentions :as mentions]
             [palomar.model :as model]
+            [palomar.retention :as retention]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.crm :as crm]
@@ -1236,18 +1237,24 @@
                                    (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                    (reported? all (:id record) %)                               :reported
                                    :else                                                        :unaccounted)
-                            checked)]
+                            checked)
+          lost    (for [r (:reported klass)]
+                    [(:predicate r) (dx/loss-cause (if (paired? r)
+                                                     (value-reported? all (:id record) r (attribs (:subject r)))
+                                                     (reported? all (:id record) r)))])]
       (cond-> {:target      to
                :checked     (count checked)
                :present     (count (:present klass))
                :reported    (count (:reported klass))
+               ;; the facts of fields that describe the record or a copy,
+               ;; which descriptive retention leaves out (ADR 0091)
+               :record-checked (count (filter (comp retention/record-field? :predicate) checked))
+               :record-present (count (filter (comp retention/record-field? :predicate) (:present klass)))
                ;; why each reported value was lost (ADR 0068), and which of
                ;; them a reader looks for first
-               :declared    (merge no-causes
-                                   (frequencies (for [r (:reported klass)]
-                                                  (dx/loss-cause (if (paired? r)
-                                                                   (value-reported? all (:id record) r (attribs (:subject r)))
-                                                                   (reported? all (:id record) r))))))
+               :declared    (merge no-causes (frequencies (map second lost)))
+               ;; each reported value's field and cause, for the loss tally
+               :lost-fields (frequencies lost)
                :core-lost   (into [] (comp (filter #(contains? core-predicates (:predicate %)))
                                            (map #(dissoc % :part? :whole)))
                                   (:reported klass))

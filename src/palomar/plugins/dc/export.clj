@@ -38,7 +38,8 @@
             [palomar.plugins.dc :as dc]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.qualified :as qualified]
-            [palomar.plugins.subjects :as subjects]))
+            [palomar.plugins.subjects :as subjects]
+            [palomar.retention :as retention]))
 
 (def canon->dc
   "Ordered canonical→DC element map. Several DC elements collapsed onto one
@@ -122,7 +123,8 @@
    DC has no element for, and the relation/source collapse (one
    `:under-specified` per affected predicate), plus one `:dropped` per predicate
    the DC export does not write at all (`export-coverage/unexpressed`: e.g. a
-   digital object, a uniform title, another spoke's native fields)."
+   digital object, a uniform title, another spoke's native fields; one
+   about the record or a copy is `:inexpressible`, ADR 0091)."
   [record]
   (into (cond-> []
           (some #(and (:canon/role %) (not (contains? role->dc (:canon/role %)))) (occurrences record :canon/agent))
@@ -144,7 +146,10 @@
                   (dx/loss {:category :under-specified :subject (:id record) :edge :export
                             :source-field :canon/subject :value (:heading s) :cause :inexpressible
                             :message (str "form " (pr-str (:heading s)) " written as dc:type, which a Dublin Core reading takes for no subject")}))
-                (cov/unexpressed record written "Dublin Core")
+                ;; DC describes the resource: a field about the record or a
+                ;; copy has no element (ADR 0091)
+                (map #(cond-> % (retention/record-field? (dx/loss-source-field %)) (assoc-in [:detail :loss/cause] :inexpressible))
+                     (cov/unexpressed record written "Dublin Core"))
                 (subjects/unwritten-coords record "Dublin Core" subject-read-back)
                 (cov/provider-losses record "Dublin Core")
                 (cov/occurrence-losses record "Dublin Core")
