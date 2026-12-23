@@ -10,9 +10,11 @@
    Agents keep their DC element: the importer qualifies each `:canon/agent` with
    its `:canon/role` (creator / contributor / publisher), and export emits the
    matching element back. Two losses remain, surfaced at the export edge (ADR 0015):
-   - an agent with no role (from a spoke whose source did not state one), or
-     with a role DC has no element for, is emitted as `dc:creator`, a guess
-     reported as `:under-specified`;
+   - an agent with no role (from a spoke whose source did not state one) is
+     emitted as `dc:contributor`, as the Library of Congress MODS → DC
+     stylesheet does: `dc:creator` would state a responsibility the source
+     does not (ADR 0082); one with a role DC has no element for is a
+     `dc:contributor` too, reported as `:under-specified`;
    - `dc:relation` and `dc:source` both import to `:canon/relation`, so export
      cannot tell them apart and emits `dc:relation`.
    A subject, a form included, is a `dc:subject` with its `xml:lang`; what DC
@@ -40,7 +42,7 @@
    canonical predicate at import; export picks one DC element back and reports the
    collapse as loss (see ns doc). Ordered so the serialisation is deterministic."
   [[:canon/title      "title"]
-   [:canon/agent      "creator"]        ; per :canon/role, see `role->dc`; no role -> creator (lossy)
+   [:canon/agent      "contributor"]    ; per :canon/role, see `role->dc`; no role -> contributor
    [:canon/subject    "subject"]        ; a form too; its kind, scheme… reported (ADR 0077)
    [:canon/date       "date"]
    [:canon/identifier "identifier"]
@@ -103,19 +105,19 @@
 
 (defn export-losses
   "Export-edge loss (ADR 0015) for the canonical→DC projection: agents whose role
-   the floor does not know, and the relation/source collapse (one
+   DC has no element for, and the relation/source collapse (one
    `:under-specified` per affected predicate), plus one `:dropped` per predicate
    the DC export does not write at all (`export-coverage/unexpressed`: e.g. a
    digital object, a uniform title, another spoke's native fields)."
   [record]
   (into (cond-> []
-          (some #(not (contains? role->dc (:canon/role %))) (occurrences record :canon/agent))
+          (some #(and (:canon/role %) (not (contains? role->dc (:canon/role %)))) (occurrences record :canon/agent))
           (conj (dx/loss {:category     :under-specified
                           :subject      (:id record)
                           :edge         :export
                           :source-field :canon/agent
                           :cause        :inexpressible
-                          :message      "agent role not stated, or with no DC element — emitted as dc:creator"}))
+                          :message      "agent role with no DC element — emitted as dc:contributor"}))
 
           (seq (occurrences record :canon/relation))
           (conj (dx/loss {:category     :under-specified

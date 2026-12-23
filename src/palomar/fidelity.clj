@@ -656,6 +656,12 @@
                       (:ingest back))]
     (into #{} (concat native dropped))))
 
+(def ^:private unstated-role
+  "Target -> the role its re-import reads an agent whose role the record does
+   not state back with: Dublin Core writes such a name as `dc:contributor`
+   (ADR 0082); a target missing here writes it with no role."
+  {:dc :contributor})
+
 (defn- reimport-audit
   "Read `output` of XML target `to` back, and compare its canonical facts with
    those of `record` (decision 6), as `[field role value]`: a string match
@@ -669,7 +675,9 @@
    back in its field at all, the record states the same value in another
    field that is (an identifier that is also a relation), and a loss says
    its field is not written; else `:unaccounted`: the value is written, under
-   the wrong field or role. A fact of the re-import is
+   the wrong field or role. A role the record does not state is no role: it
+   is present only as the target writes no role (`unstated-role`), never
+   under a guessed one (ADR 0082). A fact of the re-import is
    `:invented` when the record states no fact of that field and role with that
    value (a fact read back with no role is explained by the same field and
    value under any role), and so is every value the re-import's reader had to
@@ -695,8 +703,9 @@
             elsewhere? (fn [f v] (some (fn [[g w]] (and (= w v) (not= g f) (contains? mine-fv [g w]))) any-role))
             klass    (group-by (fn [[f r v :as fact]]
                                  (cond (contains? got fact)                                           :present
-                                       ;; a role the source never stated may be written as any
-                                       (and (nil? r) (contains? any-role [f v]))                      :present
+                                       ;; a role the source never stated is no role: written
+                                       ;; as the target writes no role, never as a guessed one
+                                       (and (nil? r) (contains? got [f (unstated-role to) v]))        :present
                                        (fact-reported? losses subjects fact)                          :reported
                                        (coord-reported? losses subjects mine fact)                    :reported
                                        (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported
@@ -707,8 +716,8 @@
             explained? (fn [[f r v :as fact]]
                          (or (contains? mine fact)
                              (and (nil? r) (contains? by-fv [f v]))
-                             ;; the record stated no role: any is its reading
-                             (contains? mine [f nil v])
+                             ;; the record stated no role: the target's reading of none
+                             (and (= r (unstated-role to)) (contains? mine [f nil v]))
                              ;; a role the export says it does not carry
                              (fact-reported? losses subjects fact)))
             as-map   (fn [[f r v]] (cond-> {:predicate f :value v} r (assoc :role r)))]
@@ -732,6 +741,46 @@
   [v]
   (when-let [[_ sign digits] (re-find #"^\s*(-?)0*(\d{1,4})(?!\d)" (str v))]
     (str sign digits)))
+
+(defn- instant
+  "An ISO 8601 instant (`\"1807-12-31T23:59:59Z\"`) as a `java.time.Instant`,
+   or nil."
+  [v]
+  (try (java.time.Instant/parse (str v)) (catch Exception _ nil)))
+
+(defn- reversed-spans
+  "The time-spans of a Linked Art `output`'s productions (their parts' too)
+   that begin after they end, each as `\"begin > end\"`."
+  [output]
+  (let [docs (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))]
+    (vec (for [d docs :when (= "HumanMadeObject" (get d "type"))
+               :let [pb (get d "produced_by")]
+               p (when pb (cons pb (get pb "part")))
+               :let [{b "begin_of_the_begin" e "end_of_the_end"} (get p "timespan")
+                     bi (instant b) ei (instant e)]
+               :when (and bi ei (.isAfter ^java.time.Instant bi ei))]
+           (str b " > " e)))))
+
+(defn- day
+  "A date value as `[year month day]`, a year read as its first day (`end?`
+   false) or its last, or nil: `\"1807\"`, `\"-0560-12-31\"`."
+  [v end?]
+  (when-let [[_ sign y m d] (re-matches #"\s*(-?)(\d{1,4})(?:-(\d{2})-(\d{2}))?\s*" (str v))]
+    [(cond-> (parse-long y) (= "-" sign) -) (if m (parse-long m) (if end? 12 1)) (if d (parse-long d) (if end? 31 1))]))
+
+(defn- reversed-in-record?
+  "True when `record` states a time-span that begins after it ends (a
+   museum-digital date before the common era: `-0560-12-31` to
+   `-0560-01-01`): written as the source says it."
+  [record]
+  (let [on (fn [p] (group-by :subject (filter #(and (= p (:predicate %)) (string? (:value %))) (:assertions record))))
+        bs (on :crm/P82a_begin_of_the_begin)
+        es (on :crm/P82b_end_of_the_end)]
+    (boolean (some (fn [[span b-as]]
+                     (some (fn [[b e]] (let [x (day (:value b) false) y (day (:value e) true)]
+                                         (and x y (pos? (compare x y)))))
+                           (for [b b-as e (get es span)] [b e])))
+                   bs))))
 
 (defn- linked-art-roles
   "What a Linked Art `output` (one JSON document per line) says of its museum
@@ -810,13 +859,24 @@
   "True when a loss in `losses`, about one of `subjects`, names `label`: as
    its string value, or as the label, name or content of its structured value
    (a LIDO material or subject the export could not name by a URI). The loss
-   names the very value; which native field it came from does not matter."
-  [losses subjects label]
-  (some #(and (contains? subjects (:subject %))
-              (let [v (get-in % [:detail :loss/value])
-                    s (if (map? v) (or (:label v) (:name v) (:content v)) v)]
-                (and (string? s) (= label (norm s)))))
-        losses))
+   names the very value; which native field it came from does not matter. A
+   loss that left the value written (its qualifier, granularity or
+   provenance lost: a title's language with no AAT term) accounts for no
+   label, missing or in another role (ADR 0082). For `role`
+   `:carried-out-by`, a loss about an actor who did not carry the production
+   out (one who only took part, a publisher) is about another occurrence of
+   the name: it accounts for no maker missing."
+  ([losses subjects label] (label-reported? losses subjects label nil))
+  ([losses subjects label role]
+   (some #(and (contains? subjects (:subject %))
+               (not (written-aspects (dx/loss-aspect %)))
+               (not (and (= :carried-out-by role)
+                         (let [r (:responsibility (get-in % [:detail :loss/value]))]
+                           (and r (not= "creator" r)))))
+               (let [v (get-in % [:detail :loss/value])
+                     s (if (map? v) (or (:label v) (:name v) (:content v)) v)]
+                 (and (string? s) (= label (norm s)))))
+         losses)))
 
 (defn- linked-art-audit
   "Compare the roles of a museum object's Linked Art `output` with those its
@@ -835,7 +895,7 @@
                    [role v])
         klass    (group-by (fn [[role v]]
                              (cond (contains? (get got role) v)                                     :present
-                                   (label-reported? losses subjects v)                                :reported
+                                   (label-reported? losses subjects v role)                           :reported
                                    :else                                                           :unaccounted))
                            checked)
         as-map   (fn [[role v]] {:role role :value v})]
@@ -845,17 +905,23 @@
                 :unaccounted (mapv as-map (:unaccounted klass))}
      ;; a label in a role the record does not give it: invented there, even
      ;; when the record states it in another role (a maker also written as a
-     ;; type), unless a loss names it
-     :invented (vec (for [[role vs] (sort got) v (sort vs)
-                          :when (and (not (contains? (get want role) v))
+     ;; type), and even when a loss names it: a loss says the value is not
+     ;; written, never that it is written elsewhere (ADR 0082)
+     :invented (vec (concat
+                     ;; a time-span that begins after it ends, which the record
+                     ;; does not state so: its ends are compared by year
+                     ;; above, a reversal within one year is seen here
+                     (when-not (reversed-in-record? record)
+                       (map #(as-map [:time-span %]) (reversed-spans output)))
+                     (for [[role vs] (sort got) v (sort vs)
+                           :when (and (not (contains? (get want role) v))
                                      ;; Linked Art gathers every note (provenance,
                                      ;; rights, credit, inscriptions) as a statement:
                                      ;; one is invented only when the record never
                                      ;; says it, or says it as the object's name
-                                     (or (not= :statement role) (not (contains? stated v))
-                                         (contains? (:name want) v))
-                                     (not (label-reported? losses subjects v)))]
-                      (as-map [role v])))}))
+                                      (or (not= :statement role) (not (contains? stated v))
+                                          (contains? (:name want) v)))]
+                       (as-map [role v]))))}))
 
 (def ^:private creation-classes
   "The classes of the events an agent is written as the actor of: LRMoo's F27,

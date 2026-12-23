@@ -24,7 +24,7 @@
    |---------------------------------|----------------------|
    | `titleInfo/title` (+ nonSort), untyped | `:canon/title` |
    | `titleInfo[@type=uniform]/title`| `:canon/uniform-title` |
-   | `name` (joined nameParts)       | `:canon/agent` (no role: `role/roleTerm` not read yet) |
+   | `name` (joined nameParts)       | `:canon/agent`, `:canon/role :creator` when its `roleTerm` is creator (or `cre`); else no role, its role terms and `usage` reported (ADR 0082) |
    | `originInfo/publisher`          | `:canon/agent`, `:canon/role :publisher` |
    | `originInfo/dateIssued`         | `:canon/date`        |
    | `identifier`                    | `:canon/identifier`  |
@@ -55,7 +55,7 @@
    An `accessCondition` of another type (a restriction on access) is no rights
    statement and is reported too.
    Within handled containers only the core leaves are lifted; finer sub-element
-   loss (originInfo/place, name/role) is a documented V1 limitation.
+   loss (originInfo/place) is a documented V1 limitation.
 
    ## Scope (V1)
 
@@ -91,6 +91,21 @@
        (map str/trim)
        (remove str/blank?)
        (str/join " ")))
+
+(defn- role-terms
+  "The `role/roleTerm`s of a `name` element, as `{:type :authority :text}`,
+   text trimmed."
+  [name-elem]
+  (for [r (children-named name-elem "role")
+        t (children-named r "roleTerm")
+        :let [v (some-> (text-of t) str/trim)] :when (seq v)]
+    {:type (get-in t [:attrs :type]) :authority (get-in t [:attrs :authority]) :text v}))
+
+(defn- creator-term?
+  "True for the role term creator: the text `creator`, or the MARC relator
+   code `cre` (the Library of Congress MODS → DC stylesheet's test)."
+  [{:keys [type text]}]
+  (if (= "code" type) (= "cre" text) (= "creator" (str/lower-case text))))
 
 (defn- title-string
   "A `titleInfo`'s title with its `nonSort` prefix (\"The\") restored."
@@ -237,9 +252,11 @@
          [j st] (indexed-children ti "subTitle")
          :let [v (text-of st)] :when v]
      (assertion rid "subtitle" v (str (step "titleInfo" i) "/" (step "subTitle" j))))
+   ;; a name whose role term says creator is the creator; any other is
+   ;; read with no role, its role reported (`name-losses`)
    (for [[i n] (indexed-children mods "name")
          :let [nm (name-string n)] :when (seq nm)]
-     (assertion rid "name" nm (step "name" i)))
+     (assertion rid (if (some creator-term? (role-terms n)) "creator-name" "name") nm (step "name" i)))
    (for [[i oi] (indexed-children mods "originInfo")
          [j p]  (indexed-children oi "publisher")
          :let [v (text-of p)] :when v]
@@ -274,10 +291,32 @@
          :when v]
      (assertion rid pred v xp))))
 
+(defn- name-losses
+  "One import-edge `:loss/dropped` per role term of a `name` that is not read
+   (any but creator, ADR 0082) and per `usage` it states, each naming the
+   name and what was not read: the name is written, with no role."
+  [rid mods]
+  (for [n (children-named mods "name")
+        :let [nm (name-string n)] :when (seq nm)
+        lost (concat (for [t (role-terms n) :when (not (creator-term? t))]
+                       [:mods/name-role {:name nm :role (:text t)} (str "role " (pr-str (:text t)))])
+                     (when-let [u (get-in n [:attrs :usage])]
+                       [[:mods/name-usage {:name nm :usage u} (str "usage " (pr-str u))]]))
+        :let [[field value what] lost]]
+    (dx/loss {:category     :dropped
+              :subject      rid
+              :edge         :import
+              :source-field field
+              :aspect       :qualifier
+              :value        value
+              :message      (str "the " what " of name " (pr-str nm) " is not read: the name is read with no role")})))
+
 (defn- ingest-losses
-  "One import-edge `:loss/dropped` per distinct unmodelled top-level MODS element."
+  "One import-edge `:loss/dropped` per distinct unmodelled top-level MODS
+   element, and per name role not read (`name-losses`)."
   [rid mods]
   (concat
+   (name-losses rid mods)
    (for [nm (distinct (map local-name (child-elems mods)))
          :when (not (contains? handled-elements nm))]
      (dx/loss {:category     :dropped
@@ -379,6 +418,9 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/mods-name :mapping/from :mods/name :mapping/to :canon/agent
     :mapping/transform [:trim]}
+   {:mapping/id :map/mods-creator-name :mapping/from :mods/creator-name :mapping/to :canon/agent
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/mods-publisher :mapping/from :mods/publisher :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/qualifier {:value :publisher :as :canon/role}}

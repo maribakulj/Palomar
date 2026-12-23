@@ -95,6 +95,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md) | The V1 perimeter, and what counts as an error | Accepted |
 | [0080](./0080-known-errors-read-out-at-the-source.md) | Known errors, read out at the source | Accepted |
 | [0081](./0081-what-every-output-is.md) | What every output is | Accepted |
+| [0082](./0082-the-audit-s-blind-spots.md) | The audit's blind spots | Accepted |
 
 ## Template
 

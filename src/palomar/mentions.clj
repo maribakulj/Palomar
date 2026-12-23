@@ -562,20 +562,30 @@
 (def ^:private dc-roles
   {:dc/creator "creator" :dc/contributor "contributor" :dc/publisher "publisher"})
 
+(def ^:private mods-roles
+  "A MODS name is one field, `mods:name`, whatever its role: a creator's
+   (`:mods/creator-name`, ADR 0082) is numbered among the others."
+  {:mods/name nil :mods/creator-name "creator"})
+
+(def ^:private mods-fields {:mods/creator-name :mods/name})
+
 (defn- indexed-mentions
   "The mentions of the string assertions of `record` whose predicate is a key
    of `roles` (to the role it states, or nil), each numbered among its
-   predicate's in source order, out-of-force ones counted (a curated value
-   renumbers no other), then the out-of-force ones left out."
-  [record fmt roles]
+   field's in source order (its predicate's, or the one `fields` names for
+   it), out-of-force ones counted (a curated value renumbers no other), then
+   the out-of-force ones left out."
+  [record fmt roles & [fields]]
   (let [rid  (:id record)
+        fld-of #(get fields % %)
         all  (filter #(and (contains? roles (:predicate %)) (string? (:value %))) (:assertions record))]
     (vec (keep
           (fn [[a n]]
             (when-let [nm (and (not (model/out-of-force? a)) (not-blank (:value a)))]
               (let [p    (:predicate a)
                     role (roles p)
-                    fld  (str (namespace p) ":" (name p))]
+                    fp   (fld-of p)
+                    fld  (str (namespace fp) ":" (name fp))]
                 (cond-> {:id     [rid fld n]
                          :record rid
                          :type   :agent
@@ -584,8 +594,8 @@
                          :source {:format fmt :field fld :occurrence n :evidence (vec (model/evidence-of a))}}
                   role (assoc :role role :responsibility (keyword role))))))
           (first (reduce (fn [[acc seen] a]
-                           (let [n (get seen (:predicate a) 0)]
-                             [(conj acc [a n]) (assoc seen (:predicate a) (inc n))]))
+                           (let [f (fld-of (:predicate a)) n (get seen f 0)]
+                             [(conj acc [a n]) (assoc seen f (inc n))]))
                          [[] {}] all))))))
 
 ;; ---------------------------------------------------------------------------
@@ -613,7 +623,7 @@
       :lido                         (lido-mentions record)
       :eac-cpf                      (eac-mentions record)
       :dc                           (indexed-mentions record :dc dc-roles)
-      :mods                         (indexed-mentions record :mods {:mods/name nil})
+      :mods                         (indexed-mentions record :mods mods-roles mods-fields)
       [])))
 
 (defn- content-of

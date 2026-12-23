@@ -599,6 +599,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The audit's blind spots** (ADR 0082). The mutation campaigns counted
+  rewrites as mutations (two actors of one event swapped, an identical type
+  dropped): an operator now applies only when it changes what the output
+  says. Of the misses left, each was a blind spot, and is closed: a Linked
+  Art time-span reversed within its year; a name excused, missing or written
+  as a statement, by the loss of its language; a label in a role the record
+  never gives it, excused by a loss naming it; a missing maker excused by
+  the loss of his other occurrence. A name whose role the source does not
+  state is written to Dublin Core as `dc:contributor`, as the Library of
+  Congress MODS → DC stylesheet does, no longer as a guessed `dc:creator`,
+  and the audit reads it as no role, not as any. The MODS importer reads a
+  `roleTerm` creator (or `cre`), which the MODS export writes back, and
+  reports every other role term and `usage` it does not read.
 - **What every output is** (ADR 0081). Every output of a guaranteed
   conversion holds no control character, is in Unicode NFC and is valid
   in its syntax: MARCXML against the MARC 21 slim schema, MODS against MODS

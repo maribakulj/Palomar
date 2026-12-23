@@ -14,9 +14,10 @@
      (as do a MARC 505 contents note, `<tableOfContents>`, and a 511 credits
      note, `<note type=\"performers\">`).
      Agents keep their `:canon/role`: a publisher comes back as
-     `originInfo/publisher`, every other agent as `<name>`. A `<name>` does not
-     carry its creator/contributor role here, so that distinction (from another
-     spoke) is reported as `:under-specified` when present.
+     `originInfo/publisher`, a creator as a `<name>` whose `roleTerm` is
+     `creator` (ADR 0082), every other agent as a bare `<name>`. A bare
+     `<name>` does not carry a contributor role, so that distinction (from
+     another spoke) is reported as `:under-specified` when present.
    - **import edge, `:dropped`** — `titleInfo/subTitle` is captured natively
      (`:mods/subtitle`) but the floor has no home for it, so it never reaches
      `:canon/*` and does not survive the trip. (The unmodelled top-level elements —
@@ -82,18 +83,26 @@
   (for [{:keys [value coord]} (qualified/values record :canon/note :canon/note-kind)]
     (let [[o c] (get note-kind->element coord [open close])] [o c value])))
 
+(def ^:private creator-role
+  "The role a creator's `<name>` is written with: the MARC relator term the
+   importer, and the Library of Congress MODS → DC stylesheet, read as the
+   creator."
+  "<role><roleTerm type=\"text\" authority=\"marcrelator\">creator</roleTerm></role>")
+
 (defn- agent-elements
   "`[open close value]` for each of `record`'s agents: a publisher is
-   `originInfo/publisher`, every other agent a `name` (`open`/`close`). One
-   element per name and kind: a name credited as creator and contributor is one
-   `<name>`, as `<name>` carries no role here. A provider of a digital surrogate
-   is not written (`export-coverage/provider-losses`)."
+   `originInfo/publisher`, a creator a `name` with the role term `creator`,
+   every other agent a bare `name` (`open`/`close`). One element per name,
+   kind and role written: a name credited as creator and contributor is a
+   creator's `<name>` and a bare one. A provider of a digital surrogate is not
+   written (`export-coverage/provider-losses`)."
   [record open close]
   (distinct
    (for [{nm :name role :role} (agents/occurrences record)
          :when (not= :provider role)]
-     (if (= :publisher role)
-       ["<originInfo><publisher>" "</publisher></originInfo>" nm]
+     (case role
+       :publisher ["<originInfo><publisher>" "</publisher></originInfo>" nm]
+       :creator   [open (str/replace close "</name>" (str creator-role "</name>")) nm]
        [open close nm]))))
 
 (def digital-reproduction
@@ -211,10 +220,10 @@
        (sort-by str)))
 
 (defn- name-role-lost?
-  "True when an agent exported as a bare `<name>` had a stated creator or
-   contributor role — the one agent distinction this export does not carry."
+  "True when an agent exported as a bare `<name>` had a stated contributor
+   role — the one agent distinction this export does not carry."
   [record]
-  (boolean (some #(#{:creator :contributor} (:role %)) (agents/occurrences record))))
+  (boolean (some #(= :contributor (:role %)) (agents/occurrences record))))
 
 (def ^:private written-canon
   "The canonical fields and coords the MODS export writes (`canon->mods`; the role
@@ -268,7 +277,7 @@
                :aspect       (if (= :canon/agent p) :qualifier :granularity)
                :cause        :unimplemented
                :message      (if (= :canon/agent p)
-                               "creator/contributor role not carried by MODS <name> on export"
+                               "contributor role not carried by MODS <name> on export"
                                (str (name p) " collapsed several MODS elements at import; the original element is not recoverable"))}))))
 
 (defn exporter

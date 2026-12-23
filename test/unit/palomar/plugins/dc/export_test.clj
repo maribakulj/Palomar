@@ -97,21 +97,22 @@
       (is (every? #(= :export (get-in % [:detail :loss/edge])) ls))
       (is (= #{:canon/relation}
              (set (map #(get-in % [:detail :loss/source-field]) ls))))))
-  (testing "an agent with no stated role is still emitted as dc:creator and reported"
+  (testing "an agent with no stated role is a dc:contributor, as the LoC MODS -> DC stylesheet writes it:
+            dc:creator would state a responsibility the source does not (ADR 0082)"
     (let [r  (model/record {:id :dc/x :kind :document
                             :assertions [(model/assertion {:subject :dc/x :predicate :canon/agent
                                                            :value "Anonyme"})]})
           ls (dce/export-losses r)]
-      (is (str/includes? (dce/->dc-xml r) "<dc:creator>Anonyme</dc:creator>"))
-      (is (= [:canon/agent] (map #(get-in % [:detail :loss/source-field]) ls)))))
-  (testing "so is an agent whose role has no DC element (audit S11)"
+      (is (str/includes? (dce/->dc-xml r) "<dc:contributor>Anonyme</dc:contributor>"))
+      (is (empty? (map #(get-in % [:detail :loss/source-field]) ls)))))
+  (testing "so is an agent whose role has no DC element (audit S11), reported"
     (let [r  (model/record {:id :dc/y :kind :document
                             :fragments  [(model/fragment {:id :frag/y.0 :source [:test]})]
                             :assertions [(model/assertion {:subject :dc/y :predicate :canon/agent
                                                            :value (model/reference :frag/y.0)})
                                          (model/assertion {:subject :frag/y.0 :predicate :canon/agent :value "Doré"})
                                          (model/assertion {:subject :frag/y.0 :predicate :canon/role :value :illustrator})]})]
-      (is (str/includes? (dce/->dc-xml r) "<dc:creator>Doré</dc:creator>"))
+      (is (str/includes? (dce/->dc-xml r) "<dc:contributor>Doré</dc:contributor>"))
       (is (some #(= :canon/agent (get-in % [:detail :loss/source-field])) (dce/export-losses r))))))
 
 (deftest the-round-trip-is-stable-after-the-first-pass

@@ -6,9 +6,10 @@
 ;; mutation operator of that target rewrites the exporter's output in a
 ;; semantically wrong way (a role changed or duplicated, a field moved, dates
 ;; swapped, one occurrence dropped). An operator that leaves the output
-;; unchanged does not apply to the record. Of those that apply, the audit
-;; must flag every one: the score is flagged / applied, per target and
-;; operator. A missed mutation is printed with its record.
+;; unchanged, or changes its text but not what it says (`equivalent?`: the
+;; same graph, the same JSON documents), does not apply to the record. Of
+;; those that apply, the audit must flag every one: the score is flagged /
+;; applied, per target and operator. A missed mutation is printed with its record.
 ;;
 ;; <out-dir>/<corpus>.mutations.edn holds the tally; <corpus>.mutation-rows.edn
 ;; one row per (record, target, operator) tried, with the record's source key
@@ -22,7 +23,8 @@
          '[clojure.java.io :as io]
          '[clojure.string :as str]
          '[palomar.convert :as convert]
-         '[palomar.fidelity :as fid])
+         '[palomar.fidelity :as fid]
+         '[palomar.plugins.lrmoo.ntriples :as nt])
 
 (defn- swap [s a b] (-> s (str/replace a "\u0000") (str/replace b a) (str/replace "\u0000" b)))
 (defn- grab [re s] (second (re-find re s)))
@@ -34,6 +36,25 @@
   [f s]
   (str/join "\n" (for [l (str/split-lines s)]
                    (if (str/blank? l) l (let [d (json/read-str l) d' (f d)] (if (= d d') l (json/write-str d')))))))
+
+(defn- exchange-objects
+  "`s`, an N-Triples document, with the objects of two `p` triples of two
+   distinct subjects and two distinct objects exchanged, the first such pair:
+   a value moved from one entity to another. Unchanged when there is none."
+  [p s]
+  (let [re  (re-pattern (str "(?m)^(<[^>]+>) (<[^>]*" p ">) (<[^>]+>) \\.$"))
+        ts  (vec (distinct (re-seq re s)))
+        has (set (map rest ts))
+        [[l1 s1 q o1] [l2 s2 _ o2]]
+        (first (for [[i a] (map-indexed vector ts) b (subvec ts (inc i))
+                     :when (and (not= (nth a 1) (nth b 1)) (not= (nth a 3) (nth b 3))
+                                (not (has [(nth a 1) (nth a 2) (nth b 3)]))
+                                (not (has [(nth b 1) (nth b 2) (nth a 3)])))]
+                 [a b]))]
+    (if l1
+      (-> s (str/replace-first l1 (str s1 " " q " " o2 " ."))
+          (str/replace-first l2 (str s2 " " q " " o1 " .")))
+      s)))
 
 (def operators
   {:dc
@@ -58,12 +79,12 @@
     :title-to-alternative #(str/replace-first % "<titleInfo>" "<titleInfo type=\"alternative\">")
     :name-to-subject #(str/replace-first % #"<name>(.*?)</name>" "<subject><name>$1</name></subject>")
     :date-issued-to-captured #(str/replace % "dateIssued>" "dateCaptured>")
-    :drop-one-name #(str/replace-first % #"<name>.*?</name>" "")}
+    :drop-one-name #(str/replace-first % #"<name>.*?</name>" "")
+    ;; a creator written as a name of no stated role (ADR 0082)
+    :creator-role-dropped #(str/replace % #"<role><roleTerm[^>]*>creator</roleTerm></role>" "")}
    :ntriples
-   {:p14-targets-swapped #(let [ps (distinct (re-seq #"P14_carried_out_by> <[^>]+>" %))]
-                            (if (<= 2 (count ps)) (swap % (first ps) (second ps)) %))
-    :appellations-swapped #(let [ps (distinct (re-seq #"P1_is_identified_by> <[^>]+>" %))]
-                             (if (<= 2 (count ps)) (swap % (first ps) (second ps)) %))
+   {:p14-targets-swapped (partial exchange-objects "P14_carried_out_by")
+    :appellations-swapped (partial exchange-objects "P1_is_identified_by")
     :realisation-reversed #(str/replace % #"(<[^>]+>) <http://iflastandards.info/ns/lrm/lrmoo/R3_is_realised_in> (<[^>]+>)"
                                         "$2 <http://iflastandards.info/ns/lrm/lrmoo/R3_is_realised_in> $1")
     :drop-one-relation #(str/replace-first % #"(?m)^<[^>]+> <http://iflastandards.info/ns/lrm/lrmoo/R4_embodies> <[^>]+> \.\n?" "")}
@@ -78,15 +99,38 @@
                                             (-> d (update "referred_to_by" (fnil into []) names)
                                                 (update "identified_by" (fn [ns] (vec (remove (set names) ns)))))
                                             d))))
+    ;; the production's actors, its parts' too, written as influences: an
+    ;; actor left on a part would still say who carried it out
     :maker-to-influence (partial on-json-lines
                                  (fn [d] (if-let [p (get d "produced_by")]
-                                           (assoc d "produced_by" (-> p (assoc "influenced_by" (get p "carried_out_by")) (dissoc "carried_out_by"))) d)))
-    :drop-one-type (partial on-json-lines (fn [d] (if (seq (get d "classified_as")) (update d "classified_as" rest) d)))}
+                                           (let [move (fn [e] (if-let [a (get e "carried_out_by")]
+                                                                (-> e (update "influenced_by" (fnil into []) a) (dissoc "carried_out_by"))
+                                                                e))]
+                                             (assoc d "produced_by" (cond-> (move p) (get p "part") (update "part" #(mapv move %)))))
+                                           d)))
+    ;; every occurrence of the first type: an output may list one twice
+    :drop-one-type (partial on-json-lines (fn [d] (if-let [t (first (get d "classified_as"))]
+                                                    (update d "classified_as" #(vec (remove #{t} %)))
+                                                    d)))}
    :iiif
    {:label-summary-swapped #(swap % "\"label\"" "\"summary\"")
     :metadata-values-crossed #(let [vs (distinct (re-seq #"\"value\":\{[^}]*\}" %))]
                                 (if (<= 2 (count vs)) (swap % (first vs) (second vs)) %))
     :rights-dropped #(str/replace % #"\"rights\":\"[^\"]*\"," "")}})
+
+(defn- equivalent?
+  "Whether `out1` says what `out0` says, for a target whose text is not its
+   meaning: the same graph (N-Triples), the same JSON documents. An operator
+   that only rewrites the text (two actors of one event swapped, two equal
+   dates exchanged) does not apply."
+  [to out0 out1]
+  (try
+    (case to
+      :ntriples (= (set (nt/parse out0)) (set (nt/parse out1)))
+      (:linked-art :iiif) (let [docs #(set (map json/read-str (remove str/blank? (str/split-lines %))))]
+                            (= (docs out0) (docs out1)))
+      false)
+    (catch Throwable _ false)))
 
 (def format->spoke
   {"intermarc" [:intermarc {}] "unimarc" [:unimarc {}] "marc21" [:marc21 {}] "mods" [:mods {}]
@@ -131,7 +175,7 @@
       (swap! rows conj (assoc row :op op :outcome :skipped :why honest))
       (let [f'   (fn [s] (try (f s) (catch Throwable _ s)))
             out1 (f' out0)]
-        (if (= out0 out1)
+        (if (or (= out0 out1) (equivalent? to out0 out1))
           (swap! rows conj (assoc row :op op :outcome :skipped :why :not-applied))
           (let [v (with-redefs [palomar.convert/exporters (update-in real [to :render] (fn [r] (comp f' r)))]
                     (verdict to rec ingest))]

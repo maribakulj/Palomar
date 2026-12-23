@@ -90,8 +90,10 @@
 
 (def ^:private mods-mutations
   {:drop-value     #(str/replace-first % #"<note>[^<]*</note>" "")
-   :swap-roles     #(str/replace-first % #"<name><namePart>([^<]*)</namePart></name>"
+   :swap-roles     #(str/replace-first % #"<name><namePart>([^<]*)</namePart>(?:<role>.*?</role>)?</name>"
                                        "<subject><name><namePart>$1</namePart></name></subject>")
+   ;; the creator's role term dropped: a bare name, of no stated role (ADR 0082)
+   :role-changed    #(str/replace % #"<role><roleTerm[^>]*>creator</roleTerm></role>" "")
    :invented-value #(str/replace-first % "</mods>" "<name><namePart>Invented, Person</namePart></name></mods>")
    :role-duplicated #(str/replace-first % "</mods>" "<subject><name><namePart>Hugo, Victor</namePart></name></subject></mods>")
    :title-to-alternative #(str/replace-first % "<titleInfo>" "<titleInfo type=\"alternative\">")})
