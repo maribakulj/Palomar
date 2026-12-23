@@ -473,6 +473,21 @@
     (into {} (for [s (into (set (keys direct)) (keys appells))]
                [s (into (get direct s #{}) (mapcat direct (get appells s)))]))))
 
+(defn- languages-by-subject
+  "For an RDF `doc` of target `to`: subject IRI → the language tags of the
+   literals it carries, directly or through an appellation it is identified
+   by, lower-cased: a subject's heading written `\"Climate change\"@en`
+   says its language."
+  [to doc]
+  (let [ts      ((relation-parsers to) doc)
+        p1      (str export/crm-base "P1_is_identified_by")
+        direct  (reduce (fn [m [s _ o]] (if (and (:iri s) (:lang o)) (update m (:iri s) (fnil conj #{}) (str/lower-case (:lang o))) m))
+                        {} ts)
+        appells (reduce (fn [m [s p o]] (if (and (= p1 (:iri p)) (:iri o)) (update m (:iri s) (fnil conj #{}) (:iri o)) m))
+                        {} ts)]
+    (into {} (for [s (into (set (keys direct)) (keys appells))]
+               [s (into (get direct s #{}) (mapcat direct (get appells s)))]))))
+
 (def ^:private attribution-predicates
   "The predicates of an attribution's value and label, on its fragment."
   #{:canon/note :iiif/required-statement :canon/note-label :iiif/required-statement-label})
@@ -1191,6 +1206,7 @@
                                               (= :rule.subjects/link (get-in a [:provenance :rule])))
                                    ev (model/evidence-of a) :when (:fragment ev)]
                                [(:fragment ev) (:subject a)]))
+          tags    (when on (languages-by-subject to output))
           dates   (when on (on-kind #{:crm/E52_Time-Span}))
            ;; an identifier is written on the Manifestation (ADR 0093)
           idents  (when on (on-kind #{:lrmoo/F3_Manifestation}))
@@ -1206,6 +1222,9 @@
                             (case predicate
                               :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))
                               :canon/subject-id (= value (view-iri n))
+                              ;; a subject's language, as its heading's tag
+                              :canon/lang       (boolean (some->> (export/language-tag value) str/lower-case
+                                                                  (contains? (get tags (view-iri n) #{}))))
                               false)))))
           ;; a native the view writes through its canonical twin: a fact of
           ;; a field the native is lifted to, read from the same source
@@ -1213,10 +1232,10 @@
           ;; with others into one value), and present itself (ADR 0092)
           frags   (when on
                     (reduce (fn [m a] (update m [(:subject a) (:predicate a) (:value a)] (fnil into #{})
-                                              (keep :fragment (model/evidence-of a))))
+                                              (cov/source-keys a)))
                             {} (:assertions record)))
           by-frag (when on
-                    (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (keep :fragment (model/evidence-of a))))
+                    (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (cov/source-keys a)))
                             {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (*stated?* %))
                                        (:assertions record))))
           twin?   (fn [{:keys [subject predicate value]}]

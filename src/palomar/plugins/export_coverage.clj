@@ -133,6 +133,57 @@
     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field p :fields extra
               :message (str (pr-str p) ": " (str/join ", " (map name extra)) " not written " edge-note)})))
 
+(defn twin-text
+  "A string as a twin's value is compared: whitespace collapsed, and without
+   the ISBD punctuation and brackets that end or wrap a heading."
+  [s]
+  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
+
+(defn source-keys
+  "The source places fact `a` was read from: each evidence's fragment, or,
+   for an evidence that names none (a DC or MODS element), the selector of
+   the element read, which is relative to the record's root. Two facts of
+   one record with a key in common were read from the same source field
+   (ADR 0094)."
+  [a]
+  (into #{} (keep (fn [e] (or (some->> (:fragment e) (vector :fragment))
+                              (some->> (:selector e) (vector :selector)))))
+        (model/evidence-of a)))
+
+(defn written-through-twin
+  "A predicate on `record`'s native string facts: true when the fact's
+   value is written through its canonical twin, a fact `written?` accepts
+   that was read from the same source field (`source-keys`) into a field the native is
+   lifted to (`native-targets`), of the same value, or holding it as a
+   word for a native joined with others (`combined-natives`) (ADR 0092)."
+  [record written?]
+  (let [by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (source-keys a)))
+                        {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (written? %))
+                                   (:assertions record)))]
+    (fn [{:keys [predicate value] :as a}]
+      (boolean
+       (when-let [to-fields (and (string? value) (native-targets predicate))]
+         (let [v (twin-text value)
+               word (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
+           (some (fn [c]
+                   (and (contains? to-fields (:predicate c))
+                        (let [w (twin-text (:value c))]
+                          (or (= w v) (and (contains? combined-natives predicate) (re-find word w))))))
+                 (mapcat by-frag (source-keys a)))))))))
+
+(defn through-fragments
+  "`written?` extended to a reference to a fragment (a DC or MODS title,
+   the record pointing at the fragment that holds it): written when every
+   value of the same field on the fragment is (ADR 0094)."
+  [record written?]
+  (let [by (group-by (juxt :subject :predicate) (:assertions record))]
+    (fn [a]
+      (or (written? a)
+          (boolean
+           (when (model/reference-value? (:value a))
+             (let [vs (get by [(:value/target (:value a)) (:predicate a)])]
+               (and (seq vs) (every? #(and (not (model/reference-value? (:value %))) (written? %)) vs)))))))))
+
 (defn derived?
   "True when assertion `a` was derived by an inference or repair pass rather
    than read from the source or mapped from it."

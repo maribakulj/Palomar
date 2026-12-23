@@ -599,6 +599,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **Linked Art reports no loss of what its document writes** (ADR 0094).
+  Every native field outside the profile was reported dropped, including a
+  245 `$a`, 100 `$a`, 020 `$a` or 653 `$a` whose value the document writes
+  through the canonical fact read from it, and so were the floor's title
+  and date, written as a Name and on a time-span. A native field, title
+  or date is no longer reported when every value of it is written where
+  the profile puts it. The output does not change. On one page of six
+  corpora, the export losses reported fall from 28,965 to 23,736. A DC or
+  MODS element, whose evidence names no fragment, is now the source field
+  of its twin, in Linked Art, the RDF view and the audit.
 - **The RDF view writes the record's identifiers** (ADR 0093). An ISBN,
   an ISSN, an LCCN, a 024 or 035 number, a BnF record number or ARK, a DC
   `dc:identifier`: the floor's `:canon/identifier`, written by Linked Art,

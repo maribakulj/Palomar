@@ -1210,8 +1210,83 @@
                   ls)
      :nodes (set (map #(get-in % [:assertion :value :value/target]) ls))}))
 
+(declare non-object-losses*)
+
+(defn- document-strings
+  "The strings `record`'s Linked Art documents write, by where they sit:
+   `:names` the content of a Name outside a time-span, `:times` the
+   content or label of a time-span, `:actors` the label of a Person or a
+   Group, `:identifiers` the content of an Identifier, `:all` every
+   string, each as `cov/twin-text` compares it."
+  [record]
+  (let [acc (volatile! {:names #{} :times #{} :actors #{} :identifiers #{} :all #{}})
+        add (fn [k s] (when (string? s) (vswap! acc update k conj (cov/twin-text s))))]
+    (letfn [(walk* [x in-time?]
+              (cond
+                (map? x)
+                (let [t (get x "type") time? (or in-time? (= "TimeSpan" t))]
+                  (when (= "Name" t) (add (if time? :times :names) (get x "content")))
+                  (when (= "TimeSpan" t) (add :times (get x "_label")))
+                  (when (#{"Person" "Group"} t) (add :actors (get x "_label")))
+                  (when (= "Identifier" t) (add :identifiers (get x "content")))
+                  (doseq [[k v] x]
+                    (if (string? v) (when-not (= "id" k) (add :all v)) (walk* v (or time? (= "timespan" k))))))
+                (sequential? x) (doseq [y x] (walk* y in-time?))))]
+      (doseq [d (documents record)] (walk* d false)))
+    @acc))
+
+(defn- written-in-document
+  "A predicate on `record`'s facts, true when the Linked Art document writes
+   the fact's value where the profile puts it: a title as a Name, a date on
+   a time-span, an agent as a Person or Group, an identifier as an
+   Identifier, a subject the text is linked to, any other expressed field's
+   value anywhere unless its loss is `reported`; and a native field through
+   its canonical twin so written (`cov/written-through-twin`, ADR 0094)."
+  [record reported]
+  (let [{:keys [names times actors identifiers all]} (document-strings record)
+        {:keys [links frags]} (written-subjects record)
+        canon? (fn [{:keys [subject predicate value] :as a}]
+                 (or (contains? links a)
+                     (and (subject-preds predicate) (contains? frags subject))
+                     (and (string? value)
+                          (let [v (cov/twin-text value)]
+                            (case predicate
+                              :canon/title      (contains? names v)
+                              :canon/date       (contains? times v)
+                              :canon/agent      (contains? actors v)
+                              :canon/identifier (contains? identifiers v)
+                              (and (contains? expressed predicate)
+                                   (not (contains? reported [subject predicate]))
+                                   (contains? all v)))))))
+        twin?  (cov/written-through-twin record canon?)]
+    (fn [{:keys [predicate] :as a}]
+      (if (= "canon" (namespace predicate)) (canon? a) (twin? a)))))
+
+(defn- every-written
+  "The `[subject predicate]` pairs of `record` every value of which
+   `written?` accepts."
+  [record written?]
+  (->> (:assertions record)
+       (group-by (juxt :subject :predicate))
+       (into #{} (keep (fn [[k as]] (when (every? written? as) k))))))
+
 (defn- non-object-losses
-  "The losses of a bibliographic record or a IIIF manifest (see `export-losses`)."
+  "The losses of a bibliographic record or a IIIF manifest (see `export-losses`).
+   A native field written through its canonical twin, and a title or date
+   written where the profile puts it, is no loss (ADR 0094)."
+  [record]
+  (let [ls (non-object-losses* record)
+        reported (into #{} (map (juxt :subject dx/loss-source-field)) ls)
+        written  (every-written record (cov/through-fragments record (written-in-document record reported)))]
+    (into [] (remove #(and (= :dropped (dx/loss-category %))
+                           (= :export (dx/loss-edge %))
+                           (let [p (dx/loss-source-field %)]
+                             (and (keyword? p)
+                                  (or (not= "canon" (namespace p)) (#{:canon/title :canon/date} p))
+                                  (contains? written [(:subject %) p])))))
+          ls)))
+
+(defn- non-object-losses*
   [record]
   (-> (->> (:assertions record)
            (remove #(contains? expressed (:predicate %)))

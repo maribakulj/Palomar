@@ -60,14 +60,17 @@
 
 (deftest loss-report-merges-all-three-edges
   (testing "DC -> Linked Art: ingest (DC unmodelled) + projection + export loss in one report"
-    (let [{:keys [loss]} (cv/convert {:from :dc :to :linked-art :source (src :dc)
-                                      :opts {:record-id :dc/x}})
+    (let [{:keys [loss output]} (cv/convert {:from :dc :to :linked-art :source (src :dc)
+                                             :opts {:record-id :dc/x}})
           fields (set (:source-fields loss))]
       (is (pos? (get-in loss [:by-edge :import :total])))
       (is (pos? (get-in loss [:by-edge :projection :total])))
       (is (pos? (get-in loss [:by-edge :export :total])))
-      (is (contains? fields :dc/subject))      ; DC report-at-ingest
-      (is (contains? fields :canon/date)))))   ; not on the Linked Art profile
+      (is (contains? fields :dc/language))     ; DC report-at-ingest
+      (is (contains? fields :canon/date))      ; not on the Linked Art profile
+      ;; the subject is written (`about`), so its DC element is no loss (ADR 0094)
+      (is (str/includes? output "Dublin Core Meta Tags"))
+      (is (not (contains? (get-in loss [:by-edge :export :by-source-field]) :dc/subject))))))
 
 (deftest convert-report-adds-rendered-text
   (let [r (cv/convert-report {:from :dc :to :turtle :source (src :dc) :opts {:record-id :dc/x}})]

@@ -577,21 +577,9 @@
                              :canon/identifier (and (= (:id record) (:subject a)) (some? (manifestation record))
                                                     (not (str/blank? value)))
                              false))))
-        by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (keep :fragment (model/evidence-of a))))
-                        {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (canon? %))
-                                   (:assertions record)))
-        twin?   (fn [{:keys [predicate value] :as a}]
-                  (when-let [to-fields (and (string? value) (cov/native-targets predicate))]
-                    (let [v (norm-text value) b (norm-text (bare-name value))]
-                      (some (fn [c]
-                              (and (contains? to-fields (:predicate c))
-                                   (let [w (norm-text (:value c))]
-                                     (or (= w v) (= (norm-text (bare-name (:value c))) b)
-                                         (and (contains? cov/combined-natives predicate)
-                                              (re-find (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])")) w))))))
-                            (mapcat by-frag (keep :fragment (model/evidence-of a)))))))]
-    (fn [{:keys [predicate] :as a}]
-      (if (= "canon" (namespace predicate)) (canon? a) (boolean (twin? a))))))
+        twin?   (cov/written-through-twin record canon?)]
+    (cov/through-fragments record (fn [{:keys [predicate] :as a}]
+                                    (if (= "canon" (namespace predicate)) (canon? a) (twin? a))))))
 
 (defn- unwritten-losses
   [record linked]
