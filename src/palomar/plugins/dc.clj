@@ -179,25 +179,31 @@
                           {:source source}))))
 
 (defn- present-elements
-  "Distinct `:dc/*` child tags actually present in the rewritten record root."
+  "`[tag text]` for each distinct child element of the rewritten record root
+   and its trimmed text (nil when it has none)."
   [root]
-  (->> (:content root) (filter map?) (map :tag) distinct))
+  (->> (:content root) (filter map?)
+       (map (fn [e] [(:tag e) (let [t (str/trim (apply str (filter string? (:content e))))]
+                                (when-not (str/blank? t) t))]))
+       distinct))
 
 (defn- ingest-losses
-  "One import-edge `:loss/dropped` per DC element present in the source but with
-   no canonical home — so unmodelled DC content is documented, not silently
-   dropped by the mapping-driven shape walker (ADR 0015)."
+  "One import-edge `:loss/dropped` per value of a DC element present in the
+   source but with no canonical home, naming it (ADR 0085) — so unmodelled DC
+   content is documented, not silently dropped by the mapping-driven shape
+   walker (ADR 0015)."
   [record-id present]
-  (for [tag present
+  (for [[tag text] present
         :when (or (contains? unmodelled-elements tag)
                   (and (keyword? tag) (= "dcterms" (namespace tag))
                        (not (contains? mapped-elements tag)) (not (contains? subject-elements tag))))]
-    (dx/loss {:category     :dropped
-              :subject      record-id
-              :edge         :import
-              :source-field tag
-              :message      (str (name tag)
-                                 " has no canonical home in the V1 vocabulary (ADR 0003)")})))
+    (dx/loss (cond-> {:category     :dropped
+                      :subject      record-id
+                      :edge         :import
+                      :source-field tag
+                      :message      (str (name tag)
+                                         " has no canonical home in the V1 vocabulary (ADR 0003)")}
+               text (assoc :value text)))))
 
 (def ^:private rights-elements
   "The elements whose value is a rights statement, given as text or as an

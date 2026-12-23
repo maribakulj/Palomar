@@ -354,14 +354,14 @@
         lost (set (keep #(when (str/starts-with? (str (get-in % [:detail :loss/source-field])) ":canon/subject")
                            [(get-in % [:detail :loss/source-field]) (get-in % [:detail :loss/value])])
                         loss))]
-    (testing "each subject, a form too, is a dc:subject (ADR 0077)"
+    (testing "each subject is a dc:subject (ADR 0077), a form a dc:type (ADR 0087)"
       (is (str/includes? out "<dc:subject>Folk music -- Mississippi.</dc:subject>") out)
-      (is (str/includes? out "<dc:subject>Fiddle tunes.</dc:subject>") out))
+      (is (str/includes? out "<dc:type>Fiddle tunes.</dc:type>") out))
     (testing "what DC cannot say is reported per subject"
       (is (contains? lost [:canon/subject-subdivision "Mississippi."]))
       (is (contains? lost [:canon/subject-scheme "lcsh"]))
-      (is (contains? lost [:canon/subject-kind "Fiddle tunes."]))
-      (is (contains? lost [:canon/subject-relation "Fiddle tunes."]))
+      (is (contains? lost [:canon/subject "Fiddle tunes."]))
+      (is (not (contains? lost [:canon/subject-kind "Fiddle tunes."])))
       (is (not (contains? lost [:canon/subject "Folk music -- Mississippi."]))))
     (is (= :faithful (audit-of :dc src)))))
 

@@ -25,9 +25,13 @@
    | `245 $a`                                | `:canon/title`       |
    | `240 $a`                                | `:canon/uniform-title` |
    | `100/110/111 $a`, `700/710 $a`, `260 $b` | `:canon/agent`      |
-   | `260/264 $c`                            | `:canon/date`        |
+   | `260 $c`, `264 $c` but of a copyright notice | `:canon/date`   |
    | `010/020/022/024/035 $a`                | `:canon/identifier`  |
-   | `856 $u`                                | `:canon/digital-object` |
+   | `856 $u` but of a related resource      | `:canon/digital-object` |
+
+   A 700 or 710 with a `$t` names a work: of second indicator 2, one the
+   resource contains, whose author is a contributor; of any other, a related
+   work, whose author is not read (ADR 0086).
    | `500/505/511/520 $a`                    | `:canon/note`        |
 
    Every rule trims (MARC subfields can carry significant padding, e.g. the `010`
@@ -104,10 +108,22 @@
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-added-700 :mapping/from :marc21/f700_a :mapping/to :canon/agent
     :mapping/transform [:trim]
+    :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/marc21-analytic-700 :mapping/from :marc21/f700_a :mapping/to :canon/agent
+    :mapping/transform [:trim]
+    :mapping/where {:titled #{"t"} :ind2 #{"2"}}
+    :mapping/qualifier {:value :contributor :as :canon/role}
+    :mapping/doc "A name/title entry of second indicator 2 (analytical) names a work the resource contains: its name contributed to the resource. Of any other indicator, it names a related work, whose author is none of the resource's (ADR 0086)."}
    {:mapping/id :map/marc21-added-corporate-710 :mapping/from :marc21/f710_a :mapping/to :canon/agent
     :mapping/transform [:trim]
+    :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/marc21-analytic-710 :mapping/from :marc21/f710_a :mapping/to :canon/agent
+    :mapping/transform [:trim]
+    :mapping/where {:titled #{"t"} :ind2 #{"2"}}
+    :mapping/qualifier {:value :contributor :as :canon/role}
+    :mapping/doc "As 700: an analytical name/title entry's name contributed to the resource (ADR 0086)."}
    {:mapping/id :map/marc21-publisher-260 :mapping/from :marc21/f260_b :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/qualifier {:value :publisher :as :canon/role}}
@@ -119,7 +135,9 @@
    {:mapping/id :map/marc21-date-260 :mapping/from :marc21/f260_c :mapping/to :canon/date
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 [:not #{"4"}]}
+    :mapping/doc "264 of second indicator 4 is a copyright notice: its $c is no date of the resource's production, publication, distribution or manufacture (ADR 0086)."}
    {:mapping/id :map/marc21-lccn-010 :mapping/from :marc21/f010_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-isbn-020 :mapping/from :marc21/f020_a :mapping/to :canon/identifier
@@ -131,7 +149,9 @@
    {:mapping/id :map/marc21-sysnum-035 :mapping/from :marc21/f035_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-url-856 :mapping/from :marc21/f856_u :mapping/to :canon/digital-object
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 [:not #{"2"}]}
+    :mapping/doc "856 of second indicator 2 links a related resource (a table of contents, a publisher's description), not the resource or a version of it (ADR 0086)."}
    {:mapping/id :map/marc21-note-500 :mapping/from :marc21/f500_a :mapping/to :canon/note
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-contents-505 :mapping/from :marc21/f505_a :mapping/to :canon/note

@@ -551,13 +551,16 @@
 (defn- fact-reported?
   "True when a loss in `losses`, about one of `subjects`, names canonical
    `fact`'s field, or a coord of it (a subject's kind lost names its
-   heading), and its very value."
-  [losses subjects [field _ value]]
-  (some #(and (contains? subjects (:subject %))
-              (let [sf (dx/loss-source-field %)]
-                (or (= field sf) (contains? (get cov/coord-bases sf) field)))
-              (let [v (get-in % [:detail :loss/value])] (and (string? v) (= value (norm v)))))
-        losses))
+   heading), and its very value; with `aspects`, a loss of one of them only
+   (a role lost is a loss of a `:qualifier`)."
+  ([losses subjects fact] (fact-reported? losses subjects fact nil))
+  ([losses subjects [field _ value] aspects]
+   (some #(and (contains? subjects (:subject %))
+               (or (nil? aspects) (contains? aspects (dx/loss-aspect %)))
+               (let [sf (dx/loss-source-field %)]
+                 (or (= field sf) (contains? (get cov/coord-bases sf) field)))
+               (let [v (get-in % [:detail :loss/value])] (and (string? v) (= value (norm v)))))
+         losses)))
 
 (defn- coord-reported?
   "True when canonical `fact` is a coord in a role (a provider's label
@@ -714,11 +717,20 @@
             ;; in another field, which the re-import reads back there: this
             ;; fact was not written at all, which a loss on its field reports
             elsewhere? (fn [f v] (some (fn [[g w]] (and (= w v) (not= g f) (contains? mine-fv [g w]))) any-role))
+            other-role? (fn [f v] (some (fn [[g r w :as x]] (and (= g f) (= w v) (some? r) (not (contains? mine x)))) got))
             klass    (group-by (fn [[f r v :as fact]]
                                  (cond (contains? got fact)                                           :present
                                        ;; a role the source never stated is no role: written
                                        ;; as the target writes no role, never as a guessed one
                                        (and (nil? r) (contains? got [f (unstated-role to) v]))        :present
+                                       ;; written in its field in a role the record does not
+                                       ;; give that value: a loss of the value says it is not
+                                       ;; written, so only one of its role accounts for it (ADR 0087)
+                                       (other-role? f v)
+                                       (if (or (fact-reported? losses subjects fact #{:qualifier})
+                                               (coord-reported? losses subjects mine fact)
+                                               (and (contains? got [f nil v]) (role-reported? losses subjects f)))
+                                         :reported :unaccounted)
                                        (fact-reported? losses subjects fact)                          :reported
                                        (coord-reported? losses subjects mine fact)                    :reported
                                        (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported
@@ -732,13 +744,22 @@
                              ;; the record stated no role: the target's reading of none
                              (and (= r (unstated-role to)) (contains? mine [f nil v]))
                              ;; a role the export says it does not carry
-                             (fact-reported? losses subjects fact)))
+                             (fact-reported? losses subjects fact #{:qualifier})))
+            ;; a value the reader had to drop, which the export says it wrote
+            ;; in a form a reading does not place (a form as `dc:type`)
+            under?     (fn [[_ _ v]] (and (string? v)
+                                          (some #(and (= :under-specified (dx/loss-category %))
+                                                      (contains? subjects (:subject %))
+                                                      (let [w (get-in % [:detail :loss/value])]
+                                                        (and (string? w) (= v (norm w))
+                                                             (contains? mine-fv [(dx/loss-source-field %) v]))))
+                                                losses)))
             as-map   (fn [[f r v]] (cond-> {:predicate f :value v} r (assoc :role r)))]
         {:roles    {:checked     (count checked)
                     :present     (count (:present klass))
                     :reported    (count (:reported klass))
                     :unaccounted (mapv as-map (:unaccounted klass))}
-         :invented (vec (for [fact (sort-by str (concat (remove explained? got) (unplaced-facts back record)))]
+         :invented (vec (for [fact (sort-by str (concat (remove explained? got) (remove under? (unplaced-facts back record))))]
                           (as-map fact)))}))))
 
 ;; --- Linked Art: roles read from the structure ----------------

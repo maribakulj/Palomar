@@ -1,6 +1,10 @@
 ;; Mutation score of the fidelity audit on real records (A4).
 ;;
-;;   clojure -J-Xmx4g -M:sandbox:dev dev/campaign/mutate.clj <corpus-dir> [<max-records>] [<out-dir>]
+;;   clojure -J-Xmx4g -M:sandbox:dev dev/campaign/mutate.clj <corpus-dir> [<max-records>] [<out-dir>] [<rows.edn>]
+;;
+;; With <rows.edn>, the mutation rows of an earlier run, only the (record,
+;; target, operator) it missed are tried again, and the tally is written as
+;; <corpus>.replay.edn: a fix is checked on what it was meant to fix.
 ;;
 ;; For each record of the corpus and each target that accepts it, every
 ;; mutation operator of that target rewrites the exporter's output in a
@@ -20,6 +24,7 @@
 ;; `audit-record`), on both sides of a comparison.
 
 (require '[clojure.data.json :as json]
+         '[clojure.edn]
          '[clojure.java.io :as io]
          '[clojure.string :as str]
          '[palomar.convert :as convert]
@@ -151,8 +156,12 @@
 (defn verdict [to rec ingest]
   (try (fid/verdict (fid/audit-record to rec ingest)) (catch Throwable _ :audit-error)))
 
-(let [[dir mx out] *command-line-args*
+(let [[dir mx out replay] *command-line-args*
       mx   (if mx (parse-long mx) 100)
+      again (when replay
+              (with-open [r (java.io.PushbackReader. (io/reader replay))]
+                (into #{} (comp (take-while some?) (filter #(= :missed (:outcome %))) (map (juxt :key :to :op)))
+                      (repeatedly #(clojure.edn/read {:eof nil} r)))))
       out  (or out "target/campaign")
       rows (atom [])
       man  (json/read-str (slurp (io/file dir "manifest.json")) :key-fn keyword)
@@ -162,7 +171,9 @@
                           (let [{:keys [records ingest]} (try (convert/to-wemi from opts (slurp (io/file dir file)))
                                                               (catch Throwable _ nil))]
                             (map #(vector % ingest) records))))
-                (take mx) vec)
+                (take mx)
+                (filter (fn [[rec]] (or (nil? again) (some #(= (source-key rec) (first %)) again))))
+                vec)
       tally (atom {})
       missed (atom [])]
   (doseq [[rec ingest] recs
@@ -171,7 +182,8 @@
           :let [honest (verdict to rec ingest)
                 out0 (try (:output (convert/export-records to [rec] {:with-proposals? true})) (catch Throwable _ nil))
                 row  {:key (source-key rec) :record (:id rec) :to to}]
-          [op f] ops]
+          [op f] ops
+          :when (or (nil? again) (contains? again [(:key row) to op]))]
     (if-not (and out0 (= :faithful honest))
       (swap! rows conj (assoc row :op op :outcome :skipped :why honest))
       (let [f'   (fn [s] (try (f s) (catch Throwable _ s)))
@@ -190,8 +202,9 @@
       (doseq [[[_ op] [n k]] rows]
         (println (format "    %-26s %4d/%-4d %s" (name op) k n (if (= k n) "" "MISSED"))))))
   (.mkdirs (io/file out))
-  (spit (io/file out (str (:source man) ".mutations.edn"))
+  (spit (io/file out (str (:source man) (if again ".replay.edn" ".mutations.edn")))
         (pr-str {:tally @tally :missed (vec (take 200 @missed))}))
-  (with-open [w (io/writer (io/file out (str (:source man) ".mutation-rows.edn")))]
-    (doseq [r @rows] (.write w (pr-str r)) (.write w "\n")))
+  (when-not again
+    (with-open [w (io/writer (io/file out (str (:source man) ".mutation-rows.edn")))]
+      (doseq [r @rows] (.write w (pr-str r)) (.write w "\n"))))
   (shutdown-agents))

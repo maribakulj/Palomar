@@ -154,7 +154,8 @@
    its `:locator` is `{:tag :occurrence}` plus, for a controlfield, `:value`, and
    for a datafield, `:ind1`/`:ind2`, the ordered `:subfields` `[[code value] …]`
    and, when it has a `$3` (materials specified), `:materials`, its first `$3`
-   trimmed, which a mapping can be restricted by (`:mapping/where`)."
+   trimmed, and when it has a `$t` (a title), `:titled \"t\"`: a mapping can be
+   restricted by either (`:mapping/where`)."
   [ns record-id field n]
   (let [tag (attr field "tag")]
     (model/fragment
@@ -171,7 +172,8 @@
                             :ind1       (attr field "ind1")
                             :ind2       (attr field "ind2")
                             :subfields  sfs}
-                     m3 (assoc :materials m3))))})))
+                     m3 (assoc :materials m3)
+                     (some (fn [[c _]] (= "t" c)) sfs) (assoc :titled "t"))))})))
 
 (defn- field-fragments
   "One `field-fragment` per control/data field of `elem`, numbered per tag in

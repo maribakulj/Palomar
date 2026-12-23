@@ -599,6 +599,21 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **Dublin Core writes a form as `dc:type`** (ADR 0087). A genre or form
+  term (a MARC 655, a UNIMARC 608, a MODS `<genre>`) was written as
+  `dc:subject`, which DCMI defines as the topic: the resource was said to
+  be about `Excerpts`. It is now a `dc:type`, as the LoC's MARC to DC
+  stylesheet writes it, reported as no subject on a DC reading. The audit
+  no longer lets a loss of a value excuse that value read back in another
+  role, and the DC reader reports each value it does not read.
+- **A MARC 21 value of another resource is not the record's** (ADR 0086).
+  Compared value by value with the LoC's own MARC to MODS and DC
+  stylesheets, Palomar read a 264 copyright notice (`©2021`) as the
+  resource's date, an 856 of second indicator 2 (a publisher's description,
+  a table of contents: 3,809 links in the DNB's corpus) as its digital
+  object, and the author of a related work (700/710 with `$t`, of second
+  indicator other than 2) as its contributor. None is read now; each is
+  reported.
 - **A loss accounts only for what it names** (ADR 0085). The MODS export
   reported a contributor's role not carried with one loss naming no value,
   which the audit took for every role-less name: a creator's role dropped
