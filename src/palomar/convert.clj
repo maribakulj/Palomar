@@ -138,12 +138,14 @@
 (defn resource-type
   "What kind of resource `record` describes, as the targets see it: an
    archival unit (EAD), an archival authority — a person, a corporate body, a
-   family (EAC-CPF) —, a digital presentation (a IIIF manifest) or, for every
-   other spoke, a bibliographic description."
+   family (EAC-CPF) —, a MARC authority record (INTERMARC, UNIMARC: no
+   target describes it, ADR 0088), a digital presentation (a IIIF manifest)
+   or, for every other spoke, a bibliographic description."
   [record]
   (case (:kind record)
     :archival-unit      :archival-unit
     :archival-authority :authority
+    (:intermarc/authority :unimarc/authority) :marc-authority
     :iiif/manifest      :digital
     :lido/object        :object
     :bibliographic))
@@ -162,6 +164,7 @@
 
 (def ^:private resource-names
   {:archival-unit "archival units (EAD)" :authority "authority records (EAC-CPF)"
+   :marc-authority "MARC authority records (INTERMARC, UNIMARC)"
    :digital "digital presentations (IIIF)" :object "museum objects (LIDO)"
    :bibliographic "bibliographic records"})
 
@@ -330,11 +333,27 @@
                         %)
                      record))))
 
+(def authority-kinds
+  "The record kinds of a MARC authority record (`type=\"Authority\"` in a BnF
+   MARCXChange): it describes an agent or a heading, not a resource, and its
+   fields have the authority format's meaning, not the bibliographic one (an
+   INTERMARC authority 600 is a note, its 605 an address). Its floor is not
+   projected as a description, and no bibliographic target writes it
+   (ADR 0088)."
+  #{:intermarc/authority :unimarc/authority})
+
+(defn- pivot-of
+  "The projection of spoke `from`'s records (`to-pivots`), but for an
+   authority record, kept on its floor (`authority-kinds`)."
+  [from]
+  (let [to-pivot (to-pivots from)]
+    (fn [r] (if (contains? authority-kinds (:kind r)) r (to-pivot r)))))
+
 (defn- pivot-imported
   "Normalise and project the `records` spoke `from` imported from `source`,
    each naming the document by its digest, taken once for the batch."
   [from source records]
-  (let [to-pivot (to-pivots from)
+  (let [to-pivot (pivot-of from)
         compiled (compiled-mappings from)
         sha      (when (and (string? source) (seq records)) (model/sha256-hex source 64))]
     (mapv #(withhold-corrupt (to-pivot (:record (runtime/run-phase (with-digest (in-nfc %) sha) compiled :normalize))))
@@ -637,7 +656,7 @@
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
     (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
-  (let [to-pivot (to-pivots from)
+  (let [to-pivot (pivot-of from)
         compiled (compiled-mappings from)
         result   (reduce
                   (fn [{:keys [n acc withheld invalid errors] [ur uf] :unsourced} raw]

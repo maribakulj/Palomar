@@ -42,7 +42,7 @@
   (testing "three 100s: which forename goes with the name is not said"
     (is (not-any? #(re-find #"^Martin" %) (names three-100)))
     (is (every? (lost three-100) ["Martin" "Alexander M." "A. M." "Aleksandr M."])))
-  (testing "the audit finds them faithful"
-    (doseq [src [three-a three-100] to [:dc :marc21 :mods :ntriples]]
+  (testing "the audit finds them faithful (no bibliographic target writes an authority record, ADR 0088)"
+    (doseq [src [three-a three-100] to [:ntriples :turtle]]
       (is (= :faithful (fidelity/verdict (fidelity/audit {:from :intermarc :to to :source src :export {:with-proposals? false}})))
           (str to)))))

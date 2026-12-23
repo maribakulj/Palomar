@@ -92,7 +92,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0076](./0076-a-subject-s-node-in-the-rdf-view-and-linked-art.md) | A subject's node in the RDF view and Linked Art | Accepted |
 | [0077](./0077-a-subject-s-language-and-dublin-core-subjects.md) | A subject's language, and Dublin Core's subjects | Accepted (a `dc:subject`'s kind amended by 0084; a form written as `dc:type` by 0087) |
 | [0078](./0078-intermarc-subjects-as-the-bnf-documents-them.md) | INTERMARC's subjects, as the BnF documents them | Accepted (an undated 619 `$z` amended by 0080; a 619 of blank second indicator by 0084) |
-| [0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md) | The V1 perimeter, and what counts as an error | Accepted |
+| [0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md) | The V1 perimeter, and what counts as an error | Accepted (its perimeter amended by 0088: MARC authority records are not converted) |
 | [0080](./0080-known-errors-read-out-at-the-source.md) | Known errors, read out at the source | Accepted |
 | [0081](./0081-what-every-output-is.md) | What every output is | Accepted |
 | [0082](./0082-the-audit-s-blind-spots.md) | The audit's blind spots | Accepted |
@@ -101,6 +101,8 @@ decision from being read as shipped code (an audit honesty rule).
 | [0085](./0085-a-loss-accounts-only-for-what-it-names.md) | A loss accounts only for what it names | Accepted |
 | [0086](./0086-a-marc21-value-of-another-resource.md) | A MARC 21 value of another resource is not the record's | Accepted |
 | [0087](./0087-a-form-is-a-dc-type.md) | Dublin Core writes a form as `dc:type` | Accepted |
+| [0088](./0088-an-authority-record-is-no-description.md) | A MARC authority record is not a bibliographic description | Accepted |
+| [0089](./0089-an-occurrence-accounts-for-no-other.md) | An occurrence of a value accounts for no other | Accepted |
 
 ## Template
 

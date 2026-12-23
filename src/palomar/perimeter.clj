@@ -8,7 +8,9 @@
 (def sources
   "The source formats the V1 guarantees: each read on a real corpus by the
    campaign (`docs/eval/campaign-2026-12.md`). An OAI-PMH response is read
-   through the spoke of its metadata format (`source-format`)."
+   through the spoke of its metadata format (`source-format`). Of INTERMARC
+   and UNIMARC, the bibliographic records: an authority record is written by
+   no record target (ADR 0088)."
   #{:marc21 :unimarc :intermarc :mods :dc :lido :iiif})
 
 (def targets

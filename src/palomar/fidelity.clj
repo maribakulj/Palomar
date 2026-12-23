@@ -672,6 +672,12 @@
                       (:ingest back))]
     (into #{} (concat native dropped))))
 
+(defn- bare
+  "A name as an output writes it: without the ISBD punctuation that ends a
+   transcribed heading (`Breton, André,`), compared whitespace-insensitively."
+  [s]
+  (norm (str/replace (str/replace (str s) #"[\[\]]" "") #"[\s:;,/=]+$" "")))
+
 (def ^:private unstated-role
   "Target -> the role its re-import reads an agent whose role the record does
    not state back with: Dublin Core writes such a name as `dc:contributor`
@@ -710,7 +716,9 @@
             mine     (canonical-facts (filter *stated?* (:assertions record)))
             by-fv    (group-by (fn [[f _ v]] [f v]) mine)
             subjects (into #{(:id record)} (map :subject) (:assertions record))
-            checked  (sort-by str (filter (fn [[_ _ v]] (contains? seen v)) mine))
+            ;; a value the output writes, as the string audit finds it: a
+            ;; name also written without its ending punctuation (a subject's)
+            checked  (sort-by str (filter (fn [[_ _ v]] (or (contains? seen v) (contains? seen (bare v)))) mine))
             any-role (into #{} (map (fn [[f _ v]] [f v])) got)
             mine-fv  (into #{} (map (fn [[f _ v]] [f v])) mine)
             ;; the value is in the output because the record also states it
@@ -738,6 +746,26 @@
                                             (field-reported? losses subjects f))                      :reported
                                        :else                                                          :unaccounted))
                                checked)
+            ;; a loss of one value's role accounts for one fact of it: two
+            ;; facts of one name (a creator, a contributor) that only such
+            ;; losses account for need as many (ADR 0089)
+            klass    (let [others   (disj dx/loss-aspects :qualifier)
+                           qual-only? (fn [fact] (and (fact-reported? losses subjects fact #{:qualifier})
+                                                      (not (fact-reported? losses subjects fact others))
+                                                      (not (coord-reported? losses subjects mine fact))))
+                           n-losses (fn [[f _ v]] (count (filter #(and (contains? subjects (:subject %))
+                                                                       (= :qualifier (dx/loss-aspect %))
+                                                                       (let [sf (dx/loss-source-field %)]
+                                                                         (or (= f sf) (contains? (get cov/coord-bases sf) f)))
+                                                                       (let [w (get-in % [:detail :loss/value])] (and (string? w) (= v (norm w)))))
+                                                                 losses)))
+                           excess   (into #{} (mapcat (fn [[_ facts]] (drop (n-losses (first facts)) (sort-by str facts))))
+                                          (group-by (fn [[f _ v]] [f v]) (filter qual-only? (:reported klass))))]
+                       (if (seq excess)
+                         (-> klass
+                             (update :reported #(vec (remove excess %)))
+                             (update :unaccounted (fnil into []) (sort-by str excess)))
+                         klass))
             explained? (fn [[f r v :as fact]]
                          (or (contains? mine fact)
                              (and (nil? r) (contains? by-fv [f v]))
@@ -851,6 +879,26 @@
           (update :end #(into #{} (keep date-key) %)))
       {})))
 
+(defn- linked-art-text-roles
+  "What the `LinguisticObject`s of a Linked Art `output` say of the text a
+   bibliographic record describes: its forms (`classified_as`) and what it
+   is about (`about`), labels normalised (ADR 0089)."
+  [output]
+  (let [los (for [l (str/split-lines (str output)) :when (not (str/blank? l))
+                  :let [d (json/read-str l)] :when (= "LinguisticObject" (get d "type"))]
+              d)]
+    {:classified-as (into #{} (comp (mapcat #(la-labels (get % "classified_as"))) (map norm)) los)
+     :about         (into #{} (comp (mapcat #(la-labels (get % "about"))) (map norm)) los)}))
+
+(defn- record-text-roles
+  "The headings of the subjects `record`'s text is linked to
+   (`subjects/linked-fragments`): its forms, and what it is about."
+  [record]
+  (let [linked (subjects/linked-fragments record)
+        ss     (filter #(contains? linked (:fragment %)) (subjects/occurrences record))
+        hs     (fn [form?] (into #{} (comp (filter #(= form? (= :form (:relation %)))) (map (comp norm :heading))) ss))]
+    {:classified-as (hs true) :about (hs false)}))
+
 (def ^:private la-role-paths
   "Each Linked Art role as a path of CIDOC-CRM properties from the object to a
    node whose `P190` is the label: the same facts, as the record states them."
@@ -914,13 +962,16 @@
 
 (defn- linked-art-audit
   "Compare the roles of a museum object's Linked Art `output` with those its
-   `record` states (decision 7): a label the output writes must be written in
-   its own role (`:roles`, as `reimport-audit`), and no role may hold a label
-   the record never states (`:invented`). Labels the output does not write at
+   `record` states (decision 7), or of a text's, its forms and what it is
+   about (ADR 0089): a label the output writes must be written in its own
+   role (`:roles`, as `reimport-audit`), and no role may hold a label the
+   record never states (`:invented`). Labels the output does not write at
    all are the string audit's."
   [record output seen losses]
-  (let [got      (linked-art-roles output)
-        want     (record-roles record)
+  (let [object?  (seq (linked-art-roles output))
+        ;; a text: its subjects in their roles (ADR 0089)
+        got      (if object? (linked-art-roles output) (linked-art-text-roles output))
+        want     (if object? (record-roles record) (record-text-roles record))
         stated   (into #{} (keep #(when (string? (:value %)) (norm (:value %)))) (:assertions record))
         subjects (into #{(:id record)} (map :subject) (:assertions record))
         dated?   (or (seq (:begin got)) (seq (:end got)))
@@ -963,12 +1014,6 @@
   #{(export/term-iri :lrmoo/F27_Work_Creation) (export/term-iri :lrmoo/F28_Expression_Creation)
     (export/term-iri :lrmoo/F30_Manifestation_Creation)
     (str crm/crm-base "E65_Creation") (str crm/crm-base "E12_Production")})
-
-(defn- bare
-  "A name as an output writes it: without the ISBD punctuation that ends a
-   transcribed heading (`Breton, André,`), compared whitespace-insensitively."
-  [s]
-  (norm (str/replace (str/replace (str s) #"[\[\]]" "") #"[\s:;,/=]+$" "")))
 
 (defn- creation-actor-names
   "The names (`bare`) of the actors of the creations and publications an RDF

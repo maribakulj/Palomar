@@ -124,17 +124,38 @@
                                 (if (<= 2 (count vs)) (swap % (first vs) (second vs)) %))
     :rights-dropped #(str/replace % #"\"rights\":\"[^\"]*\"," "")}})
 
+(defn- same-types
+  "A Linked Art document with its `classified_as` and `about` types as a set
+   of what each says, `[type label id]`, an id Palomar minted for the
+   record's own subject node left out: two such nodes of one label say the
+   same thing (a heading indexed in two schemes Linked Art does not write)."
+  [d]
+  (let [say (fn [refs] (into #{} (map (fn [r] (if (map? r)
+                                                [(get r "type") (get r "_label")
+                                                 (let [id (get r "id")] (when-not (and (string? id) (str/starts-with? id "urn:palomar:")) id))]
+                                                r)))
+                             refs))]
+    (cond-> d
+      (contains? d "classified_as") (update "classified_as" say)
+      (contains? d "about") (update "about" say))))
+
 (defn- equivalent?
   "Whether `out1` says what `out0` says, for a target whose text is not its
-   meaning: the same graph (N-Triples), the same JSON documents. An operator
+   meaning: the same graph (N-Triples), the same JSON documents (their types
+   as `same-types` says them), the same Dublin Core elements. An operator
    that only rewrites the text (two actors of one event swapped, two equal
-   dates exchanged) does not apply."
+   dates exchanged, a subject the record already has written twice) does
+   not apply."
   [to out0 out1]
   (try
     (case to
       :ntriples (= (set (nt/parse out0)) (set (nt/parse out1)))
-      (:linked-art :iiif) (let [docs #(set (map json/read-str (remove str/blank? (str/split-lines %))))]
-                            (= (docs out0) (docs out1)))
+      :linked-art (let [docs #(set (map (comp same-types json/read-str) (remove str/blank? (str/split-lines %))))]
+                    (= (docs out0) (docs out1)))
+      :iiif (let [docs #(set (map json/read-str (remove str/blank? (str/split-lines %))))]
+              (= (docs out0) (docs out1)))
+      :dc (let [els #(set (re-seq #"<dc:[a-z]+[^>]*>[^<]*</dc:[a-z]+>" %))]
+            (= (els out0) (els out1)))
       false)
     (catch Throwable _ false)))
 

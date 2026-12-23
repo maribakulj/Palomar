@@ -599,6 +599,22 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **An occurrence of a value accounts for no other** (ADR 0089). Three
+  blind spots the replayed mutation campaign found: one loss of a name's
+  role accounted for two facts of that name, its creator dropped too; a
+  form dropped from a text's Linked Art was found as what the text is
+  about; a creator dropped went unchecked while its name was still
+  written as a subject. The audit now counts role losses per fact,
+  compares a text's Linked Art roles, and checks a value as the string
+  audit finds it.
+- **A MARC authority record is not a bibliographic description** (ADR
+  0088). An INTERMARC or UNIMARC authority record went through the
+  bibliographic pipeline: a person's record became a resource created by
+  that person, its biographical note (600), its address (605) and its
+  sources (610) became subjects, and the graph targets wrote it as a
+  manifestation. Its floor is no longer projected, no subject is read from
+  it, and no record target writes it; it is still read as a reconciliation
+  pool and for its mentions.
 - **Dublin Core writes a form as `dc:type`** (ADR 0087). A genre or form
   term (a MARC 655, a UNIMARC 608, a MODS `<genre>`) was written as
   `dc:subject`, which DCMI defines as the topic: the resource was said to
