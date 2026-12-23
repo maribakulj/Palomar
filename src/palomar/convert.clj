@@ -15,13 +15,19 @@
    export edge (what the chosen target cannot express). The per-edge, per-field
    account is exactly `palomar.loss-report`'s artifact."
   (:require [clojure.java.io :as io]
+            [clojure.walk :as walk]
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.plugins.eac :as eac]
             [palomar.plugins.ead :as ead]
             [palomar.plugins.lido :as lido]
+            [palomar.plugins.creation :as creation]
+            [palomar.plugins.relators :as relators]
+            [palomar.plugins.subjects :as subjects]
             [palomar.plugins.events :as events]
+            [palomar.plugins.export-coverage :as export-coverage]
             [palomar.plugins.oai :as oai]
+            [palomar.perimeter :as perimeter]
             [palomar.identity :as identity]
             [palomar.identity-check :as identity-check]
             [palomar.ir :as ir]
@@ -58,14 +64,19 @@
    then mints its authority-identified agent; INTERMARC-NG is already an entity-
    relation graph, so its importer builds the WEMI view and the projection is
    `identity` (ADR 0019); the floor spokes take `project`. The MARC family then
-   adds its publication and production events (`events/add-events`, ADR 0036).
+   adds its publication and production events (`events/add-events`, ADR 0036)
+   and the creation of what each record carries (`creation/add-creation`,
+   ADR 0069), after keeping the relators each agent occurrence attests
+   (`relators/add-relators`, ADR 0071) and lifting the subjects the record
+   states (`subjects/add-subjects`, ADR 0075), which the projection then
+   links to the record's own Expression (`subjects/add-subject-links`).
    Every spoke normalises to `:canon/*` first (in `to-wemi`)."
-  {:intermarc    (comp events/add-events wemi/with-identified-agent wemi/derive-wemi)
+  {:intermarc    (comp creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators (partial subjects/add-subjects :intermarc))
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
-   :unimarc      (comp events/add-events project/project)
-   :dc           project/project
-   :marc21       (comp events/add-events project/project)
-   :mods         project/project
+   :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators (partial subjects/add-subjects :unimarc))
+   :dc           (comp subjects/add-subject-links project/project (partial subjects/add-subjects :dc))
+   :marc21       (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators (partial subjects/add-subjects :marc21))
+   :mods         (comp subjects/add-subject-links project/project (partial subjects/add-subjects :mods))
    :iiif         project/project
    :ead          ead/project
    :eac-cpf      eac/project
@@ -81,7 +92,8 @@
    `:history? true` marks a target that records assertions rather than states
    them, and so receives the out-of-force ones too (ADR 0025): PROV-O, and the
    N-Quads/TriG datasets, which keep each status class in its own named graph
-   (ADR 0029)."
+   (ADR 0029). `:facts-graph? true` marks a dataset among them: its facts
+   graph states facts, and is held to their provenance."
   {:ntriples   {:render export/->ntriples            :losses export/export-losses}
    :turtle     {:render export/->turtle              :losses export/export-losses}
    :jsonld     {:render export/->jsonld              :losses export/export-losses}
@@ -119,20 +131,22 @@
                 :accepts #{:bibliographic :digital :archival-unit}}
    :prov       {:render prov/->ntriples              :losses prov/export-losses :history? true}
    ;; datasets: every claim, each status class in its own named graph (ADR 0029)
-   :nquads     {:render dataset/->nquads             :losses export/export-losses :history? true}
-   :trig       {:render dataset/->trig               :losses export/export-losses :history? true}
+   :nquads     {:render dataset/->nquads             :losses export/export-losses :history? true :facts-graph? true}
+   :trig       {:render dataset/->trig               :losses export/export-losses :history? true :facts-graph? true}
    ;; the pivot itself, as EDN (ADR 0034): every record whole, nothing lost
    :edn        {:render ir/->edn-line                :losses (constantly [])      :history? true}})
 
 (defn resource-type
   "What kind of resource `record` describes, as the targets see it: an
    archival unit (EAD), an archival authority — a person, a corporate body, a
-   family (EAC-CPF) —, a digital presentation (a IIIF manifest) or, for every
-   other spoke, a bibliographic description."
+   family (EAC-CPF) —, a MARC authority record (INTERMARC, UNIMARC: no
+   target describes it, ADR 0088), a digital presentation (a IIIF manifest)
+   or, for every other spoke, a bibliographic description."
   [record]
   (case (:kind record)
     :archival-unit      :archival-unit
     :archival-authority :authority
+    (:intermarc/authority :unimarc/authority) :marc-authority
     :iiif/manifest      :digital
     :lido/object        :object
     :bibliographic))
@@ -151,6 +165,7 @@
 
 (def ^:private resource-names
   {:archival-unit "archival units (EAD)" :authority "authority records (EAC-CPF)"
+   :marc-authority "MARC authority records (INTERMARC, UNIMARC)"
    :digital "digital presentations (IIIF)" :object "museum objects (LIDO)"
    :bibliographic "bibliographic records"})
 
@@ -253,9 +268,6 @@
       (assoc-in record [:provenance :source :sha256] sha)
       record)))
 
-(defn- with-source-digest [record source]
-  (with-digest record (when (string? source) (model/sha256-hex source 64))))
-
 (defn source-digest
   "The SHA-256 a batch conversion gives the document at `path` (the digest
    of its text's UTF-8 bytes, as `slurp` reads it), read in constant memory:
@@ -268,12 +280,84 @@
       (io/copy r w))
     (.formatHex (java.util.HexFormat/of) (.digest md))))
 
+(def ^:private control-character
+  "A control character that no format gives a meaning to in a value's text:
+   C0 but tab, line feed and carriage return, DEL, and C1. The MARC family's
+   non-sorting marks, which do mean something, are read before this."
+  #"[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]")
+
+(defn- corrupt? [v]
+  (boolean (some #(and (string? %) (re-find control-character %))
+                 (tree-seq coll? seq v))))
+
+(defn- withhold-corrupt
+  "`record` with each assertion whose value holds a control character
+   (`control-character`) withheld for review (ADR 0079): its status
+   `:needs-review`, so no fact target states it, and the character replaced
+   by U+FFFD, so that no output, a history included, carries it; and one
+   import-edge loss per such value read from the source. Written as is, or
+   without the character, the value would say what the source does not.
+   The character is replaced wherever else the record holds it too: a
+   rule's provenance keeps the values it bound (ADR 0081)."
+  [record]
+  (let [bad  (filter #(corrupt? (:value %)) (:assertions record))
+        mark (fn [v] (walk/postwalk #(if (string? %) (str/replace % control-character "\uFFFD") %) v))]
+    (if (and (empty? bad) (not (corrupt? record)))
+      record
+      (mark
+       (-> record
+           (update :assertions (partial mapv #(if (corrupt? (:value %))
+                                                (assoc % :value (mark (:value %)) :status :needs-review)
+                                                %)))
+           (update :diagnostics (fnil into [])
+                   (for [a bad :when (not (export-coverage/derived? a))]
+                     (dx/loss {:category     :dropped
+                               :subject      (:id record)
+                               :edge         :import
+                               :source-field (:predicate a)
+                               :value        (mark (:value a))
+                               :message      (str (pr-str (:predicate a)) " holds a control character, which no format "
+                                                  "gives a meaning to: the source value is corrupt, and is withheld for review")}))))))))
+
+(defn- in-nfc
+  "`record` with its text in Unicode NFC (ADR 0081): a letter and its
+   combining accent (NFD, as MARC-8 conversions write it) and the precomposed
+   letter are one text, which the mappings, the tables and the outputs see
+   in one form. Canonically equivalent, so nothing is lost. A record already
+   in NFC is returned as is."
+  [record]
+  (let [nfc? #(java.text.Normalizer/isNormalized ^String % java.text.Normalizer$Form/NFC)]
+    (if (every? nfc? (filter string? (tree-seq coll? seq record)))
+      record
+      (walk/postwalk #(if (and (string? %) (not (nfc? %)))
+                        (java.text.Normalizer/normalize ^String % java.text.Normalizer$Form/NFC)
+                        %)
+                     record))))
+
+(def authority-kinds
+  "The record kinds of a MARC authority record (`type=\"Authority\"` in a BnF
+   MARCXChange): it describes an agent or a heading, not a resource, and its
+   fields have the authority format's meaning, not the bibliographic one (an
+   INTERMARC authority 600 is a note, its 605 an address). Its floor is not
+   projected as a description, and no bibliographic target writes it
+   (ADR 0088)."
+  #{:intermarc/authority :unimarc/authority})
+
+(defn- pivot-of
+  "The projection of spoke `from`'s records (`to-pivots`), but for an
+   authority record, kept on its floor (`authority-kinds`)."
+  [from]
+  (let [to-pivot (to-pivots from)]
+    (fn [r] (if (contains? authority-kinds (:kind r)) r (to-pivot r)))))
+
 (defn- pivot-imported
-  "Normalise and project the `records` spoke `from` imported from `source`."
+  "Normalise and project the `records` spoke `from` imported from `source`,
+   each naming the document by its digest, taken once for the batch."
   [from source records]
-  (let [to-pivot (to-pivots from)
-        compiled (compiled-mappings from)]
-    (mapv #(to-pivot (:record (runtime/run-phase (with-source-digest % source) compiled :normalize)))
+  (let [to-pivot (pivot-of from)
+        compiled (compiled-mappings from)
+        sha      (when (and (string? source) (seq records)) (model/sha256-hex source 64))]
+    (mapv #(withhold-corrupt (to-pivot (:record (runtime/run-phase (with-digest (in-nfc %) sha) compiled :normalize))))
           records)))
 
 (defn- to-wemi*
@@ -329,20 +413,29 @@
    no provenance (`model/sourced?`): a warning, no loss."
   :export/unsourced-fact)
 
+(defn- stated-facts
+  "The assertions of `record` that target `to` states as facts: all it
+   writes for a fact target; the in-force ones for a dataset, whose facts
+   graph states them while its other graphs quote claims (ADR 0029); none
+   for a target that only records assertions (PROV-O, EDN)."
+  [to record]
+  (cond
+    (not (keeps-history? to))           (:assertions record)
+    (get-in exporters [to :facts-graph?]) (filter model/in-force? (:assertions record))))
+
 (defn- unsourced-facts
   "One `unsourced-code` diagnostic per record of `records` (as `to` states
-   them) holding a fact with no provenance, naming how many and the first
-   five. Nil for a history target, which states no fact."
+   them) holding a fact with no provenance (`stated-facts`), naming how many
+   and the first five."
   [to records]
-  (when-not (keeps-history? to)
-    (for [r records
-          :let [bad (remove model/sourced? (:assertions r))]
-          :when (seq bad)]
-      (model/diagnostic
-       {:severity :warning :code unsourced-code :subject (:id r)
-        :message  (str (count bad) " fact" (when (not= 1 (count bad)) "s") " stated by the " (name to)
-                       " export with no provenance")
-        :detail   {:count (count bad) :facts (vec (for [a (take 5 bad)] (select-keys a [:subject :predicate])))}}))))
+  (for [r records
+        :let [bad (remove model/sourced? (stated-facts to r))]
+        :when (seq bad)]
+    (model/diagnostic
+     {:severity :warning :code unsourced-code :subject (:id r)
+      :message  (str (count bad) " fact" (when (not= 1 (count bad)) "s") " stated by the " (name to)
+                     " export with no provenance")
+      :detail   {:count (count bad) :facts (vec (for [a (take 5 bad)] (select-keys a [:subject :predicate])))}})))
 
 (defn- refuse-unsourced!
   "Throws when `found` (`unsourced-facts`) is not empty: under
@@ -394,7 +487,8 @@
    exception: it states no fact, it records each assertion with its status, so
    it receives them all (ADR 0025).
 
-   A fact stated with no provenance (`model/sourced?`) is diagnosed, one
+   A fact stated with no provenance (`model/sourced?`; for a dataset, a fact
+   of its facts graph, `stated-facts`) is diagnosed, one
    `unsourced-code` warning per record under `:loss`; with
    `:require-provenance? true` it refuses the export: it throws, and nothing
    is rendered.
@@ -439,6 +533,35 @@
    record that is not valid against its schema, …): validity, not loss."
   [records]
   (filter #(seq (dx/errors (:diagnostics %))) records))
+
+(defn guard-record
+  "Why a guarded conversion (ADR 0090) quarantines `record` instead of
+   writing it to `to`, or nil when it writes it: `{:record id :reasons
+   [...] :detail {...}}`. A record is quarantined when the conversion is
+   outside the V1 perimeter (`:outside-perimeter`), when `to` describes no
+   resource of its type (`:not-described`), when it is not valid
+   (`:invalid`), or when the fidelity audit of the very output `convert`
+   writes (`export-opts`) does not find it faithful (`:flagged`, or
+   `:unchecked`: what cannot be checked is not vouched for). `ingest` is
+   the import's losses, which the audit counts as reported."
+  [from to opts record ingest export-opts]
+  (let [reasons (cond-> []
+                  (not= :guaranteed (perimeter/status from to opts)) (conj :outside-perimeter)
+                  (not (accepts? to (resource-type record)))         (conj :not-described)
+                  (seq (dx/errors (:diagnostics record)))            (conj :invalid))]
+    (if (seq reasons)
+      {:record (:id record) :reasons reasons}
+      (let [a ((requiring-resolve 'palomar.fidelity/audit-record) to record ingest export-opts)
+            v ((requiring-resolve 'palomar.fidelity/verdict) a)]
+        (when-not (= :faithful v)
+          {:record  (:id record)
+           :reasons [v]
+           :detail  (into {} (remove (comp empty? val))
+                          {:unaccounted   (vec (take 5 (:unaccounted a)))
+                           :invented      (vec (take 5 (:invented a)))
+                           :roles         (vec (take 5 (get-in a [:roles :unaccounted])))
+                           :relations     (vec (take 5 (get-in a [:relations :unaccounted])))
+                           :misattributed (vec (take 5 (:misattributed a)))})})))))
 
 (defn- invalid-report [bad]
   {:records (count bad)
@@ -486,13 +609,25 @@
    its schema), with the first errors. With `:fail-on-invalid? true` such a
    record refuses the whole conversion: it throws, and writes nothing. So
    does a fact with no provenance under `:require-provenance? true`; without
-   it, the report's `:unsourced-facts` counts them."
-  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri] :or {opts {}}}]
+   it, the report's `:unsourced-facts` counts them.
+
+   With `:guard? true` (ADR 0090) every record is audited as written, and
+   one the audit does not find faithful, or outside the perimeter, is not
+   written: `:quarantine` lists each with its reasons (`guard-record`), and
+   `:records` counts those written."
+  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri guard?] :or {opts {}}}]
   (when-not (contains? (source-formats) from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
     (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
-  (let [{:keys [records ingest deleted]} (to-wemi from opts source)
+  (let [{all :records ingest :ingest deleted :deleted} (to-wemi from opts source)
+        ;; guarded (ADR 0090): a record the audit does not vouch for is
+        ;; quarantined, not written
+        quarantine      (when guard?
+                          (vec (keep #(guard-record from to opts % ingest {:with-proposals? (boolean with-proposals?) :base-iri base-iri})
+                                     all)))
+        held            (into #{} (map :record) quarantine)
+        records         (if guard? (vec (remove #(contains? held (:id %)) all)) all)
         bad             (invalid-records records)
         _               (when fail-on-invalid? (refuse-invalid! bad))
         projection-loss (dx/collect-many records)
@@ -501,20 +636,22 @@
                                     :base-iri base-iri})
         found           (filter #(= identity-check/code (:code %)) export-loss)
         unsourced       (filter #(= unsourced-code (:code %)) export-loss)]
-    {:output  output
-     :records (count records)
+    (cond->
+     {:output  output
+      :records (count records)
      ;; an OAI response's deleted records: a synchroniser
      ;; must remove them, so they are part of the result, not dropped
-     :deleted (vec deleted)
-     :invalid (invalid-report bad)
-     :loss    (cond-> (assoc (lr/conversion-report (concat ingest projection-loss export-loss)
-                                                   {:records (count records)})
-                             :withheld-proposals withheld)
+      :deleted (vec deleted)
+      :invalid (invalid-report bad)
+      :loss    (cond-> (assoc (lr/conversion-report (concat ingest projection-loss export-loss)
+                                                    {:records (count records)})
+                              :withheld-proposals withheld)
                 ;; identity claims the export found in conflict: no owl:sameAs (ADR 0061)
-                (seq found) (assoc :identity-conflicts (vec found))
+                 (seq found) (assoc :identity-conflicts (vec found))
                 ;; facts stated with no provenance: said, not lost
-                (seq unsourced) (assoc :unsourced-facts {:records (count unsourced)
-                                                         :facts   (reduce + (map (comp :count :detail) unsourced))}))}))
+                 (seq unsourced) (assoc :unsourced-facts {:records (count unsourced)
+                                                          :facts   (reduce + (map (comp :count :detail) unsourced))}))}
+      guard? (assoc :quarantine quarantine))))
 
 (defn convert-report
   "Convenience: `convert` plus the human-readable loss report appended, for CLI /
@@ -557,47 +694,62 @@
 
    `:source-sha256` is the digest of the document streamed (`source-digest`):
    each record carries it as batch does, so the provenance names the same
-   document. Without it no record names its document."
-  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256]} emit]
+   document. Without it no record names its document.
+
+   With `:guard? true` (ADR 0090) each record is audited before it is
+   written; one the audit does not vouch for is not written but handed to
+   `(quarantine held)` (`guard-record`'s map, the record's 1-based place
+   as `:at`), and `:quarantined` counts them. `:records` counts the
+   records written."
+  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256 guard? quarantine]} emit]
   (when-not (contains? spokes/plugins from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
     (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
-  (let [to-pivot (to-pivots from)
+  (let [to-pivot (pivot-of from)
         compiled (compiled-mappings from)
         result   (reduce
-                  (fn [{:keys [n acc withheld invalid errors] [ur uf] :unsourced} raw]
+                  (fn [{:keys [n acc withheld invalid errors] [ur uf] :unsourced held-n :held} raw]
                     ;; validity is read after normalisation, as in batch; an
                     ;; invalid record stops the stream before it is written
                     ;; when asked to; else it is counted
-                    (let [norm (:record (runtime/run-phase (with-digest raw source-sha256) compiled :normalize))
+                    (let [norm (:record (runtime/run-phase (with-digest (in-nfc raw) source-sha256) compiled :normalize))
                           bad  (invalid-records [norm])
                           _    (when fail-on-invalid? (refuse-invalid! bad (inc n)))
-                          wemi (to-pivot norm)
+                          wemi (withhold-corrupt (to-pivot norm))
                           _    (refuse-unchecked-identity! wemi (inc n))
+                          ;; guarded (ADR 0090): a record the audit does not
+                          ;; vouch for is handed to `quarantine`, not written
+                          held (when guard? (guard-record from to {} wemi [] {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
+                          _    (when (and held quarantine) (quarantine (assoc held :at (inc n))))
                           {doc :output loss :loss w :withheld}
-                          (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
-                                                          :require-provenance? require-provenance?
-                                                          :base-iri base-iri})
-                               (catch clojure.lang.ExceptionInfo e
-                                 (if (:unsourced (ex-data e))
-                                   (throw (ex-info (str "record " (inc n) ": " (ex-message e) "; the streamed conversion is refused there")
-                                                   (assoc (ex-data e) :at (inc n))))
-                                   (throw e))))
+                          (if held
+                            {:output "" :loss [] :withheld 0}
+                            (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
+                                                            :require-provenance? require-provenance?
+                                                            :base-iri base-iri})
+                                 (catch clojure.lang.ExceptionInfo e
+                                   (if (:unsourced (ex-data e))
+                                     (throw (ex-info (str "record " (inc n) ": " (ex-message e) "; the streamed conversion is refused there")
+                                                     (assoc (ex-data e) :at (inc n))))
+                                     (throw e)))))
                           found (filter #(= unsourced-code (:code %)) loss)]
                       (when-not (str/blank? doc) (emit doc))
                       {:n        (inc n)
+                       :held     (cond-> held-n held inc)
                        :unsourced [(+ ur (count found)) (+ uf (reduce + (map (comp :count :detail) found)))]
                        :invalid  (+ invalid (count bad))
                        :errors   (into errors (take (max 0 (- 20 (count errors))))
                                        (:errors (invalid-report bad)))
                        :withheld (+ withheld w)
-                       :acc      (lr/accumulate acc (concat (dx/collect wemi) loss))}))
-                  {:n 0 :acc lr/empty-acc :withheld 0 :invalid 0 :errors [] :unsourced [0 0]}
+                       :acc      (if held acc (lr/accumulate acc (concat (dx/collect wemi) loss)))}))
+                  {:n 0 :held 0 :acc lr/empty-acc :withheld 0 :invalid 0 :errors [] :unsourced [0 0]}
                   records)
-        [ur uf]  (:unsourced result)]
-    {:records (:n result)
-     :invalid {:records (:invalid result) :errors (:errors result)}
-     :loss    (cond-> (assoc (lr/finalize (:acc result) {:records (:n result)})
-                             :withheld-proposals (:withheld result))
-                (pos? ur) (assoc :unsourced-facts {:records ur :facts uf}))}))
+        [ur uf]  (:unsourced result)
+        written  (- (:n result) (:held result))]
+    (cond-> {:records written
+             :invalid {:records (:invalid result) :errors (:errors result)}
+             :loss    (cond-> (assoc (lr/finalize (:acc result) {:records written})
+                                     :withheld-proposals (:withheld result))
+                        (pos? ur) (assoc :unsourced-facts {:records ur :facts uf}))}
+      guard? (assoc :quarantined (:held result)))))

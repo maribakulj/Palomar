@@ -22,28 +22,40 @@
 
    | MODS (direct child path)        | canonical            |
    |---------------------------------|----------------------|
-   | `titleInfo/title` (+ nonSort)   | `:canon/title`       |
+   | `titleInfo/title` (+ nonSort), untyped | `:canon/title` |
    | `titleInfo[@type=uniform]/title`| `:canon/uniform-title` |
-   | `name` (joined nameParts)       | `:canon/agent` (no role: `role/roleTerm` not read yet) |
+   | `name` (joined nameParts)       | `:canon/agent`, `:canon/role :creator` when its `roleTerm` is creator (or `cre`); else no role, its role terms and `usage` reported (ADR 0082) |
    | `originInfo/publisher`          | `:canon/agent`, `:canon/role :publisher` |
    | `originInfo/dateIssued`         | `:canon/date`        |
    | `identifier`                    | `:canon/identifier`  |
    | `abstract`, `tableOfContents`, `note` | `:canon/note` (`:canon/note-kind` `:abstract`, `:contents`; a `note[@type=performers]` `:credits`) |
    | `location/url`                  | `:canon/digital-object` |
    | `accessCondition` (use and reproduction, or untyped): its text, its `xlink:href` | `:canon/rights` (`displayLabel=\"digital reproduction\"`: `:canon/rights-scope :digital-surrogate`) |
+   | `subject`, `genre`              | `:canon/subject`, by the subject step (`palomar.plugins.subjects`, ADR 0075) |
 
-   `titleInfo/subTitle` is captured as native `:mods/subtitle` but not mapped (it
-   surfaces as loss downstream). Every rule trims.
+   A `subject` is read as its heading (native `:mods/subject`) and a fragment
+   that keeps its parts in order (`subject-parts`): the first names what it is
+   (`topic`, `name`, `titleInfo`, `geographic`, `temporal`, `genre`), the
+   following are its subdivisions; its `@authority` and `@valueURI`, else
+   those of its first part. A top-level `genre` is a subject of relation
+   `:form` (native `:mods/genre`). Any other child of a `subject`
+   (`hierarchicalGeographic`, `cartographics`, `geographicCode`,
+   `occupation`) is reported as import loss.
+
+   `titleInfo/subTitle` is captured as native `:mods/subtitle`, and the title
+   of a `titleInfo` of another type (`alternative`, `abbreviated`,
+   `translated`) as native `:mods/variant-title`; neither is mapped (they
+   surface as loss downstream). Every rule trims.
 
    ## Loss (no silent drop)
 
-   Unmodelled top-level MODS elements (subject, genre, typeOfResource,
+   Unmodelled top-level MODS elements (typeOfResource,
    classification, language, physicalDescription, relatedItem, …) are reported as
    import-edge `:loss/dropped` (ADR 0015) — report-at-ingest, like Dublin Core.
    An `accessCondition` of another type (a restriction on access) is no rights
    statement and is reported too.
    Within handled containers only the core leaves are lifted; finer sub-element
-   loss (originInfo/place, name/role) is a documented V1 limitation.
+   loss (originInfo/place) is a documented V1 limitation.
 
    ## Scope (V1)
 
@@ -80,6 +92,21 @@
        (remove str/blank?)
        (str/join " ")))
 
+(defn- role-terms
+  "The `role/roleTerm`s of a `name` element, as `{:type :authority :text}`,
+   text trimmed."
+  [name-elem]
+  (for [r (children-named name-elem "role")
+        t (children-named r "roleTerm")
+        :let [v (some-> (text-of t) str/trim)] :when (seq v)]
+    {:type (get-in t [:attrs :type]) :authority (get-in t [:attrs :authority]) :text v}))
+
+(defn- creator-term?
+  "True for the role term creator: the text `creator`, or the MARC relator
+   code `cre` (the Library of Congress MODS → DC stylesheet's test)."
+  [{:keys [type text]}]
+  (if (= "code" type) (= "cre" text) (= "creator" (str/lower-case text))))
+
 (defn- title-string
   "A `titleInfo`'s title with its `nonSort` prefix (\"The\") restored."
   [title-info title-elem]
@@ -93,6 +120,14 @@
   [title-info]
   (= "uniform" (get-in title-info [:attrs :type])))
 
+(defn- variant-title-info?
+  "True for a `titleInfo` of another `@type` — `alternative`, `abbreviated`,
+   `translated` (MARC 246, 210, 242): a title the resource is also known by,
+   not its title proper."
+  [title-info]
+  (let [t (get-in title-info [:attrs :type])]
+    (and (some? t) (not= "uniform" t))))
+
 ;; ---------------------------------------------------------------------------
 ;; Extraction to native :mods/* assertions
 ;; ---------------------------------------------------------------------------
@@ -101,7 +136,7 @@
   "Top-level MODS elements this V1 parser reads; every other top-level element is
    reported as import loss rather than silently dropped."
   #{"titleInfo" "name" "originInfo" "identifier" "abstract" "tableOfContents" "note" "location"
-    "recordInfo" "accessCondition"})
+    "recordInfo" "accessCondition" "subject" "genre"})
 
 (defn- href-of
   "The `xlink:href` of element `e`, if any."
@@ -145,11 +180,59 @@
   [e nm]
   (map-indexed vector (children-named e nm)))
 
+(def subject-part-elements
+  "The children of a `subject` read as its parts, in document order."
+  #{"topic" "name" "titleInfo" "geographic" "temporal" "genre"})
+
+(defn- subject-part
+  "`[element text name-type authority uri]` for a part of a `subject`, or nil
+   when it holds no text."
+  [e]
+  (let [el (local-name e)
+        t  (case el
+             "name"      (some-> (name-string e) not-empty)
+             "titleInfo" (some-> (child-named e "title") text-of str/trim not-empty)
+             (some-> (text-of e) str/trim not-empty))]
+    (when t
+      [el t (get-in e [:attrs :type]) (get-in e [:attrs :authority]) (get-in e [:attrs :valueURI])])))
+
+(defn- subject-parts
+  "The parts of a `subject` element (`subject-part`), in document order."
+  [subj]
+  (keep #(when (contains? subject-part-elements (local-name %)) (subject-part %)) (child-elems subj)))
+
+(defn- subject-locator
+  "The locator of the fragment a `subject` (or a top-level `genre`) element at
+   position `i` is read into: its parts, its authority, its URI and its
+   language."
+  [tag i e parts]
+  {:tag tag :occurrence i
+   :lang      (get-in e [:attrs :lang])
+   :authority (or (get-in e [:attrs :authority]) (nth (first parts) 3 nil))
+   :uri       (or (get-in e [:attrs :valueURI]) (nth (first parts) 4 nil))
+   :parts     (mapv #(subvec % 0 3) parts)})
+
+(defn- subject-fragments
+  "One fragment per `subject` with a part and per top-level `genre` with a
+   text, `[fragment heading xpath native-pred]`."
+  [rid mods]
+  (concat
+   (for [[i subj] (indexed-children mods "subject")
+         :let [parts (subject-parts subj)] :when (seq parts)]
+     [(model/fragment {:id (model/mint-fragment-id rid [:mods/subject i]) :source [:mods "subject" i]
+                       :locator (subject-locator "subject" i subj parts)})
+      (str/join " -- " (map second parts)) (step "subject" i) "subject"])
+   (for [[i g] (indexed-children mods "genre")
+         :let [t (some-> (text-of g) str/trim not-empty)] :when t]
+     [(model/fragment {:id (model/mint-fragment-id rid [:mods/genre i]) :source [:mods "genre" i]
+                       :locator (subject-locator "genre" i g [["genre" t nil nil nil]])})
+      t (step "genre" i) "genre"])))
+
 (defn- record-assertions [rid mods]
   (concat
-   ;; the transcribed title proper — every titleInfo EXCEPT the uniform one
+   ;; the transcribed title proper — the untyped titleInfo
    (for [[i ti] (indexed-children mods "titleInfo")
-         :when (not (uniform-title-info? ti))
+         :when (nil? (get-in ti [:attrs :type]))
          [j t]  (indexed-children ti "title")
          :let [v (title-string ti t)] :when v]
      (assertion rid "title" v (str (step "titleInfo" i) "/" (step "title" j))))
@@ -159,13 +242,21 @@
          [j t]  (indexed-children ti "title")
          :let [v (title-string ti t)] :when v]
      (assertion rid "uniform-title" v (str (step "titleInfo" i) "/" (step "title" j))))
+   ;; a title it is also known by: kept natively, the floor has no home for it
+   (for [[i ti] (indexed-children mods "titleInfo")
+         :when (variant-title-info? ti)
+         [j t]  (indexed-children ti "title")
+         :let [v (title-string ti t)] :when v]
+     (assertion rid "variant-title" v (str (step "titleInfo" i) "/" (step "title" j))))
    (for [[i ti] (indexed-children mods "titleInfo")
          [j st] (indexed-children ti "subTitle")
          :let [v (text-of st)] :when v]
      (assertion rid "subtitle" v (str (step "titleInfo" i) "/" (step "subTitle" j))))
+   ;; a name whose role term says creator is the creator; any other is
+   ;; read with no role, its role reported (`name-losses`)
    (for [[i n] (indexed-children mods "name")
          :let [nm (name-string n)] :when (seq nm)]
-     (assertion rid "name" nm (step "name" i)))
+     (assertion rid (if (some creator-term? (role-terms n)) "creator-name" "name") nm (step "name" i)))
    (for [[i oi] (indexed-children mods "originInfo")
          [j p]  (indexed-children oi "publisher")
          :let [v (text-of p)] :when v]
@@ -200,10 +291,32 @@
          :when v]
      (assertion rid pred v xp))))
 
+(defn- name-losses
+  "One import-edge `:loss/dropped` per role term of a `name` that is not read
+   (any but creator, ADR 0082) and per `usage` it states, each naming the
+   name and what was not read: the name is written, with no role."
+  [rid mods]
+  (for [n (children-named mods "name")
+        :let [nm (name-string n)] :when (seq nm)
+        lost (concat (for [t (role-terms n) :when (not (creator-term? t))]
+                       [:mods/name-role {:name nm :role (:text t)} (str "role " (pr-str (:text t)))])
+                     (when-let [u (get-in n [:attrs :usage])]
+                       [[:mods/name-usage {:name nm :usage u} (str "usage " (pr-str u))]]))
+        :let [[field value what] lost]]
+    (dx/loss {:category     :dropped
+              :subject      rid
+              :edge         :import
+              :source-field field
+              :aspect       :qualifier
+              :value        value
+              :message      (str "the " what " of name " (pr-str nm) " is not read: the name is read with no role")})))
+
 (defn- ingest-losses
-  "One import-edge `:loss/dropped` per distinct unmodelled top-level MODS element."
+  "One import-edge `:loss/dropped` per distinct unmodelled top-level MODS
+   element, and per name role not read (`name-losses`)."
   [rid mods]
   (concat
+   (name-losses rid mods)
    (for [nm (distinct (map local-name (child-elems mods)))
          :when (not (contains? handled-elements nm))]
      (dx/loss {:category     :dropped
@@ -218,6 +331,14 @@
                :edge         :import
                :source-field :mods/accessCondition
                :message      (str "accessCondition of type " (pr-str t) " is no rights statement; not carried")}))
+   (for [nm (distinct (for [subj (children-named mods "subject") c (child-elems subj)
+                            :let [nm (local-name c)] :when (not (contains? subject-part-elements nm))]
+                        nm))]
+     (dx/loss {:category     :dropped
+               :subject      rid
+               :edge         :import
+               :source-field (keyword "mods" (str "subject-" nm))
+               :message      (str "subject/" nm " is not read as a subject part (ADR 0075); not carried")}))
    (when (some #(and (use-and-reproduction? %) (str/blank? (text-of %)) (str/blank? (href-of %)))
                (children-named mods "accessCondition"))
      [(dx/loss {:category     :dropped
@@ -261,11 +382,19 @@
   (filter #(= "mods" (local-name %)) (elements (rx/parse-str xml-string))))
 
 (defn- record-of [opts mods]
-  (let [rid (record-id-of opts mods)]
+  (let [rid   (record-id-of opts mods)
+        subjs (subject-fragments rid mods)]
     (model/record {:id         rid
                    :kind       (or (:kind opts) :mods/record)
                    :source     (record-identifier mods)
-                   :assertions (vec (record-assertions rid mods))})))
+                   :fragments  (mapv first subjs)
+                   :assertions (vec (concat (record-assertions rid mods)
+                                            (for [[f heading xpath pred] subjs]
+                                              (model/assertion
+                                               {:subject rid :predicate (keyword "mods" pred) :value heading
+                                                :provenance (model/provenance
+                                                             {:pass :ingest
+                                                              :evidence [{:selector {:type :xpath :value xpath} :fragment (:id f)}]})}))))})))
 
 (defn ingest
   "Parse a MODS `xml-string` (a bare `<mods>` or a `<modsCollection>`) into Records
@@ -289,6 +418,9 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/mods-name :mapping/from :mods/name :mapping/to :canon/agent
     :mapping/transform [:trim]}
+   {:mapping/id :map/mods-creator-name :mapping/from :mods/creator-name :mapping/to :canon/agent
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/mods-publisher :mapping/from :mods/publisher :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/qualifier {:value :publisher :as :canon/role}}

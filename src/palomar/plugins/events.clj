@@ -51,7 +51,7 @@
   "The event kinds that make an F30 Manifestation Creation."
   #{:publication :production})
 
-(defn- clean
+(defn clean
   "A transcribed value without its ISBD punctuation and brackets: `[Forbach ]`
    and `Washington, D.C. :` name the places Forbach and Washington, D.C."
   [s]

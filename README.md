@@ -326,6 +326,60 @@ is done, with the full suite green (1 446 tests):
 - **Scale.** One authority claimed for thousands of agents is checked in
   O(k log k) (2 000 agents: 5.6 s before, 0.18 s after).
 
+A **third review** (2026-12-17, [`docs/cleanup/audit-2026-12-17-analysis.md`](./docs/cleanup/audit-2026-12-17-analysis.md))
+asked whether the fidelity audit could be trusted, and its remediation
+([`docs/cleanup/remediation-2026-12-17.md`](./docs/cleanup/remediation-2026-12-17.md))
+answers by measurement on real data. A campaign over eleven open corpora (BnF,
+Library of Congress, DNB, HAL, three museums, IIIF; 14 624 records, thirteen
+targets each) checks every conversion with the audit, with an oracle that
+reads the raw source without Palomar's code, and with mutations of honest
+outputs ([`docs/eval/campaign-2026-12.md`](./docs/eval/campaign-2026-12.md)):
+
+- **The audit sees roles** and judges the output that is published; it
+  reports how much it kept and why the rest was lost, `:inexpressible` or
+  `:unimplemented` (ADR 0068). Mutations caught: 58.5% before, 95.3% after.
+  Records flagged: 4 878 before, nearly all the audit's own false
+  positives; 132 after, listed in the report.
+- **The published RDF names the author** (ADRs 0069 and 0070). A record's
+  Expression is stated and its creators carry out its creation, so the
+  creator is in role in the N-Triples of 98% of Library of Congress, 85% of
+  BnF INTERMARC and 99% of BnF UNIMARC records, against 0% before. A
+  translated text's author stays on a proposed Work (68% at the DNB), and
+  the creation is written for the MARC family only (0% from Dublin Core).
+- **Not addressed**: subjects (no `:canon/subject`; lost, declared, to every
+  target), IIIF Presentation 2, and the audit's remaining blind spots listed
+  in the campaign report.
+
+A **fourth review** (2026-12-20, plan
+[`docs/cleanup/remediation-2026-12-20.md`](./docs/cleanup/remediation-2026-12-20.md))
+reproduced defects in the core and in the campaign's own instruments; each
+was fixed test first, and the campaign was run again with corrected
+instruments (report, section 9; aggregates and commands in
+[`docs/eval/campaign-2026-12/`](./docs/eval/campaign-2026-12/README.md)):
+
+- **Core.** Two MARC21 records with one 001 and two 003 get two ids; a
+  source with no record is no longer "faithful"; an RDF literal's language
+  and datatype are part of its identity; `carry-records` reports a decision
+  about a record the re-import lacks; a batch digests its source once (an
+  import of 2 079 MARC21 records, 19.5 s before, 1.3 s after);
+  `--require-provenance` refuses an unsourced fact in the facts graph of
+  N-Quads and TriG as in N-Triples, not in their proposals and history.
+- **Responsibility.** The relator a MARC-family source attests is kept on
+  the floor (`:canon/relator`), apart from its interpretation (ADR 0071): an
+  editor or a translator in a main entry no longer creates the Work, a
+  translator in a 700 creates the Expression, and the audit flags a creation
+  the relators do not justify. A composer or an artist is an author; a BnF
+  code Palomar does not read makes a presumed author, whose creation is
+  proposed (ADR 0072). `ids-map --by-record` migrates an Expression id ADR
+  0070 split.
+- **Measures.** The audit judges the published output, retention counts
+  import losses, the oracle aligns each record with its own output.
+  Records flagged, paired: 4 878 before, 18 after; mutations caught, paired:
+  58.5% before, 94.7% after.
+- **To decide**: a checked table of the BnF function codes (the BnF's prints
+  and scores have no published creator without it), and a canonical model of
+  subjects ([`docs/proposals/subject-indexing-model.md`](./docs/proposals/subject-indexing-model.md)).
+
 **What a V1 still waits for** is evidence, not code: the pre-registered
 open-world run of person reconciliation on a large authority extract
 ([`docs/eval/person-reconciliation-open-world.md`](./docs/eval/person-reconciliation-open-world.md)),
@@ -396,6 +450,10 @@ clojure -M:run convert record.xml --from intermarc --to ntriples --require-prove
 # decisions with it.
 clojure -M:run ids-map old.edn new.edn
 clojure -M:run ids-map old.edn new.edn --migrate > migrated.edn
+# A re-import that splits one old id into several (an Expression once shared by
+# records, ADR 0071): map each record's ids, old onto new; exit 1 if an old
+# record has no re-imported one.
+clojure -M:run ids-map old.edn new.edn --by-record > by-record.tsv
 
 # Carry a curator's decisions onto a re-import (ADR 0067); exit 1 if one is not applied.
 clojure -M:run carry-decisions curated.edn reimported.edn > carried.edn

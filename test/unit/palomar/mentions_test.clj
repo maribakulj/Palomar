@@ -221,7 +221,8 @@
     (is (= [["Alan Kelsey" "creator" [:t/dc1 "dc:creator" 0]] ["Alan Kelsey, Ltd." "publisher" [:t/dc1 "dc:publisher" 0]]
             ["The Dublin Core Task Force" "contributor" [:t/dc1 "dc:contributor" 0]]]
            (map (juxt :name :role :id) (mentions/mentions d))))
-    (is (= [["Alterman, Eric" nil [(:id m) "mods:name" 0]]] (map (juxt :name :role :id) (mentions/mentions m))))))
+    (is (= [["Alterman, Eric" "creator" [(:id m) "mods:name" 0]]] (map (juxt :name :role :id) (mentions/mentions m)))
+        "a creator's name is numbered among the names (ADR 0082)")))
 
 ;; ---------------------------------------------------------------------------
 ;; Stable ids

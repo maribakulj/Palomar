@@ -23,6 +23,7 @@
    | `dc:relation` / `source`           | `:canon/relation` |
    | `dc:description`  (xml:lang)       | `:canon/note`    |
    | `dc:rights`       (xml:lang)       | `:canon/rights`  |
+   | `dc:subject`      (xml:lang)       | `:canon/subject` |
 
    Every rule carries `:trim` — XML preserves indentation whitespace verbatim at
    ingest (`palomar.plugins.shape` §XML convention), and `:normalize` is the home
@@ -30,9 +31,13 @@
 
    ## No silent loss (the audit's lesson)
 
+   A `dc:subject` (or `dcterms:subject`) is read onto a fragment of its own,
+   with its `xml:lang`, and the subject step lifts it to `:canon/subject`, a
+   topic the resource is about (`palomar.plugins.subjects`, ADR 0077).
+
    The shape walker is mapping-driven: it emits assertions only for predicates the
-   mapping names, so the five DCMES elements with **no canonical home** —
-   `subject`, `type`, `format`, `language`, `coverage` — would otherwise
+   mapping names, so the four DCMES elements with **no canonical home** —
+   `type`, `format`, `language`, `coverage` — would otherwise
    vanish without trace. The V1 canonical set does not model them, and ADR 0003's
    growth discipline forbids inventing predicates by anticipation; so instead of
    silently dropping them, the importer reports each present-but-unmodelled DC
@@ -146,10 +151,15 @@
 (def ^:private mapped-elements
   (into #{} (map :mapping/from) (concat mapping dcterms-mapping)))
 
+(def ^:private subject-elements
+  "The elements the subject step lifts (ADR 0077), not the mapping."
+  #{:dc/subject :dcterms/subject})
+
 (def unmodelled-elements
   "DCMES elements with no home in the V1 canonical vocabulary (ADR 0003): they
-   are reported as import-edge `:loss/dropped`, never silently skipped."
-  (into #{} (remove mapped-elements) dc-elements))
+   are reported as import-edge `:loss/dropped`, never silently skipped. A
+   `dc:type` is one: a document type is no subject (ADR 0077)."
+  (into #{} (remove (into mapped-elements subject-elements)) dc-elements))
 
 ;; ---------------------------------------------------------------------------
 ;; Importer (ADR 0007)
@@ -169,24 +179,31 @@
                           {:source source}))))
 
 (defn- present-elements
-  "Distinct `:dc/*` child tags actually present in the rewritten record root."
+  "`[tag text]` for each distinct child element of the rewritten record root
+   and its trimmed text (nil when it has none)."
   [root]
-  (->> (:content root) (filter map?) (map :tag) distinct))
+  (->> (:content root) (filter map?)
+       (map (fn [e] [(:tag e) (let [t (str/trim (apply str (filter string? (:content e))))]
+                                (when-not (str/blank? t) t))]))
+       distinct))
 
 (defn- ingest-losses
-  "One import-edge `:loss/dropped` per DC element present in the source but with
-   no canonical home — so unmodelled DC content is documented, not silently
-   dropped by the mapping-driven shape walker (ADR 0015)."
+  "One import-edge `:loss/dropped` per value of a DC element present in the
+   source but with no canonical home, naming it (ADR 0085) — so unmodelled DC
+   content is documented, not silently dropped by the mapping-driven shape
+   walker (ADR 0015)."
   [record-id present]
-  (for [tag present
+  (for [[tag text] present
         :when (or (contains? unmodelled-elements tag)
-                  (and (keyword? tag) (= "dcterms" (namespace tag)) (not (contains? mapped-elements tag))))]
-    (dx/loss {:category     :dropped
-              :subject      record-id
-              :edge         :import
-              :source-field tag
-              :message      (str (name tag)
-                                 " has no canonical home in the V1 vocabulary (ADR 0003)")})))
+                  (and (keyword? tag) (= "dcterms" (namespace tag))
+                       (not (contains? mapped-elements tag)) (not (contains? subject-elements tag))))]
+    (dx/loss (cond-> {:category     :dropped
+                      :subject      record-id
+                      :edge         :import
+                      :source-field tag
+                      :message      (str (name tag)
+                                         " has no canonical home in the V1 vocabulary (ADR 0003)")}
+               text (assoc :value text)))))
 
 (def ^:private rights-elements
   "The elements whose value is a rights statement, given as text or as an
@@ -225,6 +242,32 @@
                (dx/loss {:category :dropped :subject rid :edge :import :source-field t
                          :message (str (name t) " with neither text nor rdf:resource states no rights; not carried")}))}))
 
+(defn- with-subjects
+  "`record` with one fragment per `dc:subject` and `dcterms:subject` of
+   `root` that has a text, its locator `{:tag \"subject\" :ns :occurrence
+   :text :lang}` read by the subject step, and its native value with the
+   XPath of its element."
+  [record root]
+  (let [rid  (:id record)
+        subs (for [t [:dc/subject :dcterms/subject]
+                   [i e] (map-indexed vector (filter #(= t (:tag %)) (filter map? (:content root))))
+                   :let [v (some-> (apply str (filter string? (:content e))) str/trim not-empty)]
+                   :when v]
+               (let [ns  (if (= :dc/subject t) dc-uri dcterms-uri)
+                     fid (model/mint-fragment-id rid [t i])]
+                 [(model/fragment {:id fid :source [:dc (name t) i]
+                                   :locator {:tag "subject" :ns ns :occurrence i :text v
+                                             :lang (get-in e [:attrs :xml/lang])}})
+                  (model/assertion {:subject rid :predicate t :value v
+                                    :provenance (model/provenance
+                                                 {:pass :ingest
+                                                  :evidence [{:selector {:type :xpath
+                                                                         :value (str "*[local-name()='subject' and namespace-uri()='" ns "'][" (inc i) "]")}
+                                                              :fragment fid}]})})]))]
+    (-> record
+        (update :fragments (fnil into []) (map first subs))
+        (update :assertions (fnil into []) (map second subs)))))
+
 (defn importer
   "ADR 0007 importer: `(fn [opts source] -> {:records [...] :diagnostics [...]})`.
    `opts` must carry `:record-id`; `:kind` defaults to `:document`. Parses the DC
@@ -244,7 +287,7 @@
                                           :kind      (or kind :document)
                                           :source    (or source record-id)})
                        root)]
-    {:records     [record]
+    {:records     [(with-subjects record root)]
      :diagnostics (vec (concat (ingest-losses record-id (present-elements root)) losses))}))
 
 (def plugin

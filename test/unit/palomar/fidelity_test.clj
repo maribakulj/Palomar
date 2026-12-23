@@ -45,19 +45,19 @@
         (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))
 
 (deftest an-honest-xml-export-keeps-every-role
-  (testing "B4: DC, MODS and MARC21 outputs are re-imported; each canonical fact the
+  (testing "B4: DC, MODS, MARC21 and IIIF outputs are re-imported; each canonical fact the
             output writes comes back under its own field, and nothing comes back
             that the record never said"
     (doseq [from (keys fixtures)
             to   (sort (fidelity/reimport-targets))
             :when (convert/accepts? to (convert/source-resource-type from))]
       (let [{:keys [roles invented]} (audit from to)]
-        (if (= [:intermarc-ng :marc21] [from to])
-          ;; its MARC21 output has no 001, which the MARC21 reader requires
-          (is (:unchecked roles) (str from " -> " to))
-          (do (is (pos? (:checked roles)) (str from " -> " to ": no role checked"))
-              (is (empty? (:unaccounted roles)) (str from " -> " to ": misplaced " (pr-str (take 3 (:unaccounted roles)))))
-              (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))))
+        (when-not (or (and (= :iiif to) (not= :iiif from))   ; no canvas, no manifest written
+                          ;; no type of record, no MARC 21 record written (ADR 0081)
+                      (and (= :marc21 to) (not (#{:marc21 :unimarc :intermarc} from))))
+          (is (pos? (:checked roles)) (str from " -> " to ": no role checked")))
+        (is (empty? (:unaccounted roles)) (str from " -> " to ": misplaced " (pr-str (take 3 (:unaccounted roles))) " invented " (pr-str (take 3 invented))))
+        (is (empty? invented) (str from " -> " to ": invented " (pr-str (take 3 invented))))))))
 
 (deftest an-honest-linked-art-export-keeps-every-role
   (testing "B5: on every LIDO fixture (YCBA included), each label the Linked Art
@@ -145,15 +145,16 @@
     (let [dc   (slurp (fixtures :dc))
           mods (slurp (fixtures :mods))
           marc (slurp (fixtures :marc21))
-          im   (slurp (fixtures :intermarc))]
+          im   (slurp (fixtures :intermarc))
+          um   (slurp (fixtures :unimarc))]
       (doseq [[label from to src re]
-              [["DC -> MARC21, the 100/700 fields" :dc :marc21 dc #"(?s)<datafield tag=\"[17]00\".*?</datafield>"]
+              [["UNIMARC -> MARC21, the 100/700 fields" :unimarc :marc21 um #"(?s)<datafield tag=\"[17]00\".*?</datafield>"]
                ["DC -> MODS, every name" :dc :mods dc #"(?s)<name\b.*?</name>"]
                ["DC -> DC, dc:relation" :dc :dc dc #"(?s)<dc:relation[^>]*>.*?</dc:relation>"]
                ["MODS -> DC, dc:creator" :mods :dc mods #"(?s)<dc:creator[^>]*>.*?</dc:creator>"]
-               ["MODS -> MARC21, 260/264" :mods :marc21 mods #"(?s)<datafield tag=\"26[04]\".*?</datafield>"]
+               ["INTERMARC -> MARC21, 260/264" :intermarc :marc21 im #"(?s)<datafield tag=\"26[04]\".*?</datafield>"]
                ["MARC21 -> MARC21, 700" :marc21 :marc21 marc #"(?s)<datafield tag=\"700\".*?</datafield>"]
-               ["MARC21 -> MARC21, 010" :marc21 :marc21 marc #"(?s)<datafield tag=\"010\".*?</datafield>"]
+               ["MARC21 -> MARC21, 024" :marc21 :marc21 marc #"(?s)<datafield tag=\"024\".*?</datafield>"]
                ["INTERMARC -> MODS, every name" :intermarc :mods im #"(?s)<name\b.*?</name>"]]]
         (testing label (is (caught? from to src re)))))))
 
@@ -381,3 +382,124 @@
       (is (empty? (:unaccounted (fidelity/audit {:from :lido :to :linked-art :source xml}))) "the printer's role is written")
       (is (seq (audit* "\"1650\"" "\"1700\"")) "two productions' dates swapped")
       (is (seq (audit* "Alpha Painter" "Beta Printer")) "two productions' actors swapped"))))
+
+(deftest the-audit-judges-the-published-output
+  (testing "remediation 2026-12-17, B4: with the export's options, the audit judges
+            the very output convert writes: its minted nodes under the base IRI,
+            its facts without the proposals it withholds"
+    (let [base "https://data.example.org/id/"
+          src  (slurp (fixtures :intermarc))
+          ;; an exporter that loses every triple of a node named under the base
+          ;; IRI: a defect of the published path alone
+          real (var-get #'convert/exporters)
+          drop-based (fn [s] (str/join "\n" (remove #(str/starts-with? % (str "<" base)) (str/split-lines s))))
+          run  (fn [export] (fidelity/verdict (fidelity/audit {:from :intermarc :to :ntriples :source src :export export})))]
+      (is (= :faithful (run {:base-iri base})) "the honest export under a base IRI is faithful")
+      (is (= :faithful (run {:with-proposals? false})) "proposals withheld are not losses")
+      (with-redefs [convert/exporters (update-in real [:ntriples :render] (fn [r] (comp drop-based r)))]
+        (is (= :faithful (run {:with-proposals? true})) "without the base IRI the defect is out of sight")
+        (is (= :flagged (run {:with-proposals? false :base-iri base})) "the published output is judged")))))
+
+(deftest the-audit-measures-retention-and-the-causes-of-loss
+  (testing "remediation 2026-12-17, B5 (ADR 0068): the audit says how much was
+            written, why the rest was declared lost, and does not read
+            `faithful` alone when a title, an agent or a date is lost"
+    (let [a (audit :marc21 :turtle)
+          {:keys [inexpressible unimplemented unclassified]} (:declared a)]
+      (is (== (:retention a) (double (/ (:present a) (+ (:checked a) (:ingest-lost a))))))
+      (is (= (:reported a) (+ inexpressible unimplemented unclassified)) "every declared loss has a cause")
+      (is (pos? unimplemented) "the LRMoo view does not write the agents it could write")
+      (is (some #(= :canon/agent (:predicate %)) (:core-lost a)) "a contributor (700) is declared lost")
+      (is (= :faithful (fidelity/verdict a)) "the verdict keeps its meaning")
+      (let [text (fidelity/format-audit a)]
+        (is (str/includes? text "retention"))
+        (is (str/includes? text "unimplemented"))
+        (is (not (str/includes? text "Verdict: faithful — every value")) "not faithful alone")
+        (is (str/includes? text "agent"))))
+    (testing "a value dropped at ingest lowers the retention"
+      (let [a (audit :dc :dc)]
+        (is (pos? (:ingest-lost a)))
+        (is (< (:retention a) 1))))
+    (testing "a conversion that loses no core value reads faithful"
+      (let [a (audit :marc21 :marc21)]
+        (is (empty? (:core-lost a)) (pr-str (take 3 (:core-lost a))))))))
+
+(deftest a-value-written-for-another-field-is-not-misplaced
+  (testing "D1: a real HAL record (OAI-PMH oai_dc, Etalab Licence Ouverte) gives
+            the same URL as an identifier and as a relation (dc:source); MARC21
+            and MODS write it as the identifier and drop the relation, declared.
+            The value in the output is the identifier's, not a misplaced
+            relation's: the relation is reported, not unaccounted"
+    (let [src "test/fixtures/documentary/dublin-core/hal-oai-dc-one-record.xml"]
+      (doseq [to [:marc21 :mods]]
+        (let [a (fidelity/audit {:from :oai :to to :source (slurp src) :opts {:metadata-prefix "oai_dc"}
+                                 :export {:with-proposals? false}})]
+          (is (empty? (get-in a [:roles :unaccounted])) (str to " " (pr-str (get-in a [:roles :unaccounted]))))
+          (is (= :faithful (fidelity/verdict a)) (str to))))))
+  (testing "D7: a DNB record whose uniform title (240) is its title proper
+            (245); Dublin Core writes the title and declares the uniform title
+            lost. The dc:title is the title's, not a misplaced uniform title"
+    (let [marc (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000nam a2200000 c 4500</leader>"
+                    "<controlfield tag=\"001\">1421366363</controlfield>"
+                    "<datafield tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Foster, M. H.</subfield></datafield>"
+                    "<datafield tag=\"240\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Band of Others</subfield></datafield>"
+                    "<datafield tag=\"245\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Band of Others</subfield></datafield>"
+                    "</record>")
+          a    (fidelity/audit {:from :marc21 :to :dc :source marc :export {:with-proposals? false}})]
+      (is (empty? (get-in a [:roles :unaccounted])) (pr-str (get-in a [:roles :unaccounted])))
+      (is (= :faithful (fidelity/verdict a))))))
+
+(deftest a-value-written-without-its-isbd-punctuation-is-present
+  (testing "D2: a real Library of Congress record (SRU, public domain) names two
+            publishers with the ISBD punctuation that ends them
+            (\"Heinemann Educational Books ;\"); Linked Art names each group
+            without it. The name is written, not lost"
+    (let [a (fidelity/audit {:from :marc21 :to :linked-art
+                             :source (slurp "test/fixtures/documentary/marc21/marcxml/loc_isbd_publishers.xml")
+                             :export {:with-proposals? false}})]
+      (is (empty? (:unaccounted a)) (pr-str (:unaccounted a)))
+      (is (= :faithful (fidelity/verdict a))))))
+
+(deftest an-rdf-view-writes-the-title-and-the-date-it-declares-nothing-of
+  (testing "D3: the LRMoo view writes the title on the Manifestation's
+            appellation and the date on its publication's time-span; the
+            audit counts them present, and the verdict names no title or
+            date lost"
+    (doseq [to [:turtle :crm]]
+      (let [a (fidelity/audit {:from :intermarc :to to :source (slurp (fixtures :intermarc))
+                               :export {:with-proposals? false}})
+            lost (set (map :predicate (:core-lost a)))]
+        (is (not (contains? lost :canon/title)) (str to))
+        (is (not (contains? lost :canon/date)) (str to))))))
+
+(deftest a-loss-of-role-does-not-account-for-a-dropped-name
+  (testing "D4: MARC21 writes a real HAL record's co-creators as 700 added
+            entries and declares their creator role lost (a qualifier loss).
+            That loss says the name is written: an exporter that drops one
+            700 is flagged, the name unaccounted, not excused by it"
+    ;; a MARC 21 source: Dublin Core states no type of record, and no MARC 21
+    ;; record is written from it (ADR 0081)
+    (let [src  (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+                    "<leader>00000nam a2200000 i 4500</leader><controlfield tag=\"001\">hal1</controlfield>"
+                    "<datafield tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Kuhn, Anne</subfield><subfield code=\"4\">aut</subfield></datafield>"
+                    "<datafield tag=\"245\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Un article</subfield></datafield>"
+                    "<datafield tag=\"700\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Tilmant, Pascal</subfield><subfield code=\"4\">aut</subfield></datafield>"
+                    "</record></collection>")
+          run  #(fidelity/audit {:from :marc21 :to :marc21 :source src :export {:with-proposals? false}})
+          real (var-get #'convert/exporters)
+          drop-700 #(str/replace-first % #"<datafield tag=\"700\"[^\n]*?</datafield>" "")]
+      (is (= :faithful (fidelity/verdict (run))))
+      (with-redefs [convert/exporters (update-in real [:marc21 :render] (fn [r] (comp drop-700 r)))]
+        (let [a (run)]
+          (is (= :flagged (fidelity/verdict a)))
+          (is (some #(= "Tilmant, Pascal" (:value %)) (:unaccounted a)) (pr-str (:unaccounted a))))))))
+
+(deftest an-audit-of-no-record-is-not-faithful
+  ;; nothing checked is not "nothing lost" (review of 2026-12-20)
+  (let [a (fidelity/audit {:from :marc21 :to :dc :source "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"/>"})]
+    (is (zero? (:records a)))
+    (is (nil? (:retention a)))
+    (is (= :unchecked (fidelity/verdict a)))
+    (is (not (str/includes? (fidelity/format-audit a) "faithful"))))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not a MARC21 document"
+                        (fidelity/audit {:from :marc21 :to :dc :source "<not-a-marc-record/>"}))))

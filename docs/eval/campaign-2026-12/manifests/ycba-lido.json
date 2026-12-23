@@ -1,0 +1,28 @@
+{
+ "source": "ycba-lido",
+ "format": "oai-lido",
+ "licence": "YCBA Open Data terms (attribution required)",
+ "note": "Yale Center for British Art OAI-PMH, lido. Data Source: Yale Center for British Art",
+ "harvested": "2026-12-17T20:04:25.542671+00:00",
+ "records": 300,
+ "pages": [
+  {
+   "file": "page-0001.xml",
+   "url": "https://harvester-bl.britishart.yale.edu/oaicatmuseum/OAIHandler?verb=ListRecords&metadataPrefix=lido",
+   "records": 100,
+   "sha256": "b76b416d658c0c8f5a93723342b559a5c6ceb2c9a3ee40b785b5b6f1dba98566"
+  },
+  {
+   "file": "page-0002.xml",
+   "url": "https://harvester-bl.britishart.yale.edu/oaicatmuseum/OAIHandler?verb=ListRecords&resumptionToken=0001-01-01%3A9999-12-31%3A.%3A100%3Alido",
+   "records": 100,
+   "sha256": "a848a660515a15f2d208e6bcd49a91756eadd84be4a6fb1fd55c2b3614c7e4f0"
+  },
+  {
+   "file": "page-0003.xml",
+   "url": "https://harvester-bl.britishart.yale.edu/oaicatmuseum/OAIHandler?verb=ListRecords&resumptionToken=0001-01-01%3A9999-12-31%3A.%3A200%3Alido",
+   "records": 100,
+   "sha256": "8dad45afb59694addcab72b6d4475973444b041b3a4dcb547e595cf9bf7f03f8"
+  }
+ ]
+}

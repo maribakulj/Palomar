@@ -5,7 +5,8 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as cv]
-            [palomar.curate :as curate]))
+            [palomar.curate :as curate]
+            [palomar.model :as model]))
 
 (def ^:private fixtures
   {:intermarc    "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-flaubert-madame-bovary-start1-max30.xml"
@@ -59,14 +60,17 @@
 
 (deftest loss-report-merges-all-three-edges
   (testing "DC -> Linked Art: ingest (DC unmodelled) + projection + export loss in one report"
-    (let [{:keys [loss]} (cv/convert {:from :dc :to :linked-art :source (src :dc)
-                                      :opts {:record-id :dc/x}})
+    (let [{:keys [loss output]} (cv/convert {:from :dc :to :linked-art :source (src :dc)
+                                             :opts {:record-id :dc/x}})
           fields (set (:source-fields loss))]
       (is (pos? (get-in loss [:by-edge :import :total])))
       (is (pos? (get-in loss [:by-edge :projection :total])))
       (is (pos? (get-in loss [:by-edge :export :total])))
-      (is (contains? fields :dc/subject))      ; DC report-at-ingest
-      (is (contains? fields :canon/date)))))   ; not on the Linked Art profile
+      (is (contains? fields :dc/language))     ; DC report-at-ingest
+      (is (contains? fields :canon/date))      ; not on the Linked Art profile
+      ;; the subject is written (`about`), so its DC element is no loss (ADR 0094)
+      (is (str/includes? output "Dublin Core Meta Tags"))
+      (is (not (contains? (get-in loss [:by-edge :export :by-source-field]) :dc/subject))))))
 
 (deftest convert-report-adds-rendered-text
   (let [r (cv/convert-report {:from :dc :to :turtle :source (src :dc) :opts {:record-id :dc/x}})]
@@ -85,11 +89,11 @@
 (defn- dc-wemi [] (:records (cv/to-wemi :dc {:record-id :dc/x} (src :dc))))
 
 (deftest a-rejected-claim-is-never-exported
-  (testing "after rejecting the inferred WEMI links, no target emits them"
+  (testing "after rejecting the inferred WEMI links (the Work's: the record's own Expression is stated, ADR 0070), no target emits them"
     (let [rejected (:records (curate/curate (dc-wemi) curate/reject-all))
           accepted (:records (curate/curate (dc-wemi) curate/accept-all))]
-      (is (not (str/includes? (:output (cv/export-records :ntriples rejected)) "R4_embodies")))
-      (is (str/includes? (:output (cv/export-records :ntriples accepted)) "R4_embodies"))
+      (is (not (str/includes? (:output (cv/export-records :ntriples rejected)) "R3_is_realised_in")))
+      (is (str/includes? (:output (cv/export-records :ntriples accepted)) "R3_is_realised_in"))
       (testing "the entities themselves (not claims) are still typed"
         (is (str/includes? (:output (cv/export-records :ntriples rejected)) "lrmoo/F3_Manifestation"))))))
 
@@ -100,36 +104,37 @@
       (is (cv/keeps-history? :prov))
       (is (not (cv/keeps-history? :ntriples)))
       (is (str/includes? prov "\"rejected\""))
-      (is (str/includes? prov "R4_embodies"))
-      (is (not (str/includes? (:output (cv/export-records :ntriples rejected)) "R4_embodies"))))))
+      (is (str/includes? prov "R3_is_realised_in"))
+      (is (not (str/includes? (:output (cv/export-records :ntriples rejected)) "R3_is_realised_in"))))))
 
 (deftest a-fact-export-states-no-uncurated-inference
   (testing "by default the :proposed WEMI chain is withheld from a fact export until accepted (post-audit test 11, ADR 0042)"
     (let [uncurated (dc-wemi)
           accepted  (:records (curate/curate (dc-wemi) curate/accept-all))
           plain     (cv/export-records :ntriples uncurated)]
-      (is (not (str/includes? (:output plain) "R4_embodies")))
+      (is (not (str/includes? (:output plain) "R3_is_realised_in")))
       (is (pos? (:withheld plain)) "and says how many claims it withheld")
-      (is (str/includes? (:output (cv/export-records :ntriples accepted)) "R4_embodies"))
+      (is (str/includes? (:output (cv/export-records :ntriples accepted)) "R3_is_realised_in"))
       (is (zero? (:withheld (cv/export-records :ntriples accepted))))))
   (testing ":with-proposals? states them too; a dataset keeps them in their graph"
-    (is (str/includes? (:output (cv/export-records :ntriples (dc-wemi) {:with-proposals? true})) "R4_embodies"))
-    (is (str/includes? (:output (cv/export-records :trig (dc-wemi))) "R4_embodies")))
+    (is (str/includes? (:output (cv/export-records :ntriples (dc-wemi) {:with-proposals? true})) "R3_is_realised_in"))
+    (is (str/includes? (:output (cv/export-records :trig (dc-wemi))) "R3_is_realised_in")))
   (testing "the report says what was withheld and how to get it"
     (let [r (cv/convert-report {:from :dc :to :ntriples :source (src :dc) :opts {:record-id :dc/x}})]
       (is (pos? (get-in r [:loss :withheld-proposals])))
       (is (str/includes? (:report r) "--with-proposals")))))
 
 (deftest an-entity-that-only-a-rejected-claim-made-is-not-exported
-  (testing "after reject-all, the inferred Expression is neither linked nor typed"
+  (testing "after reject-all, the inferred Work is neither linked nor typed"
     (let [rejected (:records (curate/curate (dc-wemi) curate/reject-all))
           nt       (:output (cv/export-records :ntriples rejected))]
-      (is (not (str/includes? nt "lrmoo/F2_Expression")))
-      (is (str/includes? nt "lrmoo/F3_Manifestation"))))     ; the record's own Manifestation stays
-  (testing "with :in-force-only? an uncurated Work and Expression are not typed"
+      (is (not (str/includes? nt "lrmoo/F1_Work")))
+      (is (str/includes? nt "lrmoo/F2_Expression"))          ; the record's own Expression stays (ADR 0070)
+      (is (str/includes? nt "lrmoo/F3_Manifestation"))))     ; and its Manifestation
+  (testing "with :in-force-only? an uncurated Work is not typed"
     (let [nt (:output (cv/export-records :ntriples (dc-wemi) {:in-force-only? true}))]
       (is (not (str/includes? nt "lrmoo/F1_Work")))
-      (is (not (str/includes? nt "lrmoo/F2_Expression"))))))
+      (is (str/includes? nt "lrmoo/F2_Expression")))))
 
 (deftest a-stating-target-reports-the-provenance-it-leaves-out
   (testing "MARC values are anchored in their source; only a history target writes the anchors (ADR 0033)"
@@ -145,3 +150,34 @@
     (is (pos? (get-in loss [:by-aspect :class] 0)) "E73 collapse and super-class typing")
     (is (pos? (get-in loss [:by-aspect :relation] 0)) "R3/R4/R7 generalised to P130/P165/P128")
     (is (= (:total loss) (reduce + (vals (:by-aspect loss)))))))
+
+(deftest a-batch-digests-its-source-once
+  ;; the digest of the whole document was taken once per record: a batch of n
+  ;; records hashed the document n times (review of 2026-12-20)
+  (let [src   (slurp "test/fixtures/documentary/marc21/marcxml/loc_classification.xml")
+        real  model/sha256-hex
+        whole (atom 0)]
+    (with-redefs [model/sha256-hex (fn [x n] (when (identical? x src) (swap! whole inc)) (real x n))]
+      (let [{:keys [records]} (cv/to-wemi :marc21 {} src)]
+        (is (< 100 (count records)))
+        (is (= 1 @whole) "the document is digested once")
+        (is (apply = (map #(get-in % [:provenance :source :sha256]) records)) "every record names the same document")))))
+
+(deftest a-dataset-s-facts-graph-needs-provenance-as-n-triples-does
+  ;; N-Quads and TriG state facts in their facts graph: --require-provenance
+  ;; holds them to it, as N-Triples; PROV-O, which states no fact, records an
+  ;; unsourced claim as it is (review of 2026-12-20)
+  (let [r    (first (:records (cv/to-wemi :marc21 {} (slurp (:marc21 fixtures)))))
+        bare {:subject (:id r) :predicate :canon/note :value "no provenance" :status :asserted}
+        r'   (update r :assertions conj bare)]
+    (doseq [to [:ntriples :nquads :trig]]
+      (testing (str to ": refused under :require-provenance?")
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"no provenance"
+                              (cv/export-records to [r'] {:require-provenance? true}))))
+      (testing (str to ": warned without it")
+        (is (some #(= cv/unsourced-code (:code %)) (:loss (cv/export-records to [r'] {}))))))
+    (testing "a dataset's proposals and history graphs state no fact"
+      (let [pending (update r :assertions conj (assoc bare :status :proposed))]
+        (is (string? (:output (cv/export-records :nquads [pending] {:require-provenance? true}))))))
+    (testing "PROV-O records the claim, and is not refused"
+      (is (string? (:output (cv/export-records :prov [r'] {:require-provenance? true})))))))

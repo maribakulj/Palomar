@@ -1,6 +1,8 @@
 (ns palomar.plugins.export-coverage-test
   (:require [clojure.test :refer [deftest is testing]]
+            [palomar.convert :as convert]
             [palomar.diagnostics :as dx]
+            [palomar.fidelity :as fidelity]
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]))
 
@@ -35,3 +37,21 @@
 
 (deftest combined-natives-are-indexed
   (is (contains? cov/combined-natives :intermarc/f100_a)))
+
+(deftest a-native-a-mapping-lifts-only-under-a-condition-is-reported-when-it-did-not
+  ;; review of 2026-12-20 (campaign, loc-marc21): a 264 $b is a publisher
+  ;; only with second indicator 1; a distributor's (2) is not lifted, and its
+  ;; value was neither written nor reported
+  (let [src (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+                 "<leader>00000cam a2200000 i 4500</leader><controlfield tag=\"001\">x1</controlfield>"
+                 "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\"><subfield code=\"a\">Le film</subfield></datafield>"
+                 "<datafield tag=\"264\" ind1=\" \" ind2=\"1\"><subfield code=\"b\">Studio</subfield></datafield>"
+                 "<datafield tag=\"264\" ind1=\" \" ind2=\"2\"><subfield code=\"b\">New Video</subfield></datafield>"
+                 "</record></collection>")]
+    (doseq [to [:dc :marc21 :mods]]
+      (testing (name to)
+        (let [r (first (:records (convert/to-wemi :marc21 {} src)))
+              ls (:loss (convert/export-records to [r] {}))]
+          (is (some #(and (= :marc21/f264_b (dx/loss-source-field %)) (= "New Video" (get-in % [:detail :loss/value]))) ls))
+          (is (not-any? #(and (= :marc21/f264_b (dx/loss-source-field %)) (= "Studio" (get-in % [:detail :loss/value]))) ls))
+          (is (= :faithful (fidelity/verdict (fidelity/audit {:from :marc21 :to to :source src :export {:with-proposals? false}})))))))))

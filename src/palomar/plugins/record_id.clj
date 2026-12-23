@@ -34,6 +34,16 @@
                   (str prefix s)
                   (str prefix s "-h" (digest trimmed))))))
 
+(defn from-qualified-identifier
+  "The id of identifier `raw` issued by `qualifier` (a MARC 001 under the
+   organisation its 003 names): `(keyword ns (str prefix (slug qualifier) \"-\"
+   (slug raw) \"-h\" digest))`, the digest of the pair. `prefix` must differ
+   from the one `from-identifier` uses for the same `ns`, so no unqualified
+   identifier, however spelled, shares a qualified one's id."
+  [ns prefix qualifier raw]
+  (let [q (str/trim (str qualifier)) r (str/trim (str raw))]
+    (keyword ns (str prefix (slug q) "-" (slug r) "-h" (digest (pr-str [q r]))))))
+
 (defn from-uri
   "A readable id for URI `uri` from a short `label` taken from it (e.g. its last
    path segment), always with the URI's digest appended: a label drops the host

@@ -22,14 +22,14 @@ decision from being read as shipped code (an audit honesty rule).
 | [0006](./0006-deps-resolution-and-sandbox.md) | Maven coordinates by default, git override alias for restricted networks | Accepted |
 | [0007](./0007-plugins-as-data.md) | Plugins as data, not protocols | Accepted |
 | [0008](./0008-idempotency-at-merge.md) | Idempotency at merge: productions deduplicate by structural identity | Accepted (amended by 0020, 0023, 0027) |
-| [0009](./0009-mapping-schema.md) | Mapping schema: data-shaped sugar over rules | Accepted (partially superseded by 0011; extended by 0021 and 0036) |
+| [0009](./0009-mapping-schema.md) | Mapping schema: data-shaped sugar over rules | Accepted (partially superseded by 0011; extended by 0021, 0036 and 0083) |
 | [0010](./0010-stdlib-extensibility.md) | Stdlib extensibility: predicates and transforms via plugins | Accepted |
 | [0011](./0011-fragments-for-qualified-values.md) | Fragments as the canonical home for qualified values | Accepted (entity-minting added by 0014; normalize-minted fragments by 0021) |
 | [0012](./0012-fragment-identity-scheme.md) | Fragment identity scheme | Accepted (extended by 0016) |
-| [0013](./0013-lrmoo-rich-pivot.md) | LRMoo as the rich pivot vocabulary, via a derived typed view | Accepted (partially implemented — see ADR) |
+| [0013](./0013-lrmoo-rich-pivot.md) | LRMoo as the rich pivot vocabulary, via a derived typed view | Accepted (partially implemented — see ADR; the floor's Expression amended by 0070) |
 | [0014](./0014-runtime-entity-minting.md) | Runtime entity minting (amends 0011) | Accepted |
-| [0015](./0015-loss-model.md) | Loss model: unit, edges, categories, metric | Accepted (partially implemented — see ADR; extended by 0024 and 0033) |
-| [0016](./0016-wemi-derivation.md) | WEMI derivation under LRMoo: synthesizing entities, identity, and reconciliation | Accepted (partially implemented; scale layer in 0018; id width amended by 0066) |
+| [0015](./0015-loss-model.md) | Loss model: unit, edges, categories, metric | Accepted (partially implemented — see ADR; extended by 0024, 0033 and 0068) |
+| [0016](./0016-wemi-derivation.md) | WEMI derivation under LRMoo: synthesizing entities, identity, and reconciliation | Accepted (partially implemented; scale layer in 0018; id width amended by 0066; a record without a Work link amended by 0070) |
 | [0017](./0017-entity-representation.md) | Synthesized entity representation (entities on records) | Accepted (`:key` added by 0066) |
 | [0018](./0018-entity-resolution-at-scale.md) | Entity resolution at scale: reconcile-to-authority, equivalence as assertion, revisability | Accepted (partially implemented — see ADR; §2 amended by 0032) |
 | [0019](./0019-conversion-directionality.md) | Conversion directionality: spokes bidirectional, hub a target, CRM→LRM a downcast | Accepted (partially implemented — see ADR; partially superseded by 0022) |
@@ -49,7 +49,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0033](./0033-loss-taxonomy-and-relation-fidelity.md) | Loss aspects, a projection edge, and relation fidelity | Accepted (extended by 0065) |
 | [0034](./0034-library-api-and-edn-ir.md) | A stable library API and the pivot as an EDN file | Accepted (IR version 2 by 0066; `carry-decisions` added by 0067) |
 | [0035](./0035-construct-templates.md) | Graph templates in the rule language: construct, mint, optional, not | Accepted |
-| [0036](./0036-publication-events.md) | Publication and production events | Accepted |
+| [0036](./0036-publication-events.md) | Publication and production events | Accepted (the creation of what a record carries added by 0069) |
 | [0037](./0037-oai-pmh-and-dcmi-terms.md) | OAI-PMH responses and DCMI Terms | Accepted |
 | [0038](./0038-authority-files.md) | Authority files as reconciliation pools | Accepted |
 | [0039](./0039-archival-description.md) | Archival description: EAD units and EAC-CPF authorities | Accepted (amended by 0044) |
@@ -59,7 +59,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0043](./0043-occurrences-and-node-fidelity.md) | Occurrences are kept, deletions reported, values checked on their node | Accepted |
 | [0044](./0044-archives-toward-ric-o.md) | Archives project to RiC-O, not to WEMI; EAD ids come from the source | Accepted (direction) |
 | [0045](./0045-ric-o-projection.md) | The archival view is RiC-O | Accepted |
-| [0046](./0046-an-identified-agent-names-its-occurrence.md) | An identified agent names the occurrence it identifies | Accepted |
+| [0046](./0046-an-identified-agent-names-its-occurrence.md) | An identified agent names the occurrence it identifies | Accepted (honoured in the RDF view by 0069) |
 | [0047](./0047-durable-archival-ids.md) | An archival id moves only when the source gives no better | Accepted |
 | [0048](./0048-a-manifest-independent-of-what-is-loaded.md) | A manifest names the source tree and the runtime, not what is loaded | Accepted |
 | [0049](./0049-a-target-says-what-it-can-describe.md) | A target says what it can describe | Accepted |
@@ -78,9 +78,37 @@ decision from being read as shipped code (an audit honesty rule).
 | [0062](./0062-what-a-weight-may-say-and-when-a-candidate-competes.md) | What a weight may say, and when a second candidate competes | Accepted |
 | [0063](./0063-occurrence-local-agent-identity.md) | The occurrence, the local agent and the identity; a pseudonym is a relation between two identities | Accepted (decisions carried across re-imports by 0067) |
 | [0064](./0064-merging-statuses-is-a-join.md) | Merging statuses is a join; two decisions that disagree are a conflict | Accepted |
-| [0065](./0065-fidelity-is-checked-both-ways.md) | Fidelity is checked both ways | Accepted |
+| [0065](./0065-fidelity-is-checked-both-ways.md) | Fidelity is checked both ways | Accepted (verdict text and report amended by 0068) |
 | [0066](./0066-entity-ids-scheme-2.md) | Entity ids, scheme 2: 128 bits, a kept key, a map between schemes | Accepted |
 | [0067](./0067-decisions-survive-a-reimport.md) | A curation decision survives a re-import: it is carried by the claim's fingerprint | Accepted |
+| [0068](./0068-retention-and-the-causes-of-loss.md) | The audit measures retention and names the cause of each loss | Accepted |
+| [0069](./0069-the-creator-is-the-actor-of-a-creation.md) | The creator is the actor of the creation of what the record carries | Accepted (target and status amended by 0070; who creates, by the attested relator, amended by 0071) |
+| [0070](./0070-the-record-s-own-expression-is-stated.md) | The Expression a record carries is its own, and stated | Accepted (the translator and the migration of its ids amended by 0071) |
+| [0071](./0071-the-attested-responsibility-is-kept-apart-from-its-interpretation.md) | The responsibility a source attests is kept apart from its interpretation | Accepted (who is an author amended by 0072) |
+| [0072](./0072-a-creator-s-relator-is-read-or-presumed.md) | A creator's relator is read, or the creation is presumed | Accepted (the creator relators and the BnF codes amended by 0073) |
+| [0073](./0073-bnf-function-codes-are-read-through-the-published-lists.md) | The BnF's function codes are read through the published lists | Accepted (the engraver settled by 0074) |
+| [0074](./0074-a-print-s-engraver-is-a-contributor.md) | A print's engraver is a contributor | Accepted |
+| [0075](./0075-a-subject-is-a-qualified-indexing-assertion.md) | A subject is a qualified indexing assertion on the floor | Accepted (its views detailed by 0076; its language and Dublin Core by 0077; INTERMARC by 0078; a term of no stated type amended by 0084) |
+| [0076](./0076-a-subject-s-node-in-the-rdf-view-and-linked-art.md) | A subject's node in the RDF view and Linked Art | Accepted |
+| [0077](./0077-a-subject-s-language-and-dublin-core-subjects.md) | A subject's language, and Dublin Core's subjects | Accepted (a `dc:subject`'s kind amended by 0084; a form written as `dc:type` by 0087) |
+| [0078](./0078-intermarc-subjects-as-the-bnf-documents-them.md) | INTERMARC's subjects, as the BnF documents them | Accepted (an undated 619 `$z` amended by 0080; a 619 of blank second indicator by 0084) |
+| [0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md) | The V1 perimeter, and what counts as an error | Accepted (its perimeter amended by 0088: MARC authority records are not converted) |
+| [0080](./0080-known-errors-read-out-at-the-source.md) | Known errors, read out at the source | Accepted |
+| [0081](./0081-what-every-output-is.md) | What every output is | Accepted |
+| [0082](./0082-the-audit-s-blind-spots.md) | The audit's blind spots | Accepted |
+| [0083](./0083-a-unimarc-name-is-read-within-its-field.md) | A UNIMARC name is read within its field | Accepted |
+| [0084](./0084-an-index-term-of-no-stated-type.md) | An index term of no stated type | Accepted |
+| [0085](./0085-a-loss-accounts-only-for-what-it-names.md) | A loss accounts only for what it names | Accepted |
+| [0086](./0086-a-marc21-value-of-another-resource.md) | A MARC 21 value of another resource is not the record's | Accepted |
+| [0087](./0087-a-form-is-a-dc-type.md) | Dublin Core writes a form as `dc:type` | Accepted |
+| [0088](./0088-an-authority-record-is-no-description.md) | A MARC authority record is not a bibliographic description | Accepted |
+| [0089](./0089-an-occurrence-accounts-for-no-other.md) | An occurrence of a value accounts for no other | Accepted |
+| [0090](./0090-a-guarded-conversion.md) | A guarded conversion writes only what the audit vouches for | Accepted |
+| [0091](./0091-the-record-s-own-fields.md) | The record's own fields, and descriptive retention | Accepted |
+| [0092](./0092-a-field-written-through-its-twin.md) | A source field written through its canonical twin is written | Accepted |
+| [0093](./0093-identifiers-in-the-rdf-view.md) | The RDF view writes the record's identifiers on its Manifestation | Accepted |
+| [0094](./0094-linked-art-reports-what-it-does-not-write.md) | Linked Art reports no loss of what its document writes | Accepted |
+| [0095](./0095-notes-in-the-rdf-view.md) | The RDF view writes the record's notes on its Manifestation | Accepted |
 
 ## Template
 

@@ -1,0 +1,164 @@
+{
+ "source": "dnb-marc21",
+ "rows": [
+  {
+   "to": "dc",
+   "element": "creator",
+   "n": 1838,
+   "found": 1838,
+   "unaligned": 0,
+   "in_role": 1838
+  },
+  {
+   "to": "dc",
+   "element": "date",
+   "n": 2244,
+   "found": 2244,
+   "unaligned": 0,
+   "in_role": 2244
+  },
+  {
+   "to": "dc",
+   "element": "subject",
+   "n": 70,
+   "found": 1,
+   "unaligned": 0,
+   "in_role": 0
+  },
+  {
+   "to": "dc",
+   "element": "title",
+   "n": 2000,
+   "found": 2000,
+   "unaligned": 0,
+   "in_role": 2000
+  },
+  {
+   "to": "linked-art",
+   "element": "creator",
+   "n": 1838,
+   "found": 1838,
+   "unaligned": 0,
+   "in_role": 1838
+  },
+  {
+   "to": "linked-art",
+   "element": "date",
+   "n": 2244,
+   "found": 2243,
+   "unaligned": 0,
+   "in_role": 2243
+  },
+  {
+   "to": "linked-art",
+   "element": "subject",
+   "n": 70,
+   "found": 1,
+   "unaligned": 0,
+   "in_role": 0
+  },
+  {
+   "to": "linked-art",
+   "element": "title",
+   "n": 2000,
+   "found": 2000,
+   "unaligned": 0,
+   "in_role": 2000
+  },
+  {
+   "to": "marc21",
+   "element": "creator",
+   "n": 1838,
+   "found": 1838,
+   "unaligned": 0,
+   "in_role": 1836
+  },
+  {
+   "to": "marc21",
+   "element": "date",
+   "n": 2244,
+   "found": 2244,
+   "unaligned": 0,
+   "in_role": 2244
+  },
+  {
+   "to": "marc21",
+   "element": "subject",
+   "n": 70,
+   "found": 1,
+   "unaligned": 0,
+   "in_role": 0
+  },
+  {
+   "to": "marc21",
+   "element": "title",
+   "n": 2000,
+   "found": 2000,
+   "unaligned": 0,
+   "in_role": 2000
+  },
+  {
+   "to": "mods",
+   "element": "creator",
+   "n": 1838,
+   "found": 1838,
+   "unaligned": 0,
+   "in_role": 1838
+  },
+  {
+   "to": "mods",
+   "element": "date",
+   "n": 2244,
+   "found": 2244,
+   "unaligned": 0,
+   "in_role": 2244
+  },
+  {
+   "to": "mods",
+   "element": "subject",
+   "n": 70,
+   "found": 1,
+   "unaligned": 0,
+   "in_role": 0
+  },
+  {
+   "to": "mods",
+   "element": "title",
+   "n": 2000,
+   "found": 2000,
+   "unaligned": 0,
+   "in_role": 2000
+  },
+  {
+   "to": "ntriples",
+   "element": "creator",
+   "n": 1838,
+   "found": 1,
+   "unaligned": 0,
+   "in_role": 0
+  },
+  {
+   "to": "ntriples",
+   "element": "date",
+   "n": 2244,
+   "found": 2243,
+   "unaligned": 0,
+   "in_role": 2243
+  },
+  {
+   "to": "ntriples",
+   "element": "subject",
+   "n": 70,
+   "found": 1,
+   "unaligned": 0
+  },
+  {
+   "to": "ntriples",
+   "element": "title",
+   "n": 2000,
+   "found": 2000,
+   "unaligned": 0,
+   "in_role": 2000
+  }
+ ]
+}

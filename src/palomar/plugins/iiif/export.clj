@@ -270,7 +270,8 @@
                     :source-field :iiif/manifest
                     :message      (str "no IIIF manifest emitted: Presentation 3.0 requires "
                                        (str/join ", " missing))})
-          (cov/unexpressed record #{} "IIIF"))
+          ;; with no canvas there is no manifest to write them in (ADR 0068)
+          (map #(assoc-in % [:detail :loss/cause] :inexpressible) (cov/unexpressed record #{} "IIIF")))
     (concat
      (when-let [n (seq (remove placeable? (occurrences record :canon/digital-object)))]
        [(dx/loss {:category     :dropped
@@ -288,6 +289,7 @@
                   :subject      (:id record)
                   :edge         :export
                   :source-field :canon/identifier
+                  :cause        :inexpressible
                   :message      "a IIIF manifest carries a single id; surplus identifiers are dropped"})])
      ;; one per note written to the summary, naming it: an attribution written
      ;; as the requiredStatement is in no summary and is not covered (M1 review)

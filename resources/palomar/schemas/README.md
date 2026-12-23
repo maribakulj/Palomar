@@ -18,3 +18,11 @@ fetches one. Downloaded on 2026-10-28, unmodified.
 - `www.w3.org/`: the XML namespace schemas (`xml.xsd`) and XLink
   (`1999/xlink.xsd`), which GML imports. Copyright W3C, under the W3C
   Software and Document License.
+- `www.loc.gov/standards/marcxml/schema/MARC21slim.xsd`: the MARC 21 XML
+  schema, version 1.2; `www.loc.gov/standards/mods/v3/mods-3-7.xsd`: MODS
+  3.7, with the XML namespace schema (`www.loc.gov/mods/xml.xsd`) and the
+  XLink schema (`www.loc.gov/standards/xlink/xlink.xsd`) it imports, each
+  at the URL its import names. Library of Congress, downloaded on
+  2026-12-22, unmodified. The output invariants
+  (`palomar.eval.output-invariants`, ADR 0081) validate the MARC 21 and
+  MODS outputs against them.

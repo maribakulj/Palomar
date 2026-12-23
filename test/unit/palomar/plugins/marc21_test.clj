@@ -37,19 +37,19 @@
 (deftest parses-the-collection-into-records-with-control-number-ids
   (testing "two <record>s, ids derived from the 001 control number (digit-safe)"
     (is (= 2 (count records)))
-    (is (= #{:marc/r5637241 :marc/r12149120} (set (map :id records))))
+    (is (= #{:marc/oDLC-5637241-h2ba4a58a4b :marc/r12149120} (set (map :id records))))
     (is (every? #(= :marc21/bibliographic (:kind %)) records))))
 
 (deftest ingest-is-lossless-every-field-retained-as-native
   (testing "even unmapped fields survive ingest as :marc21/* (loss is deferred)"
-    (let [r1 (by-id :marc/r5637241)]
+    (let [r1 (by-id :marc/oDLC-5637241-h2ba4a58a4b)]
       (is (= #{"The Great Ray Charles"} (literals r1 :marc21/f245_a)))   ; mapped later
       (is (contains? (literals r1 :marc21/f650_a) "Jazz"))               ; unmapped, retained (2 subjects)
       (is (contains? (literals r1 :marc21/f300_a) "1 sound disc :")))))  ; unmapped, retained
 
 (deftest maps-the-bibliographic-subset-onto-the-canonical-floor
   (testing "245/700/260/010 of the Ray Charles record reach canonical (trimmed)"
-    (let [canon (normalize (by-id :marc/r5637241))]
+    (let [canon (normalize (by-id :marc/oDLC-5637241-h2ba4a58a4b))]
       (is (= #{"The Great Ray Charles"} (literals canon :canon/title)))
       (is (= #{"Charles, Ray," "Atlantic,"} (literals canon :canon/agent))) ; 700 $a, 260 $b
       (is (= #{"[1957?]"} (literals canon :canon/date)))                ; 260 $c
@@ -66,7 +66,7 @@
 
 (deftest projects-to-the-wemi-pivot-and-rdf
   (testing "the canonical floor projects to Manifestation + Expression and serialises"
-    (let [wemi (project/project (normalize (by-id :marc/r5637241)))
+    (let [wemi (project/project (normalize (by-id :marc/oDLC-5637241-h2ba4a58a4b)))
           nt   (export/->ntriples wemi)]
       (is (= 1 (count (view/manifestations wemi))))
       (is (= 1 (count (view/expressions wemi))))
@@ -100,7 +100,7 @@
 
 (deftest canonical-fields-outside-wemi-are-projection-loss
   (testing "identifier/date/note are on the floor but not in WEMI -> :import :dropped"
-    (let [wemi   (project/project (normalize (by-id :marc/r5637241)))
+    (let [wemi   (project/project (normalize (by-id :marc/oDLC-5637241-h2ba4a58a4b)))
           fields (set (map #(get-in % [:detail :loss/source-field])
                            (dx/losses (:diagnostics wemi))))]
       (is (contains? fields :canon/identifier))
@@ -112,7 +112,7 @@
   (testing "MARC21 is a well-formed ADR 0007 plugin whose mapping compiles cleanly"
     (is (= :palomar/marc21 (:id marc21/plugin)))
     (is (fn? (:importer marc21/plugin)))
-    (is (= 24 (count (:mapping marc21/plugin))))           ; +240 uniform-title, +260/264 $b publisher, +540 $a/$u rights (work, digital reproduction)
+    (is (= 27 (count (:mapping marc21/plugin))))           ; +700/710 analytical name/title entries, +240 uniform-title, +260/264 $b publisher, +540 $a/$u rights (work, digital reproduction), +024 $a identifier
     (let [reg (plug/register plug/empty-registry marc21/plugin)]
       (is (some? (mapping/compile-mappings (plug/all-mappings reg)
                                            (plug/effective-transforms reg)))))))

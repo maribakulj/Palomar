@@ -50,9 +50,10 @@
                   :let [found (select-text ctx xp)
                         ws    #(str/replace (str/trim %) #"\s+" " ")]]
             ;; MARC and DC values are an element's text; a MODS name joins its
-            ;; nameParts, so its element holds the value among other text
+            ;; nameParts, and a subject its parts with " -- " (ADR 0075), so
+            ;; its element holds the value among other text
             (if (= :mods from)
-              (is (str/includes? (ws found) (ws v)) (str from " " xp))
+              (is (str/includes? (ws found) (ws (str/replace v " -- " " "))) (str from " " xp))
               (is (= (str/trim v) found) (str from " " xp)))))))))
 
 (deftest evidence-survives-normalisation-and-projection

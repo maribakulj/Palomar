@@ -105,7 +105,9 @@
    that curation renumbers none). It depends on no other record nor on the
    order records are read in; an inserted field shifts the indices of the
    later fields of its tag, as an edited source would."
-  (:require [clojure.string :as str]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
             [palomar.agent-dates :as dates]
             [palomar.agent-equivalence :as eq]
             [palomar.agent-events :as ae]
@@ -560,20 +562,30 @@
 (def ^:private dc-roles
   {:dc/creator "creator" :dc/contributor "contributor" :dc/publisher "publisher"})
 
+(def ^:private mods-roles
+  "A MODS name is one field, `mods:name`, whatever its role: a creator's
+   (`:mods/creator-name`, ADR 0082) is numbered among the others."
+  {:mods/name nil :mods/creator-name "creator"})
+
+(def ^:private mods-fields {:mods/creator-name :mods/name})
+
 (defn- indexed-mentions
   "The mentions of the string assertions of `record` whose predicate is a key
    of `roles` (to the role it states, or nil), each numbered among its
-   predicate's in source order, out-of-force ones counted (a curated value
-   renumbers no other), then the out-of-force ones left out."
-  [record fmt roles]
+   field's in source order (its predicate's, or the one `fields` names for
+   it), out-of-force ones counted (a curated value renumbers no other), then
+   the out-of-force ones left out."
+  [record fmt roles & [fields]]
   (let [rid  (:id record)
+        fld-of #(get fields % %)
         all  (filter #(and (contains? roles (:predicate %)) (string? (:value %))) (:assertions record))]
     (vec (keep
           (fn [[a n]]
             (when-let [nm (and (not (model/out-of-force? a)) (not-blank (:value a)))]
               (let [p    (:predicate a)
                     role (roles p)
-                    fld  (str (namespace p) ":" (name p))]
+                    fp   (fld-of p)
+                    fld  (str (namespace fp) ":" (name fp))]
                 (cond-> {:id     [rid fld n]
                          :record rid
                          :type   :agent
@@ -582,8 +594,8 @@
                          :source {:format fmt :field fld :occurrence n :evidence (vec (model/evidence-of a))}}
                   role (assoc :role role :responsibility (keyword role))))))
           (first (reduce (fn [[acc seen] a]
-                           (let [n (get seen (:predicate a) 0)]
-                             [(conj acc [a n]) (assoc seen (:predicate a) (inc n))]))
+                           (let [f (fld-of (:predicate a)) n (get seen f 0)]
+                             [(conj acc [a n]) (assoc seen f (inc n))]))
                          [[] {}] all))))))
 
 ;; ---------------------------------------------------------------------------
@@ -611,7 +623,7 @@
       :lido                         (lido-mentions record)
       :eac-cpf                      (eac-mentions record)
       :dc                           (indexed-mentions record :dc dc-roles)
-      :mods                         (indexed-mentions record :mods {:mods/name nil})
+      :mods                         (indexed-mentions record :mods mods-roles mods-fields)
       [])))
 
 (defn- content-of
@@ -737,6 +749,41 @@
   (into (set (:relators m))
         (when (= :marc21 (get-in m [:source :format]))
           (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
+
+(def relator-equivalents
+  "The MARC21 relator code of a UNIMARC or INTERMARC function code, for the
+   codes whose equivalence the published lists establish
+   (`palomar/vocab/bnf/function-codes.edn`, ADR 0073): UNIMARC by the
+   Library of Congress's conversion table, checked against the BnF's
+   UNIMARC Appendix C; INTERMARC by the BnF's label of the same UNIMARC
+   code, checked against the BnF's own conversion. Any other code of those
+   formats is kept in its own scheme (`attested-relators`)."
+  (select-keys (edn/read-string (slurp (io/resource "palomar/vocab/bnf/function-codes.edn")))
+               [:unimarc :intermarc]))
+
+(defn- relator-code
+  "A relator code as attested, trimmed and lowercased; an id.loc.gov relator
+   IRI gives its code."
+  [s]
+  (some-> s str/trim str/lower-case (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" "") not-empty))
+
+(defn attested-relators
+  "The relators MARC-family occurrence `m` attests, in source order, without
+   repeats: a MARC21 occurrence's `$4` codes, then the codes of its `$e`
+   terms that `marc-relator-terms` holds; a UNIMARC or INTERMARC
+   occurrence's `$4` codes, as their MARC21 code where `relator-equivalents`
+   gives one, else as `\"<format>:<code>\"` (`\"unimarc:330\"`), a code of
+   that scheme. Empty for any other format: its roles are not MARC
+   relators."
+  [m]
+  (let [fmt (get-in m [:source :format])]
+    (vec (distinct
+          (case fmt
+            :marc21 (concat (keep relator-code (:relators m))
+                            (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))
+            (:unimarc :intermarc) (for [c (keep #(some-> % str/trim not-empty) (:relators m))]
+                                    (get-in relator-equivalents [fmt c] (str (name fmt) ":" c)))
+            nil)))))
 
 (defn- field-of
   "The field roles are compared within: a MARC tag, a DC element; for LIDO,

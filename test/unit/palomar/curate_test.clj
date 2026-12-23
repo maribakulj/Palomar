@@ -140,7 +140,7 @@
       (is (str/includes? (curate/format-curation single "accept") "1 accepted")))))
 
 ;; ---------------------------------------------------------------------------
-;; On the real pipeline (DC string-key WEMI inference emits four :proposed claims)
+;; On the real pipeline (DC string-key WEMI inference emits three :proposed claims)
 ;; ---------------------------------------------------------------------------
 
 (def ^:private dc-fixture "test/fixtures/documentary/dublin-core/w3c_dc_example1.xml")
@@ -152,11 +152,12 @@
         n-asrt (count (filter model/asserted? before))
         {:keys [records summary]} (curate/curate records curate/accept-all)
         after  (mapcat :assertions records)]
-    (testing "the DC string-key WEMI inference produced four :proposed claims"
-      (is (= 4 n-prop)))
-    (testing "accept-all promotes exactly those four; the asserted floor is untouched"
-      (is (= 4 (:accepted summary)))
-      (is (= 4 (count (filter model/accepted? after))))
+    (testing "the DC string-key WEMI inference produced three :proposed claims (the
+              Work's R3 and the names; the record's own R4 is stated, ADR 0070)"
+      (is (= 3 n-prop)))
+    (testing "accept-all promotes exactly those three; the asserted floor is untouched"
+      (is (= 3 (:accepted summary)))
+      (is (= 3 (count (filter model/accepted? after))))
       (is (zero? (count (filter model/proposed? after))))
       (is (= n-asrt (count (filter model/asserted? after)))))))
 

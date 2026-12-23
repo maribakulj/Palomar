@@ -8,7 +8,7 @@
      palomar convert       <input-file> --from <fmt> --to <fmt> [--record-id <id>] [--out <file>]
      palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]
      palomar report        <input-file> --from <fmt> --to <fmt> [--record-id <id>]
-     palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]
+     palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]
      palomar inspect       <input-file> --from <fmt> [--record-id <id>]
      palomar reconcile     <input-file> --from <fmt> [--authorities <file|index>] [--engine historical|probabilistic] [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
@@ -16,7 +16,7 @@
      palomar authorities index <dump> --out <index> [--built YYYY-MM-DD]
      palomar apply-repairs <input-file> --from <fmt> [--policy <p>] [--to <fmt>] [--by <curator>] [--record-id <id>]
      palomar conformance   <input-file> --from <fmt> --profile <p> [--policy <p>] [--record-id <id>]
-     palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]
+     palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]
      palomar carry-decisions <curated-ir-file> <reimported-ir-file>
      palomar formats
      palomar ir-schema
@@ -66,6 +66,7 @@
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
             [palomar.manifest :as manifest]
+            [palomar.perimeter :as perimeter]
             [palomar.paths :as paths]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.reconciliation :as reconciliation]
@@ -78,12 +79,12 @@
    ["palomar — documentary-metadata conversion through the LRMoo pivot"
     ""
     "Usage:"
-    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--require-provenance] [--base-iri <iri>] [--manifest <file>] [--record-id <id>] [--out <file>]"
+    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--guard] [--with-proposals] [--require-provenance] [--base-iri <iri>] [--manifest <file>] [--record-id <id>] [--out <file>]"
     "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
-    "  palomar audit         <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
-    "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate]"
+    "  palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]"
+    "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]"
     "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
     "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
@@ -123,6 +124,8 @@
     "  --stream      convert in bounded memory, streaming a large MARC dump or LIDO lidoWrap to --out (WP-7)"
     "  --base-iri    convert: the IRI prefix (ending in / or #) the minted nodes are named under, instead of"
     "                urn:palomar:, in every RDF target and in Linked Art"
+    "  --guard       convert: write only the records the fidelity audit finds faithful, within the V1 perimeter;"
+    "                each other record is quarantined, not written, and the report names it with its reasons (ADR 0090)"
     "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
     "                provenance; without it, the loss report counts such facts"
     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
@@ -143,6 +146,8 @@
     "ids-map writes the map of entity ids between schemes (ADR 0066) to stdout, as TSV: of one IR document's ids"
     "  onto scheme 1, or of an old (scheme 1) document's ids onto a re-import's; --same-as as owl:sameAs N-Triples,"
     "  --migrate as the old document moved onto the new ids, its curation decisions with it (exit 1 if any id is unmapped);"
+    "  --by-record as the record, Manifestation, Expression and Work ids of each record, old onto new, one id onto"
+    "  several where an identity split (ADR 0071; exit 1 if an old record has no re-imported one);"
     "carry-decisions writes the re-imported IR document with the curated one's decisions to stdout, each on the claim"
     "  its fingerprint finds once (ADR 0067); the counts to stderr; exit 1 if a decision is not applied;"
     "inspect writes what the source parses to (the canonical floor + minted entities) to stdout;"
@@ -168,8 +173,10 @@
           (#{"--with-proposals"} a) (recur (rest as) (assoc-in m [:flags "with-proposals"] true)) ; boolean
           (#{"--fail-on-invalid"} a) (recur (rest as) (assoc-in m [:flags "fail-on-invalid"] true)) ; boolean
           (#{"--require-provenance"} a) (recur (rest as) (assoc-in m [:flags "require-provenance"] true)) ; boolean
+          (#{"--guard"} a)          (recur (rest as) (assoc-in m [:flags "guard"] true)) ; boolean
           (#{"--same-as"} a)        (recur (rest as) (assoc-in m [:flags "same-as"] true)) ; boolean
           (#{"--migrate"} a)        (recur (rest as) (assoc-in m [:flags "migrate"] true)) ; boolean
+          (#{"--by-record"} a)      (recur (rest as) (assoc-in m [:flags "by-record"] true)) ; boolean
           (str/starts-with? a "--") (recur (drop 2 as) (assoc-in m [:flags (subs a 2)] (second as)))
           (:command m)              (recur (rest as) (update m :positional (fnil conj []) a))
           :else                     (recur (rest as) (assoc m :command a)))))))
@@ -229,6 +236,20 @@
   (when (pos? (or n 0))
     (str "\n(" n " record" (when (not= 1 n) "s") " not valid: " (:message (first es))
          "; convert --fail-on-invalid refuses such a conversion)")))
+
+(defn- quarantine-note
+  "The report's lines on the records a guarded conversion quarantined (ADR
+   0090): one per record, its id (or place in a stream) and its reasons; nil
+   unguarded."
+  [guard? held]
+  (when guard?
+    (if (empty? held)
+      "\n(guarded: every record written was found faithful)"
+      (str "\n(guarded: " (count held) " record" (when (not= 1 (count held)) "s")
+           " quarantined, not written)"
+           (apply str (for [{:keys [record at reasons]} held]
+                        (str "\n  quarantined " (or record (str "record " at)) ": "
+                             (str/join ", " (map name reasons)))))))))
 
 (defn- refused-or-error
   "The exit of a conversion that threw: 1 when it refused invalid records
@@ -418,6 +439,7 @@
                                        :with-proposals? (boolean with-proposals)
                                        :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
                                        :require-provenance? (boolean (get flags "require-provenance"))
+                                       :guard? (boolean (get flags "guard"))
                                        :base-iri (get flags "base-iri")
                                        :opts   opts})
               mpath  (get flags "manifest")
@@ -431,6 +453,7 @@
                                                              :opts (cond-> opts
                                                                      with-proposals (assoc :with-proposals? true)
                                                                      (get flags "require-provenance") (assoc :require-provenance? true)
+                                                                     (get flags "guard") (assoc :guard? true)
                                                                      (get flags "base-iri") (assoc :base-iri (get flags "base-iri")))})))))
               report (str (lr/format-conversion-report (:loss result))
                           "\n(" (:records result) " record"
@@ -440,7 +463,10 @@
                                  (when (not= 1 (count (:deleted result))) "s")
                                  " deleted at the source: " (str/join " " (:deleted result)) ")"))
                           (invalid-note (:invalid result))
-                          (zero-records-note (:records result) from input))]
+                          (quarantine-note (get flags "guard") (:quarantine result))
+                          (when-not (and (get flags "guard") (seq (:quarantine result)))
+                            (zero-records-note (:records result) from input))
+                          (when-let [w (perimeter/warning (keyword from) (keyword to) opts)] (str "\n" w)))]
           (if-let [err (publish! o out m mpath)]
             {:exit 2 :out "" :err err}
             (if out
@@ -577,7 +603,8 @@
           sha   (when (.isFile (java.io.File. ^String input)) (convert/source-digest (io/file input)))
           started (java.util.Date.)
           o     (atom nil)
-          m     (atom nil)]
+          m     (atom nil)
+          held  (atom [])]
       (try
         (reset! o (staging out "palomar-stream-"))
         (let [[open close] (convert/collection (keyword to))
@@ -589,6 +616,8 @@
                                 :with-proposals? (boolean (get flags "with-proposals"))
                                 :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
                                 :require-provenance? (boolean (get flags "require-provenance"))
+                                :guard? (boolean (get flags "guard"))
+                                :quarantine (fn [q] (swap! held conj q))
                                 :base-iri (get flags "base-iri")
                                 ;; one more read, in constant memory: the same
                                 ;; document digest as batch;
@@ -607,7 +636,8 @@
             (spit (:tmp @m) (manifest-edn {:from fromk :to (keyword to) :input input :out out
                                            :result (assoc res :output (:tmp @o)) :started-at started
                                            :opts (cond-> (assoc opts :stream? true)
-                                                   (get flags "with-proposals") (assoc :with-proposals? true))})))
+                                                   (get flags "with-proposals") (assoc :with-proposals? true)
+                                                   (get flags "guard") (assoc :guard? true))})))
           (if-let [err (publish! @o out @m (get flags "manifest"))]
             {:exit 2 :out "" :err err}
             {:exit 0 :out ""
@@ -615,8 +645,10 @@
                         " streamed (bounded memory)\n"
                         (lr/format-conversion-report (:loss res))
                         (invalid-note (:invalid res))
+                        (quarantine-note (get flags "guard") @held)
                         (when-not sha "\nnote: the input is no regular file (a pipe): it is read once, so no record names its document by a digest\n")
-                        (zero-records-note (:records res) from input))}))
+                        (when (empty? @held) (zero-records-note (:records res) from input))
+                        (when-let [w (perimeter/warning fromk (keyword to) opts)] (str "\n" w)))}))
         (catch clojure.lang.ExceptionInfo e
           (refused-or-error e))
         (catch Exception e
@@ -667,7 +699,10 @@
    lost (values, relations, roles) and what it invented. `--format text`
    (default), `edn` or `json` for the raw audit map. Exit 0 when the output is
    faithful, 1 when anything is flagged, 3 when the output, or a part of the
-   check, could not be read back: an audit that could not look is not a pass."
+   check, could not be read back: an audit that could not look is not a pass.
+   It judges the output `convert` writes with the same options: facts only,
+   unless `--with-proposals`, and its minted nodes under `--base-iri` when
+   one is given."
   [{:strs [from to record-id] :as flags} input]
   (let [{:keys [err] :as r} (read-source from input record-id "audit")
         fmt (or (get flags "format") "text")]
@@ -679,7 +714,9 @@
       (not (#{"text" "edn" "json"} fmt))
       {:exit 2 :out "" :err (str "audit --format must be 'text', 'edn' or 'json' (got " (pr-str fmt) ")")}
       :else
-      (guard #(let [a (fidelity/audit (assoc r :to (keyword to)))]
+      (guard #(let [a (fidelity/audit (assoc r :to (keyword to)
+                                             :export {:with-proposals? (boolean (get flags "with-proposals"))
+                                                      :base-iri        (get flags "base-iri")}))]
                 {:exit (case (fidelity/verdict a) :faithful 0 :flagged 1 :unchecked 3)
                  :out  (case fmt
                          "edn"  (with-out-str (pprint/pprint a))
@@ -693,17 +730,28 @@
    document's onto the second's (a re-import under scheme 2). TSV by default;
    `--same-as` writes `owl:sameAs` N-Triples (under `--base-iri`); `--migrate`
    writes the first document moved onto the new ids, its curation decisions
-   with it. Exit 1 when an old id maps to nothing, after the output; 2 on a
+   with it; `--by-record` writes the ids of each record's identities, old
+   onto new, an old id onto several where it split (ADR 0071,
+   `ids/record-map`). Exit 1 when an old id maps to nothing (with
+   `--by-record`, an old record to no record), after the output; 2 on a
    usage error."
   [flags [old new :as positional]]
   (let [same-as? (get flags "same-as")
         migrate? (get flags "migrate")
+        by-rec?  (get flags "by-record")
         base     (get flags "base-iri")]
     (cond
       (or (nil? old) (< 2 (count positional)))
       {:exit 2 :out "" :err (str "ids-map needs one or two IR files\n\n" usage)}
-      (and same-as? migrate?)
-      {:exit 2 :out "" :err "ids-map: --same-as and --migrate are exclusive"}
+      (< 1 (count (filter identity [same-as? migrate? by-rec?])))
+      {:exit 2 :out "" :err "ids-map: --same-as, --migrate and --by-record are exclusive"}
+      (and by-rec? (nil? new))
+      {:exit 2 :out "" :err "ids-map --by-record needs the new IR file the ids are mapped onto"}
+      by-rec?
+      (guard #(let [m (ids/record-map (ir/read-records (slurp old)) (ir/read-records (slurp new)))]
+                {:exit (if (seq (:unaligned m)) 1 0)
+                 :out  (ids/record-map->tsv (:pairs m))
+                 :err  (str (ids/record-map-summary m) "\n")}))
       (and migrate? (nil? new))
       {:exit 2 :out "" :err "ids-map --migrate needs the new IR file the ids are mapped onto"}
       (and base (not same-as?))
@@ -725,7 +773,8 @@
   "A curated IR document's decisions carried onto its re-import (ADR 0067,
    `palomar.reimport`): the re-imported document, each decision on the claim
    its fingerprint finds once, to stdout; the counts to stderr. Exit 1 when
-   a decision is not applied (no claim, or several, answer it), after the
+   a decision is not applied (no claim, or several, answer it, or its record is
+   absent from the re-import), after the
    output; 2 on a usage error."
   [_ [old new :as positional]]
   (if (or (nil? new) (< 2 (count positional)))
@@ -1015,7 +1064,12 @@
   {"formats"       {:roles no-files
                     :run   (fn [_ _] {:exit 0 :out ""
                                       :err (str (fmt-line "from: " (convert/source-formats)) "\n"
-                                                (fmt-line "to:   " (convert/target-formats)))})}
+                                                (fmt-line "to:   " (convert/target-formats)) "\n"
+                                                "guaranteed (ADR 0079), from: "
+                                                (str/join " " (sort (map name perimeter/sources)))
+                                                " (and oai of these); to: "
+                                                (str/join " " (sort (map name perimeter/targets)))
+                                                "; any other conversion is experimental")})}
    "ir-schema"     {:roles no-files
                     :run   (fn [_ _] {:exit 0 :out (ir/schema-edn) :err ""})}
    "convert"       {:roles (fn [{:strs [out manifest]} positional]

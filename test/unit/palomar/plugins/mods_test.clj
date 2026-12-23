@@ -46,13 +46,13 @@
       (is (= 2 (count (literals canon :canon/note)))))))               ; two notes
 
 (deftest unmodelled-top-level-elements-are-reported-not-dropped
-  (testing "subject/genre/typeOfResource/… become :import :dropped loss"
+  (testing "typeOfResource/language/… become :import :dropped loss; subject and genre are read (ADR 0075)"
     (let [{:keys [ingest]} (ingest+normalize "loc_mods_book")
           ls (dx/losses ingest)]
       (is (every? #(= :loss/dropped (:code %)) ls))
       (is (every? #(= :import (get-in % [:detail :loss/edge])) ls))
-      (is (= #{:mods/typeOfResource :mods/genre :mods/language
-               :mods/physicalDescription :mods/subject :mods/classification}
+      (is (= #{:mods/typeOfResource :mods/language
+               :mods/physicalDescription :mods/classification}
              (set (map #(get-in % [:detail :loss/source-field]) ls)))))))
 
 (deftest the-host-relateditem-is-not-read-as-the-records-own-title
@@ -85,7 +85,7 @@
 (deftest the-plugin-conforms-and-composes-with-the-other-spokes
   (testing "MODS is a well-formed plugin; its mapping ids don't collide with DC/MARC21"
     (is (= :palomar/mods (:id mods/plugin)))
-    (is (= 13 (count (:mapping mods/plugin))))              ; +uniform-title, +contents, +performers, +accessCondition (2)
+    (is (= 14 (count (:mapping mods/plugin))))              ; +uniform-title, +contents, +performers, +accessCondition (2)
     (let [reg (reduce plug/register plug/empty-registry [mods/plugin dc/plugin marc21/plugin])]
       (is (some? (mapping/compile-mappings (plug/all-mappings reg)
                                            (plug/effective-transforms reg)))))))
@@ -132,3 +132,20 @@
         (let [re (normalize-xml xml)]
           (is (= #{"Fables choisies"} (literals re :canon/title)))      ; transcribed stays transcribed
           (is (= #{"Fables"} (literals re :canon/uniform-title))))))))   ; uniform stays uniform, not a 2nd title
+
+(deftest a-typed-titleinfo-is-no-title-proper
+  (testing "D5: an alternative, abbreviated or translated title (MODS
+            titleInfo @type, MARC 246, 210, 242) is not the title proper:
+            only the untyped titleInfo maps to :canon/title; the others are
+            kept as native :mods/variant-title, which the floor does not lift"
+    (let [xml   (str "<mods xmlns=\"http://www.loc.gov/mods/v3\">"
+                     "<titleInfo><nonSort>The</nonSort><title>Annual report</title></titleInfo>"
+                     "<titleInfo type=\"alternative\"><title>Report of the year</title></titleInfo>"
+                     "<titleInfo type=\"abbreviated\"><title>Annu. rep.</title></titleInfo>"
+                     "<titleInfo type=\"translated\" lang=\"fre\"><title>Rapport annuel</title></titleInfo>"
+                     "</mods>")
+          {:keys [records]} (mods/importer {:record-id :mods/x} xml)
+          canon (normalize-xml xml)]
+      (is (= #{"The Annual report"} (literals canon :canon/title)))
+      (is (= #{"Report of the year" "Annu. rep." "Rapport annuel"}
+             (literals (first records) :mods/variant-title))))))

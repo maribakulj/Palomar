@@ -18,6 +18,28 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **The V1 perimeter** (ADR 0079). The conversions the V1 guarantees are
+  those the campaign measures on real corpora: seven source formats
+  (MARC21, UNIMARC, INTERMARC, MODS, Dublin Core, LIDO, IIIF, and OAI-PMH
+  responses in them) to thirteen targets. `formats` lists them, a
+  conversion outside them warns on stderr, and the run manifest records
+  `:perimeter`. ADR 0079 also names the six classes of error (altered,
+  misread, misattributed, invented, silently lost, invalid) and puts safety
+  before loss.
+- **A campaign that measures the fidelity audit on real data** (remediation
+  2026-12-17, A1–A5, E1). `dev/campaign/` harvests eleven open corpora
+  (BnF, Library of Congress, DNB, HAL, Städel, museum-digital, YCBA, IIIF;
+  about 28 000 records, each corpus with its manifest of URLs, licence and
+  digests), converts and audits every record to each target, checks the core
+  elements with an oracle that reads the raw source without Palomar's code
+  (`oracle.py`, lxml and rdflib), and scores the audit by mutating honest
+  outputs (`mutate.clj`, 27 operators on six targets).
+  `docs/eval/campaign-2026-12.md` sets the state before the remediation
+  against the final one, on 14 624 records and thirteen targets: no export
+  error, flagged records 4 878 -> 132, mutations caught 58.5% -> 95.3%, the
+  creator in role in the published N-Triples 0% -> 67.7-98.7% from the MARC
+  family. What is still missed is listed as a known limit.
+
 - **A template and a disagreement guide for an independently annotated
   corpus** (remediation 2026-12, E3). `docs/eval/annotation/`: the protocol
   (two annotators who never built an engine, blind to every engine's
@@ -576,6 +598,426 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   `:sandbox` rewiring (ADR 0006).
 
 ### Fixed
+
+- **The RDF view writes the record's notes** (ADR 0095). A MARC 21 5XX, a
+  UNIMARC 3XX, a MODS abstract or note, a DC description: the floor's
+  `:canon/note`, written by Linked Art, DC, MODS and MARC 21, was lost in
+  every RDF target. It is now written on the record's one Manifestation,
+  F3 —P3_has_note→ the text. The note's kind stays reported. The audit
+  expects these triples and flags a note dropped or on another node.
+- **Linked Art reports no loss of what its document writes** (ADR 0094).
+  Every native field outside the profile was reported dropped, including a
+  245 `$a`, 100 `$a`, 020 `$a` or 653 `$a` whose value the document writes
+  through the canonical fact read from it, and so were the floor's title
+  and date, written as a Name and on a time-span. A native field, title
+  or date is no longer reported when every value of it is written where
+  the profile puts it. The output does not change. On one page of six
+  corpora, the export losses reported fall from 28,965 to 23,736. A DC or
+  MODS element, whose evidence names no fragment, is now the source field
+  of its twin, in Linked Art, the RDF view and the audit.
+- **The RDF view writes the record's identifiers** (ADR 0093). An ISBN,
+  an ISSN, an LCCN, a 024 or 035 number, a BnF record number or ARK, a DC
+  `dc:identifier`: the floor's `:canon/identifier`, written by Linked Art,
+  DC, MODS and MARC 21, was lost in every RDF target. It is now written on
+  the record's one Manifestation, F3 —P1_is_identified_by→ E42_Identifier
+  —P190_has_symbolic_content→ the value, with no type the floor does not
+  give. The audit expects these triples and flags one on another node. The
+  CRM re-import, which read any node an entity is identified by as its
+  title, no longer reads an identifier as one: it reports the E42 triples
+  as unrecovered.
+- **The RDF view reports no loss of what it writes** (ADR 0092). A
+  source field read into the floor is written through its canonical twin
+  (a 653 keyword as a subject, a 245 `$a` as the title): the view's loss
+  report no longer says it is lost, nor the floor's title and date, which
+  it writes on the WEMI entities and a time-span; the audit counts such a
+  field present in RDF. On 100 DNB records the measured RDF retention is
+  0.44, where the false losses made it 0.30.
+- **Descriptive retention and the record's own fields** (ADR 0091).
+  `palomar.retention` declares, per format and from its own
+  documentation (LoC, IFLA, BnF, LIDO), the fields that describe the
+  record or a copy; the audit counts their facts apart (`:record-checked`,
+  `:record-present`) and gives each reported value's field and cause
+  (`:lost-fields`); the campaign prints the descriptive retention beside
+  the raw one; `dev/campaign/losses.clj` tallies the losses by field and
+  class. Dublin Core, which has no element for the record, now reports
+  such a field `:inexpressible`.
+- **A guarded conversion** (ADR 0090). `convert --guard` (`:guard? true`)
+  audits each record as it writes it and quarantines, instead of writing,
+  any record the audit flags or cannot check, that its target does not
+  describe, that is not valid, or that is outside the V1 perimeter; the
+  report names each with its reasons. A stream quarantines record by
+  record. Unguarded, nothing changes.
+- **An occurrence of a value accounts for no other** (ADR 0089). Three
+  blind spots the replayed mutation campaign found: one loss of a name's
+  role accounted for two facts of that name, its creator dropped too; a
+  form dropped from a text's Linked Art was found as what the text is
+  about; a creator dropped went unchecked while its name was still
+  written as a subject. The audit now counts role losses per fact,
+  compares a text's Linked Art roles, and checks a value as the string
+  audit finds it.
+- **A MARC authority record is not a bibliographic description** (ADR
+  0088). An INTERMARC or UNIMARC authority record went through the
+  bibliographic pipeline: a person's record became a resource created by
+  that person, its biographical note (600), its address (605) and its
+  sources (610) became subjects, and the graph targets wrote it as a
+  manifestation. Its floor is no longer projected, no subject is read from
+  it, and no record target writes it; it is still read as a reconciliation
+  pool and for its mentions.
+- **Dublin Core writes a form as `dc:type`** (ADR 0087). A genre or form
+  term (a MARC 655, a UNIMARC 608, a MODS `<genre>`) was written as
+  `dc:subject`, which DCMI defines as the topic: the resource was said to
+  be about `Excerpts`. It is now a `dc:type`, as the LoC's MARC to DC
+  stylesheet writes it, reported as no subject on a DC reading. The audit
+  no longer lets a loss of a value excuse that value read back in another
+  role, and the DC reader reports each value it does not read.
+- **A MARC 21 value of another resource is not the record's** (ADR 0086).
+  Compared value by value with the LoC's own MARC to MODS and DC
+  stylesheets, Palomar read a 264 copyright notice (`©2021`) as the
+  resource's date, an 856 of second indicator 2 (a publisher's description,
+  a table of contents: 3,809 links in the DNB's corpus) as its digital
+  object, and the author of a related work (700/710 with `$t`, of second
+  indicator other than 2) as its contributor. None is read now; each is
+  reported.
+- **A loss accounts only for what it names** (ADR 0085). The MODS export
+  reported a contributor's role not carried with one loss naming no value,
+  which the audit took for every role-less name: a creator's role dropped
+  went unseen on any record with a contributor (39 of 125 mutations on the
+  BnF's UNIMARC records). The loss now names each contributor, and only a
+  value-less loss about the roles themselves excuses a role-less name.
+  Linked Art counts every subject a shared node stands for as written: a
+  second "Portraits" subject was reported as not expressed, and that loss
+  excused the first one's heading, dropped.
+- **An index term of no stated type** (ADR 0084). A MARC 21 653 of blank
+  second indicator, a UNIMARC 610, an INTERMARC 619 of blank second
+  indicator and a `dc:subject` state no type, and were read as topics: the
+  MARC 21 target wrote them as 650 topical terms (57,637 DNB 653s; an
+  INTERMARC place, "Champs-Elysées (Paris)", whose UNIMARC 610 lost its
+  type). They are now `:term`, a kind that guesses nothing: MARC 21 writes a
+  653 of blank indicators, MODS a `<topic>` as LoC's MARC to MODS stylesheet
+  writes a 653, the RDF view a node of no kind.
+- **A UNIMARC name is read within its field** (ADR 0083). The INTERMARC and
+  UNIMARC readings of the BnF's records, keyed by ARK
+  (`dev/campaign/crosscheck.clj`), disagreed on every agent: a UNIMARC
+  700 `$a Eaubonne $b Gabriel-Joseph d'` was read, and written to every
+  bibliographic target, as "Eaubonne". A combine mapping can now join the
+  subfields of one field occurrence (`:mapping/combine-within :field`), and
+  UNIMARC 700 to 702 map `$a, $b` so: two authors keep each their own
+  forename. UNIMARC 001 and 003 are read as identifiers, as INTERMARC's are.
+- **The audit's blind spots** (ADR 0082). The mutation campaigns counted
+  rewrites as mutations (two actors of one event swapped, an identical type
+  dropped): an operator now applies only when it changes what the output
+  says. Of the misses left, each was a blind spot, and is closed: a Linked
+  Art time-span reversed within its year; a name excused, missing or written
+  as a statement, by the loss of its language; a label in a role the record
+  never gives it, excused by a loss naming it; a missing maker excused by
+  the loss of his other occurrence. A name whose role the source does not
+  state is written to Dublin Core as `dc:contributor`, as the Library of
+  Congress MODS → DC stylesheet does, no longer as a guessed `dc:creator`,
+  and the audit reads it as no role, not as any. The MODS importer reads a
+  `roleTerm` creator (or `cre`), which the MODS export writes back, and
+  reports every other role term and `usage` it does not read.
+- **What every output is** (ADR 0081). Every output of a guaranteed
+  conversion holds no control character, is in Unicode NFC and is valid
+  in its syntax: MARCXML against the MARC 21 slim schema, MODS against MODS
+  3.7 (both vendored, never fetched), Dublin Core to the fifteen elements,
+  RDF through Jena, IIIF and Linked Art as JSON documents with their
+  context. A property test checks it on generated hostile records of the
+  seven source formats, and every campaign on every record. Text is read
+  in NFC (the DNB corpus came in NFD). The MARC 21 export now writes the
+  leader the schema requires, its type of record and bibliographic level
+  from the source's own leader through documented code tables (MARC 21,
+  UNIMARC, INTERMARC); a record whose source states no type MARC 21 has a
+  code for is not written, and the export says so and reports every value
+  lost. No MARC 21 output was valid MARCXML before.
+- **Known errors read out at the source** (ADR 0080). The MARC family's
+  non-sorting marks (U+0098/U+009C in MARC 21, U+0088/U+0089 in the BnF's
+  UNIMARC) are no longer written: a value is read without them and the
+  sorting instruction is reported lost (605 to 638 DNB records out of 2 000
+  wrote them in every target). A value holding a control character no
+  format gives a meaning to is withheld for review, the character replaced
+  by U+FFFD, and reported lost. An undated INTERMARC 619 `$z` is no longer
+  read as the term's source ("Antiquité" is a period). A repeated
+  INTERMARC 100 states no name rather than a wrong one. The audit reads the
+  import losses a record carries, and no longer flags a 540 `$3` "digital
+  reproduction", a provider's label language or an empty IIIF export's
+  attribution.
+- **INTERMARC's subjects are read** (ADR 0078, lot S8), as the BnF's
+  INTERMARC (B) reference documents them: 600 to 608 and 610 (RAMEAU
+  headings), 616 and 617 (map themes and geographic headings), 619
+  (uncontrolled terms, kind by second indicator, `$z` a period when it is
+  a date and the term's source otherwise), 641, 646 and 647 (BnF genre
+  tables). The heading is built as the BnF displays it (`$g` in
+  parentheses, `$s` after a space, a coded date by its label); 690, 691,
+  676, 680 and 621 are not subjects. Each subject is linked to the
+  record's Expression. The re-import audit reads a coded heading part as
+  its label, and sees a heading written as a chain-valued main part
+  followed by its subdivisions.
+- **Dublin Core reads and writes subjects, with their language** (ADR
+  0077, lot S6). A `dc:subject` or `dcterms:subject` is a topic the
+  resource is about, its `xml:lang` on the subject's fragment as
+  `:canon/lang`; it is no longer reported unmodelled. DC writes each
+  subject, a form too, as `dc:subject` and reports what it cannot say of
+  it. MODS reads and writes a subject's `@lang`, and the RDF view tags the
+  heading of its node; MARC21 and Linked Art report it lost. `dc:type` is
+  not read as a form.
+- **MODS writes a subject's `@valueURI` only for a URI** (campaign S7). A
+  RAMEAU record number (UNIMARC `$3`) or a MARC21 `$0` control number was
+  written as `valueURI`, which holds a URI; it is now reported lost.
+- **Two defects the subjects' first campaign found** (lot S5 measured on
+  LoC and BnF). A UNIMARC 608 whose `$z` came before its `$a` gave no
+  subject, and its values were lost unreported (1 BnF record, flagged on
+  MARC21 and MODS); the main part is now read wherever it stands. Dublin
+  Core, which writes no subject, reported the subject field without its
+  values, so a subdivision written for another field ("Mississippi." as a
+  place) was taken for the subject's (9 LoC MARC21 and 18 LoC MODS
+  records, flagged); each subject and each of its parts is now named.
+- **The RDF view and Linked Art say what a text is about** (ADR 0076, lot
+  S6). A subject of a MARC21, UNIMARC or MODS record is linked to the
+  record's own Expression by `P129_is_about`, or by `P2_has_type` for a
+  form, as a node labelled with its heading (its authority IRI's, else the
+  record's own); Linked Art writes it in the text's `about`, a form in its
+  `classified_as`. What neither says (scheme, source, subdivisions, some
+  kinds) is reported per subject. Dublin Core waits for a decision.
+- **MODS reads subjects; MARC21 and MODS write them, and the audit checks
+  them** (ADR 0075, lots S3–S5). A MODS `subject` or `genre` reaches
+  `:canon/subject`. MARC21 writes each subject in the 6XX of its kind, with
+  its scheme in the second indicator or `$2`, its subdivisions, `$0` and
+  `$5`; MODS writes it as a `subject` or a `genre`. What a target does not
+  carry is reported coord by coord. The re-import audit takes the kind as
+  the role of a heading and ties scheme, id, source and subdivisions to it;
+  the 6XX fields are no longer reported as dropped by the floor. A UNIMARC
+  subdivision's own `$3` is reported, not carried.
+- **Subjects reach the canonical floor from MARC21 and UNIMARC** (ADR
+  0075, lots S1–S2). Every subject field was a native field, declared
+  lost by every other target. `:canon/subject` now holds the heading, on a
+  fragment qualified by its kind, relation, scheme, authority id, indexing
+  source and ordered subdivisions (`palomar.plugins.subjects`). The targets
+  do not write it yet and declare it lost, as before; MARC21 and MODS
+  follow (S4).
+- **The BnF's function codes are read** (ADR 0073). ADR 0072 read only the
+  author and the translator among UNIMARC and INTERMARC codes: a score's
+  composer or a map's cartographer was a presumed author, its creation a
+  proposal. `resources/palomar/vocab/bnf/function-codes.edn` gives the
+  MARC21 relator of 101 UNIMARC codes (the Library of Congress's conversion
+  table, checked against the BnF's Appendix C) and 37 INTERMARC codes (the
+  BnF's label of the same UNIMARC code, checked against the BnF's own
+  conversion of 2 481 records served in both formats); excluded codes are
+  listed with the reason. On the campaign's BnF corpora, stated authors go
+  from 5 to 444 UNIMARC records and from 1 118 to 1 824 INTERMARC ones;
+  prints, whose main entry is an engraver (`egr`), have no creation instead
+  of a proposed one. `pnt`, no MARC21 code, and `prm`, which RDA does not
+  name a creator of the Work, leave the creator relators.
+- **A composer creates the Work; an unread code makes a presumed author**
+  (review of 2026-12-20, found by the E1 campaign, ADR 0072). ADR 0071 made
+  an author of `aut` and `cre` alone, so a composer, an artist or a
+  cartographer in a main entry created nothing, nor did a BnF main entry
+  whose UNIMARC or INTERMARC code Palomar keeps in its scheme: UNIMARC
+  creators in role in the published N-Triples fell from 98.7 % to 0.3 %. The
+  MARC21 creator relators RDA names now make an author; a main entry
+  attesting only codes of another scheme is a presumed author, whose part in
+  the creation is proposed (absent from the facts, present with the
+  proposals); Linked Art declares it lost as such.
+- **The creation audit reads an agent the floor does not hold** (review of
+  2026-12-20, found by the E1 campaign). The INTERMARC floor lifts the 100
+  alone; a translator in a 700 rightly created the Expression, and the audit,
+  reading the floor, flagged 203 BnF records in every RDF target. It now
+  reads such an agent from the source's occurrence, as the creation does,
+  and so does Linked Art's text creator.
+- **MARC21 writes no relator the source does not attest** (review of
+  2026-12-20, found by the E1 campaign). A 700 that repeats the 100's name
+  with no relator of its own was written with `$e contributor`, the floor's
+  role, which the re-import reads as a stated relator (`ctb` since C1): the
+  audit flagged 96 BnF UNIMARC records converted to MARC21, a limit the
+  2026-12-17 campaign recorded, and 9 Library of Congress records whose 700
+  repeats the main entry as a name-title entry. The 700 now carries only the source's
+  `$e` and the MARC21 codes its occurrence attests; the tag tells the two
+  fields apart.
+- **A native value a mapping leaves out by its condition is declared**
+  (review of 2026-12-20, C5, found by the campaign's smoke run). A MARC21
+  264 `$b` is lifted to a publisher only with second indicator 1; a
+  distributor's or a manufacturer's `$b` (2, 3) reached no canonical field,
+  and since the 264 `$b` has a mapping the floor exporters took it for
+  written: its value was neither written nor reported, and the audit
+  flagged the record. Each value of a native a mapping lifts only under a
+  condition (`:mapping/where`) that no canonical field holds is now one
+  `:dropped` loss naming it, in DC, MARC21, MODS and IIIF.
+- **An agent's attested relator is kept on the floor** (review of
+  2026-12-20, C1, ADR 0071). A MARC21 `$4` code or `$e` term, a UNIMARC or
+  INTERMARC `$4` code, was read only to tell occurrences apart: the floor
+  kept the field's role (a 100 is `:creator`) and lost what the source says
+  the agent did, so an editor in a 100 read as an author. Each code is now
+  asserted on the agent's canonical fragment as `:canon/relator`, evidenced
+  by its field: MARC21's code (a `$e` term through the LC relator terms),
+  `aut` and `trl` for the UNIMARC and INTERMARC author and translator, any
+  other code in its own scheme (`unimarc:340`). The MARC21 export writes a
+  MARC21 code as the agent's `$4` and declares any other lost; the re-import
+  audit compares relators agent by agent, so a relator written on another
+  agent is flagged; DC, MODS and the RDF targets declare the relator lost.
+- **A creation is read from the responsibility the source attests**
+  (review of 2026-12-20, C2, ADR 0071). The creation step took every main
+  entry for an author: a 100 `$4 trl` was proposed as the creator of the
+  Work, a 100 `$4 edt` carried out the creation of the Expression as an
+  author does, and a 700 `$4 trl` created nothing. The step now reads the
+  agent's relators (`:canon/relator`): an author (an author relator, or a
+  main entry attesting none, in whichever field) creates the Work or the
+  Expression as before (ADR 0069/0070); a translator creates the record's
+  Expression (an F28, asserted), its authors then the Work; an agent
+  attesting any other relator carries out no creation, its relator staying
+  on the floor. An added entry the source calls an author is a co-author.
+  Linked Art's `created_by` follows the same reading: a translated text is
+  its translator's, and an editor is no creator.
+- **The audit checks the creation against the relators** (review of
+  2026-12-20, C3, ADR 0071). The three cases above passed the audit as
+  faithful: it checked that an agent's name was written as an event's
+  actor, not which creation. An RDF or Linked Art output whose creation is
+  carried out by an agent the record's relators do not make its creator (a
+  Work's by a non-author, an Expression's by an editor, or by an author
+  when the text is a translation) now has the actor reported
+  `:misattributed`, and the verdict is flagged.
+- **A split identity is migrated record by record** (review of 2026-12-20,
+  C4, ADR 0071). ADR 0070 gave each record its own Expression, where one
+  keyed by creator and title had been shared by several records, and a
+  MARC21 record id now reads the 003 (B1): one old id became several new
+  ones, which `ids-map` (one id for one) cannot say. `palomar ids-map <old>
+  <new> --by-record` aligns each old record with its re-import (by id, else
+  by its 001 and 003) and writes, record by record, the old and new ids of
+  the record, its Manifestation, its Expression and its Work; it exits 1
+  when an old record has no re-imported one. ADR 0071 documents the
+  migration.
+- **`--require-provenance` holds a dataset's facts graph to its sources**
+  (review of 2026-12-20, B6). The check skipped every target that keeps
+  history, so N-Quads and TriG wrote a fact with no provenance that
+  N-Triples refused. Their facts graph states facts (ADR 0029): its
+  in-force claims are now checked like N-Triples; the proposals and history
+  graphs, which quote claims, and PROV-O, which records them, are not.
+- **A batch digests its source once** (review of 2026-12-20, B5). Each
+  record of a batch took the SHA-256 of the whole document again, so the
+  import was quadratic in the document's size: 2 079 MARC21 records (3.1 MB)
+  took 19.5 s to import, 1.3 s now. The digest is taken once and named by
+  every record.
+- **A curated record missing from its re-import reports its decisions**
+  (review of 2026-12-20, B4). `carry-records` carried the decisions of each
+  re-imported record and dropped, without a word, those of a curated record
+  the re-import no longer holds. Each is now reported `:orphaned` for
+  `:record-absent`, the summary counts them, and `palomar carry-decisions`
+  exits 1.
+- **A literal's language and datatype are part of its value** (review of
+  2026-12-20, B3). The audit compared an RDF literal by its string alone, so
+  an appellation rewritten from `@fr` to `@de`, or a plain year given a
+  datatype, passed. A literal is now compared by its string, its language
+  tag and its datatype (`xsd:string` read as none); the language expected is
+  the one the record gives the title. Doing so showed an exporter defect: in
+  N-Quads and TriG a title lost its language in the proposals and history
+  graphs, whose part of the record held no language; every graph now writes
+  the title's language.
+- **A source with no record is not a faithful conversion** (review of
+  2026-12-20, B2). `<not-a-marc-record/>` read as MARC21 gave 0 records, a
+  retention of 100%, the verdict `faithful` and a validation without error.
+  A MARC21 document whose root is neither a record, a collection nor an SRU
+  or OAI-PMH envelope is refused; a source that holds no record fails
+  `validate` (`:source/no-record`, an error), and its audit is `:unchecked`
+  (exit 3) with no retention.
+- **A MARC21 control number is qualified by its organisation** (review of
+  2026-12-20, B1). Two records with one 001 and two 003s got one record id
+  and so one Manifestation. A record with a 003 is now `:marc/o<003>-<001>-h…`
+  (the digest of the pair); one without keeps `:marc/r<001>`. The MARC21
+  export writes the 003 back, so the id round-trips. The ids of records with
+  a 003 change: see ADR 0071 for the migration.
+- **The published graph names the author** (remediation 2026-12-17, D9;
+  ADR 0070). Of 200 BnF INTERMARC records, 90 name their author and none
+  had a Work or an Expression without a 145 Work link; the floor proposed
+  every WEMI link, so the author of 0.0% of Library of Congress records was
+  in role in the published N-Triples. The Expression a Manifestation embodies
+  is now the record's own, its R4 stated, and the creators carry out its
+  creation (F28), stated; the Work, which clusters editions, stays proposed.
+  A record that names a translator keeps the author's creation on the Work.
+- **MARC21 writes an identifier with no type it may not have** (remediation
+  2026-12-17, D10). The floor keeps an identifier without its MARC tag, and
+  the export wrote every one in 010, an LCCN, a URL or a DOI included. It
+  writes them in 024 with first indicator 8, a standard number or code of
+  unspecified type, and the reader takes 024 `$a` as an identifier.
+- **The Linked Art audit reads what the object is said to be about**
+  (remediation 2026-12-17, D6). The structural audit read `about` and
+  `represents` only on the object's visual items; a maker written as what the
+  object itself is about went unseen (0 of 150 Städel records). It reads
+  them on the object too now.
+- **A MODS alternative title is no title proper** (remediation 2026-12-17,
+  D5). The MODS reader took every `titleInfo` but the uniform one as the
+  title proper, so an alternative, abbreviated or translated title (about
+  530 in 2 000 Library of Congress records) became a second `:canon/title`,
+  and an exporter that wrote the title as an alternative one passed the
+  audit. Only the untyped `titleInfo` is the title proper now; the others
+  are kept as native `:mods/variant-title`, which the floor does not lift.
+- **A lost role no longer excuses a lost name** (remediation 2026-12-17,
+  D4). MARC21 writes co-creators as 700 added entries and declares their
+  creator role lost; the audit took that loss, which names the person, as
+  accounting for the name itself, so an exporter that dropped a 700 passed
+  (27 of 150 HAL records). A loss on a value's qualifier, granularity or
+  provenance now accounts only for a qualifier's own value, never for the
+  absence of the value it qualifies.
+- **The audit sees the title and the date an RDF view writes** (remediation
+  2026-12-17, D3). The floor's title is written on the record's Work,
+  Expression and Manifestation appellations, its date on its publication's
+  time-span; the audit looked for them on the record's own node, counted
+  them lost, and the verdict of ADR 0068 named them. Bovary to Turtle now
+  names the 2 authors really lost, not 30 titles and 30 dates.
+- **A name written without its ISBD punctuation is present** (remediation
+  2026-12-17, D2). Linked Art names a publisher "Heinemann Educational
+  Books" where MARC transcribes "Heinemann Educational Books ;"; the audit
+  looked for the transcription and flagged a third of the Library of
+  Congress records. 500 of 500 now read faithful.
+- **A value written for another field is not misplaced** (remediation
+  2026-12-17, D1). A HAL record gives one URL as an identifier and as a
+  relation; MARC21 and MODS write the identifier and drop the relation,
+  declared. The audit took the URL in the output for a misplaced relation
+  and flagged every HAL record (2 000 of 2 000); it now reports the relation
+  as not written.
+- **The RDF views name the author** (ADR 0069, remediation 2026-12-17, C1).
+  A record's creators were left out of the LRMoo and CRM graphs and declared
+  "not expressible", which LRMoo is not: thirty INTERMARC *Madame Bovary*
+  records to Turtle wrote no "Flaubert" and 29 nameless ISNI Persons. The
+  MARC family now writes an F27 Work Creation of the Work (or an F28
+  Expression Creation) carried out by each creator, the ISNI Person named
+  when the source identifies it, as sure as the WEMI links it extends:
+  stated for INTERMARC with an identified Work, proposed for MARC21 and
+  UNIMARC. Bovary to Turtle declares 2 creators lost instead of 30.
+- **The fidelity audit measures retention and names the cause of each loss**
+  (ADR 0068, remediation 2026-12-17, B5). `faithful` said nothing was lost
+  unreported; it did not say anything was kept: thirty INTERMARC records of
+  *Madame Bovary* to Turtle read `faithful` with 174 values written of 1 460
+  and no author. The report now gives `:retention`, `:ingest-lost`,
+  `:declared` (by cause: `:inexpressible`, `:unimplemented`,
+  `:unclassified`) and `:core-lost`, and the text reads "faithful as
+  declared … but agent, date, title values are declared lost" when one is. A
+  loss may name its `:cause`; the LRMoo RDF view's "not expressible" loss
+  now reads "not written by the LRMoo RDF view", `:unimplemented`. Exit codes
+  are unchanged.
+- **The fidelity audit judges the published output** (remediation
+  2026-12-17, B4). It used to write the target with every proposal and
+  without a base IRI, whatever `convert` would publish, so it could pass an
+  output nobody gets. `palomar audit` now takes `--with-proposals` and
+  `--base-iri` and judges what `convert` writes with them; `fidelity/audit`
+  takes the same options under `:export`.
+- **The fidelity audit reads Linked Art and IIIF by role** (remediation
+  2026-12-17, B2, B3). Linked Art: a label in a role the record does not give
+  it is invented even when the record states it elsewhere (a maker written
+  as a type), and the object's names, statements and the production's begin
+  and end years are compared; before, a title written as a note and swapped
+  production dates passed (0 of 59 on real Städel records). IIIF: the output
+  is read back by the IIIF reader and compared like DC, so a label written
+  as a summary no longer passes as faithful.
+
+- **The fidelity audit sees roles** (remediation 2026-12-17, B1). The
+  re-import check of DC, MODS and MARC21 compared `[field value]`, so an
+  author, a contributor and an illustrator, all `:canon/agent`, were one
+  fact: an author demoted to contributor, a 100 written as a 700, or a name
+  written in a second role besides its own passed as faithful (a mutation
+  bench on real records: 0 of 33 to 60 such sabotages seen). Facts are now
+  `[field role value]`, an invention is a fact of a field and role the record
+  never states, and a value the format's reader cannot place (a `dc:subject`,
+  a 600) is invented. It found one real defect: a co-creator (a UNIMARC 701
+  `$4 070`) written as a MARC21 700 comes back as a contributor; the MARC21
+  export now reports that role loss.
 
 - **One authority claimed for thousands of agents** (remediation 2026-12, D2).
   The export's identity check compared every two claims to one authority

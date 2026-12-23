@@ -23,8 +23,10 @@
             [palomar.identity :as identity]
             [palomar.model :as model]
             [palomar.plugins.lrmoo :as lrmoo]
+            [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.ntriples :as nt]
-            [palomar.plugins.qualified :as qualified]))
+            [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.subjects :as subjects]))
 
 (def rdf-type "http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
 (def crm-base "http://www.cidoc-crm.org/cidoc-crm/")
@@ -133,7 +135,9 @@
    CIDOC-CRM class (so agents `E21_Person`, subjects `E55_Type`/`E53_Place`, … are
    typed, not just F1–F5)."
   [k]
-  (or (lrmoo/entity-kind? k) (= :lrmoo/F30_Manifestation_Creation k) (crm-term? k)
+  (or (lrmoo/entity-kind? k)
+      (contains? #{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation} k)
+      (crm-term? k)
       (and (keyword? k) (= "rico" (namespace k)))))
 
 (def appellation-class
@@ -178,6 +182,72 @@
      [n rdf-type {:iri appellation-class}]
      [n symbolic-content (cond-> {:lit v} lang (assoc :lang lang))]]))
 
+(def identifier-class
+  "IRI of `E42_Identifier` (CIDOC CRM): the class of the node an
+   identifier of the Manifestation is written on (ADR 0093)."
+  (str crm-base "E42_Identifier"))
+
+(defn identifier-iri
+  "A deterministic IRI for the identifier `v` of the entity at `entity-iri`,
+   under `*base-iri*` when it is bound."
+  [entity-iri v]
+  (str (if *base-iri* (str *base-iri* "identifier/") "urn:palomar:identifier:")
+       (model/sha256-hex (str entity-iri "|" v) 16)))
+
+(defn manifestation
+  "The record's one Manifestation, or nil when it has none or several."
+  [record]
+  (let [fs (filter #(= :lrmoo/F3_Manifestation (:kind %)) (:entities record))]
+    (when (= 1 (count fs)) (first fs))))
+
+(defn- identifier-triples
+  "The record's identifiers (`:canon/identifier`, in `as`) written on its
+   Manifestation: F3 —P1_is_identified_by→ E42_Identifier
+   —P190_has_symbolic_content→ \"v\" (ADR 0093). E42 is a symbolic object,
+   so the string sits on it, not on an appellation of it. No type is
+   written: the floor does not say which scheme an identifier is of."
+  [record as iri]
+  (when-let [m (manifestation record)]
+    (let [mi (iri (:id m))]
+      (for [v (distinct (keep #(when (and (= :canon/identifier (:predicate %)) (= (:id record) (:subject %))
+                                          (string? (:value %)) (not (str/blank? (:value %))) (not (model/out-of-force? %)))
+                                 (:value %))
+                              as))
+            :let [n (identifier-iri mi v)]
+            t [[mi identified-by {:iri n}]
+               [n rdf-type {:iri identifier-class}]
+               [n symbolic-content {:lit v}]]]
+        t))))
+
+(def has-note
+  "IRI of `P3_has_note` (CIDOC CRM, domain E1): a note on the
+   Manifestation (ADR 0095)."
+  (str crm-base "P3_has_note"))
+
+(defn record-note?
+  "True when `a`, among `as`, is one of `record`'s notes: a string
+   `:canon/note` on the record, or on a fragment the record points at
+   through `:canon/note` (a MODS or DC note), not blank."
+  [record as]
+  (let [refd (into #{} (keep #(when (and (= :canon/note (:predicate %)) (= (:id record) (:subject %))
+                                         (model/reference-value? (:value %)))
+                                (:value/target (:value %))))
+                   as)]
+    (fn [{:keys [subject predicate value]}]
+      (and (= :canon/note predicate) (string? value) (not (str/blank? value))
+           (or (= (:id record) subject) (contains? refd subject))))))
+
+(defn- note-triples
+  "The record's notes (`record-note?`, in `as`) written on its one
+   Manifestation: F3 —P3_has_note→ \"text\" (ADR 0095). A note's kind,
+   label and language are not written."
+  [record as iri]
+  (when-let [m (manifestation record)]
+    (let [mi    (iri (:id m))
+          note? (record-note? record as)]
+      (for [v (distinct (keep #(when (and (note? %) (not (model/out-of-force? %))) (:value %)) as))]
+        [mi has-note {:lit v}]))))
+
 (def ^:private lang-tag
   "A well-formed BCP 47 tag, by its syntax only (`fr`, `en-GB`, `zh-Hant-TW`):
    what N-Triples and Turtle accept after `@`."
@@ -191,13 +261,14 @@
     (let [t (str/replace (str/trim l) "_" "-")]
       (when (re-matches lang-tag t) t))))
 
-(defn- title-langs
-  "String → language tag for the record's language-qualified canonical titles: a
-   `:canon/title` or `:canon/uniform-title` fragment carrying a well-formed
-   `:canon/lang` (`language-tag`). An entity string equal to such a title takes
-   its language; a string with two different languages takes none."
+(defn string-langs
+  "String → language tag for the record's language-qualified canonical titles
+   and subject headings: a `:canon/title`, `:canon/uniform-title` or
+   `:canon/subject` fragment carrying a well-formed `:canon/lang`
+   (`language-tag`). An entity string equal to such a value takes its
+   language; a string with two different languages takes none."
   [record]
-  (let [hits (for [p     [:canon/title :canon/uniform-title]
+  (let [hits (for [p     [:canon/title :canon/uniform-title :canon/subject]
                    {:keys [value coord]} (qualified/values record p :canon/lang)
                    :let  [l (language-tag coord)]
                    :when l]
@@ -220,12 +291,14 @@
 
    With `{:certified-only? true}`, only `:asserted` assertions are emitted —
    the proof-backed subgraph an institution can ship with no fabricated identity —
-   and only the entities those certified claims reference are typed."
+   and only the entities those certified claims reference are typed.
+   `:langs` gives the strings' languages when `record` is a part of a record
+   (a dataset's graph): a title keeps its language whichever graph states it."
   ([record] (triples record {}))
-  ([record {:keys [certified-only?]}]
+  ([record {:keys [certified-only? langs]}]
    (let [idx     (iri-index record)
          iri     (fn [id] (or (get idx id) (entity-iri id)))
-         langs   (title-langs record)
+         langs   (or langs (string-langs record))
          as      (cond->> (:assertions record)
                    certified-only? (filterv model/asserted?))
          view-as (filterv #(viewable-predicate? (:predicate %)) as)
@@ -262,7 +335,9 @@
 
                     :else
                     [[(iri (:subject a)) (term-iri (:predicate a)) {:lit v}]])))
-              view-as)))))
+              view-as)
+      (identifier-triples record as iri)
+      (note-triples record as iri)))))
 
 (defn- nt-escape [s]
   (-> (str s)
@@ -435,14 +510,114 @@
   ([record] (->jsonld record {}))
   ([record opts] (or (render-jsonld (triples record opts)) "")))
 
+(def ^:private event-kinds
+  "The events the view writes an agent as the actor of (`P14_carried_out_by`):
+   the creation of a Work or an Expression (ADR 0069), the publication or
+   production of a Manifestation (ADR 0036)."
+  #{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation})
+
+(defn- bare-name
+  "A heading without the ISBD punctuation that ends it, as an event's actor is
+   named (`Breton, André,` → `Breton, André`)."
+  [s]
+  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") str/trim))
+
+(defn- written-actors
+  "The names of the actors `record`'s events are carried out by: an agent so
+   named is written, in its role, by the view."
+  [record]
+  (let [kinds  (into {} (map (juxt :id :kind)) (:entities record))
+        as     (:assertions record)
+        actors (into #{} (keep #(when (and (= :crm/P14_carried_out_by (:predicate %)) (event-kinds (kinds (:subject %))))
+                                  (get-in % [:value :value/target])))
+                     as)]
+    (into #{} (keep #(when (and (actors (:subject %)) (= :crm/P190_has_symbolic_content (:predicate %)) (string? (:value %)))
+                       (bare-name (:value %))))
+          as)))
+
+(declare subject-losses unwritten-losses)
+
 (defn export-losses
   "Export-edge loss (ADR 0015): this exporter serialises only the `:lrmoo/*`
    view, so every other predicate the record carries (native `:intermarc/*`,
    canonical, …) is *dropped* from the N-Triples target. One `:loss/dropped`
-   diagnostic per distinct dropped predicate per subject, `:edge :export`."
+   diagnostic per distinct dropped predicate per subject, `:edge :export`,
+   but an agent the view writes as an event's actor (`written-actors`) is
+   not lost, nor a subject it links to the Expression
+   (`subjects/linked-fragments`): of that, what its node does not say
+   (`subjects/rdf-read-back`)."
   [record]
+  (let [linked (subjects/linked-fragments record)]
+    (into (subject-losses record linked)
+          (unwritten-losses record linked))))
+
+(def ^:private subject-preds
+  #{:canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
+    :canon/subject-id :canon/subject-source :canon/subject-subdivision :canon/lang})
+
+(defn- subject-losses
+  "What the node of a linked subject does not say (`subjects/rdf-read-back`):
+   its language is said when its heading's literal is tagged with it
+   (`string-langs`)."
+  [record linked]
+  (let [langs (string-langs record)]
+    (subjects/unwritten-coords record "LRMoo RDF view"
+                               (fn [s]
+                                 (if (contains? linked (:fragment s))
+                                   (assoc (subjects/rdf-read-back s)
+                                          :lang (when (and (:lang s) (= (:lang s) (get langs (:heading s)))) (:lang s)))
+                                   s)))))
+
+(defn- norm-text [s] (str/replace (str/trim (str s)) #"\s+" " "))
+
+(defn- strings-on
+  "The strings the view writes on `record`'s entities of `kinds`, as the
+   audit reads them (whitespace-insensitive)."
+  [record kinds]
+  (let [ids (into #{} (keep #(when (kinds (:kind %)) (:id %))) (:entities record))]
+    (into #{} (keep #(when (and (ids (:subject %)) (string? (:value %)) (viewable-predicate? (:predicate %)))
+                       (norm-text (:value %))))
+          (:assertions record))))
+
+(defn- written-by-view
+  "A predicate of `record`'s floor or of its source the view writes,
+   value by value: `(f assertion)` is true when the view writes its value.
+   A linked subject's claims are written on its node; an agent the view
+   writes as an event's actor (`written-actors`); a title on the record's
+   WEMI entities, a date on its time-spans, as the audit looks for them; and
+   a native field through its canonical twin, the fact read from the same
+   source field into a field the native is lifted to, of the same value (or
+   holding it, for a native joined with others), that the view writes
+   (ADR 0092)."
+  [record linked]
+  (let [written (written-actors record)
+        ;; a floor keeping a heading's $a holds the entry element
+        ;; of the name written (`Verne` of `Verne, Jules`)
+        heads?  (fn [v] (some #(or (= v %) (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) written))
+        titles  (strings-on record #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation})
+        dates   (strings-on record #{:crm/E52_Time-Span})
+        note?   (record-note? record (:assertions record))
+        canon?  (fn [{:keys [predicate value] :as a}]
+                  (or (and (subject-preds predicate)
+                           (or (contains? linked (:subject a)) (contains? linked (get-in a [:value :value/target]))))
+                      (and (string? value)
+                           (case predicate
+                             :canon/agent (boolean (heads? (bare-name value)))
+                             :canon/title (or (contains? titles (norm-text value)) (contains? titles (norm-text (bare-name value))))
+                             :canon/date  (contains? dates (norm-text value))
+                             :canon/identifier (and (= (:id record) (:subject a)) (some? (manifestation record))
+                                                    (not (str/blank? value)))
+                             :canon/note (and (some? (manifestation record)) (note? a))
+                             false))))
+        twin?   (cov/written-through-twin record canon?)]
+    (cov/through-fragments record (fn [{:keys [predicate] :as a}]
+                                    (if (= "canon" (namespace predicate)) (canon? a) (twin? a))))))
+
+(defn- unwritten-losses
+  [record linked]
   (->> (:assertions record)
        (remove #(viewable-predicate? (:predicate %)))
+       (remove (written-by-view record linked))
        (map (juxt :subject :predicate))
        distinct
        (mapv (fn [[subject pred]]
@@ -450,8 +625,11 @@
                          :subject      subject
                          :edge         :export
                          :source-field pred
+                         ;; an RDF graph has room for it: the view does not
+                         ;; write it (ADR 0068)
+                         :cause        :unimplemented
                          :message      (str (pr-str pred)
-                                            " not expressible in the LRMoo RDF export")})))))
+                                            " is not written by the LRMoo RDF view")})))))
 
 (defn exporter
   "ADR 0007 exporter: render the LRMoo view of `records` as one N-Triples

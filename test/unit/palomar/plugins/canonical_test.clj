@@ -16,11 +16,17 @@
 ;; ---------------------------------------------------------------------------
 
 (deftest documentary-vocabulary-is-the-adr-0003-set
-  (testing "exactly the documentary predicates from ADR 0003 §Decision (eight + the disciplined uniform-title and rights additions)"
+  (testing "exactly the documentary predicates from ADR 0003 §Decision (eight + the disciplined uniform-title, rights and subject additions)"
     (is (= #{:canon/title :canon/uniform-title :canon/identifier :canon/agent :canon/rights
-             :canon/date :canon/relation :canon/note :canon/digital-object :canon/loss-marker}
+             :canon/date :canon/relation :canon/note :canon/subject :canon/digital-object :canon/loss-marker}
            canonical/documentary-vocabulary))
-    (is (= 10 (count canonical/documentary-vocabulary))))
+    (is (= 11 (count canonical/documentary-vocabulary))))
+  (testing "a subject is documentary; its kind, relation, scheme, id, source and subdivisions are coords (ADR 0075)"
+    (is (canonical/documentary? :canon/subject))
+    (is (every? canonical/qualifier-coords [:canon/subject-kind :canon/subject-relation :canon/subject-scheme
+                                            :canon/subject-id :canon/subject-source :canon/subject-subdivision]))
+    (is (every? canonical/subject-kinds [:topic :person :place :genre]))
+    (is (= #{:about :form :depicts} canonical/subject-relations)))
   (testing "rights is documentary; the rights of one image and an agent's source id are qualifier coords (M1)"
     (is (canonical/documentary? :canon/rights))
     (is (not (canonical/documentary? :canon/image-rights)))

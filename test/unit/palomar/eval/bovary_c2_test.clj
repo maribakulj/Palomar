@@ -118,5 +118,8 @@
                  "ark:/12148/cb48756313f"]] ; \"Madame Bovary\" — no link in source nor gold
       (let [r (first (filter #(= ark (:source %)) derived))]
         (is (nil? (get gold ark)))                ; absent from the gold cluster
-        (is (empty? (view/works r)))              ; ...and we mint no Work
+        ;; ...and we state no Work: the one we mint from the author and the
+        ;; transcribed title is proposed (ADR 0070)
+        (is (every? #(not= :asserted (:status %))
+                    (filter #(= :lrmoo/R3_is_realised_in (:predicate %)) (:assertions r))))
         (is (= 1 (count (view/manifestations r))))))))

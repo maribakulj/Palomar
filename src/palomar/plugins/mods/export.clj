@@ -14,9 +14,10 @@
      (as do a MARC 505 contents note, `<tableOfContents>`, and a 511 credits
      note, `<note type=\"performers\">`).
      Agents keep their `:canon/role`: a publisher comes back as
-     `originInfo/publisher`, every other agent as `<name>`. A `<name>` does not
-     carry its creator/contributor role here, so that distinction (from another
-     spoke) is reported as `:under-specified` when present.
+     `originInfo/publisher`, a creator as a `<name>` whose `roleTerm` is
+     `creator` (ADR 0082), every other agent as a bare `<name>`. A bare
+     `<name>` does not carry a contributor role, so that distinction (from
+     another spoke) is reported as `:under-specified` when present.
    - **import edge, `:dropped`** — `titleInfo/subTitle` is captured natively
      (`:mods/subtitle`) but the floor has no home for it, so it never reaches
      `:canon/*` and does not survive the trip. (The unmodelled top-level elements —
@@ -35,7 +36,8 @@
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.mods :as mods]
             [palomar.plugins.qualified :as qualified]
-            [palomar.plugins.record-id :as record-id]))
+            [palomar.plugins.record-id :as record-id]
+            [palomar.plugins.subjects :as subjects]))
 
 (defn- xml-escape [s]
   (-> (str s)
@@ -81,18 +83,26 @@
   (for [{:keys [value coord]} (qualified/values record :canon/note :canon/note-kind)]
     (let [[o c] (get note-kind->element coord [open close])] [o c value])))
 
+(def ^:private creator-role
+  "The role a creator's `<name>` is written with: the MARC relator term the
+   importer, and the Library of Congress MODS → DC stylesheet, read as the
+   creator."
+  "<role><roleTerm type=\"text\" authority=\"marcrelator\">creator</roleTerm></role>")
+
 (defn- agent-elements
   "`[open close value]` for each of `record`'s agents: a publisher is
-   `originInfo/publisher`, every other agent a `name` (`open`/`close`). One
-   element per name and kind: a name credited as creator and contributor is one
-   `<name>`, as `<name>` carries no role here. A provider of a digital surrogate
-   is not written (`export-coverage/provider-losses`)."
+   `originInfo/publisher`, a creator a `name` with the role term `creator`,
+   every other agent a bare `name` (`open`/`close`). One element per name,
+   kind and role written: a name credited as creator and contributor is a
+   creator's `<name>` and a bare one. A provider of a digital surrogate is not
+   written (`export-coverage/provider-losses`)."
   [record open close]
   (distinct
    (for [{nm :name role :role} (agents/occurrences record)
          :when (not= :provider role)]
-     (if (= :publisher role)
-       ["<originInfo><publisher>" "</publisher></originInfo>" nm]
+     (case role
+       :publisher ["<originInfo><publisher>" "</publisher></originInfo>" nm]
+       :creator   [open (str/replace close "</name>" (str creator-role "</name>")) nm]
        [open close nm]))))
 
 (def digital-reproduction
@@ -111,6 +121,51 @@
       [(str "<accessCondition type=\"use and reproduction\" displayLabel=\"" digital-reproduction "\">") close (:value o)]
       [open close (:value o)])))
 
+(def ^:private subject-kind->part
+  "The `subject` child that names a subject of a kind; MODS has none for an
+   event, written as a `topic`."
+  {:person    ["<name type=\"personal\"><namePart>" "</namePart></name>"]
+   :family    ["<name type=\"family\"><namePart>" "</namePart></name>"]
+   :corporate ["<name type=\"corporate\"><namePart>" "</namePart></name>"]
+   :meeting   ["<name type=\"conference\"><namePart>" "</namePart></name>"]
+   :work      ["<titleInfo><title>" "</title></titleInfo>"]
+   :place     ["<geographic>" "</geographic>"]
+   :period    ["<temporal>" "</temporal>"]
+   :genre     ["<genre>" "</genre>"]
+   :topic     ["<topic>" "</topic>"]})
+
+(def ^:private subdivision-part
+  {:topic ["<topic>" "</topic>"] :place ["<geographic>" "</geographic>"]
+   :period ["<temporal>" "</temporal>"] :form ["<genre>" "</genre>"]})
+
+(defn- attr [k v] (when v (str " " k "=\"" (xml-escape v) "\"")))
+
+(defn- subject-element
+  "The MODS element for subject `s` (`subjects/occurrences`): one of
+   relation `:form` is a top-level `genre` holding its heading; any other a
+   `subject` whose first child names it by kind and whose following
+   children are its subdivisions; its language `@lang`, its scheme
+   `@authority`, its id `@valueURI` when it is a URI (a record number is
+   none)."
+  [{:keys [heading kind relation scheme lang subdivisions] :as s}]
+  (let [attrs (str (attr "lang" lang) (attr "authority" scheme) (attr "valueURI" (subjects/iri-id s)))]
+    (if (= :form relation)
+      (str "  <genre" attrs ">" (xml-escape heading) "</genre>")
+      (str "  <subject" attrs ">"
+           (let [[o c] (subject-kind->part kind (:topic subject-kind->part))] (str o (xml-escape (subjects/main-part s)) c))
+           (apply str (for [{k :kind t :text} subdivisions :let [[o c] (subdivision-part k)]] (str o (xml-escape t) c)))
+           "</subject>"))))
+
+(defn- subject-read-back
+  "Subject `s` as a MODS re-import reads its element back (`subject-element`):
+   a `genre` its heading whole, with no subdivision; an event a topic; no
+   indexing source; an id only when it is a URI."
+  [{:keys [kind relation] :as s}]
+  (let [s (assoc s :source nil :id (subjects/iri-id s))]
+    (if (= :form relation)
+      (assoc s :kind :genre :subdivisions [])
+      (assoc s :kind (if (subject-kind->part kind) kind :topic)))))
+
 (defn ->mods-xml
   "Render `record`'s canonical content as a MODS v3 `<mods>` document, or `nil` if
    it carries nothing exportable. `recordInfo/recordIdentifier` comes from `:source`
@@ -124,7 +179,7 @@
                                      :canon/rights (rights-elements record open close)
                                      (for [v (canon-literals record p)] [open close v]))]
                 (element-line open close v))
-        lines (cond-> (vec body)
+        lines (cond-> (into (vec body) (map subject-element) (subjects/occurrences record))
                 rid (conj (element-line "<recordInfo><recordIdentifier>"
                                         "</recordIdentifier></recordInfo>" rid)))]
     (when (seq lines)
@@ -148,7 +203,9 @@
        set))
 
 (def ^:private mapped-natives
-  (into #{} (map :mapping/from) mods/mapping))
+  "The native elements the floor carries: those the mods mapping lifts, and
+   `subject` and `genre`, which the subject step lifts (ADR 0075)."
+  (into #{:mods/subject :mods/genre} (map :mapping/from) mods/mapping))
 
 (defn pivot-dropped-fields
   "Distinct native `:mods/*` predicates on `record` that no canonical mapping lifts
@@ -162,16 +219,21 @@
        distinct
        (sort-by str)))
 
-(defn- name-role-lost?
-  "True when an agent exported as a bare `<name>` had a stated creator or
-   contributor role — the one agent distinction this export does not carry."
+(defn- role-lost-names
+  "The names of the agents exported as a bare `<name>` whose stated role was
+   contributor — the one agent distinction this export does not carry. Each
+   is reported by its name: a role written for no other name is lost."
   [record]
-  (boolean (some #(#{:creator :contributor} (:role %)) (agents/occurrences record))))
+  (distinct (keep #(when (= :contributor (:role %)) (:name %)) (agents/occurrences record))))
 
 (def ^:private written-canon
   "The canonical fields and coords the MODS export writes (`canon->mods`; the role
-   picks name vs originInfo/publisher)."
-  (into #{:canon/role :canon/note-kind :canon/rights-scope} (map first) canon->mods))
+   picks name vs originInfo/publisher; a subject and its coords,
+   `subject-element`, whose read-back reports what an element does not carry)."
+  (into #{:canon/role :canon/note-kind :canon/rights-scope
+          :canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
+          :canon/subject-id :canon/subject-source :canon/subject-subdivision}
+        (map first) canon->mods))
 
 (defn- unplaced-note-kinds
   "One `:dropped` loss per note kind MODS has no field for (an attribution):
@@ -179,7 +241,7 @@
   [record]
   (for [k (distinct (keep :coord (qualified/values record :canon/note :canon/note-kind)))
         :when (not (contains? note-kind->element k))]
-    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/note-kind
+    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/note-kind :cause :unimplemented
               :value k :aspect :qualifier
               :message (str "a " (name k) " note is written as a general <note>; its kind is not")})))
 
@@ -193,6 +255,7 @@
   (concat
    (cov/unexpressed record written-canon "mods" "MODS")
    (unplaced-note-kinds record)
+   (subjects/unwritten-coords record "MODS" subject-read-back)
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")
    (for [f (pivot-dropped-fields record)]
@@ -200,21 +263,27 @@
                :subject      (:id record)
                :edge         :import
                :source-field f
+               :cause        :unimplemented
                :message      (str (name f) " captured natively but not lifted to the floor — dropped on a pivot round-trip")}))
+   (for [nm (role-lost-names record)]
+     (dx/loss {:category     :under-specified
+               :subject      (:id record)
+               :edge         :export
+               :source-field :canon/agent
+               :value        nm
+               :aspect       :qualifier
+               :cause        :unimplemented
+               :message      "contributor role not carried by MODS <name> on export"}))
    (for [p (sort-by str collapsed-predicates)
-         :when (and (seq (canon-literals record p))
-                    (case p
-                      :canon/agent (name-role-lost? record)
-                      :canon/note  false              ; the kind brings the element back
-                      true))]
+         :when (and (not= :canon/agent p) (not= :canon/note p) ; the kind brings the element back
+                    (seq (canon-literals record p)))]
      (dx/loss {:category     :under-specified
                :subject      (:id record)
                :edge         :export
                :source-field p
-               :aspect       (if (= :canon/agent p) :qualifier :granularity)
-               :message      (if (= :canon/agent p)
-                               "creator/contributor role not carried by MODS <name> on export"
-                               (str (name p) " collapsed several MODS elements at import; the original element is not recoverable"))}))))
+               :aspect       :granularity
+               :cause        :unimplemented
+               :message      (str (name p) " collapsed several MODS elements at import; the original element is not recoverable")}))))
 
 (defn exporter
   "ADR 0007 exporter: render the canonical view of `records` as MODS v3 XML and

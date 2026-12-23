@@ -105,7 +105,8 @@
       (is (some? (work-id uni)))
       (is (= (work-id uni) (work-id m21) (work-id dcr) (work-id mds))
           "content-addressed Work identity is dialect-independent across the flat family")
-      (is (= (:id (first (view/expressions uni))) (:id (first (view/expressions m21))))))
+      ;; each record embodies its own Expression (ADR 0070)
+      (is (not= (:id (first (view/expressions uni))) (:id (first (view/expressions m21))))))
     (testing "yet each keeps its own Manifestation (distinct source records)"
       (let [mani #(:id (first (view/manifestations %)))]
         (is (= 2 (count (distinct [(mani (floor-project unimarc/plugin {} unimarc-miserables))

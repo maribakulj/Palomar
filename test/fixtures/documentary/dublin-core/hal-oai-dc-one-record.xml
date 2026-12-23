@@ -1,0 +1,94 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<?xml-stylesheet type="text/xsl" href="/oai/xsl"?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/ http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+  <responseDate>2026-12-17T20:00:02Z</responseDate>
+  <request verb="ListRecords" metadataPrefix="oai_dc">http://api.archives-ouvertes.fr/oai/hal/</request>
+  <ListRecords>
+    <record><header>
+   <identifier>oai:HAL:hal-00999999v1</identifier>
+   <datestamp>2026-12-09</datestamp><setSpec>type:ART</setSpec>
+<setSpec>collection:UNIV-ARTOIS</setSpec>
+<setSpec>collection:UNIV-NANTES</setSpec>
+<setSpec>collection:ENSCP</setSpec>
+<setSpec>collection:UGA</setSpec>
+<setSpec>collection:CNRS</setSpec>
+<setSpec>collection:UNIV-AMU</setSpec>
+<setSpec>collection:UNIV-PICARDIE</setSpec>
+<setSpec>collection:UNIV-PAU</setSpec>
+<setSpec>collection:UNIV-VALENCIENNES</setSpec>
+<setSpec>collection:ENSC-MONTPELLIER</setSpec>
+<setSpec>collection:ENSC-PARIS</setSpec>
+<setSpec>collection:INPG</setSpec>
+<setSpec>collection:UCCS</setSpec>
+<setSpec>collection:IEMN</setSpec>
+<setSpec>collection:IMN</setSpec>
+<setSpec>collection:PARISTECH</setSpec>
+<setSpec>collection:RS2E</setSpec>
+<setSpec>collection:CESES</setSpec>
+<setSpec>collection:ST2E</setSpec>
+<setSpec>collection:INC-CNRS</setSpec>
+<setSpec>collection:PSL</setSpec>
+<setSpec>collection:UNIV-MONTPELLIER</setSpec>
+<setSpec>collection:SITE-ALSACE</setSpec>
+<setSpec>collection:UNIV-LILLE</setSpec>
+<setSpec>collection:SORBONNE-UNIVERSITE</setSpec>
+<setSpec>collection:SU-INF-2018</setSpec>
+<setSpec>collection:TESTUPPA</setSpec>
+<setSpec>collection:ENSCP-PSL</setSpec>
+<setSpec>collection:CDF-PSL</setSpec>
+<setSpec>collection:U-PICARDIE</setSpec>
+<setSpec>collection:ALLIANCE-SU</setSpec>
+<setSpec>collection:TOULOUSE-INP</setSpec>
+<setSpec>collection:NANTES-UNIVERSITE</setSpec>
+<setSpec>collection:UNIV-NANTES-AV2022</setSpec>
+<setSpec>collection:UT3-INP</setSpec>
+<setSpec>collection:UT-TOULOUSEINP</setSpec>
+<setSpec>collection:UM-2015-2021</setSpec>
+<setSpec>collection:TEST2-HALCNRS</setSpec>
+<setSpec>collection:TEST-UPHF</setSpec>
+<setSpec>collection:TEST-UGA</setSpec>
+<setSpec>collection:UCCS-MISSP</setSpec>
+</header>
+<metadata xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/"><oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:tei="http://www.tei-c.org/ns/1.0" xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/  http://www.openarchives.org/OAI/2.0/oai_dc.xsd http://purl.org/dc/elements/1.1/  http://dublincore.org/schemas/xmls/qdc/2008/02/11/dc.xsd">
+  <dc:publisher>CCSD</dc:publisher>
+  <dc:title xml:lang="en">Silicon-microtube scaffold decorated with anatase TiO2 as a negative electrode for a 3D litium-ion microbattery</dc:title>
+  <dc:creator>Eustache, Etienne</dc:creator>
+  <dc:creator>Tilmant, Pascal</dc:creator>
+  <dc:creator>Morgenroth, Laurence</dc:creator>
+  <dc:creator>Roussel, Pascal</dc:creator>
+  <dc:creator>Patriarche, Gilles</dc:creator>
+  <dc:creator>Troadec, David</dc:creator>
+  <dc:creator>Rolland, Nathalie</dc:creator>
+  <dc:creator>Brousse, Thierry</dc:creator>
+  <dc:creator>Lethien, Christophe</dc:creator>
+  <dc:contributor>Institut des Matériaux Jean Rouxel (IMN) ; Université de Nantes - UFR des Sciences et des Techniques (UN UFR ST) ; Université de Nantes (UN)-Université de Nantes (UN)-Ecole Polytechnique de l'Université de Nantes (EPUN) ; Université de Nantes (UN)-Université de Nantes (UN)-Institut de Chimie - CNRS Chimie (INC-CNRS)-Centre National de la Recherche Scientifique (CNRS)</dc:contributor>
+  <dc:contributor>Institut d’Électronique, de Microélectronique et de Nanotechnologie - UMR 8520 (IEMN) ; Centrale Lille-Institut supérieur de l'électronique et du numérique (ISEN)-Université de Valenciennes et du Hainaut-Cambrésis (UVHC)-Université de Lille-Centre National de la Recherche Scientifique (CNRS)-Université Polytechnique Hauts-de-France (UPHF)</dc:contributor>
+  <dc:contributor>Réseau sur le stockage électrochimique de l'énergie (RS2E) ; Université de Nantes (UN)-Aix Marseille Université (AMU)-Université de Haute-Alsace (UHA) Mulhouse - Colmar (Université de Haute-Alsace (UHA))-Collège de France (CdF (institution))-Université de Picardie Jules Verne (UPJV)-Ecole Nationale Supérieure de Chimie de Montpellier (ENSCM)-Ecole Nationale Supérieure de Chimie de Paris - Chimie ParisTech-PSL (ENSCP) ; Université Paris Sciences et Lettres (PSL)-Université Paris Sciences et Lettres (PSL)-Université de Pau et des Pays de l'Adour (UPPA)-Institut de Chimie - CNRS Chimie (INC-CNRS)-Université de Montpellier (UM)-Sorbonne Université (SU)-Centre National de la Recherche Scientifique (CNRS)-Institut National Polytechnique (Toulouse) (Toulouse INP) ; Communauté d'universités et établissements de Toulouse (Comue de Toulouse)-Communauté d'universités et établissements de Toulouse (Comue de Toulouse)-Institut polytechnique de Grenoble - Grenoble Institute of Technology (Grenoble INP) ; Université Grenoble Alpes (UGA)-Université Grenoble Alpes (UGA)</dc:contributor>
+  <dc:contributor>Unité de Catalyse et Chimie du Solide - UMR 8181 (UCCS) ; Université d'Artois (UA)-Centrale Lille-Institut de Chimie - CNRS Chimie (INC-CNRS)-Université de Lille-Centre National de la Recherche Scientifique (CNRS)</dc:contributor>
+  <dc:contributor>Laboratoire de photonique et de nanostructures (LPN) ; Centre National de la Recherche Scientifique (CNRS)</dc:contributor>
+  <dc:source>ISSN: 1614-6832</dc:source>
+  <dc:source>EISSN: 1614-6840</dc:source>
+  <dc:source>Advanced Energy Materials</dc:source>
+  <dc:publisher>Wiley-VCH Verlag</dc:publisher>
+  <dc:identifier>hal-00999999</dc:identifier>
+  <dc:identifier>https://hal.science/hal-00999999</dc:identifier>
+  <dc:source>https://hal.science/hal-00999999</dc:source>
+  <dc:source>Advanced Energy Materials, 2014, 4, 1301612, 11 p. &amp;#x27E8;10.1002/aenm.201301612&amp;#x27E9;</dc:source>
+  <dc:identifier>DOI: 10.1002/aenm.201301612</dc:identifier>
+  <dc:relation>info:eu-repo/semantics/altIdentifier/doi/10.1002/aenm.201301612</dc:relation>
+  <dc:language>en</dc:language>
+  <dc:subject xml:lang="en">lithium-ion batteries</dc:subject>
+  <dc:subject xml:lang="en">microbatteries</dc:subject>
+  <dc:subject xml:lang="en">silicon microtubes</dc:subject>
+  <dc:subject xml:lang="en">atomic layer deposition</dc:subject>
+  <dc:subject xml:lang="en">anatase TiO2</dc:subject>
+  <dc:type>info:eu-repo/semantics/article</dc:type>
+  <dc:type>Journal articles</dc:type>
+  <dc:description xml:lang="en">
+              An optimized scaffold based on silicon microtubes is designed to increase the surface capacity of 3D lithium-ion microbatteries. High-depth, mechanically robust microstructures are fabricated using microelectronic facilities. Conformal deposition of anatase TiO2 is achieved using atomic layer deposition, realizing the targeted improvement for microbatteries; a surface capacity of 0.2 mA h cm-2 at a charge rate of C/10 is obtained in standard liquid electrolyte. This work paves the way for the fabrication of solid-state 3D Li-ion microbatteries with an efficient 3D scaffold.
+            </dc:description>
+  <dc:date>2014</dc:date>
+</oai_dc:dc>
+</metadata></record>
+    </ListRecords>
+</OAI-PMH>

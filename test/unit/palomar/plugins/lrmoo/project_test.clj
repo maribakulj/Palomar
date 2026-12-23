@@ -59,12 +59,13 @@
       (is (empty? (view/works r))))))
 
 (deftest clustering-is-content-deterministic-no-batch-state
-  (testing "two records with the same creator+title collapse to one Work and Expression (ADR 0008)"
+  (testing "two records with the same creator+title collapse to one Work (ADR 0008); each
+            embodies its own Expression (ADR 0070)"
     (let [a (project/project (canon :record/a :canon/agent "Victor Hugo" :canon/title "Les Misérables"))
           b (project/project (canon :record/b :canon/agent "Victor Hugo" :canon/title "Les Misérables"))
           c (project/project (canon :record/c :canon/agent "Anonyme"     :canon/title "Les Misérables"))]
       (is (= (:id (first (view/works a))) (:id (first (view/works b)))))        ; same Work
-      (is (= (:id (first (view/expressions a))) (:id (first (view/expressions b))))) ; same Expression
+      (is (not= (:id (first (view/expressions a))) (:id (first (view/expressions b))))) ; each its own Expression
       (is (not= (:id (first (view/manifestations a)))                          ; distinct Manifestations
                 (:id (first (view/manifestations b)))))
       (testing "a different creator is a different Work"
@@ -249,24 +250,28 @@
       (is (str/includes? nt "lrmoo/R3_is_realised_in")))))
 
 (deftest the-floor-certifies-only-transcription
-  (testing "the Manifestation title is transcription (:asserted); the string-key WEMI is :proposed (D7)"
+  (testing "the Manifestation title is transcription (:asserted), and so is the record's own
+            Expression (R4, ADR 0070); the string-key Work and the names are :proposed (D7)"
     (let [r         (project/project (canon :record/p :canon/agent "Hugo" :canon/title "Les Misérables"))
           manif     (:id (first (view/manifestations r)))
           manif-r33 (filter #(and (= :lrmoo/R33_has_string (:predicate %)) (= manif (:subject %)))
                             (:assertions r))
           inferred  (filter #(and (= "lrmoo" (namespace (:predicate %))) (not= manif (:subject %)))
-                            (:assertions r))]
+                            (:assertions r))
+          r4        (filter #(= :lrmoo/R4_embodies (:predicate %)) (:assertions r))]
       (is (seq manif-r33))
       (is (every? model/asserted? manif-r33))      ; the record's own title is certified
+      (is (= 1 (count r4)))
+      (is (every? model/asserted? r4))             ; the record's own Expression is stated
       (is (seq inferred))
-      (is (every? model/proposed? inferred)))      ; Expression/Work string-key inference is proposed
-    (testing "certified-only export keeps the Manifestation + its title, drops the proposed Work/Expression"
+      (is (every? model/proposed? inferred)))      ; the Work and the names are string-key inference
+    (testing "certified-only export keeps the Manifestation, its title and its Expression, drops the proposed Work"
       (let [nt (export/->ntriples (project/project (canon :record/p :canon/agent "Hugo" :canon/title "Les Misérables"))
                                   {:certified-only? true})]
         (is (str/includes? nt "lrmoo/F3_Manifestation"))
         (is (str/includes? nt "Les Mis"))
         (is (not (str/includes? nt "lrmoo/F1_Work")))
-        (is (not (str/includes? nt "lrmoo/F2_Expression")))))))
+        (is (str/includes? nt "lrmoo/F2_Expression"))))))
 
 ;; --- agent roles (:canon/role qualifier; audit S02–S04) ----------------------
 
@@ -352,5 +357,6 @@
       (is (= (:id (first (view/works fr))) (:id (first (view/works en))))))
     (testing "different languages: two Expressions, not one"
       (is (not= (:id (first (view/expressions fr))) (:id (first (view/expressions en))))))
-    (testing "the same language (case-insensitive) is the same Expression"
-      (is (= (:id (first (view/expressions fr))) (:id (first (view/expressions fr2))))))))
+    (testing "the same language is no identity: each record its own Expression, one Work (ADR 0070)"
+      (is (not= (:id (first (view/expressions fr))) (:id (first (view/expressions fr2)))))
+      (is (= (:id (first (view/works fr))) (:id (first (view/works fr2))))))))

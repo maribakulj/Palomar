@@ -76,6 +76,11 @@
    order, by the required `:mapping/combine` separator, into one canonical value
    (e.g. INTERMARC `100 $a` + `$m` → \"Surname, Forename\"; a title + its GMD `$h`).
    This recombines subfields the parser split, without a bespoke pre-pass.
+   With `:mapping/combine-within :field`, the values joined are those read in
+   one field occurrence (the fragment their evidence names), one value per
+   field holding the first predicate (UNIMARC `7XX $a, $b`, a repeatable
+   field: two authors keep each their own forename, ADR 0083); without it,
+   one value per subject.
 
    `:mapping/where` (ADR 0036) restricts the rule to source values read in a
    fragment whose locator has, at each key, one of the listed strings — e.g.
@@ -89,6 +94,7 @@
     [:mapping/from       [:or :keyword [:vector {:min 1} :keyword]]]
     [:mapping/to         :keyword]
     [:mapping/combine    {:optional true} :string]
+    [:mapping/combine-within {:optional true} [:enum :subject :field]]
     [:mapping/transform  {:optional true} [:vector :keyword]]
     [:mapping/qualifier  {:optional true} Qualifier]
     [:mapping/on-empty   {:optional true} [:enum :skip :diagnostic :default]]
@@ -285,6 +291,7 @@
         from-preds (if multi? from [from])
         from-set   (set from-preds)
         sep        (:mapping/combine mapping-rule)
+        per-field? (= :field (:mapping/combine-within mapping-rule))
         to         (:mapping/to mapping-rule)
         chain      (get mapping-rule :mapping/transform [])
         transform  (tx/compose transforms-stdlib chain)
@@ -384,30 +391,54 @@
         ;; (no dangling separator); the join is the only place the chain sees a
         ;; multi-source value, so the `:coerced`/`:transform-failed` accounting
         ;; mirrors the single-source path.
+        ;; a combine joins one value of each field; when a field holds two
+        ;; different values on the subject (an INTERMARC 100 repeated, or its
+        ;; `$a` repeated), which joins with which is not said: no value is
+        ;; stated, and each is reported lost (ADR 0080)
+        ambiguous
+        (fn [s triples]
+          (let [vals (for [fp from-preds]
+                       [fp (distinct (keep (fn [[s2 p2 v2]] (when (and (= s2 s) (= p2 fp) (model/primitive-value? v2)) v2))
+                                           triples))])]
+            (when (some #(< 1 (count (second %))) vals)
+              (for [[fp vs] vals v vs]
+                {:kind :diagnostic
+                 :value (dx/loss {:category     :dropped
+                                  :subject      s
+                                  :edge         :import
+                                  :source-field fp
+                                  :value        (str v)
+                                  :message      (str (pr-str fp) " " (pr-str v) " is one of several values of a field "
+                                                     rule-id " joins with others, one each: which joins with which is"
+                                                     " not said, so none is read")
+                                  :provenance   (normalize-provenance rule-id)})}))))
+
         emit-combine
         (fn [rid evidence-of idx s triples]
-          (let [found  (for [fp from-preds
-                             :let [t (some (fn [[s2 p2 v2 :as t]]
-                                             (when (and (= s2 s) (= p2 fp)
-                                                        (model/primitive-value? v2))
-                                               t))
-                                           triples)]
-                             :when t]
-                         t)
-                parts  (map #(str (nth % 2)) found)
-                ev     (mapcat evidence-of found)
-                joined (when (seq parts) (str/join sep parts))]
-            (when joined
-              (let [v' (if (empty? chain) joined (transform joined))]
-                (if (some? v')
-                  (cond-> (place rid s idx v' ev)
-                    (and lossy? (not= v' joined))
-                    (conj (coerced-production
-                           {:subject s :from (first from-preds) :chain chain :rule-id rule-id})))
-                  [(diagnostic-production
-                    {:severity :info :code :transform-failed
-                     :subject s :rule-id rule-id
-                     :message (transform-failed-message chain joined)})])))))
+          (if-let [lost (ambiguous s triples)]
+            (vec lost)
+            (let [found  (for [fp from-preds
+                               :let [t (some (fn [[s2 p2 v2 :as t]]
+                                               (when (and (= s2 s) (= p2 fp)
+                                                          (model/primitive-value? v2))
+                                                 t))
+                                             triples)]
+                               :when t]
+                           t)
+                  parts  (map #(str (nth % 2)) found)
+                  ev     (mapcat evidence-of found)
+                  joined (when (seq parts) (str/join sep parts))]
+              (when joined
+                (let [v' (if (empty? chain) joined (transform joined))]
+                  (if (some? v')
+                    (cond-> (place rid s idx v' ev)
+                      (and lossy? (not= v' joined))
+                      (conj (coerced-production
+                             {:subject s :from (first from-preds) :chain chain :rule-id rule-id})))
+                    [(diagnostic-production
+                      {:severity :info :code :transform-failed
+                       :subject s :rule-id rule-id
+                       :message (transform-failed-message chain joined)})]))))))
 
         runner
         (fn run [record]
@@ -438,8 +469,20 @@
                           triples)]
             (if multi?
               (let [subjects (distinct (keep (fn [[s p _]] (when (from-set p) s)) triples))
+                    ;; one field occurrence: the fragment a value's evidence names
+                    frag-of  (fn [t] (some :fragment (ev-of t)))
+                    groups   (if per-field?
+                               ;; a field without the first predicate gives no
+                               ;; value (a forename alone is no name); one read
+                               ;; without evidence joins on its subject
+                               (for [s subjects
+                                     :let [ts (filter (fn [[s2 p2 _]] (and (= s2 s) (from-set p2))) triples)
+                                           fs (map frag-of (filter (fn [[_ p2 _]] (= p2 anchor)) ts))]
+                                     f  (if (some nil? fs) [nil] (distinct fs))]
+                                 [s (if f (filter #(= f (frag-of %)) ts) ts)])
+                               (for [s subjects] [s triples]))
                     prods    (into [] (apply concat
-                                             (map-indexed #(emit-combine rid ev-of %1 %2 triples) subjects)))]
+                                             (map-indexed (fn [i [s ts]] (emit-combine rid ev-of i s ts)) groups)))]
                 (if (seq prods) prods (emit-on-empty rid)))
               (let [from-matches (cond->> (filterv (fn [[_ p _]] (= p from)) triples)
                                      ;; one fragment per distinct value, as an unqualified

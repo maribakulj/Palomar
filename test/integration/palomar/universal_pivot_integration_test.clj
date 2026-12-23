@@ -85,10 +85,11 @@
       (is (= 1 (count (view/expressions w))))
       (is (= 1 (count (view/works w)))))))
 
-(deftest two-records-converge-on-the-same-work-and-expression
-  (testing "content-deterministic identity makes independent records cluster (ADR 0008 / 0012)"
+(deftest two-records-converge-on-the-same-work
+  (testing "content-deterministic identity makes independent records cluster on the Work
+            (ADR 0008 / 0012); each embodies its own Expression (ADR 0070)"
     (is (= (:id (first (view/works wa)))       (:id (first (view/works wb)))))
-    (is (= (:id (first (view/expressions wa))) (:id (first (view/expressions wb)))))
+    (is (not= (:id (first (view/expressions wa))) (:id (first (view/expressions wb)))))
     (testing "...yet they are distinct Manifestations (distinct source records)"
       (is (not= (:id (first (view/manifestations wa)))
                 (:id (first (view/manifestations wb))))))))

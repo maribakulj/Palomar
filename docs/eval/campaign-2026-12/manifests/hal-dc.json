@@ -1,0 +1,190 @@
+{
+ "source": "hal-dc",
+ "format": "oai",
+ "licence": "Etalab Licence Ouverte (HAL metadata)",
+ "note": "HAL OAI-PMH, oai_dc",
+ "harvested": "2026-12-17T20:01:25.390073+00:00",
+ "records": 3000,
+ "pages": [
+  {
+   "file": "page-0001.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&metadataPrefix=oai_dc",
+   "records": 100,
+   "sha256": "e5a94718a6135ba48957594fb09cbe8e95c7aa7ea646bfd59970e445f0bddb98"
+  },
+  {
+   "file": "page-0002.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk5ODQ4",
+   "records": 100,
+   "sha256": "4eb6a2de2ed3262a5134afc18b0554264f9e74f07e6b24eef9207a1d1f48498a"
+  },
+  {
+   "file": "page-0003.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk5NzM0",
+   "records": 100,
+   "sha256": "c22de687a8b38de8eb7e29cc449c94b5abdbdb0545d16efc81948b97b2e87a00"
+  },
+  {
+   "file": "page-0004.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk5NjM1",
+   "records": 100,
+   "sha256": "667e983bd10cde430fc6d43fc61475688160db1ceb324b39353d0267b214c57c"
+  },
+  {
+   "file": "page-0005.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk5NTM2",
+   "records": 100,
+   "sha256": "047edee9e4f2b6961838c04bdb3648cf9ed1b49215d7182967b848336b6ce2cd"
+  },
+  {
+   "file": "page-0006.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk5NDMw",
+   "records": 100,
+   "sha256": "4f4140277b9d75cbac5c2cc37f96a27b84ef783596dc9125034a50f1aa0a3a77"
+  },
+  {
+   "file": "page-0007.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk5MzMw",
+   "records": 100,
+   "sha256": "95e9c8e0bb9884abc562f1a42ac800d54692e9393ee8e1f0b2aa5ff52b9fd960"
+  },
+  {
+   "file": "page-0008.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk5MjIz",
+   "records": 100,
+   "sha256": "8aafd7e37d90eae7d943e44ca1e4f82889fc0b98f074ac5d85afb4315faf5ffb"
+  },
+  {
+   "file": "page-0009.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4OTU4",
+   "records": 100,
+   "sha256": "078a017c1f012abba0609874229938eeef2decedae577c8f87646f27058f7f5d"
+  },
+  {
+   "file": "page-0010.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4ODUy",
+   "records": 100,
+   "sha256": "09b672b77459c51856ad936e0ee5339c5fdd29004002eefcd6b9064464c78628"
+  },
+  {
+   "file": "page-0011.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4NzUy",
+   "records": 100,
+   "sha256": "bd16c13cbb9718a26db3c8975b23cee1550354b3f7538e10c8b83fbedcb8ceb5"
+  },
+  {
+   "file": "page-0012.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4NjQ5",
+   "records": 100,
+   "sha256": "bc70ff8a36f9907d686c920222b8a81d2ec57c698d5cc7998a45f55c4600d495"
+  },
+  {
+   "file": "page-0013.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4NTUw",
+   "records": 100,
+   "sha256": "f6d822bcc70a868743f7376d65035f9ff52a6eadbe6b61281847e38bcde85a71"
+  },
+  {
+   "file": "page-0014.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4NDQ2",
+   "records": 100,
+   "sha256": "731b5db56e2d0219f0d935b6f1c2fa98587451c648bc1b8988d9ab0edb8784f8"
+  },
+  {
+   "file": "page-0015.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4MzM2",
+   "records": 100,
+   "sha256": "eff008f012e76687e5acb58fcdc23d7c7499a965538d1928afd195de949453f5"
+  },
+  {
+   "file": "page-0016.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4MjEz",
+   "records": 100,
+   "sha256": "53242cebbd90c51ab390e22a8aac31430793d6076f8ee22fef84f5b8ded30315"
+  },
+  {
+   "file": "page-0017.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4MTE0",
+   "records": 100,
+   "sha256": "1181482088966a661b63c80d583dea846e1b70cc5e4d7798c9a9f52e85dfa281"
+  },
+  {
+   "file": "page-0018.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk4MDEy",
+   "records": 100,
+   "sha256": "38b7280a91b3e0c7d40e757163ca9d6fdb25ae702ca95c7129774a1dbaa373cf"
+  },
+  {
+   "file": "page-0019.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk3OTE1",
+   "records": 100,
+   "sha256": "8b50bc50c3a3ef6785337413b0e70f424995a7e60d4d641d977bb23c163e4f0d"
+  },
+  {
+   "file": "page-0020.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk3ODA4",
+   "records": 100,
+   "sha256": "0af507ba29d94a1169e0b982a8b63e412a01ea59e56fc7b3700eef4bafc32143"
+  },
+  {
+   "file": "page-0021.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk3NzA3",
+   "records": 100,
+   "sha256": "9354c9ab34a5f849e5f7c51b69c2f7f0ad26477cb7476957358d896066f32fac"
+  },
+  {
+   "file": "page-0022.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk3NTkx",
+   "records": 100,
+   "sha256": "1554f960ae9b3347524ba2527e16a83e40722cdb04b3b7320b0e1f6e5a8b1f6e"
+  },
+  {
+   "file": "page-0023.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk3NDgz",
+   "records": 100,
+   "sha256": "633c478d6a82f7b0967f0e755df343615b3b1cd7bdd5013229bd07af29620436"
+  },
+  {
+   "file": "page-0024.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk3Mzg0",
+   "records": 100,
+   "sha256": "17ef5f844255c51435acd7738a6d0e3ca4a453b8f3068400598622b1032a7b5f"
+  },
+  {
+   "file": "page-0025.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk3Mjcx",
+   "records": 100,
+   "sha256": "b62338c022a8ad108961357b7076c2e1a35aac1046826bebdd228e71387a3b0a"
+  },
+  {
+   "file": "page-0026.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk3MTcy",
+   "records": 100,
+   "sha256": "1210633e3592b7c7e50fc1571031ad1ad56b4038dd16359533bf49681bf8f105"
+  },
+  {
+   "file": "page-0027.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk3MDY4",
+   "records": 100,
+   "sha256": "349f6afd2e94dd6ebc4bce0e086dc18e64c6dda806e1fa67a091a3256e6c4a1c"
+  },
+  {
+   "file": "page-0028.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk2OTUz",
+   "records": 100,
+   "sha256": "40477d53ec2896ee995047a992ddb3e5e42ee03e7a20bf466faaab476a782389"
+  },
+  {
+   "file": "page-0029.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoEmOTk2ODU0",
+   "records": 100,
+   "sha256": "61d603e5116e66812e819916a7c7907498545cc653f8929ba6e977eeb12a2f44"
+  },
+  {
+   "file": "page-0030.xml",
+   "url": "https://api.archives-ouvertes.fr/oai/hal/?verb=ListRecords&resumptionToken=AoElOTk2NzU%3D",
+   "records": 100,
+   "sha256": "59111fa50f246de7037a3d9bed8b73728583d078c8b58d69960e9ee7cac5afbe"
+  }
+ ]
+}

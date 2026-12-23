@@ -25,9 +25,13 @@
    | `245 $a`                                | `:canon/title`       |
    | `240 $a`                                | `:canon/uniform-title` |
    | `100/110/111 $a`, `700/710 $a`, `260 $b` | `:canon/agent`      |
-   | `260/264 $c`                            | `:canon/date`        |
-   | `010/020/022/035 $a`                    | `:canon/identifier`  |
-   | `856 $u`                                | `:canon/digital-object` |
+   | `260 $c`, `264 $c` but of a copyright notice | `:canon/date`   |
+   | `010/020/022/024/035 $a`                | `:canon/identifier`  |
+   | `856 $u` but of a related resource      | `:canon/digital-object` |
+
+   A 700 or 710 with a `$t` names a work: of second indicator 2, one the
+   resource contains, whose author is a contributor; of any other, a related
+   work, whose author is not read (ADR 0086).
    | `500/505/511/520 $a`                    | `:canon/note`        |
 
    Every rule trims (MARC subfields can carry significant padding, e.g. the `010`
@@ -42,6 +46,7 @@
    - Leader/008 fixed-field decoding and indicator semantics are out of scope."
   (:require [clojure.data.xml :as xml]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.record-id :as record-id]))
 
@@ -61,9 +66,16 @@
   [control-number]
   (record-id/from-identifier "marc" "r" control-number))
 
-(defn- record-id [elem]
+(defn- record-id
+  "`record-id-from-control` of the 001, qualified by the 003 when the record
+   has one (`:marc/o<003>-<001>-h…`): a control number is unique only within
+   the organisation that issued it, so two records with one 001 and two 003s
+   are two records."
+  [elem]
   (if-let [cn (marcxml/control-value elem "001")]
-    (record-id-from-control cn)
+    (if-let [org (some-> (marcxml/control-value elem "003") str/trim not-empty)]
+      (record-id/from-qualified-identifier "marc" "o" org cn)
+      (record-id-from-control cn))
     (throw (ex-info "MARC21 record has no 001 control number to derive an id from"
                     {:record-local-name (marcxml/local-name elem)}))))
 
@@ -96,10 +108,22 @@
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-added-700 :mapping/from :marc21/f700_a :mapping/to :canon/agent
     :mapping/transform [:trim]
+    :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/marc21-analytic-700 :mapping/from :marc21/f700_a :mapping/to :canon/agent
+    :mapping/transform [:trim]
+    :mapping/where {:titled #{"t"} :ind2 #{"2"}}
+    :mapping/qualifier {:value :contributor :as :canon/role}
+    :mapping/doc "A name/title entry of second indicator 2 (analytical) names a work the resource contains: its name contributed to the resource. Of any other indicator, it names a related work, whose author is none of the resource's (ADR 0086)."}
    {:mapping/id :map/marc21-added-corporate-710 :mapping/from :marc21/f710_a :mapping/to :canon/agent
     :mapping/transform [:trim]
+    :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/marc21-analytic-710 :mapping/from :marc21/f710_a :mapping/to :canon/agent
+    :mapping/transform [:trim]
+    :mapping/where {:titled #{"t"} :ind2 #{"2"}}
+    :mapping/qualifier {:value :contributor :as :canon/role}
+    :mapping/doc "As 700: an analytical name/title entry's name contributed to the resource (ADR 0086)."}
    {:mapping/id :map/marc21-publisher-260 :mapping/from :marc21/f260_b :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/qualifier {:value :publisher :as :canon/role}}
@@ -111,17 +135,23 @@
    {:mapping/id :map/marc21-date-260 :mapping/from :marc21/f260_c :mapping/to :canon/date
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 [:not #{"4"}]}
+    :mapping/doc "264 of second indicator 4 is a copyright notice: its $c is no date of the resource's production, publication, distribution or manufacture (ADR 0086)."}
    {:mapping/id :map/marc21-lccn-010 :mapping/from :marc21/f010_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-isbn-020 :mapping/from :marc21/f020_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-issn-022 :mapping/from :marc21/f022_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
+   {:mapping/id :map/marc21-standard-024 :mapping/from :marc21/f024_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
    {:mapping/id :map/marc21-sysnum-035 :mapping/from :marc21/f035_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-url-856 :mapping/from :marc21/f856_u :mapping/to :canon/digital-object
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 [:not #{"2"}]}
+    :mapping/doc "856 of second indicator 2 links a related resource (a table of contents, a publisher's description), not the resource or a version of it (ADR 0086)."}
    {:mapping/id :map/marc21-note-500 :mapping/from :marc21/f500_a :mapping/to :canon/note
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-contents-505 :mapping/from :marc21/f505_a :mapping/to :canon/note
@@ -173,6 +203,10 @@
    :record?   (fn [e] (and (= "record" (marcxml/local-name e))
                            (contains? #{"" marc21slim-uri} (xml/qname-uri (:tag e)))))
    :record-id record-id
+   ;; a document with no record is a MARC21 one only when its root is a
+   ;; collection, or an SRU or OAI-PMH envelope that found nothing
+   :container? (fn [e] (contains? #{"collection" "searchRetrieveResponse" "OAI-PMH"} (marcxml/local-name e)))
+   :label     "MARC21"
    :kind      (fn [_] (or (:kind opts) :marc21/bibliographic))
    :source    (fn [e] (marcxml/control-value e "001"))})
 

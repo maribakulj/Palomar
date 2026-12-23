@@ -40,3 +40,15 @@
 
 (deftest unknown-source-format-throws
   (is (thrown? Exception (validate/validate {:from :bogus :source "x"}))))
+
+(deftest a-source-with-no-record-fails
+  ;; nothing checked is not "nothing wrong" (review of 2026-12-20)
+  (testing "an empty MARC21 collection reads as no record, and fails"
+    (let [{:keys [records diagnostics failed?]}
+          (validate/validate {:from :marc21 :source "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"/>"})]
+      (is (zero? records))
+      (is (= [:source/no-record] (map :code diagnostics)))
+      (is (true? failed?))))
+  (testing "a document that is not MARC21 at all is refused"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not a MARC21 document"
+                          (validate/validate {:from :marc21 :source "<not-a-marc-record/>"})))))

@@ -469,9 +469,11 @@
 
 (deftest a-floor-export-reports-two-occurrences-it-writes-as-one-name
   (let [r (dc-record "creator" "Martin, Jean" "creator" "Martin, Jean")]
-    (testing "Linked Art counts occurrences: two actors; DC, MODS and MARC21 count distinct facts: one name, and say so"
+    ;; (MARC 21 writes no record from Dublin Core, which states no type of
+    ;; record, ADR 0081)
+    (testing "Linked Art counts occurrences: two actors; DC and MODS count distinct facts: one name, and say so"
       (is (= 2 (count (carried-out-by (first (linked-art/documents r))))))
-      (doseq [to [:dc :mods :marc21]]
+      (doseq [to [:dc :mods]]
         (let [{:keys [output loss]} (api/export to [r])]
           (is (= 1 (count (re-seq #"Martin, Jean" output))) (str to))
           (is (some #(and (= :loss/ambiguity-collapsed (:code %)) (= :canon/agent (get-in % [:detail :loss/source-field]))) loss) (str to)))))

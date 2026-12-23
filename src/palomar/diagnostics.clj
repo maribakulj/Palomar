@@ -195,17 +195,27 @@
    read). Optional on a loss; one that names none touched a value."
   #{:value :relation :qualifier :class :granularity :provenance})
 
+(def loss-causes
+  "Why a loss happened (ADR 0068), orthogonal to its category and aspect:
+   - :inexpressible — the target has no place to say it
+   - :unimplemented — the target could say it; Palomar does not write it
+   Optional on a loss; one that names none is unclassified."
+  #{:inexpressible :unimplemented})
+
 (defn loss
   "Construct a loss Diagnostic (ADR 0015). `category` ∈ `loss-categories`;
    `edge` ∈ `loss-edges`; `source-field` names the lost native field (opaque
    to the core); `aspect` (optional) ∈ `loss-aspects` says what it touched.
    For a structured native, `fields` (optional) names the fields of its values
    the loss is about, and `value` (optional) the one value (its fields) it is
-   about: the fidelity audit then counts it for those parts only.
+   about: the fidelity audit then counts it for those parts only. `cause`
+   (optional) ∈ `loss-causes` says whether the target cannot say it or
+   Palomar does not write it (ADR 0068).
    The code is `:loss/<category>`. Severity defaults to :info —
    loss is reported, not a failure — raise it per call when a loss is serious.
-   Returns a model Diagnostic; throws on an unknown category, edge or aspect."
-  [{:keys [category subject edge source-field message severity provenance aspect fields value]
+   Returns a model Diagnostic; throws on an unknown category, edge, aspect or
+   cause."
+  [{:keys [category subject edge source-field message severity provenance aspect fields value cause]
     :or   {severity :info}}]
   (when-not (contains? loss-categories category)
     (throw (ex-info "Unknown loss category"
@@ -214,6 +224,8 @@
     (throw (ex-info "Unknown loss edge" {:edge edge :supported loss-edges})))
   (when (and aspect (not (contains? loss-aspects aspect)))
     (throw (ex-info "Unknown loss aspect" {:aspect aspect :supported loss-aspects})))
+  (when (and cause (not (contains? loss-causes cause)))
+    (throw (ex-info "Unknown loss cause" {:cause cause :supported loss-causes})))
   (model/diagnostic
    {:severity   severity
     :code       (keyword "loss" (name category))
@@ -224,7 +236,8 @@
                   source-field (assoc :loss/source-field source-field)
                   aspect       (assoc :loss/aspect aspect)
                   (seq fields) (assoc :loss/fields (set fields))
-                  value        (assoc :loss/value value))}))
+                  value        (assoc :loss/value value)
+                  cause        (assoc :loss/cause cause))}))
 
 (defn loss?
   "True if `d` is a loss diagnostic (its code lives in the `loss` namespace)."
@@ -252,6 +265,12 @@
    `:value`; nil if `d` is no loss."
   [d]
   (when (loss? d) (get-in d [:detail :loss/aspect] :value)))
+
+(defn loss-cause
+  "Why a loss diagnostic happened (`loss-causes`): its `:loss/cause`, else
+   `:unclassified`; nil if `d` is no loss (ADR 0068)."
+  [d]
+  (when (loss? d) (get-in d [:detail :loss/cause] :unclassified)))
 
 (defn loss-source-field
   "The native source field a loss diagnostic names (opaque keyword), or nil."
