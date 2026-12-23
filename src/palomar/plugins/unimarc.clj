@@ -13,18 +13,19 @@
    |------------------------------------------|-------------------------|
    | `200 $a` (titre propre)                  | `:canon/title`          |
    | `500 $a` (titre uniforme)                | `:canon/uniform-title`  |
-   | `700/701 $a`, `710/711 $a` (principale, alternative) | `:canon/agent`, `:canon/role :creator` |
-   | `702 $a`, `712 $a` (secondaire)          | `:canon/agent`, `:canon/role :contributor` |
+   | `700/701 $a, $b`, `710/711 $a` (principale, alternative) | `:canon/agent`, `:canon/role :creator` |
+   | `702 $a, $b`, `712 $a` (secondaire)      | `:canon/agent`, `:canon/role :contributor` |
    | `210 $d` (date de publication)           | `:canon/date`           |
-   | `010 $a` ISBN, `011 $a` ISSN, `001`      | `:canon/identifier`     |
+   | `001`, `003` (the BnF's ARK), `010 $a` ISBN, `011 $a` ISSN | `:canon/identifier` |
    | `856 $u`                                 | `:canon/digital-object` |
    | `300/327/330 $a` (notes / contents / abstract) | `:canon/note`     |
 
-   The author's forename (`700 $b`) is not paired with its surname (`$a`): UNIMARC
-   `7xx` is repeatable, and the combine mapping joins *first-of-each* predicate,
-   which would mis-pair a multi-author record — so, as for MARC21, only the
-   controlled entry element `$a` is lifted (forename pairing needs field-level
-   fragments, a documented floor limitation). Subjects (`6xx`), the coded fields
+   A person's name is its entry element and the rest of the name, `$a, $b`,
+   joined within one field (`:mapping/combine-within :field`): `701` and
+   `702` are repeatable, and two authors keep each their own forename (ADR
+   0083). The surname alone, which every bibliographic target wrote before,
+   is no name the source gives; the RDF view's agent already read both
+   (`mentions/heading`). A group's name is its `$a`, as there. Subjects (`6xx`), the coded fields
    (`1xx`), series (`4xx`) and physical description (`215`) have no floor home and
    are dropped — the MARC analogue of the other spokes' report-at-ingest loss,
    surfaced by the round-trip exporters."
@@ -75,14 +76,17 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-uniform-500 :mapping/from :unimarc/f500_a :mapping/to :canon/uniform-title
     :mapping/transform [:trim]}
-   {:mapping/id :map/unimarc-author-700 :mapping/from :unimarc/f700_a :mapping/to :canon/agent
-    :mapping/transform [:trim]
+   {:mapping/id :map/unimarc-author-700
+    :mapping/from [:unimarc/f700_a :unimarc/f700_b] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
-   {:mapping/id :map/unimarc-author-701 :mapping/from :unimarc/f701_a :mapping/to :canon/agent
-    :mapping/transform [:trim]
+   {:mapping/id :map/unimarc-author-701
+    :mapping/from [:unimarc/f701_a :unimarc/f701_b] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
-   {:mapping/id :map/unimarc-author-702 :mapping/from :unimarc/f702_a :mapping/to :canon/agent
-    :mapping/transform [:trim]
+   {:mapping/id :map/unimarc-author-702
+    :mapping/from [:unimarc/f702_a :unimarc/f702_b] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-710 :mapping/from :unimarc/f710_a :mapping/to :canon/agent
     :mapping/transform [:trim]
@@ -94,6 +98,10 @@
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-date-210 :mapping/from :unimarc/f210_d :mapping/to :canon/date
+    :mapping/transform [:trim]}
+   {:mapping/id :map/unimarc-control :mapping/from :unimarc/f001 :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
+   {:mapping/id :map/unimarc-ark :mapping/from :unimarc/f003 :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-isbn-010 :mapping/from :unimarc/f010_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}

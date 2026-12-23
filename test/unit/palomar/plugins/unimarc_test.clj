@@ -38,11 +38,11 @@
       (let [r (first (filter #(= :bnf/cb34781444r (:id %)) recs))]
         (is (some? r))
         (is (contains? (canon r :canon/title) "Le Pilote du Danube"))   ; 200 $a
-        (is (contains? (canon r :canon/agent) "Verne"))                 ; 700 $a (entry element)
+        (is (contains? (canon r :canon/agent) "Verne, Jules"))          ; 700 $a, $b
         (is (contains? (canon r :canon/date)  "1985"))))                ; 210 $d
     (testing "corpus-level: titles, the Verne agent and dates are populated"
       (is (pos? (count (all-canon recs :canon/title))))
-      (is (contains? (all-canon recs :canon/agent) "Verne"))
+      (is (contains? (all-canon recs :canon/agent) "Verne, Jules"))
       (is (some #(re-matches #"\d{4}" %) (all-canon recs :canon/date))))))
 
 (deftest the-mapping-is-unimarc-shaped-not-marc21-shaped

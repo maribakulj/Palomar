@@ -38,7 +38,8 @@
 
 (def ^:private marc21-653-kinds
   "MARC21 653 (an uncontrolled index term): the second indicator says what
-   the term names."
+   the term names; blank, or a value not here, says nothing: a `:term`
+   (ADR 0084)."
   {"0" :topic "1" :person "2" :corporate "3" :meeting "4" :period "5" :place "6" :genre})
 
 (def fields
@@ -70,7 +71,7 @@
             "648" {:kind :period}
             "650" {:kind :topic}
             "651" {:kind :place}
-            "653" {:kind (fn [{:keys [ind2]}] (get marc21-653-kinds ind2 :topic))
+            "653" {:kind (fn [{:keys [ind2]}] (get marc21-653-kinds ind2 :term))
                    :scheme (constantly nil)}
             "655" {:kind :genre :relation :form}})
      :unimarc
@@ -84,7 +85,9 @@
             "606" {:kind :topic}
             "607" {:kind :place}
             "608" {:kind :genre :relation :form}
-            "610" {:kind :topic :scheme (constantly nil)}})}))
+            ;; an uncontrolled term: the BnF's, its INTERMARC 619 converted,
+            ;; state no type (ADR 0084)
+            "610" {:kind :term :scheme (constantly nil)}})}))
 
 (defn- text [s] (some-> s str/trim not-empty))
 
@@ -116,7 +119,7 @@
 
 (def ^:private intermarc-619-kinds
   "INTERMARC 619 (an uncontrolled subject term): the second indicator says
-   what the term names; blank, not stated."
+   what the term names; blank, not stated: a `:term` (ADR 0084)."
   {"0" :person "1" :corporate "3" :work "4" :work "5" :work "6" :topic "7" :place})
 
 (def intermarc-fields
@@ -146,7 +149,7 @@
      "610" (spec :corporate :about "rameau" "abcdgijklopqs7")
      "616" (spec :topic :about nil "adgo" {})
      "617" (spec :place :about nil "abcdgos7")
-     "619" (assoc (spec (fn [{:keys [ind2]}] (get intermarc-619-kinds ind2 :topic)) :about nil "abcdeghlmoqrstu"
+     "619" (assoc (spec (fn [{:keys [ind2]}] (get intermarc-619-kinds ind2 :term)) :about nil "abcdeghlmoqrstu"
                         {"x" :topic "y" :place "i" :period "z" :period})
                   :dated-only #{"z"} :sources #{"2"})
      "641" (spec :genre :form "frTICO" "a" {"z" :period})
@@ -235,11 +238,12 @@
 
 (defn read-dc
   "The subject a Dublin Core `subject` states, from the locator of its
-   fragment (`palomar.plugins.dc`): a topic it is about, its heading whole,
-   with its language; DC says no kind, scheme or subdivision (ADR 0077)."
+   fragment (`palomar.plugins.dc`): a term it is about, its heading whole,
+   with its language; DC says no kind (a `:term`, ADR 0084), scheme or
+   subdivision (ADR 0077)."
   [{:keys [text lang]}]
   (when-let [t (some-> text str/trim not-empty)]
-    {:heading t :kind :topic :relation :about :lang (some-> lang str/trim not-empty) :subdivisions []}))
+    {:heading t :kind :term :relation :about :lang (some-> lang str/trim not-empty) :subdivisions []}))
 
 (defn- reader
   "Format `fmt` -> a function of a native fragment to `[subject xpath]`, or

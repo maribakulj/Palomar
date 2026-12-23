@@ -599,6 +599,22 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **An index term of no stated type** (ADR 0084). A MARC 21 653 of blank
+  second indicator, a UNIMARC 610, an INTERMARC 619 of blank second
+  indicator and a `dc:subject` state no type, and were read as topics: the
+  MARC 21 target wrote them as 650 topical terms (57,637 DNB 653s; an
+  INTERMARC place, "Champs-Elysées (Paris)", whose UNIMARC 610 lost its
+  type). They are now `:term`, a kind that guesses nothing: MARC 21 writes a
+  653 of blank indicators, MODS a `<topic>` as LoC's MARC to MODS stylesheet
+  writes a 653, the RDF view a node of no kind.
+- **A UNIMARC name is read within its field** (ADR 0083). The INTERMARC and
+  UNIMARC readings of the BnF's records, keyed by ARK
+  (`dev/campaign/crosscheck.clj`), disagreed on every agent: a UNIMARC
+  700 `$a Eaubonne $b Gabriel-Joseph d'` was read, and written to every
+  bibliographic target, as "Eaubonne". A combine mapping can now join the
+  subfields of one field occurrence (`:mapping/combine-within :field`), and
+  UNIMARC 700 to 702 map `$a, $b` so: two authors keep each their own
+  forename. UNIMARC 001 and 003 are read as identifiers, as INTERMARC's are.
 - **The audit's blind spots** (ADR 0082). The mutation campaigns counted
   rewrites as mutations (two actors of one event swapped, an identical type
   dropped): an operator now applies only when it changes what the output

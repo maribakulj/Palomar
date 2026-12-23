@@ -83,6 +83,7 @@
                                   (field "648" " " "7" "a" "1900-1999" "2" "fast")
                                   (field "651" " " "0" "a" "Paris (France)")
                                   (field "653" " " "1" "a" "Dupont, Jean")
+                                  (field "653" " " " " "a" "Kupferstich")
                                   (field "655" " " "7" "a" "Detective and mystery fiction." "2" "lcgft")
                                   (field "650" " " "4" "a" "Engraving" "5" "DLC")))
         s (subjects r)]
@@ -94,6 +95,7 @@
             "1900-1999"                                              [:period :about "fast" nil]
             "Paris (France)"                                         [:place :about "lcsh" nil]
             "Dupont, Jean"                                           [:person :about nil nil]
+            "Kupferstich"                                            [:term :about nil nil]
             "Detective and mystery fiction."                         [:genre :form "lcgft" nil]
             "Engraving"                                              [:topic :about nil nil]}
            (into {} (for [[h c] s] [h ((juxt :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id) c)]))))
@@ -113,7 +115,7 @@
             "Congrès de Vienne"                [:meeting :about "rameau" nil]
             "Paris (France) -- Histoire"       [:place :about "rameau" nil]
             "Estampes -- 17e siècle"           [:genre :form "rameau" nil]
-            "gravure sur cuivre"               [:topic :about nil nil]}
+            "gravure sur cuivre"               [:term :about nil nil]}
            (into {} (for [[h c] s] [h ((juxt :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id) c)]))))
     (testing "UNIMARC's $y is a place and its $z a period (not MARC21's)"
       (is (= [[1 :place "France"] [2 :period "17e siècle"]] (sort (get-in s ["Gravure -- France -- 17e siècle" :subdivisions])))))))
@@ -379,11 +381,11 @@
 
 (defn- langs-of [s] (into {} (for [[h c] s] [h (:canon/lang c)])))
 
-(deftest a-dublin-core-subject-is-a-topic-with-its-language
+(deftest a-dublin-core-subject-is-a-term-with-its-language
   (let [r (dc-pivot dc-subjects)
         s (subjects r)]
-    (is (= {"Climate change" [:topic :about nil] "Changement climatique" [:topic :about nil]
-            "[SDE.MCG]Environmental Sciences/Global Changes" [:topic :about nil] "Glaciology" [:topic :about nil]}
+    (is (= {"Climate change" [:term :about nil] "Changement climatique" [:term :about nil]
+            "[SDE.MCG]Environmental Sciences/Global Changes" [:term :about nil] "Glaciology" [:term :about nil]}
            (into {} (for [[h c] s] [h ((juxt :canon/subject-kind :canon/subject-relation :canon/subject-scheme) c)]))))
     (is (= {"Climate change" "en" "Changement climatique" "fr"
             "[SDE.MCG]Environmental Sciences/Global Changes" nil "Glaciology" nil}
@@ -508,7 +510,7 @@
               "Décapitation -- Aspect symbolique"                          [:topic :about nil nil nil]
               "Strasbourg (France)"                                        [:place :about nil nil nil]
               "Du Four -- 17e siècle"                                      [:person :about nil nil nil]
-              "Aides"                                                      [:topic :about nil nil "GMB_BNU"]}
+              "Aides"                                                      [:term :about nil nil "GMB_BNU"]}
              coords)))
     (testing "a subdivision is an element of its own, its kind by its code; a coded date gives its label"
       (is (= [[1 :place "France"] [2 :period "XVIIe siècle"]] (sort (get-in s ["Gravure -- France -- XVIIe siècle" :subdivisions]))))

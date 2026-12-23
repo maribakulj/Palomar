@@ -158,8 +158,9 @@
 
 (def subject-kinds
   "The values a `:canon/subject-kind` coord takes: what a subject's heading
-   names (ADR 0075)."
-  #{:topic :person :family :corporate :meeting :work :place :period :event :genre})
+   names (ADR 0075). `:term` is an index term whose source states no type:
+   no topic, place or name is to be guessed of it (ADR 0084)."
+  #{:topic :person :family :corporate :meeting :work :place :period :event :genre :term})
 
 (def subject-relations
   "The values a `:canon/subject-relation` coord takes: how a subject bears on

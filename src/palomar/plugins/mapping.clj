@@ -76,6 +76,11 @@
    order, by the required `:mapping/combine` separator, into one canonical value
    (e.g. INTERMARC `100 $a` + `$m` → \"Surname, Forename\"; a title + its GMD `$h`).
    This recombines subfields the parser split, without a bespoke pre-pass.
+   With `:mapping/combine-within :field`, the values joined are those read in
+   one field occurrence (the fragment their evidence names), one value per
+   field holding the first predicate (UNIMARC `7XX $a, $b`, a repeatable
+   field: two authors keep each their own forename, ADR 0083); without it,
+   one value per subject.
 
    `:mapping/where` (ADR 0036) restricts the rule to source values read in a
    fragment whose locator has, at each key, one of the listed strings — e.g.
@@ -89,6 +94,7 @@
     [:mapping/from       [:or :keyword [:vector {:min 1} :keyword]]]
     [:mapping/to         :keyword]
     [:mapping/combine    {:optional true} :string]
+    [:mapping/combine-within {:optional true} [:enum :subject :field]]
     [:mapping/transform  {:optional true} [:vector :keyword]]
     [:mapping/qualifier  {:optional true} Qualifier]
     [:mapping/on-empty   {:optional true} [:enum :skip :diagnostic :default]]
@@ -285,6 +291,7 @@
         from-preds (if multi? from [from])
         from-set   (set from-preds)
         sep        (:mapping/combine mapping-rule)
+        per-field? (= :field (:mapping/combine-within mapping-rule))
         to         (:mapping/to mapping-rule)
         chain      (get mapping-rule :mapping/transform [])
         transform  (tx/compose transforms-stdlib chain)
@@ -462,8 +469,20 @@
                           triples)]
             (if multi?
               (let [subjects (distinct (keep (fn [[s p _]] (when (from-set p) s)) triples))
+                    ;; one field occurrence: the fragment a value's evidence names
+                    frag-of  (fn [t] (some :fragment (ev-of t)))
+                    groups   (if per-field?
+                               ;; a field without the first predicate gives no
+                               ;; value (a forename alone is no name); one read
+                               ;; without evidence joins on its subject
+                               (for [s subjects
+                                     :let [ts (filter (fn [[s2 p2 _]] (and (= s2 s) (from-set p2))) triples)
+                                           fs (map frag-of (filter (fn [[_ p2 _]] (= p2 anchor)) ts))]
+                                     f  (if (some nil? fs) [nil] (distinct fs))]
+                                 [s (if f (filter #(= f (frag-of %)) ts) ts)])
+                               (for [s subjects] [s triples]))
                     prods    (into [] (apply concat
-                                             (map-indexed #(emit-combine rid ev-of %1 %2 triples) subjects)))]
+                                             (map-indexed (fn [i [s ts]] (emit-combine rid ev-of i s ts)) groups)))]
                 (if (seq prods) prods (emit-on-empty rid)))
               (let [from-matches (cond->> (filterv (fn [[_ p _]] (= p from)) triples)
                                      ;; one fragment per distinct value, as an unqualified

@@ -91,11 +91,11 @@
            "\n</metadata>"))))
 
 (defn- subject-read-back
-  "Subject `s` as a DC re-import reads its `dc:subject` back: a topic it is
-   about, its heading whole, its language; no scheme, id, source or
-   subdivision (ADR 0077)."
+  "Subject `s` as a DC re-import reads its `dc:subject` back: a term of no
+   stated type it is about (ADR 0084), its heading whole, its language; no
+   scheme, id, source or subdivision (ADR 0077)."
   [s]
-  (assoc s :kind :topic :relation :about :scheme nil :id nil :source nil :subdivisions []))
+  (assoc s :kind :term :relation :about :scheme nil :id nil :source nil :subdivisions []))
 
 (def ^:private written
   "The canonical fields and coords the DC export writes (a rights scope is

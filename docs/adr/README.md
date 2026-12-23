@@ -22,7 +22,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0006](./0006-deps-resolution-and-sandbox.md) | Maven coordinates by default, git override alias for restricted networks | Accepted |
 | [0007](./0007-plugins-as-data.md) | Plugins as data, not protocols | Accepted |
 | [0008](./0008-idempotency-at-merge.md) | Idempotency at merge: productions deduplicate by structural identity | Accepted (amended by 0020, 0023, 0027) |
-| [0009](./0009-mapping-schema.md) | Mapping schema: data-shaped sugar over rules | Accepted (partially superseded by 0011; extended by 0021 and 0036) |
+| [0009](./0009-mapping-schema.md) | Mapping schema: data-shaped sugar over rules | Accepted (partially superseded by 0011; extended by 0021, 0036 and 0083) |
 | [0010](./0010-stdlib-extensibility.md) | Stdlib extensibility: predicates and transforms via plugins | Accepted |
 | [0011](./0011-fragments-for-qualified-values.md) | Fragments as the canonical home for qualified values | Accepted (entity-minting added by 0014; normalize-minted fragments by 0021) |
 | [0012](./0012-fragment-identity-scheme.md) | Fragment identity scheme | Accepted (extended by 0016) |
@@ -88,14 +88,16 @@ decision from being read as shipped code (an audit honesty rule).
 | [0072](./0072-a-creator-s-relator-is-read-or-presumed.md) | A creator's relator is read, or the creation is presumed | Accepted (the creator relators and the BnF codes amended by 0073) |
 | [0073](./0073-bnf-function-codes-are-read-through-the-published-lists.md) | The BnF's function codes are read through the published lists | Accepted (the engraver settled by 0074) |
 | [0074](./0074-a-print-s-engraver-is-a-contributor.md) | A print's engraver is a contributor | Accepted |
-| [0075](./0075-a-subject-is-a-qualified-indexing-assertion.md) | A subject is a qualified indexing assertion on the floor | Accepted (its views detailed by 0076; its language and Dublin Core by 0077; INTERMARC by 0078) |
+| [0075](./0075-a-subject-is-a-qualified-indexing-assertion.md) | A subject is a qualified indexing assertion on the floor | Accepted (its views detailed by 0076; its language and Dublin Core by 0077; INTERMARC by 0078; a term of no stated type amended by 0084) |
 | [0076](./0076-a-subject-s-node-in-the-rdf-view-and-linked-art.md) | A subject's node in the RDF view and Linked Art | Accepted |
-| [0077](./0077-a-subject-s-language-and-dublin-core-subjects.md) | A subject's language, and Dublin Core's subjects | Accepted |
-| [0078](./0078-intermarc-subjects-as-the-bnf-documents-them.md) | INTERMARC's subjects, as the BnF documents them | Accepted (an undated 619 `$z` amended by 0080) |
+| [0077](./0077-a-subject-s-language-and-dublin-core-subjects.md) | A subject's language, and Dublin Core's subjects | Accepted (a `dc:subject`'s kind amended by 0084) |
+| [0078](./0078-intermarc-subjects-as-the-bnf-documents-them.md) | INTERMARC's subjects, as the BnF documents them | Accepted (an undated 619 `$z` amended by 0080; a 619 of blank second indicator by 0084) |
 | [0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md) | The V1 perimeter, and what counts as an error | Accepted |
 | [0080](./0080-known-errors-read-out-at-the-source.md) | Known errors, read out at the source | Accepted |
 | [0081](./0081-what-every-output-is.md) | What every output is | Accepted |
 | [0082](./0082-the-audit-s-blind-spots.md) | The audit's blind spots | Accepted |
+| [0083](./0083-a-unimarc-name-is-read-within-its-field.md) | A UNIMARC name is read within its field | Accepted |
+| [0084](./0084-an-index-term-of-no-stated-type.md) | An index term of no stated type | Accepted |
 
 ## Template
 

@@ -156,7 +156,7 @@
   "MARC21 subject field for a subject of a kind; one of relation `:form`
    is a 655 whatever its kind."
   {:person "600" :family "600" :corporate "610" :meeting "611" :work "630" :event "647"
-   :period "648" :topic "650" :place "651" :genre "655"})
+   :period "648" :topic "650" :place "651" :genre "655" :term "653"})
 
 (def ^:private scheme->ind2
   "The second indicator that names a Subject Heading and Term Source Code;
@@ -170,16 +170,20 @@
    the field by its kind (`:form` a 655), the family name's first indicator
    3, the scheme in the second indicator or `$2` (none: 4, not specified),
    the main part in `$a`, each subdivision by its kind, its id in `$0`, its
-   indexing source in `$5`."
+   indexing source in `$5`. A term of no stated type is a 653 of blank
+   indicators, its main part in `$a` and nothing else: a 653 has no
+   subdivision, scheme, id or source (ADR 0084)."
   [{:keys [kind relation scheme id source subdivisions] :as s}]
   (let [ind2 (cond (nil? scheme) "4" (scheme->ind2 scheme) (scheme->ind2 scheme) :else "7")]
-    [(if (= :form relation) "655" (subject-kind->tag kind "650"))
-     (cond-> [["a" (subjects/main-part s)]]
-       :always (into (for [{k :kind t :text} subdivisions] [(subdivision-code k "x") t]))
-       (= "7" ind2) (conj ["2" scheme])
-       id (conj ["0" id])
-       source (conj ["5" source]))
-     [(if (= :family kind) "3" " ") ind2]]))
+    (if (and (= :term kind) (not= :form relation))
+      ["653" [["a" (subjects/main-part s)]] [" " " "]]
+      [(if (= :form relation) "655" (subject-kind->tag kind "650"))
+       (cond-> [["a" (subjects/main-part s)]]
+         :always (into (for [{k :kind t :text} subdivisions] [(subdivision-code k "x") t]))
+         (= "7" ind2) (conj ["2" scheme])
+         id (conj ["0" id])
+         source (conj ["5" source]))
+       [(if (= :family kind) "3" " ") ind2]])))
 
 (defn- subject-read-back
   "Subject `s` as a MARC21 re-import reads its field back (`subject-field`):
@@ -188,11 +192,13 @@
    6XX has no place for the heading's language."
   [{:keys [kind relation] :as s}]
   (let [form? (or (= :form relation) (= :genre kind))]
-    (-> s
-        (assoc :kind (if form? :genre (if (subject-kind->tag kind) kind :topic))
-               :relation (if form? :form :about)
-               :lang nil)
-        (update :subdivisions (partial mapv #(update % :kind (fn [k] (if (subdivision-code k) k :topic))))))))
+    (if (and (= :term kind) (not form?))
+      (assoc s :relation :about :lang nil :scheme nil :id nil :source nil :subdivisions [])
+      (-> s
+          (assoc :kind (if form? :genre (if (subject-kind->tag kind) kind :topic))
+                 :relation (if form? :form :about)
+                 :lang nil)
+          (update :subdivisions (partial mapv #(update % :kind (fn [k] (if (subdivision-code k) k :topic)))))))))
 
 (defn- xml-escape [s]
   (-> (str s)

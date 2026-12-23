@@ -160,9 +160,9 @@
         d     (decision-of (api/reconcile recs (api/read-authorities persons)
                                           {:engine :probabilistic :model (held-out (pr/family "Compère"))})
                            (:id m))]
-    (testing "the floor carries the surname alone; the mention its field's $a, $b"
-      (is (floor "Compère"))
-      (is (not (floor "Compère, Daniel")))
+    (testing "the floor and the mention both carry the field's $a, $b (ADR 0083)"
+      (is (floor "Compère, Daniel"))
+      (is (not (floor "Compère")))
       (is (= "702" (get-in m [:source :field]))))
     (is (some #{"http://catalogue.bnf.fr/ark:/12148/cb11897474w"} (map :authority-id (:proposals d))))
     (is (#{:propose :review} (:decision d)))))

@@ -74,7 +74,8 @@
     :date-to-note #(str/replace % #"<subfield code=\"c\">([^<]*)</subfield>" "<subfield code=\"z\">$1</subfield>")
     :drop-one-added-entry #(str/replace-first % #"<datafield tag=\"700\"[^\n]*?</datafield>" "")}
    :mods
-   {:author-also-subject #(if-let [n (grab #"<namePart>([^<]+)</namePart>" %)]
+   ;; an author's name: a top-level <name>, never a subject's
+   {:author-also-subject #(if-let [n (grab #"(?m)^  <name>.*?<namePart>([^<]+)</namePart>" %)]
                             (insert-before % "</mods>" (str "<subject><name><namePart>" n "</namePart></name></subject>")) %)
     :title-to-alternative #(str/replace-first % "<titleInfo>" "<titleInfo type=\"alternative\">")
     :name-to-subject #(str/replace-first % #"<name>(.*?)</name>" "<subject><name>$1</name></subject>")
