@@ -125,16 +125,14 @@
     :rights-dropped #(str/replace % #"\"rights\":\"[^\"]*\"," "")}})
 
 (defn- same-types
-  "A Linked Art document with its `classified_as` and `about` types as a set
-   of what each says, `[type label id]`, an id Palomar minted for the
-   record's own subject node left out: two such nodes of one label say the
-   same thing (a heading indexed in two schemes Linked Art does not write)."
+  "A Linked Art document with its `classified_as` and `about` types as what
+   they say: the set of their `[type label]`, and the set of the ids Palomar
+   did not mint. Two nodes of one label, one with an id Palomar minted for
+   the record's own subject, say the same thing (a heading indexed in two
+   schemes Linked Art does not write)."
   [d]
-  (let [say (fn [refs] (into #{} (map (fn [r] (if (map? r)
-                                                [(get r "type") (get r "_label")
-                                                 (let [id (get r "id")] (when-not (and (string? id) (str/starts-with? id "urn:palomar:")) id))]
-                                                r)))
-                             refs))]
+  (let [say (fn [refs] [(into #{} (map #(if (map? %) [(get % "type") (get % "_label")] %)) refs)
+                        (into #{} (keep #(when (map? %) (let [id (get % "id")] (when-not (and (string? id) (str/starts-with? id "urn:palomar:")) id)))) refs)])]
     (cond-> d
       (contains? d "classified_as") (update "classified_as" say)
       (contains? d "about") (update "about" say))))

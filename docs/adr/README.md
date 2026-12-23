@@ -103,6 +103,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0087](./0087-a-form-is-a-dc-type.md) | Dublin Core writes a form as `dc:type` | Accepted |
 | [0088](./0088-an-authority-record-is-no-description.md) | A MARC authority record is not a bibliographic description | Accepted |
 | [0089](./0089-an-occurrence-accounts-for-no-other.md) | An occurrence of a value accounts for no other | Accepted |
+| [0090](./0090-a-guarded-conversion.md) | A guarded conversion writes only what the audit vouches for | Accepted |
 
 ## Template
 

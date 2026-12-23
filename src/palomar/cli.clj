@@ -79,7 +79,7 @@
    ["palomar — documentary-metadata conversion through the LRMoo pivot"
     ""
     "Usage:"
-    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--with-proposals] [--require-provenance] [--base-iri <iri>] [--manifest <file>] [--record-id <id>] [--out <file>]"
+    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--guard] [--with-proposals] [--require-provenance] [--base-iri <iri>] [--manifest <file>] [--record-id <id>] [--out <file>]"
     "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
     "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
@@ -124,6 +124,8 @@
     "  --stream      convert in bounded memory, streaming a large MARC dump or LIDO lidoWrap to --out (WP-7)"
     "  --base-iri    convert: the IRI prefix (ending in / or #) the minted nodes are named under, instead of"
     "                urn:palomar:, in every RDF target and in Linked Art"
+    "  --guard       convert: write only the records the fidelity audit finds faithful, within the V1 perimeter;"
+    "                each other record is quarantined, not written, and the report names it with its reasons (ADR 0090)"
     "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
     "                provenance; without it, the loss report counts such facts"
     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
@@ -171,6 +173,7 @@
           (#{"--with-proposals"} a) (recur (rest as) (assoc-in m [:flags "with-proposals"] true)) ; boolean
           (#{"--fail-on-invalid"} a) (recur (rest as) (assoc-in m [:flags "fail-on-invalid"] true)) ; boolean
           (#{"--require-provenance"} a) (recur (rest as) (assoc-in m [:flags "require-provenance"] true)) ; boolean
+          (#{"--guard"} a)          (recur (rest as) (assoc-in m [:flags "guard"] true)) ; boolean
           (#{"--same-as"} a)        (recur (rest as) (assoc-in m [:flags "same-as"] true)) ; boolean
           (#{"--migrate"} a)        (recur (rest as) (assoc-in m [:flags "migrate"] true)) ; boolean
           (#{"--by-record"} a)      (recur (rest as) (assoc-in m [:flags "by-record"] true)) ; boolean
@@ -233,6 +236,20 @@
   (when (pos? (or n 0))
     (str "\n(" n " record" (when (not= 1 n) "s") " not valid: " (:message (first es))
          "; convert --fail-on-invalid refuses such a conversion)")))
+
+(defn- quarantine-note
+  "The report's lines on the records a guarded conversion quarantined (ADR
+   0090): one per record, its id (or place in a stream) and its reasons; nil
+   unguarded."
+  [guard? held]
+  (when guard?
+    (if (empty? held)
+      "\n(guarded: every record written was found faithful)"
+      (str "\n(guarded: " (count held) " record" (when (not= 1 (count held)) "s")
+           " quarantined, not written)"
+           (apply str (for [{:keys [record at reasons]} held]
+                        (str "\n  quarantined " (or record (str "record " at)) ": "
+                             (str/join ", " (map name reasons)))))))))
 
 (defn- refused-or-error
   "The exit of a conversion that threw: 1 when it refused invalid records
@@ -422,6 +439,7 @@
                                        :with-proposals? (boolean with-proposals)
                                        :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
                                        :require-provenance? (boolean (get flags "require-provenance"))
+                                       :guard? (boolean (get flags "guard"))
                                        :base-iri (get flags "base-iri")
                                        :opts   opts})
               mpath  (get flags "manifest")
@@ -435,6 +453,7 @@
                                                              :opts (cond-> opts
                                                                      with-proposals (assoc :with-proposals? true)
                                                                      (get flags "require-provenance") (assoc :require-provenance? true)
+                                                                     (get flags "guard") (assoc :guard? true)
                                                                      (get flags "base-iri") (assoc :base-iri (get flags "base-iri")))})))))
               report (str (lr/format-conversion-report (:loss result))
                           "\n(" (:records result) " record"
@@ -444,7 +463,9 @@
                                  (when (not= 1 (count (:deleted result))) "s")
                                  " deleted at the source: " (str/join " " (:deleted result)) ")"))
                           (invalid-note (:invalid result))
-                          (zero-records-note (:records result) from input)
+                          (quarantine-note (get flags "guard") (:quarantine result))
+                          (when-not (and (get flags "guard") (seq (:quarantine result)))
+                            (zero-records-note (:records result) from input))
                           (when-let [w (perimeter/warning (keyword from) (keyword to) opts)] (str "\n" w)))]
           (if-let [err (publish! o out m mpath)]
             {:exit 2 :out "" :err err}
@@ -582,7 +603,8 @@
           sha   (when (.isFile (java.io.File. ^String input)) (convert/source-digest (io/file input)))
           started (java.util.Date.)
           o     (atom nil)
-          m     (atom nil)]
+          m     (atom nil)
+          held  (atom [])]
       (try
         (reset! o (staging out "palomar-stream-"))
         (let [[open close] (convert/collection (keyword to))
@@ -594,6 +616,8 @@
                                 :with-proposals? (boolean (get flags "with-proposals"))
                                 :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
                                 :require-provenance? (boolean (get flags "require-provenance"))
+                                :guard? (boolean (get flags "guard"))
+                                :quarantine (fn [q] (swap! held conj q))
                                 :base-iri (get flags "base-iri")
                                 ;; one more read, in constant memory: the same
                                 ;; document digest as batch;
@@ -612,7 +636,8 @@
             (spit (:tmp @m) (manifest-edn {:from fromk :to (keyword to) :input input :out out
                                            :result (assoc res :output (:tmp @o)) :started-at started
                                            :opts (cond-> (assoc opts :stream? true)
-                                                   (get flags "with-proposals") (assoc :with-proposals? true))})))
+                                                   (get flags "with-proposals") (assoc :with-proposals? true)
+                                                   (get flags "guard") (assoc :guard? true))})))
           (if-let [err (publish! @o out @m (get flags "manifest"))]
             {:exit 2 :out "" :err err}
             {:exit 0 :out ""
@@ -620,8 +645,9 @@
                         " streamed (bounded memory)\n"
                         (lr/format-conversion-report (:loss res))
                         (invalid-note (:invalid res))
+                        (quarantine-note (get flags "guard") @held)
                         (when-not sha "\nnote: the input is no regular file (a pipe): it is read once, so no record names its document by a digest\n")
-                        (zero-records-note (:records res) from input)
+                        (when (empty? @held) (zero-records-note (:records res) from input))
                         (when-let [w (perimeter/warning fromk (keyword to) opts)] (str "\n" w)))}))
         (catch clojure.lang.ExceptionInfo e
           (refused-or-error e))

@@ -599,6 +599,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A guarded conversion** (ADR 0090). `convert --guard` (`:guard? true`)
+  audits each record as it writes it and quarantines, instead of writing,
+  any record the audit flags or cannot check, that its target does not
+  describe, that is not valid, or that is outside the V1 perimeter; the
+  report names each with its reasons. A stream quarantines record by
+  record. Unguarded, nothing changes.
 - **An occurrence of a value accounts for no other** (ADR 0089). Three
   blind spots the replayed mutation campaign found: one loss of a name's
   role accounted for two facts of that name, its creator dropped too; a
