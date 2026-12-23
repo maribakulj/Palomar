@@ -108,6 +108,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0092](./0092-a-field-written-through-its-twin.md) | A source field written through its canonical twin is written | Accepted |
 | [0093](./0093-identifiers-in-the-rdf-view.md) | The RDF view writes the record's identifiers on its Manifestation | Accepted |
 | [0094](./0094-linked-art-reports-what-it-does-not-write.md) | Linked Art reports no loss of what its document writes | Accepted |
+| [0095](./0095-notes-in-the-rdf-view.md) | The RDF view writes the record's notes on its Manifestation | Accepted |
 
 ## Template
 

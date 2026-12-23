@@ -409,16 +409,26 @@
                [n export/symbolic-content [:lit (norm (:value a)) nil nil]]]]
         t))))
 
+(defn- note-forms
+  "The triples that write the record's notes among `as` on its one
+   Manifestation: F3 —P3_has_note→ \"text\" (ADR 0095)."
+  [record iri as]
+  (when-let [m (export/manifestation record)]
+    (let [note? (export/record-note? record as)]
+      (for [a as :when (note? a)]
+        [(iri (:id m)) export/has-note [:lit (norm (:value a)) nil nil]]))))
+
 (defn- expected-triples
   "Every triple the RDF view of `record`'s assertions `as` may write (the set
-   `forms` allows, and its identifiers, `identifier-forms`), and each entity
-   typed by one of its classes."
+   `forms` allows, its identifiers, `identifier-forms`, and its notes,
+   `note-forms`), and each entity typed by one of its classes."
   [record as]
   (let [iri   (iri-of record)
         langs (string-languages record)]
     (-> (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
         (into (comp (mapcat #(forms iri langs %)) cat) as)
-        (into (identifier-forms record iri as)))))
+        (into (identifier-forms record iri as))
+        (into (note-forms record iri as)))))
 
 (defn- in-scope
   "The assertions of `record` an RDF `doc`'s graph `g` may state: for a dataset
@@ -1210,6 +1220,9 @@
           dates   (when on (on-kind #{:crm/E52_Time-Span}))
            ;; an identifier is written on the Manifestation (ADR 0093)
           idents  (when on (on-kind #{:lrmoo/F3_Manifestation}))
+           ;; a note is written on the Manifestation (ADR 0095)
+          manif-iri (some->> (export/manifestation record) :id view-iri)
+          note?   (when (and facts manif-iri) (export/record-note? record (:assertions record)))
           here?   (fn [{:keys [subject predicate value] :as a}]
                     (if-let [alts (seq (forms view-iri langs a))]
                       (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
@@ -1218,6 +1231,7 @@
                           (and (= :canon/title predicate) (string? value) (some #(contains? titles %) [(norm value) (bare value)]))
                           (and (= :canon/date predicate) (string? value) (contains? dates (norm value)))
                           (and (= :canon/identifier predicate) (string? value) (contains? idents (norm value)))
+                          (and note? (note? a) (contains? facts [manif-iri export/has-note [:lit (norm value) nil nil]]))
                           (when-let [n (subj-node subject)]
                             (case predicate
                               :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))

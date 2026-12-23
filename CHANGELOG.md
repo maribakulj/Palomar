@@ -599,6 +599,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The RDF view writes the record's notes** (ADR 0095). A MARC 21 5XX, a
+  UNIMARC 3XX, a MODS abstract or note, a DC description: the floor's
+  `:canon/note`, written by Linked Art, DC, MODS and MARC 21, was lost in
+  every RDF target. It is now written on the record's one Manifestation,
+  F3 —P3_has_note→ the text. The note's kind stays reported. The audit
+  expects these triples and flags a note dropped or on another node.
 - **Linked Art reports no loss of what its document writes** (ADR 0094).
   Every native field outside the profile was reported dropped, including a
   245 `$a`, 100 `$a`, 020 `$a` or 653 `$a` whose value the document writes

@@ -219,6 +219,35 @@
                [n symbolic-content {:lit v}]]]
         t))))
 
+(def has-note
+  "IRI of `P3_has_note` (CIDOC CRM, domain E1): a note on the
+   Manifestation (ADR 0095)."
+  (str crm-base "P3_has_note"))
+
+(defn record-note?
+  "True when `a`, among `as`, is one of `record`'s notes: a string
+   `:canon/note` on the record, or on a fragment the record points at
+   through `:canon/note` (a MODS or DC note), not blank."
+  [record as]
+  (let [refd (into #{} (keep #(when (and (= :canon/note (:predicate %)) (= (:id record) (:subject %))
+                                         (model/reference-value? (:value %)))
+                                (:value/target (:value %))))
+                   as)]
+    (fn [{:keys [subject predicate value]}]
+      (and (= :canon/note predicate) (string? value) (not (str/blank? value))
+           (or (= (:id record) subject) (contains? refd subject))))))
+
+(defn- note-triples
+  "The record's notes (`record-note?`, in `as`) written on its one
+   Manifestation: F3 —P3_has_note→ \"text\" (ADR 0095). A note's kind,
+   label and language are not written."
+  [record as iri]
+  (when-let [m (manifestation record)]
+    (let [mi    (iri (:id m))
+          note? (record-note? record as)]
+      (for [v (distinct (keep #(when (and (note? %) (not (model/out-of-force? %))) (:value %)) as))]
+        [mi has-note {:lit v}]))))
+
 (def ^:private lang-tag
   "A well-formed BCP 47 tag, by its syntax only (`fr`, `en-GB`, `zh-Hant-TW`):
    what N-Triples and Turtle accept after `@`."
@@ -307,7 +336,8 @@
                     :else
                     [[(iri (:subject a)) (term-iri (:predicate a)) {:lit v}]])))
               view-as)
-      (identifier-triples record as iri)))))
+      (identifier-triples record as iri)
+      (note-triples record as iri)))))
 
 (defn- nt-escape [s]
   (-> (str s)
@@ -566,6 +596,7 @@
         heads?  (fn [v] (some #(or (= v %) (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) written))
         titles  (strings-on record #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation})
         dates   (strings-on record #{:crm/E52_Time-Span})
+        note?   (record-note? record (:assertions record))
         canon?  (fn [{:keys [predicate value] :as a}]
                   (or (and (subject-preds predicate)
                            (or (contains? linked (:subject a)) (contains? linked (get-in a [:value :value/target]))))
@@ -576,6 +607,7 @@
                              :canon/date  (contains? dates (norm-text value))
                              :canon/identifier (and (= (:id record) (:subject a)) (some? (manifestation record))
                                                     (not (str/blank? value)))
+                             :canon/note (and (some? (manifestation record)) (note? a))
                              false))))
         twin?   (cov/written-through-twin record canon?)]
     (cov/through-fragments record (fn [{:keys [predicate] :as a}]
