@@ -1,5 +1,8 @@
 # V5 — Corpus de référence : protocole et fiches
 
+> **Remplacé le 23/12** par l'oracle institutionnel exhaustif : voir « Note de plan : V5 réécrit » dans `docs/cleanup/v1-2026-12-22.md`. Personne ne vérifiera ces 25 227 faits à la main. Les fiches restent disponibles pour un contrôle ponctuel facultatif.
+
+
 Ce document décrit le lot V5 du plan `docs/cleanup/v1-2026-12-22.md`. La
 borne d'erreur de la V1 repose sur une vérification humaine : une personne
 du métier contrôle, champ par champ, 300 notices par format source garanti,
