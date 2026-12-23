@@ -15,7 +15,7 @@
   (let [trim (:trim tx/core-transforms)]
     (is (= "abc"   (trim "  abc  ")))
     (is (= "a b c" (trim "  a b c  ")))
-    (is (= ""      (trim "   ")))
+    (is (nil?      (trim "   ")) "a value of white space only is no value (ADR 0096)")
     (is (= "abc"   (trim "abc")))))
 
 (deftest trim-returns-nil-for-non-strings

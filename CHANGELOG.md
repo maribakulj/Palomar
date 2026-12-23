@@ -599,6 +599,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A value of white space only is no value** (ADR 0096). The `:trim`
+  transform kept a value of no-break spaces (U+00A0, U+2007, U+202F),
+  zero-width spaces or byte-order marks, and trimmed a value of other
+  white space to `""`, which was placed: four HAL `dc:subject` of one
+  no-break space became subject headings in every target, and a blank
+  `dc:creator` or `dc:description` became an empty agent or note. `:trim`
+  now strips white space of every kind from both edges and gives no value
+  when none is left; the DC subject reading does the same, and the audit
+  does not check a blank native value and compares values trimmed the same
+  way. Found by the HAL oracle of plan V5.
 - **The RDF view writes the record's notes** (ADR 0095). A MARC 21 5XX, a
   UNIMARC 3XX, a MODS abstract or note, a DC description: the floor's
   `:canon/note`, written by Linked Art, DC, MODS and MARC 21, was lost in

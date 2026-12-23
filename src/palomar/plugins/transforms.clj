@@ -9,7 +9,8 @@
 
    This namespace ships six core transforms:
 
-   - `:trim`           — strip leading/trailing whitespace from strings
+   - `:trim`           — strip leading/trailing white space of every kind
+                          from strings; nil when none is left (ADR 0096)
    - `:lowercase`      — locale-insensitive case folding (lower)
    - `:uppercase`      — locale-insensitive case folding (upper)
    - `:parse-int`      — string or number → long, nil on failure
@@ -30,9 +31,22 @@
 ;; mismatches.
 ;; ---------------------------------------------------------------------------
 
+(def ^:private edge-space
+  "White space at either edge of a string, of every kind: `\\s` and the
+   Unicode space separators (the no-break spaces among them, which
+   `str/trim` keeps), the zero-width space and the byte-order mark."
+  #"^[\s\p{Z}\x{200B}\x{FEFF}]+|[\s\p{Z}\x{200B}\x{FEFF}]+$")
+
+(defn strip-space
+  "`s` without the white space at its edges (`edge-space`), or nil when
+   nothing else is left: a value of white space only is no value
+   (ADR 0096)."
+  [s]
+  (when (string? s)
+    (not-empty (str/replace s edge-space ""))))
+
 (defn- trim* [v]
-  (when (string? v)
-    (str/trim v)))
+  (strip-space v))
 
 (defn- lowercase* [v]
   (when (string? v)

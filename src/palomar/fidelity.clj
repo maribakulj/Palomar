@@ -59,6 +59,7 @@
             [palomar.plugins.marc21.export :as marc21-export]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]
+            [palomar.plugins.transforms :as tx]
             [palomar.spokes :as spokes]
             [palomar.xml :as rx]))
 
@@ -138,10 +139,11 @@
 ;; --- the audit ---------------------------------------------------------------
 
 (defn- norm
-  "Whitespace-insensitive form of a value: XML text is trimmed and its runs of
+  "Whitespace-insensitive form of a value: XML text is trimmed of white space
+   of every kind, as the mappings' `:trim` does (ADR 0096), and its runs of
    whitespace are not significant to the spokes' mappings."
   [s]
-  (str/replace (str/trim (str s)) #"\s+" " "))
+  (str/replace (or (tx/strip-space (str s)) "") #"\s+" " "))
 
 (def ^:private written-aspects
   "Loss aspects that leave the value written: only its qualifier, granularity
@@ -1279,7 +1281,9 @@
                          :when (and (or (convert/keeps-history? to) (*stated?* a))
                                     (or (not (cov/derived? a))
                                         (and rdf? (export/viewable-predicate? (:predicate a)))))
-                         [k v] (if (string? (:value a)) [[nil (:value a)]] (cov/structured-values a))]
+                         [k v] (if (string? (:value a)) [[nil (:value a)]] (cov/structured-values a))
+                          ;; a value of white space only is no value (ADR 0096)
+                         :when (or (not (string? v)) (tx/strip-space v))]
                      (cond-> {:subject (:subject a) :predicate (:predicate a) :value v}
                        k (assoc :part? true :field k :whole (:value/fields (:value a))))))
            ;; a part of a structured value may be written inside a larger
