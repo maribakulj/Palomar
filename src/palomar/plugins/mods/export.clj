@@ -89,21 +89,49 @@
    creator."
   "<role><roleTerm type=\"text\" authority=\"marcrelator\">creator</roleTerm></role>")
 
+(defn marc-relator?
+  "True for a relator MODS writes as a MARC relator code: three letters
+   (a code of another scheme, `unimarc:090`, is not one)."
+  [c]
+  (boolean (and (string? c) (re-matches #"[a-z]{3}" c))))
+
+(defn- relator-roles
+  "The role terms of an agent's MARC relator codes (ADR 0109)."
+  [relators]
+  (apply str (for [c (distinct relators) :when (marc-relator? c)]
+               (str "<role><roleTerm type=\"code\" authority=\"marcrelator\">" (xml-escape c) "</roleTerm></role>"))))
+
 (defn- agent-elements
   "`[open close value]` for each of `record`'s agents: a publisher is
    `originInfo/publisher`, a creator a `name` with the role term `creator`,
-   every other agent a bare `name` (`open`/`close`). One element per name,
-   kind and role written: a name credited as creator and contributor is a
-   creator's `<name>` and a bare one. A provider of a digital surrogate is not
-   written (`export-coverage/provider-losses`)."
+   every other agent a bare `name` (`open`/`close`); a `name` carries a role
+   term per MARC relator code of its agent (ADR 0109). One element per name,
+   kind, role and relators written: a name credited as creator and
+   contributor is a creator's `<name>` and a bare one. A provider of a
+   digital surrogate is not written (`export-coverage/provider-losses`)."
   [record open close]
   (distinct
-   (for [{nm :name role :role} (agents/occurrences record)
-         :when (not= :provider role)]
+   (for [{nm :name role :role rels :relators} (agents/occurrences record)
+         :when (not= :provider role)
+         :let [roles (relator-roles rels)]]
      (case role
        :publisher ["<originInfo><publisher>" "</publisher></originInfo>" nm]
-       :creator   [open (str/replace close "</name>" (str creator-role "</name>")) nm]
-       [open close nm]))))
+       :creator   [open (str/replace close "</name>" (str creator-role roles "</name>")) nm]
+       [open (str/replace close "</name>" (str roles "</name>")) nm]))))
+
+(defn- relator-losses
+  "One `:dropped` export loss per relator of an agent MODS does not write: a
+   publisher's (`originInfo/publisher` has no role), or a code of another
+   scheme than MARC's (ADR 0109)."
+  [record]
+  (distinct
+   (for [{nm :name role :role rels :relators} (agents/occurrences record)
+         c (distinct rels)
+         :when (or (= :publisher role) (= :provider role) (not (marc-relator? c)))]
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/relator
+               :cause (if (marc-relator? c) :inexpressible :unimplemented) :value c :aspect :qualifier
+               :message (str "relator " (pr-str c) " of " (pr-str nm) " is not written: "
+                             (if (marc-relator? c) "a MODS publisher has no role" "it is no MARC relator code"))}))))
 
 (def digital-reproduction
   "The `displayLabel` of an `accessCondition` whose rights hold for the digital
@@ -230,7 +258,7 @@
   "The canonical fields and coords the MODS export writes (`canon->mods`; the role
    picks name vs originInfo/publisher; a subject and its coords,
    `subject-element`, whose read-back reports what an element does not carry)."
-  (into #{:canon/role :canon/note-kind :canon/rights-scope
+  (into #{:canon/role :canon/relator :canon/note-kind :canon/rights-scope
           :canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
           :canon/subject-id :canon/subject-source :canon/subject-subdivision}
         (map first) canon->mods))
@@ -255,6 +283,7 @@
   (concat
    (cov/unexpressed record written-canon "mods" "MODS")
    (unplaced-note-kinds record)
+   (relator-losses record)
    (subjects/unwritten-coords record "MODS" subject-read-back)
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")

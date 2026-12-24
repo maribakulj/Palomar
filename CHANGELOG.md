@@ -599,6 +599,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The MODS reader read a name's role only when it said creator, and the
+  MODS writer wrote no relator: 107 relators of 300 LoC MARC 21 records,
+  378 of 300 BnF UNIMARC ones, were reported lost by the MODS export
+  (ADR 0109). A name's MARC relator code (`roleTerm type="code"
+  authority="marcrelator"`) is now read as its agent's relator, and the
+  MODS export writes each MARC relator of an agent's name.
 - The RDF view wrote a subject's authority id only when it was an IRI: a
   "(OCoLC)fst…" `$0` or a BnF `$3` record number was reported lost (197 in
   300 LoC MARC 21 records, 208 in 300 BnF UNIMARC ones) (ADR 0108). It is

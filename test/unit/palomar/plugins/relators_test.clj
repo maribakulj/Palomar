@@ -84,7 +84,8 @@
 
 (deftest a-target-that-cannot-write-the-relator-declares-it-lost
   (let [r (pivot :marc21 edited-and-translated)]
-    (doseq [to [:dc :mods :ntriples]]
+    ;; MODS writes a MARC relator as a role term (ADR 0109)
+    (doseq [to [:dc :ntriples]]
       (testing (name to)
         (is (some #(= :canon/relator (get-in % [:detail :loss/source-field]))
                   (:loss (convert/export-records to [r] {}))))))))
