@@ -622,10 +622,14 @@
                          b    (assoc "begin_of_the_begin" b)
                          e    (assoc "end_of_the_end" e)))))
         place-ids (fn [ev] (filter #(nil? (nt/iri-problem %)) (event-strings record :lido/event-place-id (:index ev))))
-        subjects (flds :lido/subject-concept)
+        ;; only a made object shows anything: of one not said to be made the
+        ;; CRM view states neither what it depicts nor what it is about, and
+        ;; reports its subjects lost; no role is guessed here (ADR 0098)
+        made?    (lido/human-made? record)
+        subjects (when made? (flds :lido/subject-concept))
         ;; the persons, groups and places it represents or is about, each
         ;; the node the CRM view's rules make of it (N7)
-        shown    (for [p [:lido/subject-person :lido/subject-place] f (flds p)
+        shown    (for [p [:lido/subject-person :lido/subject-place] :when made? f (flds p)
                        ;; one IRI, one class: one a concept names is that concept (N7 review)
                        :when (not (contains? (set (keep :uri subjects)) (:uri f)))]
                    (let [k (lido-rules/subject-class p f)
@@ -1113,25 +1117,32 @@
      (for [k (native-fields record :lido/keeper) :when (and (nil? (:uri k)) (not (:former k)))]
        (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/keeper :value k
                  :message (str "keeper " (pr-str (:name k)) " has no IRI: a Linked Art reference cannot name it")}))
-     ;; a subject concept's IRI is written once, under its first label (N7 review)
-     (let [first-label (reduce (fn [m {:keys [uri label]}] (if (or (nil? uri) (contains? m uri)) m (assoc m uri label))) {} (native-fields record :lido/subject-concept))]
-       (for [c (native-fields record :lido/subject-concept) :when (and (:uri c) (not= (:label c) (first-label (:uri c))))]
-         (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/subject-concept :value c :fields [:label]
-                   :message (str "subject " (pr-str (:label c)) " has the IRI of " (pr-str (first-label (:uri c))) ", " (:uri c) ": a VisualItem names it once, under that label")})))
-     ;; so is a person's or a place's, under its first name (Wales, Cymru)
-     (let [first-name (reduce (fn [m {:keys [uri name]}] (if (or (nil? uri) (contains? m uri)) m (assoc m uri name)))
-                              {} (mapcat #(native-fields record %) [:lido/subject-person :lido/subject-place]))]
-       (for [p [:lido/subject-person :lido/subject-place] f (native-fields record p)
-             :when (and (:uri f) (not= (:name f) (first-name (:uri f))))]
-         (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p :value f :fields [:name]
-                   :message (str (pr-str (:name f)) " has the IRI of " (pr-str (first-name (:uri f))) ", " (:uri f) ": a VisualItem names it once, under that name")})))
-     (let [concepts (set (keep :uri (native-fields record :lido/subject-concept)))]
-       (for [p [:lido/subject-person :lido/subject-place] f (native-fields record p) :when (concepts (:uri f))]
-         (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p :value f :fields [:name :uri]
-                   :message (str (pr-str (:name f)) " is named by " (:uri f) ", a subject concept of the record: written once, as that concept")})))
-     (for [c (native-fields record :lido/subject-concept) :when (nil? (:uri c))]
-       (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/subject-concept :value c
-                 :message (str "subject " (pr-str (:label c)) " has no URI: a VisualItem cannot be about it")}))
+     ;; of an object not said to be made, nothing it shows is written: the
+     ;; CRM view states no role for it, and none is guessed (ADR 0098)
+     (if-not (lido/human-made? record)
+       (for [p [:lido/subject-concept :lido/subject-person :lido/subject-place] f (native-fields record p)]
+         (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p :value f
+                   :message (str (pr-str (or (:label f) (:name f))) ": the record does not say the object was made, so neither what it depicts nor what it is about: not written")}))
+       (concat
+        ;; a subject concept's IRI is written once, under its first label (N7 review)
+        (let [first-label (reduce (fn [m {:keys [uri label]}] (if (or (nil? uri) (contains? m uri)) m (assoc m uri label))) {} (native-fields record :lido/subject-concept))]
+          (for [c (native-fields record :lido/subject-concept) :when (and (:uri c) (not= (:label c) (first-label (:uri c))))]
+            (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/subject-concept :value c :fields [:label]
+                      :message (str "subject " (pr-str (:label c)) " has the IRI of " (pr-str (first-label (:uri c))) ", " (:uri c) ": a VisualItem names it once, under that label")})))
+        ;; so is a person's or a place's, under its first name (Wales, Cymru)
+        (let [first-name (reduce (fn [m {:keys [uri name]}] (if (or (nil? uri) (contains? m uri)) m (assoc m uri name)))
+                                 {} (mapcat #(native-fields record %) [:lido/subject-person :lido/subject-place]))]
+          (for [p [:lido/subject-person :lido/subject-place] f (native-fields record p)
+                :when (and (:uri f) (not= (:name f) (first-name (:uri f))))]
+            (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p :value f :fields [:name]
+                      :message (str (pr-str (:name f)) " has the IRI of " (pr-str (first-name (:uri f))) ", " (:uri f) ": a VisualItem names it once, under that name")})))
+        (let [concepts (set (keep :uri (native-fields record :lido/subject-concept)))]
+          (for [p [:lido/subject-person :lido/subject-place] f (native-fields record p) :when (concepts (:uri f))]
+            (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p :value f :fields [:name :uri]
+                      :message (str (pr-str (:name f)) " is named by " (:uri f) ", a subject concept of the record: written once, as that concept")})))
+        (for [c (native-fields record :lido/subject-concept) :when (nil? (:uri c))]
+          (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/subject-concept :value c
+                    :message (str "subject " (pr-str (:label c)) " has no URI: a VisualItem cannot be about it")}))))
      (for [k (native-fields record :lido/keeper) :when (nil? (:uri k))]
        (loss :dropped :lido/repository (str "keeper " (pr-str (:name k)) " has no IRI: a Linked Art reference cannot name it")))
      ;; a keeper's id that is no IRI (an ISIL) names no Linked Art reference

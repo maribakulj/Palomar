@@ -458,31 +458,47 @@
                 ;; the fragment it was read in has, at each named locator key, one
                 ;; of the listed values (a MARC field's indicators)
                 locs    (into {} (map (juxt :id :locator)) (:fragments record))
-                where?  (fn [t] (some (fn [e] (let [loc (locs (:fragment e))]
-                                                (every? (fn [[k vs]] (if (vector? vs)
-                                                                       (not (contains? (second vs) (get loc k)))
-                                                                       (contains? vs (get loc k))))
-                                                        where)))
-                                      (ev-of t)))
+                ev-ok?  (fn [e] (let [loc (locs (:fragment e))]
+                                  (every? (fn [[k vs]] (if (vector? vs)
+                                                         (not (contains? (second vs) (get loc k)))
+                                                         (contains? vs (get loc k))))
+                                          where)))
+                where?  (fn [t] (some ev-ok? (ev-of t)))
+                ;; two rules may read one native predicate, each the field
+                ;; occurrences its `where` takes (a 700 and an analytical
+                ;; 700/$t): each places a value by the first occurrence it
+                ;; takes, not by its rank among its own matches, which
+                ;; restarts at 0 in each rule and minted one fragment for two
+                ;; fields' names (ADR 0099)
+                occ-of  (fn [i t] (or (some->> (ev-of t) (filter ev-ok?) (keep #(:occurrence (locs (:fragment %)))) seq (apply min))
+                                      i))
                 triples (if where
                           (filterv #(or (not (from-set (second %))) (where? %)) triples)
                           triples)]
             (if multi?
               (let [subjects (distinct (keep (fn [[s p _]] (when (from-set p) s)) triples))
-                    ;; one field occurrence: the fragment a value's evidence names
-                    frag-of  (fn [t] (some :fragment (ev-of t)))
+                    ;; the field occurrences a value was read in: the fragments
+                    ;; its evidence names. One value read in two fields (two
+                    ;; 702 $a "Boydell") is one triple with two attestations,
+                    ;; one per field (ADR 0097)
+                    frags-of (fn [t] (distinct (keep :fragment (ev-of t))))
                     groups   (if per-field?
                                ;; a field without the first predicate gives no
                                ;; value (a forename alone is no name); one read
                                ;; without evidence joins on its subject
                                (for [s subjects
-                                     :let [ts (filter (fn [[s2 p2 _]] (and (= s2 s) (from-set p2))) triples)
-                                           fs (map frag-of (filter (fn [[_ p2 _]] (= p2 anchor)) ts))]
-                                     f  (if (some nil? fs) [nil] (distinct fs))]
-                                 [s (if f (filter #(= f (frag-of %)) ts) ts)])
-                               (for [s subjects] [s triples]))
+                                     :let [ts  (filter (fn [[s2 p2 _]] (and (= s2 s) (from-set p2))) triples)
+                                           ats (filter (fn [[_ p2 _]] (= p2 anchor)) ts)
+                                           fs  (mapcat frags-of ats)]
+                                     f  (if (some #(empty? (frags-of %)) ats) [nil] (distinct fs))]
+                                 (if f
+                                   ;; each value, and its attestation, of that field only
+                                   [s (filter #(some #{f} (frags-of %)) ts)
+                                    (fn [t] (filter #(= f (:fragment %)) (ev-of t)))]
+                                   [s ts ev-of]))
+                               (for [s subjects] [s triples ev-of]))
                     prods    (into [] (apply concat
-                                             (map-indexed (fn [i [s ts]] (emit-combine rid ev-of i s ts)) groups)))]
+                                             (map-indexed (fn [i [s ts ev]] (emit-combine rid ev i s ts)) groups)))]
                 (if (seq prods) prods (emit-on-empty rid)))
               (let [from-matches (cond->> (filterv (fn [[_ p _]] (= p from)) triples)
                                      ;; one fragment per distinct value, as an unqualified
@@ -490,7 +506,7 @@
                                    constant? (distinct-placements transform chain))
                     base-prods   (if (seq from-matches)
                                    (into [] (apply concat
-                                                   (map-indexed #(emit-rename-match rid ev-of %1 %2) from-matches)))
+                                                   (map-indexed #(emit-rename-match rid ev-of (if where (occ-of %1 %2) %1) %2) from-matches)))
                                    (emit-on-empty rid))]
                 (if q-from
                   ;; only the coords of a subject that carries `from`: another

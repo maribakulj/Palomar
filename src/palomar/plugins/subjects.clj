@@ -50,7 +50,10 @@
    and the separator of the main part's subfields."
   (let [marc21-scheme (fn [{:keys [ind2]} s2] (if (= "7" ind2) s2 (marc21-schemes ind2)))
         marc21 {:subdivisions {"v" :form "x" :topic "y" :period "z" :place}
-                :control      #{"0" "1" "2" "3" "4" "5" "6" "8" "e"}
+                ;; every numeric subfield is a control subfield: the DNB's
+                ;; `$9 rswk-swf`, a `$7` provenance, are no part of the
+                ;; heading (ADR 0100)
+                :control      #{"0" "1" "2" "3" "4" "5" "6" "7" "8" "9" "e"}
                 :scheme       marc21-scheme
                 :id           "0"
                 :source       "5"

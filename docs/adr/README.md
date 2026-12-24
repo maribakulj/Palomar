@@ -110,6 +110,10 @@ decision from being read as shipped code (an audit honesty rule).
 | [0094](./0094-linked-art-reports-what-it-does-not-write.md) | Linked Art reports no loss of what its document writes | Accepted |
 | [0095](./0095-notes-in-the-rdf-view.md) | The RDF view writes the record's notes on its Manifestation | Accepted |
 | [0096](./0096-a-blank-value-is-no-value.md) | A value of white space only is no value | Accepted |
+| [0097](./0097-a-value-read-in-two-fields-is-read-in-each.md) | A value read in two fields is read in each | Accepted |
+| [0098](./0098-an-object-not-said-to-be-made-shows-nothing-in-linked-art.md) | An object not said to be made shows nothing in Linked Art | Accepted |
+| [0099](./0099-two-rules-of-one-field-place-by-occurrence.md) | Two rules of one field place their values by occurrence | Accepted |
+| [0100](./0100-a-numeric-subfield-is-no-part-of-a-heading.md) | A numeric subfield is no part of a MARC21 heading | Accepted |
 
 ## Template
 

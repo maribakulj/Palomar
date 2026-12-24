@@ -960,16 +960,20 @@
    from its in-force and pending assertions: `{role #{label …}}`, with its
    names (`:name`), what is said of it (`:statement`) and the years its
    production begins and ends (`:begin`, `:end`). The object is the subject a
-   production or a material is stated of."
+   production or a material is stated of, or an entity of a physical
+   object's class: an object stated of nothing else still has its names
+   (ADR 0098)."
   [record]
   (let [as      (filter *stated?* (:assertions record))
         out     (group-by (juxt :subject :predicate) as)
         targets (fn [s p] (keep #(when (model/reference-value? (:value %)) (:value/target (:value %))) (out [s p])))
         label   (fn [s] (keep #(when (string? (:value %)) (norm (:value %))) (out [s :crm/P190_has_symbolic_content])))
-        objects (into #{} (keep #(when (#{:crm/P108i_was_produced_by :crm/P45_consists_of :crm/P62_depicts
-                                          :crm/P65_shows_visual_item :crm/P50_has_current_keeper}
-                                        (:predicate %))
-                                   (:subject %)))
+        objects (into (into #{} (keep #(when (#{:crm/E22_Human-Made_Object :crm/E19_Physical_Object} (:kind %)) (:id %)))
+                            (:entities record))
+                      (keep #(when (#{:crm/P108i_was_produced_by :crm/P45_consists_of :crm/P62_depicts
+                                      :crm/P65_shows_visual_item :crm/P50_has_current_keeper}
+                                    (:predicate %))
+                               (:subject %)))
                       as)
         strings (fn [s p] (keep #(when (string? (:value %)) (:value %)) (out [s p])))
         reach   (fn [path] (reduce (fn [nodes p] (mapcat #(targets % p) nodes)) objects path))
