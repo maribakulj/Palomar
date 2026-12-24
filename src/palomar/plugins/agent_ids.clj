@@ -76,6 +76,37 @@
                                      :provenance (model/provenance {:pass :normalize :rule :rule.agent-ids/attested
                                                                     :evidence (vec evidence)})})}))))
 
+(defn- source-keys
+  "The source places assertion `a` was read from: each evidence's
+   fragment, or its selector when it names none."
+  [a]
+  (into #{} (keep (fn [e] (or (some->> (:fragment e) (vector :fragment))
+                              (some->> (:selector e) (vector :selector)))))
+        (model/evidence-of a)))
+
+(defn actor-nodes
+  "Canonical agent fragment -> the actors the view states for it, as a
+   fact: the entity an event is carried out by (`:crm/P14_carried_out_by`)
+   whose name was read from the same source field as the fragment's agent,
+   both claims in force. The RDF view writes the agent's authority and ids
+   on that node (ADR 0111); a proposed actor (a presumed author) is not
+   one, so its ids, which are facts, are not written about a proposal."
+  [record]
+  (let [live   (remove model/out-of-force? (:assertions record))
+        facts  (filter model/in-force? live)
+        actors (into #{} (keep #(when (= :crm/P14_carried_out_by (:predicate %)) (get-in % [:value :value/target]))) facts)
+        by-key (reduce (fn [m a]
+                         (if (and (actors (:subject a)) (= :crm/P190_has_symbolic_content (:predicate a)))
+                           (reduce #(update %1 %2 (fnil conj #{}) (:subject a)) m (source-keys a))
+                           m))
+                       {} facts)]
+    (reduce (fn [m a]
+              (if (and (= :canon/agent (:predicate a)) (string? (:value a)) (not= (:id record) (:subject a)))
+                (let [ns (into #{} (mapcat by-key) (source-keys a))]
+                  (cond-> m (seq ns) (update (:subject a) (fnil into #{}) ns)))
+                m))
+            {} live)))
+
 (def rule
   "The compiled `:normalize` rule that keeps each agent occurrence's
    identifiers on the floor."

@@ -22,6 +22,7 @@
             [palomar.diagnostics :as dx]
             [palomar.identity :as identity]
             [palomar.model :as model]
+            [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.lrmoo :as lrmoo]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.ntriples :as nt]
@@ -238,6 +239,26 @@
              [e symbolic-content {:lit id}]]]
       t)))
 
+(defn agent-id-triples
+  "The authority records and ids of `record`'s agents (`:canon/agent-authority`,
+   `:canon/agent-id`, in `as`) written on the node of each actor the view
+   states for the agent (`agent-ids/actor-nodes`): actor
+   —P1_is_identified_by→ E42_Identifier —P190_has_symbolic_content→ \"id\"
+   (ADR 0111)."
+  [record as iri]
+  (let [actors (agent-ids/actor-nodes record)]
+    (for [[n id] (distinct (for [a as
+                                 :when (and (#{:canon/agent-authority :canon/agent-id} (:predicate a))
+                                            (string? (:value a)) (not (model/out-of-force? a)))
+                                 n (sort-by str (actors (:subject a)))]
+                             [n (:value a)]))
+          :let [ni (iri n)
+                e  (identifier-iri ni id)]
+          t [[ni identified-by {:iri e}]
+             [e rdf-type {:iri identifier-class}]
+             [e symbolic-content {:lit id}]]]
+      t)))
+
 (def has-note
   "IRI of `P3_has_note` (CIDOC CRM, domain E1): a note on the
    Manifestation (ADR 0095)."
@@ -357,6 +378,7 @@
               view-as)
       (identifier-triples record as iri)
       (subject-id-triples record as iri)
+      (agent-id-triples record as iri)
       (note-triples record as iri)))))
 
 (defn- nt-escape [s]
@@ -603,7 +625,8 @@
   "A predicate of `record`'s floor or of its source the view writes,
    value by value: `(f assertion)` is true when the view writes its value.
    A linked subject's claims are written on its node; an agent the view
-   writes as an event's actor (`written-actors`); a title on the record's
+   writes as an event's actor (`written-actors`), and its authority and ids
+   on that actor's node (`agent-id-triples`); a title on the record's
    WEMI entities, a date on its time-spans, as the audit looks for them; and
    a native field through its canonical twin, the fact read from the same
    source field into a field the native is lifted to, of the same value (or
@@ -617,9 +640,13 @@
         titles  (strings-on record #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation})
         dates   (strings-on record #{:crm/E52_Time-Span})
         note?   (record-note? record (:assertions record))
+        actors  (agent-ids/actor-nodes record)
         canon?  (fn [{:keys [predicate value] :as a}]
                   (or (and (subject-preds predicate)
                            (or (contains? linked (:subject a)) (contains? linked (get-in a [:value :value/target]))))
+                      ;; an agent's ids, on the actor the view writes for it (ADR 0111)
+                      (and (#{:canon/agent-authority :canon/agent-id} predicate) (string? value)
+                           (seq (actors (:subject a))))
                       (and (string? value)
                            (case predicate
                              :canon/agent (boolean (heads? (bare-name value)))
