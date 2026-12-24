@@ -599,6 +599,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A corporate name is read with its subordinate units** (ADR 0101).
+  MARC21 110/710 and UNIMARC 710–712 gave the entry element alone:
+  "Indiana." for the Department of public instruction of Indiana, "France"
+  for the Parlement de Paris, written as the creator in every target (194
+  of the 4,000 Library of Congress records, 7 DNB, 244 of the 5,964 BnF
+  UNIMARC records harvested). The name is now `$a` and its `$b`s in the
+  field's order, joined by ". " without doubling a source's own period; a
+  repeated subfield of one field is joined, not called ambiguous. Found by
+  the V5 oracles.
 - **A numeric subfield is no part of a MARC21 heading** (ADR 0100). The
   subject reading took `$7` and `$9` for heading subfields: the DNB's
   `$9 rswk-swf` gave "Symboldidaktik rswk-swf" beside "Symboldidaktik",

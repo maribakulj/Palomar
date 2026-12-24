@@ -269,6 +269,24 @@
 ;; coord, not the qualifier).
 ;; ---------------------------------------------------------------------------
 
+(defn- join-parts
+  "`parts` joined by `sep`, whose leading mark is not doubled: a part that
+   already ends with it (\"Indiana.\", as a source that punctuates gives
+   it) is followed by the rest of `sep` alone (ADR 0101)."
+  [sep parts]
+  (let [mark (when (and (seq sep) (not (Character/isLetterOrDigit (.charAt ^String sep 0))) (not= \space (.charAt ^String sep 0)))
+               (subs sep 0 1))]
+    (reduce (fn [acc p] (str acc (if (and mark (str/ends-with? acc mark)) (subs sep 1) sep) p))
+            parts)))
+
+(defn- subfield-rank
+  "The rank of triple `t`'s value within its field: the occurrence index an
+   XPath selector of its evidence ends with (`…[@code='b'][2]`), else 0."
+  [evidence-of t]
+  (or (some #(some->> (get-in % [:selector :value]) str (re-find #"\[(\d+)\]$") second parse-long)
+            (evidence-of t))
+      0))
+
 (defn- distinct-placements
   "`matches` (`[s p v]` triples) without the ones whose value, once transformed
    by `transform` (when `chain` is non-empty), equals an earlier one's on the
@@ -396,11 +414,15 @@
         ;; `$a` repeated), which joins with which is not said: no value is
         ;; stated, and each is reported lost (ADR 0080)
         ambiguous
-        (fn [s triples]
-          (let [vals (for [fp from-preds]
+        (fn [s triples evidence-of]
+          (let [;; the values of one field are its own: a repeated subfield
+                ;; of it is joined in order, not ambiguous (ADR 0101)
+                one-field? (and per-field?
+                                (= 1 (count (into #{} (comp (mapcat evidence-of) (keep :fragment)) triples))))
+                vals (for [fp from-preds]
                        [fp (distinct (keep (fn [[s2 p2 v2]] (when (and (= s2 s) (= p2 fp) (model/primitive-value? v2)) v2))
                                            triples))])]
-            (when (some #(< 1 (count (second %))) vals)
+            (when (and (not one-field?) (some #(< 1 (count (second %))) vals))
               (for [[fp vs] vals v vs]
                 {:kind :diagnostic
                  :value (dx/loss {:category     :dropped
@@ -415,19 +437,20 @@
 
         emit-combine
         (fn [rid evidence-of idx s triples]
-          (if-let [lost (ambiguous s triples)]
+          (if-let [lost (ambiguous s triples evidence-of)]
             (vec lost)
-            (let [found  (for [fp from-preds
-                               :let [t (some (fn [[s2 p2 v2 :as t]]
-                                               (when (and (= s2 s) (= p2 fp)
-                                                          (model/primitive-value? v2))
-                                                 t))
-                                             triples)]
-                               :when t]
-                           t)
+            (let [;; one value read in several fields is one triple per
+                  ;; field read: a value once
+                  of-pred (fn [fp] (distinct (filter (fn [[s2 p2 v2]] (and (= s2 s) (= p2 fp) (model/primitive-value? v2))) triples)))
+                  ;; within one field, every value of a repeated subfield, in
+                  ;; the field's order (a body's subordinate units, `$b $b`,
+                  ;; ADR 0101); across a record, the first
+                  found  (if per-field?
+                           (mapcat #(sort-by (partial subfield-rank evidence-of) (of-pred %)) from-preds)
+                           (keep #(first (of-pred %)) from-preds))
                   parts  (map #(str (nth % 2)) found)
                   ev     (mapcat evidence-of found)
-                  joined (when (seq parts) (str/join sep parts))]
+                  joined (when (seq parts) (join-parts sep parts))]
               (when joined
                 (let [v' (if (empty? chain) joined (transform joined))]
                   (if (some? v')
@@ -498,7 +521,10 @@
                                    [s ts ev-of]))
                                (for [s subjects] [s triples ev-of]))
                     prods    (into [] (apply concat
-                                             (map-indexed (fn [i [s ts ev]] (emit-combine rid ev i s ts)) groups)))]
+                                             (map-indexed (fn [i [s ts ev]]
+                                                            ;; by its field's occurrence, as a rename (ADR 0099)
+                                                            (emit-combine rid ev (if where (or (some-> (some #(:occurrence (locs (:fragment %))) (mapcat ev ts))) i) i) s ts))
+                                                          groups)))]
                 (if (seq prods) prods (emit-on-empty rid)))
               (let [from-matches (cond->> (filterv (fn [[_ p _]] (= p from)) triples)
                                      ;; one fragment per distinct value, as an unqualified

@@ -376,6 +376,9 @@ def dnb_marc_source(d):
                 if tag in ("100", "110", "111", "700", "710", "711"):
                     for c, v in subs:
                         if c == "a":
+                            if tag in ("110", "710"):
+                                # a body with its subordinate units, ". " (ADR 0101)
+                                v = ". ".join([v] + [x for cb, x in subs if cb == "b"])
                             # the non-sorting marks (NSB/NSE) are no text
                             n = norm(re.sub("[\u0098\u009c]", "", v))
                             by["canon/agent"].append(n)
@@ -474,6 +477,9 @@ def marc_facts(rec):
             role = "creator" if tag[0] == "1" else "contributor"
             others = [edge(v) for c, v in subs if c in "bcqd"]
             for v in a:
+                if tag in ("110", "710"):
+                    # a body with its subordinate units ($b), in order
+                    v = " ".join([v] + [x for c, x in subs if c == "b"])
                 facts.append(("canon/agent", role, [v, ", ".join([edge(v)] + others)] + [edge(v) + ", " + o for o in others]))
                 # $4 a code or its id.loc.gov IRI; $e a term of the Library
                 # of Congress's relator list (loc_relators.json, its labels)
@@ -641,6 +647,173 @@ def lido_source(corpus):
     return by
 
 
+def bnf_dc(d):
+    """The BnF's Dublin Core of each record (SRU `recordSchema=dublincore`),
+    keyed by the 8 digits of its ARK, as its FRBNF number reads. A name is
+    "Name (dates). Role": the name, and the name with its dates, are its
+    alternatives; a publisher is "Name (Place)"."""
+    out = {}
+    OAI = "{http://www.openarchives.org/OAI/2.0/oai_dc/}dc"
+    DCNS = "{http://purl.org/dc/elements/1.1/}"
+    for f in sorted(glob.glob(os.path.join(d, "dublincore", "*.xml"))):
+        for dc in ET.parse(f).getroot().iter(OAI):
+            key, facts = None, []
+            for el in dc:
+                local = el.tag.replace(DCNS, "")
+                v = (el.text or "").strip()
+                if not v:
+                    continue
+                if local == "identifier":
+                    m = re.search(r"ark:/12148/cb(\d{8})", v)
+                    if m and key is None:
+                        key = m.group(1)
+                    facts.append(("canon/identifier", None, v))
+                elif local == "title":
+                    facts.append(("canon/title", None, [v, re.split(r"\s*/\s*", v)[0]]))
+                elif local in ("creator", "contributor"):
+                    name = re.sub(r"\.\s+[^.]*$", "", v)
+                    bare_name = re.sub(r"\s*\([^)]*\)\s*$", "", name)
+                    facts.append(("canon/agent", "creator" if local == "creator" else "contributor", [name, bare_name, v]))
+                elif local == "publisher":
+                    facts.append(("canon/agent", "publisher", [re.sub(r"\s*\([^)]*\)\s*$", "", v), v]))
+                elif local == "date":
+                    facts.append(("canon/date", None, v))
+                elif local == "subject":
+                    facts.append(("canon/subject", None, v))
+                elif local == "description":
+                    facts.append(("canon/note", None, v))
+            if key:
+                out[key] = facts
+    return out
+
+
+MXC = "{info:lc/xmlns/marcxchange-v2}"
+SEPS = (", ", " ", " -- ", "--", ". ", " : ", " ; ", "")
+
+# Each tag of a format, by the canonical field its text may give: the
+# BnF's field definitions (INTERMARC: 245 title, 1XX/7XX names, 260 $c
+# publisher and $d date, 3XX notes, 6XX subjects; UNIMARC: 200 title,
+# 5XX uniform titles, 7XX names, 210/214 $c publisher and $d date, 3XX
+# notes, 6XX subjects), and the identifying fields of both.
+MARCX_FIELDS = {
+    "intermarc": [(r"24[0-9]|14[0-9]|5[0-9][0-9]", "canon/title"), (r"[17][0-4][0-9]", "canon/agent"),
+                  (r"26[0-9]", "canon/agent"), (r"26[0-9]|008", "canon/date"), (r"3[0-9][0-9]", "canon/note"),
+                  (r"6[0-9][0-9]", "canon/subject"), (r"00[13]|0[1-4][0-9]", "canon/identifier"),
+                  (r"856", "canon/digital-object"), (r"14[0-9]|24[0-9]|5[0-9][0-9]", "canon/uniform-title")],
+    "unimarc": [(r"2[0-9][0-9]|5[0-9][0-9]|4[0-9][0-9]", "canon/title"), (r"7[0-2][0-9]", "canon/agent"),
+                (r"21[0-9]", "canon/agent"), (r"21[0-9]|100", "canon/date"), (r"3[0-9][0-9]", "canon/note"),
+                (r"6[0-9][0-9]", "canon/subject"), (r"00[13]|0[1-9][0-9]", "canon/identifier"),
+                (r"856", "canon/digital-object"), (r"5[0-9][0-9]", "canon/uniform-title")],
+}
+
+
+def marcx_source(d, fmt):
+    """An independent reading of each BnF INTERMARC or UNIMARC record
+    (marcXchange), keyed as `bnf_dc`: for each field, every run of its
+    consecutive text subfields (the numeric ones are control subfields)
+    joined by any of `SEPS`, under each canonical field its tag may give
+    (`MARCX_FIELDS`), and under "any"; a control field's text and its
+    four-digit years under its own."""
+    by = {}
+    fams = [(re.compile(r), f) for r, f in MARCX_FIELDS[fmt]]
+    for path in sorted(glob.glob(os.path.join(d, "*.xml"))):
+        for rec in ET.parse(path).getroot().iter(MXC + "record"):
+            m = re.search(r"cb(\d{8})", rec.get("id") or "")
+            if not m:
+                continue
+            b = collections.defaultdict(set)
+            for cf in rec.findall(MXC + "controlfield"):
+                tag, v = cf.get("tag"), (cf.text or "")
+                vals = {norm(v)} | {y for y in re.findall(r"\d{4}", v)}
+                for rx, f in fams:
+                    if rx.fullmatch(tag):
+                        b[f] |= vals
+                b["any"] |= vals
+            for df in rec.findall(MXC + "datafield"):
+                tag = df.get("tag")
+                subs = [(sf.get("code"), (sf.text or "").strip()) for sf in df.findall(MXC + "subfield")]
+                text = [v for c, v in subs if not c.isdigit() and v]
+                runs = set()
+                for i in range(len(text)):
+                    for j in range(i + 1, min(len(text), i + 8) + 1):
+                        part = [edge(x) for x in text[i:j]]
+                        for sep in SEPS:
+                            runs.add(norm(sep.join(part)))
+                        runs.add(norm(" ".join(text[i:j])))
+                if tag.startswith("6"):
+                    runs |= marcx_heading(subs, fmt)
+                    # every word of the field's text, coded periods by their label
+                    words = set()
+                    for c, v in subs:
+                        # INTERMARC's subject $7 is text (a free subdivision)
+                        if (not c.isdigit() or (fmt == "intermarc" and c == "7")) and v:
+                            lab = re.search(r"\+:([^:]+):|:([^:+]+):", v)
+                            words |= set(bare_words(lab.group(1) or lab.group(2) if lab else v))
+                    b["6xx-fields"].add(frozenset(words))
+                if tag[0] in "17" and len(tag) == 3:
+                    b["7xx-fields"].add(frozenset(w for c, v in subs if not c.isdigit() and v for w in bare_words(v)))
+                runs.discard("")
+                for rx, f in fams:
+                    if rx.fullmatch(tag):
+                        b[f] |= runs
+                b["any"] |= runs
+            by[m.group(1)] = b
+    return by
+
+
+def marcx_heading(subs, fmt):
+    """A BnF subject field read as its documentation composes it: the entry
+    element ($a), its subdivisions of a body ($b, by ", "), its qualifier
+    ($g, in brackets), then the subdivisions by "--" ($x, $y, $z; UNIMARC
+    $j too), a coded period ("+* 1601…- 1700…+:XVIIe siècle:") by its
+    label."""
+    main, subd = [], []
+    for c, v in subs:
+        v = v.strip()
+        if not v or c.isdigit():
+            continue
+        lab = re.search(r"\+:([^:]+):", v)
+        if lab:
+            v = lab.group(1)
+        if c == "a":
+            main.append(v)
+        elif c == "b":
+            main.append(", " + v)
+        elif c in ("g", "c") and fmt == "intermarc" and c == "g":
+            main.append(" (" + v + ")")
+        elif c in ("x", "y", "z") or (fmt == "unimarc" and c == "j"):
+            subd.append(v)
+    if not main:
+        return set()
+    h = "".join(main)
+    return {norm("--".join([h] + subd)), norm(" -- ".join([h] + subd)), norm(h)}
+
+
+def bare_words(v):
+    return [w for w in re.split(r"[^\w]+", unicodedata.normalize("NFC", v).casefold()) if w]
+
+
+class MarcxExplainer(Explainer):
+    """As `Explainer`; a subject heading every word of which is a word of
+    one subject field of the source is "composed-from-one-field" (its
+    composition, ADR 0078, has no oracle: the BnF's DC omits these
+    fields); a Palomar value found in a field of another family is
+    "in-source-other-field": to be looked at."""
+
+    def palomar(self, k, f, v):
+        r = super().palomar(k, f, v)
+        if r:
+            return r
+        src = self.by.get(k, {})
+        if f == "canon/subject" and any(set(bare_words(v)) <= fw for fw in src.get("6xx-fields", ())):
+            return "composed-from-one-field"
+        if f == "canon/agent" and any(set(bare_words(v)) <= fw for fw in src.get("7xx-fields", ())):
+            return "composed-from-one-field"
+        if v in src.get("any", ()) or (bare(v) and bare(v) in {bare(x) for x in src.get("any", ())}):
+            return "in-source-other-field"
+        return None
+
+
 class FactsExplainer(Explainer):
     """An explainer over an independent reading that gives facts in the
     oracle's own shape."""
@@ -666,16 +839,20 @@ SOURCES = {"hal": lambda c: Explainer(oai_dc_source(c)), "dnb-rdf": lambda c: Ex
            "loc-mods-of-marc": lambda c: FactsExplainer(sru_read(os.path.join(c, "marcxml"), marc_facts, MARC + "record")),
            "loc-marc-of-mods": lambda c: FactsExplainer(sru_read(os.path.join(c, "mods"), mods_facts, MODS + "mods")),
            "md": lambda c: Explainer(lido_source(c)),
+           "bnf-dc-intermarc": lambda c: MarcxExplainer(marcx_source(os.path.join(c, "intermarcxchange"), "intermarc")),
+           "bnf-dc-unimarc": lambda c: MarcxExplainer(marcx_source(os.path.join(c, "unimarcxchange"), "unimarc")),
            "dnb-dc": lambda c: FactsExplainer(sru_read(os.path.join(c, "MARC21-xml"), marc_facts, MARC + "record"))}
 
 ORACLES = {"dnb-rdf": dnb_rdf, "dnb-mods": dnb_mods, "dnb-dc": dnb_dc, "hal": hal_json,
            # LoC: its MODS of a MARC record, and its MARC of a MODS record
            "loc-mods-of-marc": lambda d: sru_read(os.path.join(d, "mods"), mods_facts, MODS + "mods"),
            "loc-marc-of-mods": lambda d: sru_read(os.path.join(d, "marcxml"), marc_facts, MARC + "record"),
-           "md": md_json}
+           "md": md_json, "bnf-dc-intermarc": bnf_dc, "bnf-dc-unimarc": bnf_dc}
 
 # How Palomar's key of a record reads as the oracle's.
-KEYS = {"loc-marc-of-mods": lambda k: re.sub(r"^r", "", k), "loc-mods-of-marc": lambda k: re.sub(r"^r", "", k),
+KEYS = {"bnf-dc-intermarc": lambda k: (re.search(r"FRBNF(\d{8})", k) or re.search(r"cb(\d{8})", k) or re.search(r"(.*)", k)).group(1),
+        "bnf-dc-unimarc": lambda k: (re.search(r"FRBNF(\d{8})", k) or re.search(r"cb(\d{8})", k) or re.search(r"(.*)", k)).group(1),
+        "loc-marc-of-mods": lambda k: re.sub(r"^r", "", k), "loc-mods-of-marc": lambda k: re.sub(r"^r", "", k),
         "hal": lambda k: (re.search(r"([a-z][a-z0-9_]*-\d{8})", k) or re.search(r"(.*)", k)).group(1)}
 
 # What of Palomar's facts each oracle is expected to state (default: all
@@ -707,7 +884,7 @@ def compare(oracle, pal, out, source=None):
     for k in shared:
         pal[k] = list(keyed(pal[k]))
         oracle[k] = list(keyed(oracle[k]))
-        p = {(f, norm(v)): r for f, r, v in pal[k] if v}
+        p = {(f, norm(v)): r for f, r, v in pal[k] if v and norm(v)}
         # An oracle value may be a list of the forms the institution's
         # conversion is known to give the same fact (HAL writes a name with
         # or without its middle initial): any of them agrees.
