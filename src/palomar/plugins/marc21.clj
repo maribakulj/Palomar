@@ -26,7 +26,7 @@
    | `240 $a`                                | `:canon/uniform-title` |
    | `100/110/111 $a`, `700/710 $a`, `260 $b` | `:canon/agent`      |
    | `260 $c`, `264 $c` but of a copyright notice | `:canon/date`   |
-   | `010/020/022/024/035 $a`                | `:canon/identifier`  |
+   | `010/015-017/020/022/024/025/028/030/032/035/037 $a` | `:canon/identifier` |
    | `856 $u` but of a related resource      | `:canon/digital-object` |
 
    A 700 or 710 with a `$t` names a work: of second indicator 2, one the
@@ -151,6 +151,30 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-sysnum-035 :mapping/from :marc21/f035_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
+   {:mapping/id :map/marc21-national-bibliography-015 :mapping/from :marc21/f015_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "015 $a, the national bibliography number (ADR 0105); its source is no identifier."}
+   {:mapping/id :map/marc21-national-agency-016 :mapping/from :marc21/f016_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "016 $a, the national bibliographic agency's control number (ADR 0105); its source is no identifier."}
+   {:mapping/id :map/marc21-deposit-017 :mapping/from :marc21/f017_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "017 $a, the copyright or legal deposit number (ADR 0105); its source is no identifier."}
+   {:mapping/id :map/marc21-acquisition-025 :mapping/from :marc21/f025_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "025 $a, the overseas acquisition number (ADR 0105); its source is no identifier."}
+   {:mapping/id :map/marc21-publisher-number-028 :mapping/from :marc21/f028_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "028 $a, the publisher's or distributor's number (ADR 0105); its source is no identifier."}
+   {:mapping/id :map/marc21-coden-030 :mapping/from :marc21/f030_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "030 $a, the CODEN designation (ADR 0105); its source is no identifier."}
+   {:mapping/id :map/marc21-postal-032 :mapping/from :marc21/f032_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "032 $a, the postal registration number (ADR 0105); its source is no identifier."}
+   {:mapping/id :map/marc21-stock-037 :mapping/from :marc21/f037_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "037 $a, the stock number (ADR 0105); its source is no identifier."}
    {:mapping/id :map/marc21-url-856 :mapping/from :marc21/f856_u :mapping/to :canon/digital-object
     :mapping/transform [:trim]
     :mapping/where {:ind2 [:not #{"2"}]}

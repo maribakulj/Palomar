@@ -599,6 +599,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The MARC21 number fields other than 010, 020, 022, 024 and 035 were read
+  by no mapping (ADR 0105): the national bibliography number (015), the
+  national agency's control number (016, every DNB record), the copyright
+  number (017), the publisher's number (028, 1,616 LoC and 613 DNB fields)
+  and the stock number (037) reached no target. Their `$a` is now an
+  identifier; their source stays native.
 - An INTERMARC record's only agent on the canonical floor was its 100 main
   entry: co-authors, performers, collaborators and corporate authors (700–702,
   110, 710–712) were written by no target (ADR 0104). They are now agents, a

@@ -391,7 +391,7 @@ def dnb_marc_source(d):
                     by["canon/agent"] += [norm(v) for c, v in subs if c == "b"]
                 if tag in ("260", "264"):
                     by["canon/date"] += [norm(v) for c, v in subs if c == "c"]
-                if tag in ("016", "020", "022", "024", "035"):
+                if tag in ("010", "015", "016", "017", "020", "022", "024", "025", "027", "028", "030", "032", "035", "037"):
                     by["canon/identifier"] += [norm(v) for c, v in subs if c == "a"]
                 if tag == "016":
                     by["canon/identifier"] += [norm("(%s)%s" % (dict(subs).get("2", ""), v)) for c, v in subs if c == "a"]
@@ -498,7 +498,7 @@ def marc_facts(rec):
                 continue  # a copyright notice: no date of the resource (ADR 0086)
             facts += [("canon/agent", "publisher", v) for c, v in subs if c == "b"]
             facts += [("canon/date", None, v) for c, v in subs if c == "c"]
-        elif tag in ("010", "020", "022", "024", "035", "016", "027", "028", "037"):
+        elif tag in ("010", "015", "016", "017", "020", "022", "024", "025", "027", "028", "030", "032", "035", "037"):
             facts += [("canon/identifier", None, v) for v in a]
             if tag == "028":
                 facts += [("canon/identifier", None, " ".join(v for c, v in subs if c in "ab"))]
