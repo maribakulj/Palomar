@@ -80,9 +80,12 @@
    `:canon/canvas-rights` (its Canvas's). An attribution note (a IIIF
    `requiredStatement`) keeps its label apart, `:canon/note-label`, with the
    label's language, `:canon/note-label-lang`.
-   `:canon/agent-id` qualifies a `:canon/agent` with the URI its source
-   identifies it by (a IIIF Agent's `id`, which an Agent MUST have); it is the
-   source's own identifier, not a reconciled authority.
+   `:canon/agent-id` qualifies a `:canon/agent` with an identifier its source
+   gives the agent itself (a IIIF Agent's `id`, which an Agent MUST have; a
+   MARC21 `$1`, a MODS `nameIdentifier`), and `:canon/agent-authority` with
+   the authority record its source controls the name by (a MARC21 `$0`, a
+   UNIMARC or INTERMARC `$3`, a MODS name's `@valueURI`; ADR 0110). Each is
+   the source's own value, as written, not a reconciled authority.
 
    ## The core stays vocabulary-blind
 
@@ -141,7 +144,7 @@
   "The canonical qualifier coords (ADR 0011): predicates that ride on a
    fragment to qualify a documentary value, never documentary themselves."
   #{:canon/lang :canon/role :canon/width :canon/height :canon/note-kind
-    :canon/image-rights :canon/canvas-rights :canon/agent-id :canon/rights-scope
+    :canon/image-rights :canon/canvas-rights :canon/agent-id :canon/agent-authority :canon/rights-scope
     :canon/note-label :canon/note-label-lang :canon/relator
     :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id
     :canon/subject-source :canon/subject-subdivision})

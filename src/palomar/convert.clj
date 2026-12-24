@@ -23,6 +23,7 @@
             [palomar.plugins.lido :as lido]
             [palomar.plugins.creation :as creation]
             [palomar.plugins.relators :as relators]
+            [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as export-coverage]
@@ -71,11 +72,11 @@
    states (`subjects/add-subjects`, ADR 0075), which the projection then
    links to the record's own Expression (`subjects/add-subject-links`).
    Every spoke normalises to `:canon/*` first (in `to-wemi`)."
-  {:intermarc    (comp creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators (partial subjects/add-subjects :intermarc))
+  {:intermarc    (comp creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :intermarc))
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
-   :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators (partial subjects/add-subjects :unimarc))
+   :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :unimarc))
    :dc           (comp subjects/add-subject-links project/project (partial subjects/add-subjects :dc))
-   :marc21       (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators (partial subjects/add-subjects :marc21))
+   :marc21       (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :marc21))
    :mods         (comp subjects/add-subject-links project/project (partial subjects/add-subjects :mods))
    :iiif         project/project
    :ead          ead/project

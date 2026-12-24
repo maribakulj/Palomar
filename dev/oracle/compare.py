@@ -485,14 +485,21 @@ def marc_facts(rec):
                 if tag in ("110", "710"):
                     # a body with its subordinate units ($b), in order
                     v = " ".join([v] + [x for c, x in subs if c == "b"])
-                facts.append(("canon/agent", role, [v, ", ".join([edge(v)] + others)] + [edge(v) + ", " + o for o in others]))
+                forms = [v, ", ".join([edge(v)] + others)] + [edge(v) + ", " + o for o in others]
+                facts.append(("canon/agent", role, forms))
                 # $4 a code or its id.loc.gov IRI; $e a term of the Library
-                # of Congress's relator list (loc_relators.json, its labels)
-                facts += [("canon/relator", v, c4.strip().rsplit("/", 1)[-1]) for c, c4 in subs if c == "4"]
+                # of Congress's relator list (loc_relators.json, its labels);
+                # a relator is its agent's, under any form of the agent's name
+                facts += [("canon/relator", forms, c4.strip().rsplit("/", 1)[-1]) for c, c4 in subs if c == "4"]
                 # a meeting's relator term is its $j ($e is a subordinate unit)
                 term = "j" if tag in ("111", "711") else "e"
-                facts += [("canon/relator", v, LOC_RELATORS[t]) for c, e in subs if c == term
+                facts += [("canon/relator", forms, LOC_RELATORS[t]) for c, e in subs if c == term
                           for t in [re.sub(r"[\s.,;:]+$", "", e.strip().lower())] if t in LOC_RELATORS]
+                # $0 the authority record of the name, $1 the agent itself;
+                # a name/title entry's identify the work
+                if not any(c == "t" for c, _ in subs):
+                    facts += [("canon/agent-authority", forms, x.strip()) for c, x in subs if c == "0" and x.strip()]
+                    facts += [("canon/agent-id", forms, x.strip()) for c, x in subs if c == "1" and x.strip()]
         elif tag in ("260", "264"):
             if tag == "264" and df.get("ind2") == "4":
                 continue  # a copyright notice: no date of the resource (ADR 0086)
@@ -561,6 +568,11 @@ def mods_facts(m):
         for rt in nm.findall(".//" + MODS + "roleTerm"):
             if rt.text and rt.get("type") == "code":
                 facts.append(("canon/relator", n, rt.text.strip()))
+        # the name's authority record (@valueURI), the agent's ids
+        forms = [n, parts[0], ", ".join(allp), " ".join(allp)]
+        if (nm.get("valueURI") or "").strip():
+            facts.append(("canon/agent-authority", forms, nm.get("valueURI").strip()))
+        facts += [("canon/agent-id", forms, e.text.strip()) for e in nm.findall(MODS + "nameIdentifier") if e.text and e.text.strip()]
     for oi in m.findall(MODS + "originInfo"):
         facts += [("canon/agent", "publisher", e.text) for e in oi.findall(MODS + "publisher") if e.text]
         for d in ("dateIssued", "dateCreated", "dateOther"):
@@ -913,8 +925,8 @@ class FactsExplainer(Explainer):
                         b[f].append(norm(x))
                         if f == "part":
                             b["part-title"].append(norm(x))
-                if f == "canon/relator":
-                    b[f].append("%s|%s" % (norm(r or ""), v))
+                if f in ("canon/relator", "canon/agent-authority", "canon/agent-id"):
+                    b[f] += [norm("%s|%s" % (norm(x), v)) for x in (r if isinstance(r, list) else [r or ""])]
                 if f == "canon/subject-scheme":
                     # keyed as `compare` keys it: the heading's bare form and the code
                     b[f] += [norm("%s|%s" % (bare(r[0] if isinstance(r, list) else (r or "")), x)) for x in (v if isinstance(v, list) else [v])]
@@ -1047,8 +1059,10 @@ def compare(oracle, pal, out, source=None, known=None):
         # a relator is the pair of its agent's name and its code: two
         # authors' "aut" are two facts
         for f, r, v in facts:
-            if f == "canon/relator":
-                yield f, None, "%s|%s" % (norm(r or ""), v if not isinstance(v, list) else v[0])
+            if f in ("canon/relator", "canon/agent-authority", "canon/agent-id"):
+                code = v if not isinstance(v, list) else v[0]
+                # an agent's name may come in several forms: any of them agrees
+                yield f, None, (["%s|%s" % (norm(x), code) for x in r] if isinstance(r, list) else "%s|%s" % (norm(r or ""), code))
             elif f == "canon/subject-scheme":
                 # a scheme is the pair of its heading and its code
                 h = r[0] if isinstance(r, list) else (r or "")

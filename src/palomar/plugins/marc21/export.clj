@@ -36,6 +36,7 @@
             [palomar.diagnostics :as dx]
             [palomar.mentions :as mentions]
             [palomar.model :as model]
+            [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.marc21 :as marc21]
@@ -70,11 +71,16 @@
   [code]
   (boolean (re-matches #"[a-z]{3}" code)))
 
+(defn- uri-string? [v] (boolean (re-matches #"(?i)https?://\S+" v)))
+
 (defn- relator-subfields
   "The `$4` of each MARC21 relator agent occurrence `o` attests
-   (`:canon/relator`)."
+   (`:canon/relator`), then its authority records in `$0` and its URIs in
+   `$1`, as its source writes them (ADR 0110)."
   [o]
-  (vec (for [c (:relators o) :when (marc-relator? c)] ["4" c])))
+  (vec (concat (for [c (:relators o) :when (marc-relator? c)] ["4" c])
+               (for [v (:authorities o)] ["0" v])
+               (for [v (:ids o) :when (uri-string? v)] ["1" v]))))
 
 (defn- repeat-relators
   "The subfields a 7XX that repeats the main entry's name `nm` carries after
@@ -131,6 +137,19 @@
     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/relator
               :value c :aspect :qualifier :cause :unimplemented
               :message (str "relator " c " of " nm " is not a MARC21 relator code: no $4 writes it")})))
+
+(defn- unwritten-ids
+  "One `:dropped` loss per identifier of an agent occurrence no `$0` or `$1`
+   writes: a publisher's (260 `$b` has none), a provider's (not written),
+   an id that is no URI (`$1` holds a URI; ADR 0110)."
+  [record]
+  (for [{nm :name role :role as :authorities is :ids} (agents/occurrences record)
+        :let [none (case role :publisher ": a 260 $b has no $0 or $1" :provider ": the provider is not written" nil)]
+        [p v] (distinct (concat (for [v as :when none] [:canon/agent-authority v])
+                                (for [v is :when (or none (not (uri-string? v)))] [:canon/agent-id v])))]
+    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
+              :value v :aspect :qualifier :cause (if none :inexpressible :unimplemented)
+              :message (str "identifier " v " of " nm (or none " is no URI: no $1 writes it"))})))
 
 (def ^:private note-kind->tag
   "MARC field for a note of a known `:canon/note-kind`; a general note is 500."
@@ -354,9 +373,10 @@
        set))
 
 (def ^:private mapped-natives
-  "The native fields the floor carries: those the marc21 mapping lifts, and
-   the subject fields' subfields the subject step lifts (ADR 0075)."
-  (into (set (filter #(= "marc21" (namespace %)) (keys subjects/native-targets)))
+  "The native fields the floor carries: those the marc21 mapping lifts, the
+   subject fields' subfields the subject step lifts (ADR 0075), and a
+   heading's identifiers (ADR 0110)."
+  (into (set (filter #(= "marc21" (namespace %)) (concat (keys subjects/native-targets) (keys agent-ids/native-targets))))
         (map :mapping/from) marc21/mapping))
 
 (def ^:private otherwise-reconstructed
@@ -384,7 +404,7 @@
    role picks 100/700/260 $b; a MARC21 relator is a $4, `unwritten-relators`
    reports any other; a subject and its coords, `subject-field`, whose
    read-back reports what a field does not carry)."
-  (into #{:canon/role :canon/relator :canon/note-kind :canon/rights-scope
+  (into #{:canon/role :canon/relator :canon/agent-authority :canon/agent-id :canon/note-kind :canon/rights-scope
           :canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
           :canon/subject-id :canon/subject-source :canon/subject-subdivision}
         (map first) canon->marc))
@@ -422,6 +442,7 @@
      (cov/unexpressed record written-canon "marc21" "MARC21")
      (unplaced-note-kinds record)
      (unwritten-relators record)
+     (unwritten-ids record)
      (subjects/unwritten-coords record "MARC21" subject-read-back)
      (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
                  (:fragments record))

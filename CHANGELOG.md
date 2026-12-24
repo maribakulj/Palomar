@@ -599,6 +599,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A heading's authority link was read only to reconcile agents: no target
+  wrote it, even MARC21 to MARC21 lost a `$0`, and the MODS reader dropped
+  a name's `@valueURI` and `nameIdentifier` without reporting them
+  (ADR 0110). A MARC21 `$0` and `$1`, a UNIMARC or INTERMARC `$3` and
+  `$o`/`$1`, a MODS `@valueURI` and `nameIdentifier` are now kept on the
+  agent as written; MARC21 writes them back in `$0` and `$1`, MODS a URI
+  authority as `@valueURI` and each id as a `nameIdentifier`.
+- The MODS reader read a name's role only when it said creator, and the
+  MODS writer wrote no relator: 107 relators of 300 LoC MARC 21 records,
+  378 of 300 BnF UNIMARC ones, were reported lost by the MODS export
+  (ADR 0109). A name's MARC relator code (`roleTerm type="code"
+  authority="marcrelator"`) is now read as its agent's relator, and the
+  MODS export writes each MARC relator of an agent's name.
 - The RDF view wrote a subject's authority id only when it was an IRI: a
   "(OCoLC)fst…" `$0` or a BnF `$3` record number was reported lost (197 in
   300 LoC MARC 21 records, 208 in 300 BnF UNIMARC ones) (ADR 0108). It is
