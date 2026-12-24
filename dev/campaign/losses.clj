@@ -44,7 +44,9 @@
       totals  (atom {})
       seen    (atom 0)]
   (doseq [{:keys [file]} (:pages man) :while (< @seen mx)]
-    (let [{:keys [records ingest]} (convert/to-wemi from opts (slurp (io/file dir file)))]
+    (let [{:keys [records ingest]} (try (convert/to-wemi from opts (slurp (io/file dir file)))
+                                        ;; a page that does not import is counted by run.clj as an import error
+                                        (catch Exception _ nil))]
       (doseq [rec records :while (< @seen mx)]
         (swap! seen inc)
         (doseq [to targets :when (convert/accepts? to (convert/resource-type rec))]
