@@ -834,6 +834,65 @@ class FactsExplainer(Explainer):
         super().__init__(by, fields)
 
 
+def lang_values(m):
+    """Every string of a IIIF language map (or a bare string)."""
+    if isinstance(m, str):
+        return [m]
+    if isinstance(m, dict):
+        return [v for vs in m.values() for v in (vs if isinstance(vs, list) else [vs]) if isinstance(v, str)]
+    return []
+
+
+def iiif_json(d):
+    """An independent reading of each IIIF Presentation 3 manifest, keyed
+    by its id: its label (title), id, painting bodies (digital objects:
+    each Choice item), summary, metadata ("label: value", in any language
+    of each), required statement and rights, and its providers' labels.
+    There is no other published encoding of these manifests: this is a
+    second reading of the same JSON, weaker than an institution's."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(d, "page-*.json"))):
+        try:
+            m = json.load(open(f, encoding="utf-8"))
+        except ValueError:
+            continue
+        ctx = m.get("@context")
+        ctxs = ctx if isinstance(ctx, list) else [ctx]
+        if not isinstance(m, dict) or m.get("type") != "Manifest" or not any("presentation/3" in str(c) for c in ctxs):
+            continue
+        k = m.get("id")
+        if not isinstance(k, str) or not k.strip():
+            continue
+        k = k.strip()
+        facts = [("canon/identifier", None, k)]
+        facts += [("canon/title", None, v) for v in lang_values(m.get("label"))]
+        facts += [("canon/note", None, v) for v in lang_values(m.get("summary"))]
+        for e in m.get("metadata") or []:
+            ls, vs = lang_values(e.get("label")), lang_values(e.get("value"))
+            for v in vs:
+                facts.append(("canon/note", None, [v] + ["%s: %s" % (l, v) for l in ls]))
+        rs = m.get("requiredStatement") or {}
+        facts += [("canon/note", None, v) for v in lang_values(rs.get("value"))]
+        if isinstance(m.get("rights"), str):
+            facts.append(("canon/rights", None, m["rights"]))
+        for p in m.get("provider") or []:
+            facts += [("canon/agent", "provider", v) for v in lang_values(p.get("label"))]
+
+        def bodies(b):
+            for x in (b if isinstance(b, list) else [b]):
+                if isinstance(x, dict) and x.get("type") == "Choice":
+                    yield from bodies(x.get("items") or [])
+                elif isinstance(x, dict) and x.get("id"):
+                    yield x
+        for c in m.get("items") or []:
+            for page in c.get("items") or []:
+                for a in page.get("items") or []:
+                    if a.get("motivation") == "painting":
+                        facts += [("canon/digital-object", None, b["id"]) for b in bodies(a.get("body"))]
+        out[k] = facts
+    return out
+
+
 SOURCES = {"hal": lambda c: Explainer(oai_dc_source(c)), "dnb-rdf": lambda c: Explainer(dnb_marc_source(c), {"canon/agent", "canon/date", "canon/identifier", "canon/title", "canon/relator"}),
            "dnb-mods": lambda c: Explainer(dnb_marc_source(c), {"canon/agent", "canon/title", "canon/relator"}),
            "loc-mods-of-marc": lambda c: FactsExplainer(sru_read(os.path.join(c, "marcxml"), marc_facts, MARC + "record")),
@@ -843,7 +902,7 @@ SOURCES = {"hal": lambda c: Explainer(oai_dc_source(c)), "dnb-rdf": lambda c: Ex
            "bnf-dc-unimarc": lambda c: MarcxExplainer(marcx_source(os.path.join(c, "unimarcxchange"), "unimarc")),
            "dnb-dc": lambda c: FactsExplainer(sru_read(os.path.join(c, "MARC21-xml"), marc_facts, MARC + "record"))}
 
-ORACLES = {"dnb-rdf": dnb_rdf, "dnb-mods": dnb_mods, "dnb-dc": dnb_dc, "hal": hal_json,
+ORACLES = {"iiif": iiif_json, "dnb-rdf": dnb_rdf, "dnb-mods": dnb_mods, "dnb-dc": dnb_dc, "hal": hal_json,
            # LoC: its MODS of a MARC record, and its MARC of a MODS record
            "loc-mods-of-marc": lambda d: sru_read(os.path.join(d, "mods"), mods_facts, MODS + "mods"),
            "loc-marc-of-mods": lambda d: sru_read(os.path.join(d, "marcxml"), marc_facts, MARC + "record"),
@@ -936,6 +995,9 @@ def compare(oracle, pal, out, source=None):
     return res
 
 
+FACT_KEYS = {"iiif": "canon/identifier"}
+
+
 def main():
     name, pal_path, d, out = sys.argv[1:5]
     corpus = sys.argv[5] if len(sys.argv) > 5 else None
@@ -944,6 +1006,9 @@ def main():
         for line in fh:
             r = json.loads(line)
             key = KEYS.get(name, lambda k: k)(r["key"])
+            if name in FACT_KEYS:
+                # keyed by a fact of the record (a IIIF manifest's id)
+                key = next((v for f, _, v in r["facts"] if f == FACT_KEYS[name]), key)
             pal.setdefault(key, [])
             pal[key].extend(r["facts"])
     oracle = ORACLES[name](d)
