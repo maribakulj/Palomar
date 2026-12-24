@@ -69,9 +69,9 @@
           vals     (fn [p] (->> (:assertions canon)
                                 (filter #(and (= p (:predicate %)) (string? (:value %))))
                                 (map :value) set))]
-      (is (= 5 (count intermarc/mapping)))
       (is (= #{"Madame Bovary"} (vals :canon/title)))
-      (is (= #{"Flaubert, Gustave"} (vals :canon/agent)))          ; controlled 100 $a + $m
+      ;; the controlled 100 $a + $m, and the 700, the illustrator (ADR 0104)
+      (is (= #{"Flaubert, Gustave" "Jourdain, Henri"} (vals :canon/agent)))
       (is (seq (vals :canon/date)))                                 ; 260 $d (varies by edition)
       (is (seq (vals :canon/identifier)))                           ; 001 / 003
       (testing "the native :intermarc/* assertions are retained (derive-wemi still reads them)"

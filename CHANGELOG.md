@@ -599,6 +599,27 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A MARC21 720 (an uncontrolled name: a narrator, a composer named in the
+  record but not in an authority file) was read by no mapping and written
+  by no target (ADR 0106). Its `$a` is now a contributor, unless it names
+  a work.
+- The MARC21 number fields other than 010, 020, 022, 024 and 035 were read
+  by no mapping (ADR 0105): the national bibliography number (015), the
+  national agency's control number (016, every DNB record), the copyright
+  number (017), the publisher's number (028, 1,616 LoC and 613 DNB fields)
+  and the stock number (037) reached no target. Their `$a` is now an
+  identifier; their source stays native.
+- An INTERMARC record's only agent on the canonical floor was its 100 main
+  entry: co-authors, performers, collaborators and corporate authors (700–702,
+  110, 710–712) were written by no target (ADR 0104). They are now agents, a
+  contributor in a 7XX and a creator in a 1XX. A heading whose function is a
+  copy's (a former owner, a binder: 4010–4990) names no agent, nor does a
+  100 with such a function; one 100 in the BnF corpus was written as the
+  creator. Against the BnF's own Dublin Core of 6,015 records, confirmed
+  agents go from 2,754 to 3,785, and none is unexplained. A person heading
+  whose name part repeats in one field (two `$m`) states no name: which is
+  the person's is not said (ADR 0080); a body's repeated `$b` units are
+  still joined (ADR 0101).
 - **A MODS part number and part name are read** (ADR 0103). A
   `titleInfo`'s `partNumber` ("Vol. 1") and `partName` were neither read
   nor reported. They are now natives, reported as dropped wherever they

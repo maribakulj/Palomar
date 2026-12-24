@@ -89,10 +89,10 @@
                                          "--engine" "probabilistic"])
         header (first (filter #(str/starts-with? % "Probabilistic decisions") (str/split-lines out)))]
     (is (zero? exit) err)
-    (is (str/includes? out "\"Férat, Jules\"") "a 700, which the floor does not carry")
+    (is (str/includes? out "\"Férat, Jules\"") "a 700")
     (testing "the counts say what they count"
       (is (str/includes? header "83 mentions read from the records"))
-      (is (str/includes? header "3 distinct names on the canonical floor")))
+      (is (str/includes? header "19 distinct names on the canonical floor")))
     (testing "the model by its version, not its path"
       (is (str/includes? header (subs (:sha256 (:version (api/reconciliation-model))) 0 12)))
       (is (not (str/includes? out "palomar/models/agent-match.edn"))))))

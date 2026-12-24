@@ -28,17 +28,36 @@
    `<srw:record>` wrapper that has none), its id is `:bnf/<cb-number>`, and its
    `:kind` comes from the `type` attribute."
   (:require [clojure.java.io :as io]
+            [clojure.string]
             [palomar.plugins.marcxml :as marcxml]))
 
 ;; ---------------------------------------------------------------------------
 ;; Public API + plugin
 ;; ---------------------------------------------------------------------------
 
+(defn copy-function?
+  "Whether an INTERMARC function code is a copy's (\"Intervenant sur
+   l'exemplaire\", 4010-4990: a former owner, a binder, a donor…), as the
+   BnF's function code tables (\"Référentiel : Fonctions\", July 2015) list
+   them: such a heading names someone who did something to one copy, not
+   an agent of the resource."
+  [code]
+  (boolean (and code (re-matches #"4\d\d\d" code) (<= 4010 (parse-long code) 4990))))
+
+(defn- locate
+  "An INTERMARC datafield locator's own key: `:copy \"copy\"` when its first
+   function code (`$4`) is a copy's (`copy-function?`), which the agent
+   mappings leave out (ADR 0104)."
+  [{:keys [subfields] :as loc}]
+  (let [f4 (some (fn [[c v]] (when (= "4" c) (some-> v str clojure.string/trim))) subfields)]
+    (cond-> loc (copy-function? f4) (assoc :copy "copy"))))
+
 (defn- policies
   "The MARCXChange family policies for the INTERMARC spoke (shared by
-   `ingest`/`stream`); INTERMARC and UNIMARC differ only in the `ns`."
+   `ingest`/`stream`): UNIMARC's, under the `ns` \"intermarc\", with the
+   copy's mark on a datafield's locator (`locate`)."
   [opts]
-  (marcxml/mxc-policies "intermarc" opts))
+  (assoc (marcxml/mxc-policies "intermarc" opts) :locate locate))
 
 (defn ingest
   "Parse an InterMARCXChange `xml-string` into a vector of Records carrying native
@@ -82,15 +101,67 @@
    *controlled* 100 main entry, **recombined declaratively** from its subfields —
    `$a` (surname) + `$m` (forename), catalog form \"Surname, Forename\" — by a
    `:mapping/combine` rule, not the transcribed 245 $f responsibility statement
-   (which can be compound — multiple names and roles). The 100 authority link
+   (which can be compound — multiple names and roles). The other headings
+   follow the BnF's INTERMARC (B) sheets (ADR 0104): 101/110/111 a creator,
+   700-702 and 710-712 a contributor (X00 author, X01 performer, X02
+   collaborator), a person `$a, $m`, a group `$a` and its `$b` units; a
+   heading whose function is a copy's (`copy-function?`) is none, nor 703,
+   a provenance, nor 72X/73X, the publishers, distributors and producers,
+   which stay native. The 100 authority link
    (BnF id / ISNI) is not carried: the floor is string-only (ADR 0003); that
    identity lives on the enriched `derive-wemi` rung."
   [{:mapping/id :map/intermarc-title :mapping/from :intermarc/f245_a :mapping/to :canon/title
     :mapping/transform [:trim]}
    {:mapping/id :map/intermarc-agent
     :mapping/from [:intermarc/f100_a :intermarc/f100_m] :mapping/combine ", "
+    :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
+   {:mapping/id :map/intermarc-performer-101
+    :mapping/from [:intermarc/f101_a :intermarc/f101_m] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :creator :as :canon/role}}
+   {:mapping/id :map/intermarc-corporate-110
+    :mapping/from [:intermarc/f110_a :intermarc/f110_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :creator :as :canon/role}}
+   {:mapping/id :map/intermarc-performer-111
+    :mapping/from [:intermarc/f111_a :intermarc/f111_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :creator :as :canon/role}}
+   {:mapping/id :map/intermarc-author-700
+    :mapping/from [:intermarc/f700_a :intermarc/f700_m] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-performer-701
+    :mapping/from [:intermarc/f701_a :intermarc/f701_m] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-collaborator-702
+    :mapping/from [:intermarc/f702_a :intermarc/f702_m] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-corporate-710
+    :mapping/from [:intermarc/f710_a :intermarc/f710_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-performer-711
+    :mapping/from [:intermarc/f711_a :intermarc/f711_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-collaborator-712
+    :mapping/from [:intermarc/f712_a :intermarc/f712_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
     :mapping/transform [:trim]}
    {:mapping/id :map/intermarc-control :mapping/from :intermarc/f001 :mapping/to :canon/identifier

@@ -53,7 +53,7 @@
       (is (= #{"The Great Ray Charles"} (literals canon :canon/title)))
       (is (= #{"Charles, Ray," "Atlantic,"} (literals canon :canon/agent))) ; 700 $a, 260 $b
       (is (= #{"[1957?]"} (literals canon :canon/date)))                ; 260 $c
-      (is (= #{"91758335"} (literals canon :canon/identifier)))         ; 010 $a, padding trimmed
+      (is (= #{"91758335" "1259"} (literals canon :canon/identifier))) ; 010 $a, padding trimmed; 028 $a (ADR 0105)
       (is (= 3 (count (literals canon :canon/note))))                   ; 500 + 505 + 511
       (is (contains? (literals canon :canon/note) "Brief record.")))))
 
@@ -112,7 +112,7 @@
   (testing "MARC21 is a well-formed ADR 0007 plugin whose mapping compiles cleanly"
     (is (= :palomar/marc21 (:id marc21/plugin)))
     (is (fn? (:importer marc21/plugin)))
-    (is (= 27 (count (:mapping marc21/plugin))))           ; +700/710 analytical name/title entries, +240 uniform-title, +260/264 $b publisher, +540 $a/$u rights (work, digital reproduction), +024 $a identifier
+    (is (= 36 (count (:mapping marc21/plugin))))           ; +700/710 analytical name/title entries, +240 uniform-title, +260/264 $b publisher, +540 $a/$u rights (work, digital reproduction), +024 $a identifier, +015-017/025/028/030/032/037 $a identifiers (ADR 0105), +720 $a (ADR 0106)
     (let [reg (plug/register plug/empty-registry marc21/plugin)]
       (is (some? (mapping/compile-mappings (plug/all-mappings reg)
                                            (plug/effective-transforms reg)))))))

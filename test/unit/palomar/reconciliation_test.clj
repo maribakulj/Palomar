@@ -133,11 +133,11 @@
   (let [ferat  (mention-of "700" "Férat, Jules")
         centre (mention-of "710" "Centre international Jules Verne")
         floor  (set (map :name (mapcat agents/occurrences @records)))]
-    (testing "neither is on the canonical floor: the historical engine cannot reach them"
+    (testing "both are mentions, and on the canonical floor (ADR 0104)"
       (is (some? ferat))
       (is (some? centre))
-      (is (not (floor "Férat, Jules")))
-      (is (not (floor "Centre international Jules Verne"))))
+      (is (floor "Férat, Jules"))
+      (is (floor "Centre international Jules Verne")))
     (testing "the probabilistic engine reads the mentions, so the 700 reaches its BnF authority (Férat's family held out)"
       (let [d (decision-of (api/reconcile @records (api/read-authorities persons)
                                           {:engine :probabilistic :model (held-out (pr/family "Férat"))})

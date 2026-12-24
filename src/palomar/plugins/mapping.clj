@@ -80,7 +80,12 @@
    one field occurrence (the fragment their evidence names), one value per
    field holding the first predicate (UNIMARC `7XX $a, $b`, a repeatable
    field: two authors keep each their own forename, ADR 0083); without it,
-   one value per subject.
+   one value per subject. Within one field, a predicate holding two values
+   (a person heading's `$a` repeated) does not say which joins with which:
+   none is read, as across a record (ADR 0080), unless
+   `:mapping/combine-repeated :join` says the repeated values are parts of
+   one name, joined in the field's order (a body's subordinate units, `$b
+   $b`, ADR 0101, 0104).
 
    `:mapping/where` (ADR 0036) restricts the rule to source values read in a
    fragment whose locator has, at each key, one of the listed strings — e.g.
@@ -95,6 +100,7 @@
     [:mapping/to         :keyword]
     [:mapping/combine    {:optional true} :string]
     [:mapping/combine-within {:optional true} [:enum :subject :field]]
+    [:mapping/combine-repeated {:optional true} [:enum :join]]
     [:mapping/transform  {:optional true} [:vector :keyword]]
     [:mapping/qualifier  {:optional true} Qualifier]
     [:mapping/on-empty   {:optional true} [:enum :skip :diagnostic :default]]
@@ -310,6 +316,7 @@
         from-set   (set from-preds)
         sep        (:mapping/combine mapping-rule)
         per-field? (= :field (:mapping/combine-within mapping-rule))
+        join-repeated? (= :join (:mapping/combine-repeated mapping-rule))
         to         (:mapping/to mapping-rule)
         chain      (get mapping-rule :mapping/transform [])
         transform  (tx/compose transforms-stdlib chain)
@@ -416,8 +423,9 @@
         ambiguous
         (fn [s triples evidence-of]
           (let [;; the values of one field are its own: a repeated subfield
-                ;; of it is joined in order, not ambiguous (ADR 0101)
-                one-field? (and per-field?
+                ;; of it is joined in order, not ambiguous, where the rule says
+                ;; they are parts of one name (ADR 0101, 0104)
+                one-field? (and per-field? join-repeated?
                                 (= 1 (count (into #{} (comp (mapcat evidence-of) (keep :fragment)) triples))))
                 vals (for [fp from-preds]
                        [fp (distinct (keep (fn [[s2 p2 v2]] (when (and (= s2 s) (= p2 fp) (model/primitive-value? v2)) v2))

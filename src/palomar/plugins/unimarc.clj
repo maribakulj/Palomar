@@ -89,15 +89,15 @@
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-710 :mapping/from [:unimarc/f710_a :unimarc/f710_b] :mapping/to :canon/agent
-    :mapping/combine ". " :mapping/combine-within :field
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-711 :mapping/from [:unimarc/f711_a :unimarc/f711_b] :mapping/to :canon/agent
-    :mapping/combine ". " :mapping/combine-within :field
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-712 :mapping/from [:unimarc/f712_a :unimarc/f712_b] :mapping/to :canon/agent
-    :mapping/combine ". " :mapping/combine-within :field
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-date-210 :mapping/from :unimarc/f210_d :mapping/to :canon/date

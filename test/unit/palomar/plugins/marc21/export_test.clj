@@ -77,7 +77,7 @@
       (testing "the surviving floor values are unchanged"
         (is (= #{"The Great Ray Charles"} (floor-literals c2 :canon/title)))
         (is (= #{"Charles, Ray," "Atlantic,"} (floor-literals c2 :canon/agent)))
-        (is (= #{"91758335"} (floor-literals c2 :canon/identifier)))))))
+        (is (= #{"91758335" "1259"} (floor-literals c2 :canon/identifier)))))))
 
 (deftest pivot-dropped-fields-excludes-the-reconstructed-001
   (testing "001 round-trips via :source, so it is not a floor-coverage drop"
@@ -87,12 +87,12 @@
       (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f300_a))))) ; physical
 
 (deftest the-round-trip-loss-report-quantifies-the-whole-gap
-  (testing "16 floor-coverage drops (import) + 3 collapses and the blanked indicators (export) = the trip's loss"
+  (testing "15 floor-coverage drops (import) + 3 collapses and the blanked indicators (export) = the trip's loss"
     (let [canon  (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b)
           report (lr/conversion-report (mex/export-losses canon) {:records 1})]
-      (is (= 16 (get-in report [:by-edge :import :total])))   ; the leader reported; the 003 written back; the 650s carried
+      (is (= 15 (get-in report [:by-edge :import :total])))   ; the leader reported; the 003 written back; the 650s carried; the 028 $a read (ADR 0105)
       (is (= 4 (get-in report [:by-edge :export :total])))
-      (is (= 17 (get-in report [:by-category :dropped])))
+      (is (= 16 (get-in report [:by-category :dropped])))
       (is (some #(= :marc21/indicators (get-in % [:detail :loss/source-field])) (mex/export-losses canon)))
       (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/leader))
       (is (= 3 (get-in report [:by-category :under-specified])))
