@@ -452,6 +452,11 @@ def edge(v):
     return ISBD_EDGES.sub("", v.strip())
 
 
+# MARC 21 6XX second indicator -> the vocabulary's code (Subject Heading
+# and Term Source Codes: 5 is "cash", Canadian subject headings)
+MARC_SCHEMES = {"0": "lcsh", "1": "lcshac", "2": "mesh", "3": "nal", "5": "cash", "6": "rvm"}
+
+
 def marc_facts(rec):
     """`(key, facts)` of a MARCXML record, read by the MARC 21 field
     definitions: 245 $a title (and its $b, $n, $p as parts), 130/240
@@ -511,9 +516,20 @@ def marc_facts(rec):
                 h = ", ".join(head)
                 facts.append(("canon/subject", None, ["--".join([h] + subd), "--".join([" ".join(head)] + subd),
                                                        "--".join(edge(p) for p in parts), h] + parts))
+                # its vocabulary: the second indicator, or $2 when it is 7
+                ind2 = df.get("ind2")
+                code = dict(subs).get("2") if ind2 == "7" else MARC_SCHEMES.get(ind2)
+                if code:
+                    # or the label the LoC stylesheet gives a 655's vocabulary
+                    facts.append(("canon/subject-scheme", " ".join(head + subd),
+                                  [code.strip()] + [l for l, c in SCHEME_LABELS.items() if c == code.strip() and tag == "655"]))
         elif tag == "856":
             facts += [("canon/digital-object", None, v) for c, v in subs if c == "u"]
     return key, facts
+
+
+# the LoC stylesheet names two vocabularies of a 655 by their label
+SCHEME_LABELS = {"Library of Congress Subject Headings": "lcsh", "Medical Subject Headings": "mesh"}
 
 
 def mods_facts(m):
@@ -552,6 +568,9 @@ def mods_facts(m):
     for g in m.findall(MODS + "genre"):
         if g.text:
             facts.append(("canon/subject", None, g.text))
+            if g.get("authority"):
+                a = g.get("authority")
+                facts.append(("canon/subject-scheme", g.text, [SCHEME_LABELS.get(a, a), a]))
     for e in m.findall(MODS + "identifier"):
         if e.text:
             facts.append(("canon/identifier", None, e.text))
@@ -563,11 +582,15 @@ def mods_facts(m):
             if ch.tag == MODS + "name":
                 parts += [", ".join(e.text for e in ch.findall(MODS + "namePart") if e.text)]
             elif ch.tag == MODS + "titleInfo":
-                parts += [e.text for e in ch.findall(MODS + "title") if e.text]
+                parts += [" ".join(e.text for e in ch if e.text and e.tag in (MODS + "title", MODS + "partName", MODS + "partNumber"))]
             elif ch.text and ch.text.strip():
                 parts.append(ch.text)
         if parts:
             facts.append(("canon/subject", None, ["--".join(parts), parts[0]] + parts))
+            # the vocabulary: the subject's own authority, else its first part's
+            auth = sj.get("authority") or next((ch.get("authority") for ch in sj if ch.get("authority")), None)
+            if auth:
+                facts.append(("canon/subject-scheme", "--".join(parts), auth))
     for u in m.findall(MODS + "location/" + MODS + "url"):
         if u.text:
             facts.append(("canon/digital-object", None, u.text))
@@ -645,6 +668,68 @@ def lido_source(corpus):
                 b[fld] += [norm(e.text) for e in rec.findall(path) if e.text and e.text.strip()]
             by["%s-%s" % m.groups()] = b
     return by
+
+
+OAI = "{http://www.openarchives.org/OAI/2.0/}"
+
+
+def oai_lido_source(corpus):
+    """`lido_source`'s reading of each record of an OAI-PMH LIDO corpus,
+    keyed by the last part of its OAI identifier (`oai:tms.ycba.yale.edu:
+    21230` → 21230), with its subjects' terms and names and its rights'
+    terms and holders too."""
+    by = {}
+    for f in sorted(glob.glob(os.path.join(corpus, "page-*.xml"))):
+        for rec in ET.parse(f).getroot().iter(OAI + "record"):
+            h = rec.find(OAI + "header")
+            i = h.find(OAI + "identifier") if h is not None else None
+            if i is None or h.get("status") == "deleted":
+                continue
+            b = collections.defaultdict(list)
+            for path, fld in ((".//" + LIDO + "titleSet/" + LIDO + "appellationValue", "canon/title"),
+                              (".//" + LIDO + "workID", "canon/identifier"),
+                              (".//" + LIDO + "descriptiveNoteValue", "canon/note"),
+                              (".//" + LIDO + "linkResource", "canon/digital-object"),
+                              (".//" + LIDO + "actorInRole//" + LIDO + "appellationValue", "canon/agent"),
+                              (".//" + LIDO + "eventDate/" + LIDO + "displayDate", "canon/date"),
+                              (".//" + LIDO + "eventDate//" + LIDO + "earliestDate", "canon/date"),
+                              (".//" + LIDO + "eventDate//" + LIDO + "latestDate", "canon/date"),
+                              (".//" + LIDO + "subjectConcept/" + LIDO + "term", "canon/subject"),
+                              (".//" + LIDO + "subject//" + LIDO + "appellationValue", "canon/subject"),
+                              (".//" + LIDO + "rightsType/" + LIDO + "term", "canon/rights"),
+                              (".//" + LIDO + "rightsHolder//" + LIDO + "appellationValue", "canon/rights"),
+                              (".//" + LIDO + "creditLine", "canon/rights")):
+                b[fld] += [norm(e.text) for e in rec.findall(path) if e.text and e.text.strip()]
+            by[i.text.strip().rsplit(":", 1)[-1]] = b
+    return by
+
+
+def museum_oai_dc(d):
+    """A museum's own oai_dc of each record (OAI GetRecord), keyed by the
+    last part of its OAI identifier: titles, creators and contributors,
+    dates, subjects, rights and identifiers, in every language given."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(d, "oai_dc", "rec-*.xml"))):
+        root = ET.parse(f).getroot()
+        for rec in root.iter(OAI + "record"):
+            i = rec.find(OAI + "header/" + OAI + "identifier")
+            dc = rec.find(".//" + "{http://www.openarchives.org/OAI/2.0/oai_dc/}dc")
+            if i is None or dc is None:
+                continue
+            facts = []
+            for el in dc:
+                t = (el.text or "").strip()
+                if not t:
+                    continue
+                tag = el.tag.split("}")[-1]
+                fld = {"title": ("canon/title", None), "creator": ("canon/agent", "creator"),
+                       "contributor": ("canon/agent", "contributor"), "date": ("canon/date", None),
+                       "subject": ("canon/subject", None), "rights": ("canon/rights", None),
+                       "identifier": ("canon/identifier", None), "description": ("canon/note", None)}.get(tag)
+                if fld:
+                    facts.append((fld[0], fld[1], t))
+            out[i.text.strip().rsplit(":", 1)[-1]] = facts
+    return out
 
 
 def bnf_dc(d):
@@ -830,6 +915,9 @@ class FactsExplainer(Explainer):
                             b["part-title"].append(norm(x))
                 if f == "canon/relator":
                     b[f].append("%s|%s" % (norm(r or ""), v))
+                if f == "canon/subject-scheme":
+                    # keyed as `compare` keys it: the heading's bare form and the code
+                    b[f] += [norm("%s|%s" % (bare(r[0] if isinstance(r, list) else (r or "")), x)) for x in (v if isinstance(v, list) else [v])]
             by[k] = b
         super().__init__(by, fields)
 
@@ -898,18 +986,22 @@ SOURCES = {"hal": lambda c: Explainer(oai_dc_source(c)), "dnb-rdf": lambda c: Ex
            "loc-mods-of-marc": lambda c: FactsExplainer(sru_read(os.path.join(c, "marcxml"), marc_facts, MARC + "record")),
            "loc-marc-of-mods": lambda c: FactsExplainer(sru_read(os.path.join(c, "mods"), mods_facts, MODS + "mods")),
            "md": lambda c: Explainer(lido_source(c)),
+           "ycba-dc": lambda c: Explainer(oai_lido_source(c)),
+           "staedel-dc": lambda c: Explainer(oai_lido_source(c)),
            "bnf-dc-intermarc": lambda c: MarcxExplainer(marcx_source(os.path.join(c, "intermarcxchange"), "intermarc")),
            "bnf-dc-unimarc": lambda c: MarcxExplainer(marcx_source(os.path.join(c, "unimarcxchange"), "unimarc")),
            "dnb-dc": lambda c: FactsExplainer(sru_read(os.path.join(c, "MARC21-xml"), marc_facts, MARC + "record"))}
 
-ORACLES = {"iiif": iiif_json, "dnb-rdf": dnb_rdf, "dnb-mods": dnb_mods, "dnb-dc": dnb_dc, "hal": hal_json,
+ORACLES = {"ycba-dc": museum_oai_dc, "staedel-dc": museum_oai_dc, "iiif": iiif_json, "dnb-rdf": dnb_rdf, "dnb-mods": dnb_mods, "dnb-dc": dnb_dc, "hal": hal_json,
            # LoC: its MODS of a MARC record, and its MARC of a MODS record
            "loc-mods-of-marc": lambda d: sru_read(os.path.join(d, "mods"), mods_facts, MODS + "mods"),
            "loc-marc-of-mods": lambda d: sru_read(os.path.join(d, "marcxml"), marc_facts, MARC + "record"),
            "md": md_json, "bnf-dc-intermarc": bnf_dc, "bnf-dc-unimarc": bnf_dc}
 
 # How Palomar's key of a record reads as the oracle's.
-KEYS = {"bnf-dc-intermarc": lambda k: (re.search(r"FRBNF(\d{8})", k) or re.search(r"cb(\d{8})", k) or re.search(r"(.*)", k)).group(1),
+KEYS = {"ycba-dc": lambda k: re.search(r"TMS-(\d+)$", k).group(1),
+        "staedel-dc": lambda k: re.search(r"lido_2F([^_]+)$", k).group(1),
+        "bnf-dc-intermarc": lambda k: (re.search(r"FRBNF(\d{8})", k) or re.search(r"cb(\d{8})", k) or re.search(r"(.*)", k)).group(1),
         "bnf-dc-unimarc": lambda k: (re.search(r"FRBNF(\d{8})", k) or re.search(r"cb(\d{8})", k) or re.search(r"(.*)", k)).group(1),
         "loc-marc-of-mods": lambda k: re.sub(r"^r", "", k), "loc-mods-of-marc": lambda k: re.sub(r"^r", "", k),
         "hal": lambda k: (re.search(r"([a-z][a-z0-9_]*-\d{8})", k) or re.search(r"(.*)", k)).group(1)}
@@ -919,7 +1011,27 @@ KEYS = {"bnf-dc-intermarc": lambda k: (re.search(r"FRBNF(\d{8})", k) or re.searc
 SCOPES = {"dnb-mods": creators_only}
 
 
-def compare(oracle, pal, out, source=None):
+def held(known, ns):
+    """Whether Palomar holds one of the forms `ns` of a fact among the
+    `known` values of its record (`facts.clj`): equal, equal but for
+    punctuation, or a word sequence of one of them."""
+    kb = {bare(x) for x in known}
+    for v in ns:
+        if v in known or (bare(v) and bare(v) in kb):
+            return True
+        w = re.compile(r"(?<![\w])" + re.escape(v) + r"(?![\w])")
+        if any(w.search(x) for x in known):
+            return True
+    return False
+
+
+def parts_held(known, ns):
+    """Whether each word of one of the forms `ns` is in a `known` value."""
+    text = " ".join(known)
+    return any(re.findall(r"\w+", v) and all(w in text for w in re.findall(r"\w+", v)) for v in ns)
+
+
+def compare(oracle, pal, out, source=None, known=None):
     tally = collections.Counter()
     ex = collections.defaultdict(list)
     cov = collections.defaultdict(lambda: [0, 0])
@@ -937,6 +1049,10 @@ def compare(oracle, pal, out, source=None):
         for f, r, v in facts:
             if f == "canon/relator":
                 yield f, None, "%s|%s" % (norm(r or ""), v if not isinstance(v, list) else v[0])
+            elif f == "canon/subject-scheme":
+                # a scheme is the pair of its heading and its code
+                h = r[0] if isinstance(r, list) else (r or "")
+                yield f, None, (["%s|%s" % (bare(h), x) for x in v] if isinstance(v, list) else "%s|%s" % (bare(h), v))
             else:
                 yield f, r, v
 
@@ -980,10 +1096,17 @@ def compare(oracle, pal, out, source=None):
         for f, _, alts in ofacts:
             ns = [norm(a) for a in alts if a and norm(a)]
             if ns and not any((f, v) in p or p_by_v.get(v) or (f, bare(v)) in p_bare for v in ns):
-                if source is None:
-                    note(f, "oracle-only", k, ns[0])
-                    continue
-                note(f, source.oracle(k, f, ns), k, ns[0])
+                c = "oracle-only" if source is None else source.oracle(k, f, ns)
+                if known is not None and c in ("missed", "oracle-only"):
+                    # held natively or reported unread by Palomar, each of
+                    # its words held (a value composed from several
+                    # subfields), or silent
+                    kn = known.get(k, set())
+                    if not any(re.search(r"\w", v) for v in ns):
+                        c += "-no-text"  # fill characters ("||||"): no fact
+                    else:
+                        c += "-held" if held(kn, ns) else "-parts-held" if parts_held(kn, ns) else "-silent"
+                note(f, c, k, ns[0])
     res = {
         "palomar-records": len(pal), "oracle-records": len(oracle), "shared": len(shared),
         "tally": {"%s|%s" % key: n for key, n in sorted(tally.items())},
@@ -1002,20 +1125,25 @@ def main():
     name, pal_path, d, out = sys.argv[1:5]
     corpus = sys.argv[5] if len(sys.argv) > 5 else None
     pal = {}
+    known = None
     with open(pal_path, encoding="utf-8") as fh:
         for line in fh:
             r = json.loads(line)
+            if "known" in r:
+                known = known if known is not None else collections.defaultdict(set)
             key = KEYS.get(name, lambda k: k)(r["key"])
             if name in FACT_KEYS:
                 # keyed by a fact of the record (a IIIF manifest's id)
                 key = next((v for f, _, v in r["facts"] if f == FACT_KEYS[name]), key)
             pal.setdefault(key, [])
             pal[key].extend(r["facts"])
+            if "known" in r:
+                known[key] |= {norm(x) for x in r["known"] if x and norm(x)}
     oracle = ORACLES[name](d)
     if name in SCOPES:
         pal = {k: SCOPES[name](v) for k, v in pal.items()}
     source = SOURCES[name](corpus) if corpus and name in SOURCES else None
-    res = compare(oracle, pal, out, source)
+    res = compare(oracle, pal, out, source, known)
     print("%s: palomar %d, oracle %d, shared %d" % (name, res["palomar-records"], res["oracle-records"], res["shared"]))
     for key, n in sorted(res["tally"].items(), key=lambda kv: (kv[0].split("|")[0], -kv[1])):
         print("  %-22s %-13s %6d" % tuple(key.split("|") + [n]))

@@ -42,9 +42,11 @@
    (`hierarchicalGeographic`, `cartographics`, `geographicCode`,
    `occupation`) is reported as import loss.
 
-   `titleInfo/subTitle` is captured as native `:mods/subtitle`, and the title
+   `titleInfo/subTitle` is captured as native `:mods/subtitle`, its
+   `partNumber` and `partName` as `:mods/part-number` and `:mods/part-name`
+   (ADR 0103), and the title
    of a `titleInfo` of another type (`alternative`, `abbreviated`,
-   `translated`) as native `:mods/variant-title`; neither is mapped (they
+   `translated`) as native `:mods/variant-title`; none is mapped (they
    surface as loss downstream). Every rule trims.
 
    ## Loss (no silent drop)
@@ -191,7 +193,13 @@
   (let [el (local-name e)
         t  (case el
              "name"      (some-> (name-string e) not-empty)
-             "titleInfo" (some-> (child-named e "title") text-of str/trim not-empty)
+             ;; a work's title with the number and name of its part
+             ;; ("Bible. Genesis"): the title alone names another (ADR 0103)
+             "titleInfo" (some->> (child-elems e)
+                                  (filter #(contains? #{"title" "partNumber" "partName"} (local-name %)))
+                                  (keep #(some-> (text-of %) str/trim not-empty))
+                                  seq
+                                  (reduce (fn [acc t] (str (str/replace acc #"[.\s]+$" "") ". " t))))
              (some-> (text-of e) str/trim not-empty))]
     (when t
       [el t (get-in e [:attrs :type]) (get-in e [:attrs :authority]) (get-in e [:attrs :valueURI])])))
@@ -252,6 +260,12 @@
          [j st] (indexed-children ti "subTitle")
          :let [v (text-of st)] :when v]
      (assertion rid "subtitle" v (str (step "titleInfo" i) "/" (step "subTitle" j))))
+   ;; the number and name of a part ("Vol. 1"), kept natively (ADR 0103)
+   (for [[i ti] (indexed-children mods "titleInfo")
+         [el pred] [["partNumber" "part-number"] ["partName" "part-name"]]
+         [j p]  (indexed-children ti el)
+         :let [v (text-of p)] :when v]
+     (assertion rid pred v (str (step "titleInfo" i) "/" (step el j))))
    ;; a name whose role term says creator is the creator; any other is
    ;; read with no role, its role reported (`name-losses`)
    (for [[i n] (indexed-children mods "name")

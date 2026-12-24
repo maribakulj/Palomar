@@ -599,6 +599,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A MODS part number and part name are read** (ADR 0103). A
+  `titleInfo`'s `partNumber` ("Vol. 1") and `partName` were neither read
+  nor reported. They are now natives, reported as dropped wherever they
+  are not written. Found by the V5 oracle: 8 of the 1,500 LoC MODS
+  records. A `subject` naming a part of a work ("Bible" / "Genesis") was
+  read by the work's title alone, a broader subject than the record's (5
+  records); it is now "Bible. Genesis -- …".
+- **An IIIF loss names what it loses** (ADR 0102). A painted body that
+  is no Image (Sound, Video, an image region), and each string of a
+  `metadata` entry beyond the one kept, was reported once per manifest
+  with no value. Each is now its own loss naming the body's id or the
+  string. Found by the V5 re-reading: 15 facts of the 39 manifests.
 - **A corporate name is read with its subordinate units** (ADR 0101).
   MARC21 110/710 and UNIMARC 710–712 gave the entry element alone:
   "Indiana." for the Department of public instruction of Indiana, "France"
