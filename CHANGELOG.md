@@ -605,7 +605,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   3/*n* at 95 %. The final campaign is reported in
   `docs/eval/v8-campagne-finale-2026-12.md`, and the release note drafted
   in `docs/note-de-version-v1.md`. The campaign's loss tool stopped on a
-  page that does not import; it now skips it, as the run does.
+  page that does not import; it now skips it, as the run does. The draft
+  is suspended: an independent review
+  (`docs/eval/revue-independante-v1-2026-12.md`) found wrong values the
+  campaign does not see, in the graph targets and the MARC 21 export.
 - The RDF views wrote no agent's authority record or identifier
   (ADR 0111). They are now written on the node of the actor the view
   writes for the agent, as an `E42_Identifier`; the audit reads an

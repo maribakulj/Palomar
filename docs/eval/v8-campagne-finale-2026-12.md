@@ -1,5 +1,11 @@
 # V8 — campagne finale (24/12/2026)
 
+> **Rouvert le 24/12.** Une revue indépendante (`docs/eval/revue-independante-v1-2026-12.md`)
+> a trouvé des erreurs que cette campagne ne voit pas, dans les cibles graphe
+> et l'export MARC21, et contredit plusieurs phrases de ce rapport. Les
+> chiffres ci-dessous sont exacts ; ce qu'ils bornent est plus étroit qu'il
+> n'est dit. Voir la note de plan « V8 rouvert » du plan V1.
+
 Le lot V8 du plan `docs/cleanup/v1-2026-12-22.md` demande une campagne
 finale sur les onze corpus et un rapport : le périmètre, la borne d'erreur
 par format, les pertes brutes et descriptives. Ce rapport la donne. Le code
@@ -53,8 +59,10 @@ ccf900b.
 | **Total** | **14 439** | | **0** | **0** | **175 907** | **19 521 / 19 521** |
 
 Les invariants (ADR 0081) sont : aucun caractère de contrôle, texte en NFC,
-sortie valide au schéma de sa cible (MARCXML, MODS, DC, Linked Art) ou
-analysée sans erreur (RDF). Une mutation altère une sortie (nom échangé
+sortie valide au schéma MARCXML ou MODS, contrôle maison pour DC, JSON
+bien formé avec `@context`, `id` et `type` pour Linked Art et IIIF (pas le
+schéma Linked Art), analysée sans erreur (RDF). Une sortie vide les
+passe. Une mutation altère une sortie (nom échangé
 entre entités, date inversée, rôle déplacé, relation retirée…) ; l'audit
 doit la signaler. Il les signale toutes. Les autorités n'en ont aucune
 d'applicable : aucune cible n'écrit leur description.
@@ -166,11 +174,13 @@ valeurs d'une notice sans sortie.
 Les écarts ont leur cause :
 
 - **INTERMARC vers MARC21 : la moitié du corpus n'a pas de notice
-  MARC21.** 1 000 notices sur 2 000 sont des enregistrements sonores
-  (guide, position 22 `i`, 900 notices) ou de la musique notée (`c`, 132).
-  MARC21 demande de savoir si un enregistrement est musical ou non (`j` ou
-  `i`), et si une musique est imprimée ou manuscrite (`c` ou `d`). Le guide
-  INTERMARC ne le dit pas. Plutôt que de deviner, l'export n'écrit pas la
+  MARC21.** 1 000 notices sur 2 000 sont des images fixes
+  (guide, position 22 `i`, 868 notices) ou de la musique notée (`c`, 132).
+  MARC21 demande de savoir si une image est projetable ou non (`g` ou `k`),
+  et si une musique est imprimée ou manuscrite (`c` ou `d`). Le guide
+  INTERMARC ne le dit pas ; 245 `$d` le dit souvent (« Image fixe » pour
+  829 notices, « Musique manuscrite » 81, « Musique imprimée » 29), mais
+  l'export ne le lit pas. Plutôt que de deviner, l'export n'écrit pas la
   notice et la déclare perdue entière (ADR 0081). C'est fidèle et sûr, et
   c'est la plus grande perte de la V1. En UNIMARC, 4 notices sur 2 000 sont
   dans ce cas.

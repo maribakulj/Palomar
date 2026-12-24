@@ -1,5 +1,12 @@
 # Palomar V1 — note de version (brouillon)
 
+> **Suspendue le 24/12 : à ne pas publier en l'état.** Une revue
+> indépendante (`docs/eval/revue-independante-v1-2026-12.md`) a trouvé des
+> valeurs fausses dans les cibles graphe (collectivités écrites comme
+> personnes, « S. l. » écrit comme un lieu) et montre que la borne ci-dessous
+> mesure la lecture, pas les sorties, et ne voit ni les rôles ni les champs
+> déplacés. La section « Sur quoi repose la promesse » sera réécrite.
+
 Brouillon, à publier avec la V1. Aucune version n'est encore étiquetée.
 Les chiffres viennent de la campagne finale du 24/12/2026
 (`docs/eval/v8-campagne-finale-2026-12.md`).
@@ -84,9 +91,9 @@ est de 0,29 à 0,68 pour les notices MARC vers leurs cibles. Les pertes les
 plus grandes sont les suivantes.
 
 - **La moitié des notices BnF INTERMARC n'ont pas de notice MARC21** :
-  enregistrements sonores et musique notée. INTERMARC ne dit pas si
-  l'enregistrement est musical, ni si la musique est imprimée ou
-  manuscrite, ce que MARC21 exige. Palomar n'écrit pas ces notices plutôt
+  images fixes et musique notée. Le guide INTERMARC ne dit pas si l'image
+  est projetable, ni si la musique est imprimée ou manuscrite, ce que
+  MARC21 exige. Palomar n'écrit pas ces notices plutôt
   que de deviner.
 - MODS, Dublin Core et IIIF ne donnent pas de notice MARC21, faute de type
   de notice.
