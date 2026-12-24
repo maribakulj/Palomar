@@ -373,7 +373,7 @@ def dnb_marc_source(d):
             for df in rec.findall(MARC + "datafield"):
                 tag = df.get("tag")
                 subs = [(sf.get("code"), (sf.text or "")) for sf in df.findall(MARC + "subfield")]
-                if tag in ("100", "110", "111", "700", "710", "711"):
+                if tag in ("100", "110", "111", "700", "710", "711", "720"):
                     for c, v in subs:
                         if c == "a":
                             if tag in ("110", "710"):

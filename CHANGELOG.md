@@ -599,6 +599,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A MARC21 720 (an uncontrolled name: a narrator, a composer named in the
+  record but not in an authority file) was read by no mapping and written
+  by no target (ADR 0106). Its `$a` is now a contributor, unless it names
+  a work.
 - The MARC21 number fields other than 010, 020, 022, 024 and 035 were read
   by no mapping (ADR 0105): the national bibliography number (015), the
   national agency's control number (016, every DNB record), the copyright
