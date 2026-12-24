@@ -143,3 +143,5 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0104](./0104-an-intermarc-record-s-agents-are-its-headings.md) | An INTERMARC record's agents are its 1XX and 7XX headings | Accepted |
 | [0105](./0105-a-marc21-number-field-is-an-identifier.md) | A MARC21 number field is an identifier of the resource | Accepted |
 | [0106](./0106-a-marc21-uncontrolled-name-is-a-contributor.md) | A MARC21 uncontrolled name is a contributor | Accepted |
+| [0107](./0107-a-subject-s-scheme-in-the-rdf-view.md) | The RDF view writes a subject's scheme as its authority document | Accepted |
+| [0108](./0108-a-subject-s-id-in-the-rdf-view.md) | The RDF view writes a subject's id that is no IRI on its node | Accepted |

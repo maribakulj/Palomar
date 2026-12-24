@@ -55,7 +55,8 @@
      "the record's creators created the Expression its Manifestation embodies, the record's own, when no Work is stated and no translator named (ADR 0070)"}}
 
    :rule.subjects/link
-   {:infers
+   {:transcribes #{:crm/P71_lists}
+    :infers
     {:crm/P129_is_about
      "a subject the record states is what the record's own Expression is about, the one its Manifestation embodies, as sure as that link: the record indexes what it carries, not a Work it does not identify (ADR 0075)"
      :crm/P2_has_type

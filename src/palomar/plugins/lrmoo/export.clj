@@ -219,6 +219,25 @@
                [n symbolic-content {:lit v}]]]
         t))))
 
+(defn subject-id-triples
+  "The ids of `record`'s linked subjects (`:canon/subject-id`, in `as`) that
+   are no IRI, written on the subject's node: node —P1_is_identified_by→
+   E42_Identifier —P190_has_symbolic_content→ \"id\" (ADR 0108). An IRI id
+   is the node itself."
+  [record as iri]
+  (let [nodes (subjects/linked-nodes record)]
+    (for [v (distinct (keep #(when-let [n (and (= :canon/subject-id (:predicate %)) (not (model/out-of-force? %))
+                                               (nodes (:subject %)))]
+                               (when-let [id (subjects/written-id {:id (:value %)})] [n id]))
+                            as))
+          :let [[n id] v
+                ni (iri n)
+                e  (identifier-iri ni id)]
+          t [[ni identified-by {:iri e}]
+             [e rdf-type {:iri identifier-class}]
+             [e symbolic-content {:lit id}]]]
+      t)))
+
 (def has-note
   "IRI of `P3_has_note` (CIDOC CRM, domain E1): a note on the
    Manifestation (ADR 0095)."
@@ -337,6 +356,7 @@
                     [[(iri (:subject a)) (term-iri (:predicate a)) {:lit v}]])))
               view-as)
       (identifier-triples record as iri)
+      (subject-id-triples record as iri)
       (note-triples record as iri)))))
 
 (defn- nt-escape [s]

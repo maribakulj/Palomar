@@ -599,6 +599,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The RDF view wrote a subject's authority id only when it was an IRI: a
+  "(OCoLC)fst…" `$0` or a BnF `$3` record number was reported lost (197 in
+  300 LoC MARC 21 records, 208 in 300 BnF UNIMARC ones) (ADR 0108). It is
+  now an identifier of the subject's node (`P1 → E42_Identifier`).
+- The RDF view did not write a subject's scheme ("lcsh", "fast", "rameau"):
+  on 300 records each, 1,012 schemes of LoC MARC 21, 1,473 of LoC MODS and
+  398 of BnF UNIMARC were reported lost (ADR 0107). The scheme is now the
+  authority document that lists the subject's node
+  (`E32_Authority_Document —P71_lists→`), identified by its code.
 - A MARC21 720 (an uncontrolled name: a narrator, a composer named in the
   record but not in an authority file) was read by no mapping and written
   by no target (ADR 0106). Its `$a` is now a contributor, unless it names

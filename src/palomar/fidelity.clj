@@ -411,6 +411,22 @@
                [n export/symbolic-content [:lit (norm (:value a)) nil nil]]]]
         t))))
 
+(defn- subject-id-forms
+  "The triples that write the ids of the record's linked subjects among `as`
+   that are no IRI on the subject's node: node —P1→ E42 —P190→ \"id\"
+   (ADR 0108)."
+  [record iri as]
+  (let [nodes (subjects/linked-nodes record)]
+    (for [a as
+          :let [n  (and (= :canon/subject-id (:predicate a)) (nodes (:subject a)))
+                id (when n (subjects/written-id {:id (:value a)}))]
+          :when id
+          :let [ni (iri n) e (export/identifier-iri ni id)]
+          t [[ni export/identified-by [:iri e]]
+             [e export/rdf-type [:iri export/identifier-class]]
+             [e export/symbolic-content [:lit (norm id) nil nil]]]]
+      t)))
+
 (defn- note-forms
   "The triples that write the record's notes among `as` on its one
    Manifestation: F3 —P3_has_note→ \"text\" (ADR 0095)."
@@ -430,6 +446,7 @@
     (-> (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
         (into (comp (mapcat #(forms iri langs %)) cat) as)
         (into (identifier-forms record iri as))
+        (into (subject-id-forms record iri as))
         (into (note-forms record iri as)))))
 
 (defn- in-scope
@@ -1217,11 +1234,7 @@
           titles  (when on (on-kind #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation}))
            ;; a subject's heading is written on the node the view links to
            ;; the Expression, and its IRI id is that node (ADR 0075)
-          subj-node (into {} (for [a (:assertions record)
-                                   :when (and (= :crm/P190_has_symbolic_content (:predicate a))
-                                              (= :rule.subjects/link (get-in a [:provenance :rule])))
-                                   ev (model/evidence-of a) :when (:fragment ev)]
-                               [(:fragment ev) (:subject a)]))
+          subj-node (subjects/linked-nodes record)
           tags    (when on (languages-by-subject to output))
           dates   (when on (on-kind #{:crm/E52_Time-Span}))
            ;; an identifier is written on the Manifestation (ADR 0093)
@@ -1241,7 +1254,17 @@
                           (when-let [n (subj-node subject)]
                             (case predicate
                               :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))
-                              :canon/subject-id (= value (view-iri n))
+                              ;; an IRI id is the node; another, an
+                              ;; identifier of it (ADR 0108)
+                              :canon/subject-id (or (= value (view-iri n))
+                                                    (let [e (export/identifier-iri (view-iri n) value)]
+                                                      (and (contains? facts [(view-iri n) export/identified-by [:iri e]])
+                                                           (contains? facts [e export/symbolic-content [:lit (norm value) nil nil]]))))
+                              ;; its scheme, as the authority document that
+                              ;; lists its node (ADR 0107)
+                              :canon/subject-scheme (let [d (view-iri (subjects/scheme-node value))]
+                                                      (and (contains? (get on d #{}) (norm value))
+                                                           (contains? facts [d (str export/crm-base "P71_lists") [:iri (view-iri n)]])))
                               ;; a subject's language, as its heading's tag
                               :canon/lang       (boolean (some->> (export/language-tag value) str/lower-case
                                                                   (contains? (get tags (view-iri n) #{}))))

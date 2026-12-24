@@ -177,7 +177,9 @@
             lines (str/split-lines out)]
         (is (zero? exit) err)
         (is (= "from\tto" (first lines)))
-        (is (= (count (mapcat :entities (api/read-edn (slurp (f "new.edn"))))) (dec (count lines))))
+        ;; one line per distinct id: two records indexed in one scheme share
+        ;; its authority document (ADR 0107)
+        (is (= (count (distinct (map :id (mapcat :entities (api/read-edn (slurp (f "new.edn"))))))) (dec (count lines))))
         (is (str/includes? err "mapped"))))
     (testing "--same-as: owl:sameAs triples, under --base-iri"
       (let [{:keys [exit out]} (cli/run ["ids-map" (f "old.edn") (f "new.edn") "--same-as" "--base-iri" "https://data.example.org/id/"])]
