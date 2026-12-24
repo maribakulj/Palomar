@@ -231,3 +231,22 @@
       (is (nil? (coord-of (first records) :iiif/required-statement "Provided by: X" :iiif/required-statement-label)))
       (is (some #(and (= :iiif/required-statement (dx/loss-source-field %)) (= :under-specified (dx/loss-category %)))
                 (dx/losses diagnostics))))))
+
+(deftest a-loss-names-the-string-or-body-it-loses
+  (testing "each metadata string beyond the one kept, and each painted body that is no Image, is its own loss naming it (ADR 0102)"
+    (let [m {"@context" "http://iiif.io/api/presentation/3/context.json"
+             "id" "https://ex/v/manifest.json" "type" "Manifest" "label" {"en" ["V"]}
+             "metadata" [{"label" {"en" ["Alternative titles"]}
+                          "value" {"en" ["Whistler's Mother" "Arrangement in Grey and Black No. 1"]
+                                   "fr" ["La Mère de Whistler"]}}]
+             "items" [{"id" "https://ex/v/c1" "type" "Canvas" "duration" 10.0
+                       "items" [{"id" "https://ex/v/p1" "type" "AnnotationPage"
+                                 "items" [{"id" "https://ex/v/a1" "type" "Annotation" "motivation" "painting"
+                                           "body" {"id" "https://ex/v/sound.mp4" "type" "Sound"}}
+                                          {"id" "https://ex/v/a2" "type" "Annotation" "motivation" "painting"
+                                           "body" {"id" "https://ex/v/clip.mp4" "type" "Video"}}]}]}]}
+          {:keys [diagnostics]} (iiif/importer {} (json/write-str m))
+          named (fn [field] (set (keep #(when (= field (dx/loss-source-field %)) (get-in % [:detail :loss/value]))
+                                       (dx/losses diagnostics))))]
+      (is (= #{"Arrangement in Grey and Black No. 1" "La Mère de Whistler"} (named :iiif/metadata)))
+      (is (= #{"https://ex/v/sound.mp4" "https://ex/v/clip.mp4"} (named :iiif/painting-body))))))

@@ -47,8 +47,9 @@
    the native is written through its canonical field only value by value
    (`unlifted`). So are a subject field's scheme, id and source subfields,
    of which the subject step lifts the first (`subjects/first-only-natives`:
-   a UNIMARC subdivision's own `$3` is not)."
-  (into subjects/first-only-natives (comp (filter :mapping/where) (map :mapping/from) (remove vector?))
+   a UNIMARC subdivision's own `$3` is not). A native a conditional rule
+   joins with others (a corporate body's `$a` and `$b`, ADR 0101) is one too."
+  (into subjects/first-only-natives (comp (filter :mapping/where) (map :mapping/from) (mapcat #(if (vector? %) % [%])))
         (mapcat :mapping (vals spokes/plugins))))
 
 (def combined-natives
@@ -205,12 +206,20 @@
    (`expressed?`): the value is not written."
   [record written own-ns target]
   (let [live   (remove model/out-of-force? (:assertions record))
-        canon  (into #{} (keep #(when (string? (:value %)) [(:predicate %) (str/trim (:value %))])) live)]
+        canon  (into #{} (keep #(when (string? (:value %)) [(:predicate %) (str/trim (:value %))])) live)
+        ;; a joined native is held by a canonical value read from its field
+        by-key (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
+                               k (source-keys a)]
+                           [(:predicate a) k]))
+        held?  (fn [a p v]
+                 (if (contains? combined-natives p)
+                   (some (fn [f] (some #(contains? by-key [f %]) (source-keys a))) (native-targets p))
+                   (some #(contains? canon [% (str/trim v)]) (native-targets p))))]
     (for [a live
           :let [p (:predicate a) v (:value a)]
           :when (and (contains? conditional-natives p) (string? v) (not (str/blank? v)) (not (derived? a))
                      (expressed? written own-ns p)
-                     (not-any? #(contains? canon [% (str/trim v)]) (native-targets p)))]
+                     (not (held? a p v)))]
       (dx/loss {:category     :dropped
                 :subject      (:id record)
                 :edge         :export

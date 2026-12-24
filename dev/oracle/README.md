@@ -7,7 +7,8 @@ harvest writes to its own directory under `target/oracle/`, and the Python
 scripts are run with `python3 -I`.
 
 1. Harvest the oracle: `dnb_harvest.py`, `dnb_rdf_small.py`,
-   `loc_harvest.py`, `hal_harvest.py`, `bnf_harvest.py`, `md_harvest.py`
+   `loc_harvest.py`, `hal_harvest.py`, `bnf_harvest.py`, `md_harvest.py`,
+   `oai_dc_harvest.py` (Städel, YCBA)
    (each prints its usage in its first lines). They send the generic
    User-Agent `schema-fetch/1.0` and pause between requests.
 2. Dump Palomar's facts:
@@ -15,7 +16,8 @@ scripts are run with `python3 -I`.
 3. Compare:
    `python3 -I dev/oracle/compare.py <oracle> <palomar.jsonl> <oracle-dir> <out.json> [<source-dir>]`,
    `<oracle>` one of `dnb-mods`, `dnb-rdf`, `dnb-dc`, `hal`,
-   `loc-mods-of-marc`, `loc-marc-of-mods`, `md`. With `<source-dir>`, each
+   `loc-mods-of-marc`, `loc-marc-of-mods`, `bnf-dc-intermarc`, `bnf-dc-unimarc`, `iiif`,
+   `ycba-dc`, `staedel-dc`, `md`. With `<source-dir>`, each
    disagreement is sorted by an independent reading of the source.
 4. `md_alias.py` checks that each museum-digital maker the JSON names and
    Palomar does not is another appellation of the same LIDO actor.

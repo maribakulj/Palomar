@@ -6,7 +6,10 @@
 ;; One JSON line per record: {"key": the record's key in the source (the
 ;; MARC 001, the OAI identifier, the LIDO record id), "facts": [[field role
 ;; value] …]}, the canonical facts the fidelity audit compares
-;; (`fidelity/canonical-facts`), with field and role as strings.
+;; (`fidelity/canonical-facts`), with field and role as strings, and
+;; "known": every other string value Palomar holds of the record (its
+;; native values) or reports it did not read (its import losses), which a
+;; fact the institution writes and Palomar does not is to be found among.
 
 (require '[clojure.data.json :as json]
          '[clojure.java.io :as io]
@@ -43,10 +46,22 @@
       [from opts] (spoke (:format man))]
   (with-open [w (io/writer out)]
     (doseq [{:keys [file]} (:pages man)
-            :let [recs (try (:records (convert/to-wemi from opts (slurp (io/file dir file))))
-                            (catch Exception e (binding [*out* *err*] (println file (ex-message e))) []))]
-            r recs]
+            :let [res  (try (convert/to-wemi from opts (slurp (io/file dir file)))
+                            (catch Exception e (binding [*out* *err*] (println file (ex-message e))) {}))
+                  ;; the import losses: the batch's and each record's own
+                  lost (group-by :subject (filter #(some? (get-in % [:detail :loss/value]))
+                                                  (concat (:ingest res) (mapcat :diagnostics (:records res)))))]
+            r (:records res)]
       (.write w (json/write-str {:key (key-of r) :id (s (:id r))
-                                 :facts (sort-by str (for [[f ro v] (facts r)] [(s f) (s ro) (s v)]))}))
+                                 :facts (sort-by str (for [[f ro v] (facts r)] [(s f) (s ro) (s v)]))
+                                 :known (sort (distinct (concat (keep #(when (and (string? (:value %)) (not= "canon" (namespace (:predicate %))))
+                                                                         (:value %))
+                                                                       (:assertions r))
+                                                                 ;; a structured value (a MODS name and its role)
+                                                                 ;; by its strings
+                                                                 (keep #(let [v (get-in % [:detail :loss/value])]
+                                                                          (cond (string? v) v
+                                                                                (map? v) (clojure.string/join " " (filter string? (vals v)))))
+                                                                       (lost (:id r))))))}))
       (.write w "\n")))
   (shutdown-agents))

@@ -114,6 +114,9 @@ decision from being read as shipped code (an audit honesty rule).
 | [0098](./0098-an-object-not-said-to-be-made-shows-nothing-in-linked-art.md) | An object not said to be made shows nothing in Linked Art | Accepted |
 | [0099](./0099-two-rules-of-one-field-place-by-occurrence.md) | Two rules of one field place their values by occurrence | Accepted |
 | [0100](./0100-a-numeric-subfield-is-no-part-of-a-heading.md) | A numeric subfield is no part of a MARC21 heading | Accepted |
+| [0101](./0101-a-corporate-name-is-read-with-its-subordinate-units.md) | A corporate name is read with its subordinate units | Accepted |
+| [0102](./0102-an-iiif-loss-names-what-it-loses.md) | An IIIF loss names what it loses | Accepted |
+| [0103](./0103-a-mods-part-number-and-name-are-read.md) | A MODS part number and part name are read, in a title and in a subject | Accepted |
 
 ## Template
 

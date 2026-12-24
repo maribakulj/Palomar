@@ -292,8 +292,8 @@
 
 (defn- canvas-losses
   "Import-edge losses inside `items`: one per distinct unmodelled Canvas key, per
-   distinct kind of non-painting Annotation, and per distinct type of painted
-   body that is not an Image."
+   distinct kind of non-painting Annotation, and per painted body that is not
+   an Image, naming its id."
   [rid m]
   (let [cs (canvases m)]
     (concat
@@ -303,10 +303,14 @@
      (for [mv (distinct (for [c cs, a (annotations c) :when (not (painting? a))]
                           (str/join "," (as-seq (get a "motivation")))))]
        (loss rid :iiif/annotation (str "a non-painting annotation (motivation " (pr-str mv) ") is not carried")))
-     (for [t (distinct (for [c cs, a (annotations c) :when (painting? a)
+     ;; one per body, naming it when it has an id
+     (for [b (distinct (for [c cs, a (annotations c) :when (painting? a)
                              b (bodies a) :when (not= "Image" (get b "type"))]
-                         (str (get b "type"))))]
-       (loss rid :iiif/painting-body (str "a painted " t " body is not a digital image; not carried")))
+                         b))
+           :let [t (str (get b "type")) id (get b "id")]]
+       (dx/loss (cond-> {:category :dropped :subject rid :edge :import :source-field :iiif/painting-body
+                         :message (str "a painted " t " body" (when (string? id) (str " " id)) " is not a digital image; not carried")}
+                  (string? id) (assoc :value id))))
      (when (some #(= "Choice" (get % "type"))
                  (for [c cs, a (annotations c) :when (painting? a), b (as-seq (get a "body"))] b))
        [(dx/loss {:category :under-specified :subject rid :edge :import :source-field :iiif/image
@@ -351,8 +355,8 @@
 
 (defn- ingest-losses
   "Import-edge losses (ADR 0015): one `:dropped` per unmodelled top-level content
-   key, the losses inside `items` (`canvas-losses`), and one `:coerced` when a
-   `metadata` label or value holds several strings, of which one is kept."
+   key, the losses inside `items` (`canvas-losses`), and one `:coerced` per
+   string a `metadata` label or value holds beyond the one kept, naming it."
   [rid m]
   (concat
    (for [k (keys m)
@@ -361,9 +365,14 @@
      (loss rid (keyword "iiif" k) (str k " not modelled by the IIIF floor mapping (ADR 0003)")))
    (canvas-losses rid m)
    (repeated-image-losses rid m)
-   (when (some #(or (several-strings? (get % "label")) (several-strings? (get % "value"))) (get m "metadata"))
-     [(dx/loss {:category :coerced :subject rid :edge :import :source-field :iiif/metadata
-                :message "metadata kept one string per label and value; the others are not carried"})])
+   ;; one per string a metadata label or value holds beyond the one kept,
+   ;; naming it
+   (for [pair (get m "metadata")
+         k    ["label" "value"]
+         [_ v] (rest (lang-entries (get pair k)))
+         :when (not (str/blank? v))]
+     (dx/loss {:category :coerced :subject rid :edge :import :source-field :iiif/metadata :value v
+               :message (str "metadata kept one string per label and value; its " k " " (pr-str v) " is not carried")}))
    (attribution-losses rid m)
    (provider-losses rid m)))
 
