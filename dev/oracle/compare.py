@@ -1,0 +1,785 @@
+"""V5: Palomar's reading of each record against the institution's own
+conversion of the same record. No Palomar code is run here.
+
+    python3 -I dev/oracle/compare.py <oracle> <palomar.jsonl> <oracle-dir> <out.json>
+
+`<palomar.jsonl>` is written by dev/oracle/facts.clj: one record a line,
+its key in the source and its canonical facts `[field role value]`.
+`<oracle>` names a reader below; it reads the institution's records in
+`<oracle-dir>` into the same shape, keyed the same way, with the fields
+the institution's conversion states. Both sides are normalised alike
+(NFC, case folded, spaces collapsed, ISBD punctuation trimmed at the
+edges).
+
+For each record both sides hold, each value of a field the oracle covers
+is:
+
+- agree        : both state it in that field (its role compared apart);
+- role         : both state it in that field under different roles;
+- elsewhere    : both state it, in different fields;
+- palomar-only : Palomar states it and the oracle nowhere;
+- oracle-only  : the oracle states it and Palomar nowhere.
+
+A field the oracle does not cover is not compared: `coverage` counts, per
+Palomar field, how many of its values the oracle confirms. Writes the
+tallies and up to 20 examples of each (field, outcome) to `<out.json>`
+and a summary to stdout.
+"""
+import collections
+import glob
+import json
+import os
+import re
+import sys
+import unicodedata
+import xml.etree.ElementTree as ET
+
+ISBD_EDGES = re.compile(r"^[\s\[\]:;,/=.+\-–—\"'«»“”]+|[\s\[\]:;,/=.+\-–—\"'«»“”]+$")
+
+
+def norm(s):
+    s = unicodedata.normalize("NFC", str(s)).casefold()
+    s = re.sub(r"\s+", " ", s)
+    s = re.sub(r" ?: ", " : ", s)
+    s = re.sub(r"\s*--\s*", "--", s)
+    return ISBD_EDGES.sub("", s)
+
+
+def bare(s):
+    """`s` normalised, then without anything but letters and digits: two
+    values of one bare form have the same words in the same order."""
+    return re.sub(r"[\W_]+", "", norm(s))
+
+
+def sru_records(path):
+    """The recordData children of an SRU response file."""
+    root = ET.parse(path).getroot()
+    for rd in root.iter("{http://www.loc.gov/zing/srw/}recordData"):
+        for child in rd:
+            yield child
+
+
+RDF = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
+NS = {
+    "dc": "http://purl.org/dc/elements/1.1/",
+    "dcterms": "http://purl.org/dc/terms/",
+    "bibo": "http://purl.org/ontology/bibo/",
+    "gndo": "https://d-nb.info/standards/elementset/gnd#",
+    "marcRole": "http://id.loc.gov/vocabulary/relators/",
+    "rdau": "http://rdaregistry.info/Elements/u/",
+    "isbd": "http://iflastandards.info/ns/isbd/elements/",
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "mods": "http://www.loc.gov/mods/v3",
+    "oai_dc": "http://www.openarchives.org/OAI/2.0/oai_dc/",
+}
+
+
+def q(prefix, local):
+    return "{%s}%s" % (NS[prefix], local)
+
+
+def text_of(e):
+    return (e.text or "").strip()
+
+
+def agent_name(e):
+    """The name of an agent node: its preferredName, else its label, with
+    the DNB's "@" (the first sorting word's mark) taken out."""
+    for p in (q("gndo", "preferredName"), q("skos", "prefLabel")):
+        n = e.find(".//" + p)
+        if n is not None and text_of(n):
+            return text_of(n).replace("@", "")
+    return text_of(e).replace("@", "") or None
+
+
+DNB_BY_ID = {}
+
+
+def dnb_rdf(d):
+    """The DNB's RDF of each record (SRU `RDFxml`): key = the IDN of
+    `https://d-nb.info/<idn>`."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(d, "RDFxml", "*.xml"))):
+        for rdf in sru_records(f):
+            for desc in rdf.findall(RDF + "Description"):
+                about = desc.get(RDF + "about") or ""
+                m = re.match(r"https?://d-nb\.info/(\w+)$", about)
+                if not m:
+                    continue
+                facts = []
+                for el in desc:
+                    tag = el.tag
+                    if tag == q("dc", "title"):
+                        # the DNB marks the first sorting word with "@"
+                        facts.append(("canon/title", None, [text_of(el), text_of(el).replace("@", "")]))
+                    elif tag == q("dcterms", "creator") or tag == q("dcterms", "contributor"):
+                        n = agent_name(el)
+                        if n:
+                            facts.append(("canon/agent", None, n))
+                    elif tag.startswith("{%s}" % NS["marcRole"]):
+                        code = tag.split("}")[1]
+                        n = agent_name(el)
+                        if n:
+                            facts.append(("canon/agent", None, n))
+                            facts.append(("canon/relator", norm(n), code))
+                        elif el.get(RDF + "resource"):
+                            # an agent named by its GND URI only: no name
+                            # to compare, its id is checked apart
+                            DNB_BY_ID.setdefault(m.group(1), set()).add(
+                                (el.get(RDF + "resource").rsplit("/", 1)[1].lower(), code))
+                    elif tag == q("dc", "publisher"):
+                        facts.append(("canon/agent", "publisher", text_of(el)))
+                    elif tag == q("dcterms", "issued"):
+                        facts.append(("canon/date", None, text_of(el)))
+                    elif tag in (q("bibo", "isbn13"), q("bibo", "isbn10"), q("bibo", "issn"), q("dc", "identifier")):
+                        facts.append(("canon/identifier", None, text_of(el)))
+                    elif tag == q("dcterms", "subject"):
+                        n = agent_name(el)
+                        if n:
+                            facts.append(("canon/subject", None, n))
+                out.setdefault(m.group(1), []).extend((f, r, v) for f, r, v in facts if v)
+    return out
+
+
+def dnb_mods(d):
+    """The DNB's MODS of each record: key = its recordIdentifier."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(d, "mods-xml", "*.xml"))):
+        for mods in sru_records(f):
+            rid = mods.find(".//" + q("mods", "recordIdentifier"))
+            if rid is None:
+                continue
+            facts = []
+            for ti in mods.findall(q("mods", "titleInfo")):
+                if ti.get("type"):
+                    continue
+                parts = [text_of(x) for x in (ti.find(q("mods", "nonSort")), ti.find(q("mods", "title"))) if x is not None]
+                if parts:
+                    facts.append(("canon/title", None, " ".join(p for p in parts if p)))
+            for nm in mods.findall(q("mods", "name")):
+                fam = nm.find(q("mods", "namePart") + "[@type='family']")
+                giv = nm.find(q("mods", "namePart") + "[@type='given']")
+                if fam is not None:
+                    n = text_of(fam) + (", " + text_of(giv) if giv is not None else "")
+                else:
+                    parts = [text_of(p) for p in nm.findall(q("mods", "namePart"))]
+                    n = ", ".join(p for p in parts if p) or None
+                if not n:
+                    dfm = nm.find(q("mods", "displayForm"))
+                    n = text_of(dfm) if dfm is not None else None
+                if n:
+                    facts.append(("canon/agent", None, n))
+                    for rt in nm.findall(".//" + q("mods", "roleTerm")):
+                        if rt.get("type") == "code":
+                            facts.append(("canon/relator", norm(n), text_of(rt)))
+            out[text_of(rid)] = facts
+    return out
+
+
+def dnb_dc(d):
+    """The DNB's oai_dc of each record: key = the IDN of its d-nb.info
+    identifier."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(d, "oai_dc", "*.xml"))):
+        for dc in sru_records(f):
+            key, facts = None, []
+            for el in dc:
+                local = el.tag.split("}")[1]
+                v = text_of(el)
+                if not v:
+                    continue
+                if local == "identifier":
+                    # the record's IDN, typed dnb:IDN, or its d-nb.info IRI
+                    m = re.match(r"https?://d-nb\.info/(\w+)$", v)
+                    if m or el.get(XSI + "type") == "dnb:IDN":
+                        key = m.group(1) if m else v.strip()
+                        continue
+                    facts.append(("canon/identifier", None, re.sub(r"^\w+:\s*", "", v)))
+                elif local == "title":
+                    facts.append(("canon/title", None, v))
+                elif local in ("creator", "contributor"):
+                    # "Rekel, Gerhard J. [Verfasser]": the name, its role in brackets
+                    facts.append(("canon/agent", None, [re.sub(r"\s*\[[^\]]*\]\s*$", "", v), v]))
+                elif local == "publisher":
+                    facts.append(("canon/agent", "publisher", v))
+                elif local == "date":
+                    facts.append(("canon/date", None, v))
+                elif local == "subject":
+                    facts.append(("canon/subject", None, v))
+            if key:
+                out[key] = facts
+    return out
+
+
+def creators_only(facts):
+    """The DNB's MODS writes the title and the main entry (1XX) with its
+    relators, and no added entry or publisher: only those of Palomar's
+    facts are in its scope."""
+    creators = {norm(v) for f, r, v in facts if f == "canon/agent" and r == "creator"}
+    return [(f, r, v) for f, r, v in facts
+            if f == "canon/title"
+            or (f == "canon/agent" and r == "creator")
+            or (f == "canon/relator" and norm(r or "") in creators)]
+
+
+def strip_tags(s):
+    return re.sub(r"<[^>]+>", "", s)
+
+
+def hal_names(doc):
+    """Each author as HAL's oai_dc writes it, "Last, First" or
+    "Last, First, M." with the middle names of the full name."""
+    out = []
+    for full, last, first in zip(doc.get("authFullName_s", []), doc.get("authLastName_s", []),
+                                 doc.get("authFirstName_s", [])):
+        middle = full
+        for part in (first, last):
+            middle = middle.replace(part, "", 1)
+        middle = " ".join(middle.split())
+        forms = ["%s, %s" % (last, first)]
+        if middle:
+            forms.insert(0, "%s, %s, %s" % (last, first, middle))
+        out.append(forms)
+    return out
+
+
+HAL_IDS = {"doiId_s": "DOI", "arxivId_s": "arXiv", "pubmedId_s": "PUBMED", "prodinraId_s": "PRODINRA",
+           "nntId_s": "NNT", "isbn_s": "ISBN", "irdId_s": "IRD", "wosId_s": "WOS", "bibcodeId_s": "BibCode",
+           "pubmedcentralId_s": "PMC", "oataoId_s": "OATAO", "cernId_s": "CERN", "inspireId_s": "INSPIRE",
+           "sciencespoId_s": "SCIENCESPO", "ensamId_s": "SAM", "okinaId_s": "OKINA", "swhidId_s": "SWHID"}
+
+
+def as_list(x):
+    return [] if x is None else (x if isinstance(x, list) else [x])
+
+
+def hal_json(d):
+    """HAL's own structured record of each deposit (search API): key = its
+    halId."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(d, "*.json"))):
+        for doc in json.load(open(f, encoding="utf-8"))["response"]["docs"]:
+            facts = []
+            for t in as_list(doc.get("title_s")):
+                subs = as_list(doc.get("subTitle_s"))
+                facts.append(("canon/title", None, [t] + ["%s : %s" % (t, s) for s in subs]))
+            for forms in hal_names(doc):
+                facts.append(("canon/agent", "creator", forms))
+            for v in as_list(doc.get("contributorFullName_s")):
+                pass  # the depositor: not in oai_dc
+            for lab in as_list(doc.get("labStructName_s")):
+                facts.append(("canon/agent", "contributor", lab))
+            for k in ("journalPublisher_s", "publisher_s"):
+                for v in as_list(doc.get(k)):
+                    facts.append(("canon/agent", "publisher", v))
+            facts.append(("canon/agent", "publisher", "CCSD"))
+            for k in ("producedDate_s", "publicationDate_s", "defenseDate_s", "conferenceStartDate_s"):
+                for v in as_list(doc.get(k)):
+                    facts.append(("canon/date", None, [v, v[:4]]))
+            hid = doc["halId_s"]
+            facts.append(("canon/identifier", None, hid))
+            uri = re.sub(r"v\d+$", "", doc.get("uri_s") or "")
+            facts.append(("canon/identifier", None, [uri, "https://hal.science/" + hid, doc.get("uri_s")]))
+            for v in as_list(doc.get("fileMain_s")):
+                facts.append(("canon/identifier", None, [v, v.replace("/" + hid + "/", "/%s/" % doc.get("halId_s") + "")]))
+            for v in as_list(doc.get("files_s")):
+                facts.append(("canon/identifier", None, v))
+            for k, label in HAL_IDS.items():
+                for v in as_list(doc.get(k)):
+                    facts.append(("canon/identifier", None, ["%s: %s" % (label, v), v]))
+            for v in as_list(doc.get("abstract_s")):
+                facts.append(("canon/note", None, v))
+            for v in as_list(doc.get("comment_s")):
+                facts.append(("canon/note", None, v))
+            for v in as_list(doc.get("description_s")):
+                facts.append(("canon/note", None, v))
+            for v in as_list(doc.get("keyword_s")):
+                facts.append(("canon/subject", "term", v))
+            for v in as_list(doc.get("en_domainAllCodeLabel_fs")):
+                code, _, label = v.partition("_FacetSep_")
+                facts.append(("canon/subject", "term", "[%s]%s" % (code.upper(), label)))
+            # language_s is the deposit's language, which oai_dc writes in
+            # dc:language and Palomar keeps native; canon/lang is the
+            # language of a value, which HAL keys as <lang>_title_s etc.
+            langs = {k.split("_")[0] for k in doc if re.match(r"^[a-z]{2}_(title|abstract|keyword|subTitle)_s$", k)}
+            for v in sorted(langs):
+                facts.append(("canon/lang", None, v))
+            for k in ("publisherLink_s", "linkExtUrl_s"):
+                for v in as_list(doc.get(k)):
+                    facts.append(("canon/relation", None, v))
+            for v in as_list(doc.get("doiId_s")):
+                facts.append(("canon/relation", None, "info:eu-repo/semantics/altidentifier/doi/" + v))
+            for k in ("journalTitle_s", "bookTitle_s", "conferenceTitle_s"):
+                for v in as_list(doc.get(k)):
+                    facts.append(("canon/relation", None, v))
+            for v in as_list(doc.get("journalIssn_s")):
+                facts.append(("canon/relation", None, "ISSN: " + v))
+            for v in as_list(doc.get("journalEissn_s")):
+                facts.append(("canon/relation", None, "EISSN: " + v))
+            for v in as_list(doc.get("citationRef_s")):
+                facts.append(("canon/relation", None, strip_tags(v)))
+            facts.append(("canon/relation", None, [uri, "https://hal.science/" + hid, doc.get("uri_s")]))
+            out[hid] = facts
+    return out
+
+
+DC = "{http://purl.org/dc/elements/1.1/}"
+DC_FIELDS = {"title": "canon/title", "creator": "canon/agent", "contributor": "canon/agent",
+             "publisher": "canon/agent", "date": "canon/date", "identifier": "canon/identifier",
+             "description": "canon/note", "subject": "canon/subject", "source": "canon/relation",
+             "relation": "canon/relation", "language": "canon/lang", "rights": "canon/rights"}
+
+
+def oai_dc_source(corpus):
+    """An independent reading of the source records themselves: for each
+    OAI record, the text of each DC element, under the field the element
+    names. Used to sort a disagreement, never to agree."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(corpus, "page-*.xml"))):
+        root = ET.parse(f).getroot()
+        for rec in root.iter("{http://www.openarchives.org/OAI/2.0/}record"):
+            hid = rec.find(".//{http://www.openarchives.org/OAI/2.0/}identifier")
+            m = re.search(r"([a-z][a-z0-9_]*-\d{8})", hid.text if hid is not None else "")
+            if not m:
+                continue
+            by = collections.defaultdict(list)
+            for el in rec.iter():
+                if el.tag.startswith(DC) and el.text and el.text.strip():
+                    fld = DC_FIELDS.get(el.tag[len(DC):])
+                    if fld:
+                        by[fld].append(norm(el.text))
+                    lang = el.get("{http://www.w3.org/XML/1998/namespace}lang")
+                    if lang:
+                        by["canon/lang"].append(norm(lang))
+            out[m.group(1)] = by
+    return out
+
+
+MARC = "{http://www.loc.gov/MARC21/slim}"
+XSI = "{http://www.w3.org/2001/XMLSchema-instance}"
+
+
+def dnb_marc_source(d):
+    """The DNB's MARC of each record (fetched with the oracle): for each
+    agent field (1XX, 7XX, 264 $b), its name under canon/agent and, under
+    "gnd", the GND ids of its $0, keyed by the name."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(d, "MARC21-xml", "*.xml"))):
+        for rec in ET.parse(f).getroot().iter(MARC + "record"):
+            c1 = rec.find(MARC + "controlfield[@tag='001']")
+            if c1 is None:
+                continue
+            by = collections.defaultdict(list)
+            for df in rec.findall(MARC + "datafield"):
+                tag = df.get("tag")
+                subs = [(sf.get("code"), (sf.text or "")) for sf in df.findall(MARC + "subfield")]
+                if tag in ("100", "110", "111", "700", "710", "711"):
+                    for c, v in subs:
+                        if c == "a":
+                            # the non-sorting marks (NSB/NSE) are no text
+                            n = norm(re.sub("[\u0098\u009c]", "", v))
+                            by["canon/agent"].append(n)
+                            by["canon/relator"] += ["%s|%s" % (n, v4.strip()) for c4, v4 in subs if c4 == "4"]
+                            for c0, v0 in subs:
+                                mm = re.match(r"\(DE-588\)(\S+)", v0) if c0 == "0" else None
+                                if mm:
+                                    by["gnd:" + n].append(mm.group(1).lower())
+                elif tag == "264":
+                    by["canon/agent"] += [norm(v) for c, v in subs if c == "b"]
+                if tag in ("260", "264"):
+                    by["canon/date"] += [norm(v) for c, v in subs if c == "c"]
+                if tag in ("016", "020", "022", "024", "035"):
+                    by["canon/identifier"] += [norm(v) for c, v in subs if c == "a"]
+                if tag == "016":
+                    by["canon/identifier"] += [norm("(%s)%s" % (dict(subs).get("2", ""), v)) for c, v in subs if c == "a"]
+                if tag == "245":
+                    by["canon/title"] += [norm(re.sub("[\u0098\u009c]", "", v)) for c, v in subs if c == "a"]
+                    by["part-title"] += [norm(v) for c, v in subs if c == "p"]
+            out[c1.text.strip()] = by
+    return out
+
+
+class Explainer:
+    """Sorts a disagreement by an independent reading of the source, for
+    the fields that reading covers (all, when `fields` is None)."""
+
+    def __init__(self, by, fields=None):
+        self.by = by
+        self.fields = fields
+
+    def palomar(self, k, f, v):
+        src = self.by.get(k, {})
+        if f in ("canon/agent", "canon/relator") and k in DNB_BY_ID:
+            name, _, code = v.partition("|")
+            ids = set(src.get("gnd:" + name, ()))
+            named = DNB_BY_ID[k] if f == "canon/relator" else {(g, None) for g, _ in DNB_BY_ID[k]}
+            if {(g, code or None) for g in ids} & named:
+                return "named-by-id-in-oracle"
+        if v in src.get(f, ()):
+            return "as-in-source"
+        if bare(v) and bare(v) in {bare(x) for x in src.get(f, ())}:
+            return "as-in-source-but-punctuation"
+        return None
+
+    def oracle(self, k, f, ns):
+        if self.fields is not None and f not in self.fields:
+            return "oracle-only"
+        by = self.by.get(k, {})
+        src = by.get(f, ())
+        if any(v in src for v in ns):
+            return "missed"
+        if f == "canon/title" and any(v in by.get("part-title", ()) for v in ns):
+            return "part-title-in-source"
+        if any(v in sv for v in ns for sv in src):
+            return "packed-in-source"
+        if any(v.startswith(sv + ",") or v.startswith(sv + " ") for v in ns for sv in src):
+            return "composed-in-oracle"
+        return "not-in-source"
+
+
+MODS = "{http://www.loc.gov/mods/v3}"
+CTRL = re.compile("[\u0080-\u009f]")
+
+
+LOC_RELATORS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "loc_relators.json"), encoding="utf-8"))
+
+
+def edge(v):
+    """`v` without the ISBD punctuation at its edges."""
+    return ISBD_EDGES.sub("", v.strip())
+
+
+def marc_facts(rec):
+    """`(key, facts)` of a MARCXML record, read by the MARC 21 field
+    definitions: 245 $a title (and its $b, $n, $p as parts), 130/240
+    uniform title, 1XX/7XX names with their $4/$e, 260/264 $b publisher
+    and $c date, 010/020/022/024/035/016 $a identifiers, 5XX $a notes,
+    6XX headings (subfields joined by "--"), 856 $u."""
+    c1 = rec.find(MARC + "controlfield[@tag='001']")
+    key = c1.text.strip() if c1 is not None else None
+    facts = []
+    c8 = rec.find(MARC + "controlfield[@tag='008']")
+    if c8 is not None and c8.text and len(c8.text) >= 15:
+        facts += [("canon/date", None, d) for d in (c8.text[7:11], c8.text[11:15]) if d.strip() and d.strip() != "9999"]
+    for df in rec.findall(MARC + "datafield"):
+        tag = df.get("tag")
+        subs = [(sf.get("code"), CTRL.sub("", sf.text or "")) for sf in df.findall(MARC + "subfield")]
+        a = [v for c, v in subs if c == "a"]
+        if tag == "245":
+            facts += [("canon/title", None, v) for v in a]
+            facts += [("part", None, v) for c, v in subs if c in "bnp"]
+        elif tag in ("130", "240"):
+            facts += [("canon/uniform-title", None, v) for v in a]
+        elif tag in ("100", "110", "111", "700", "710", "711", "720"):
+            role = "creator" if tag[0] == "1" else "contributor"
+            others = [edge(v) for c, v in subs if c in "bcqd"]
+            for v in a:
+                facts.append(("canon/agent", role, [v, ", ".join([edge(v)] + others)] + [edge(v) + ", " + o for o in others]))
+                # $4 a code or its id.loc.gov IRI; $e a term of the Library
+                # of Congress's relator list (loc_relators.json, its labels)
+                facts += [("canon/relator", v, c4.strip().rsplit("/", 1)[-1]) for c, c4 in subs if c == "4"]
+                # a meeting's relator term is its $j ($e is a subordinate unit)
+                term = "j" if tag in ("111", "711") else "e"
+                facts += [("canon/relator", v, LOC_RELATORS[t]) for c, e in subs if c == term
+                          for t in [re.sub(r"[\s.,;:]+$", "", e.strip().lower())] if t in LOC_RELATORS]
+        elif tag in ("260", "264"):
+            if tag == "264" and df.get("ind2") == "4":
+                continue  # a copyright notice: no date of the resource (ADR 0086)
+            facts += [("canon/agent", "publisher", v) for c, v in subs if c == "b"]
+            facts += [("canon/date", None, v) for c, v in subs if c == "c"]
+        elif tag in ("010", "020", "022", "024", "035", "016", "027", "028", "037"):
+            facts += [("canon/identifier", None, v) for v in a]
+            if tag == "028":
+                facts += [("canon/identifier", None, " ".join(v for c, v in subs if c in "ab"))]
+        elif tag == "336":
+            facts += [("canon/subject", None, v) for v in a]
+        elif tag.startswith("5"):
+            facts += [("canon/note", None, v) for v in a]
+        elif tag.startswith("6"):
+            # a heading: its name or term subfields joined by ", ", its
+            # subdivisions ($v $x $y $z) by "--"
+            head = [edge(v) for c, v in subs if c in "abcdgqtnp"]
+            subd = [edge(v) for c, v in subs if c in "vxyz"]
+            parts = [v for c, v in subs if c in "abcdgvxyztnp"]
+            if parts:
+                h = ", ".join(head)
+                facts.append(("canon/subject", None, ["--".join([h] + subd), "--".join([" ".join(head)] + subd),
+                                                       "--".join(edge(p) for p in parts), h] + parts))
+        elif tag == "856":
+            facts += [("canon/digital-object", None, v) for c, v in subs if c == "u"]
+    return key, facts
+
+
+def mods_facts(m):
+    """`(key, facts)` of a MODS record, read by the MODS element
+    definitions."""
+    rid = m.find(MODS + "recordInfo/" + MODS + "recordIdentifier")
+    key = rid.text.strip() if rid is not None and rid.text else None
+    facts = []
+    for ti in m.findall(MODS + "titleInfo"):
+        t = ti.find(MODS + "title")
+        ns = ti.find(MODS + "nonSort")
+        if t is None or not t.text:
+            continue
+        full = ((ns.text or "") + t.text) if ns is not None else t.text
+        typ = ti.get("type")
+        fld = "canon/uniform-title" if typ == "uniform" else ("alt-title" if typ else "canon/title")
+        facts.append((fld, None, [full, t.text, (ns.text or "").strip() + " " + t.text if ns is not None else t.text]))
+        for part in ("subTitle", "partNumber", "partName"):
+            facts += [("part", None, e.text) for e in ti.findall(MODS + part) if e.text]
+    for nm in m.findall(MODS + "name"):
+        parts = [e.text for e in nm.findall(MODS + "namePart") if e.text and not e.get("type") in ("date", "termsOfAddress")]
+        allp = [e.text for e in nm.findall(MODS + "namePart") if e.text]
+        if not parts:
+            continue
+        n = ", ".join(parts) if nm.get("type") == "personal" and len(parts) > 1 else ". ".join(parts)
+        facts.append(("canon/agent", None, [", ".join(allp), " ".join(allp)]))
+        role = "creator" if nm.get("usage") == "primary" else "contributor"
+        facts.append(("canon/agent", role, [n, parts[0]]))
+        for rt in nm.findall(".//" + MODS + "roleTerm"):
+            if rt.text and rt.get("type") == "code":
+                facts.append(("canon/relator", n, rt.text.strip()))
+    for oi in m.findall(MODS + "originInfo"):
+        facts += [("canon/agent", "publisher", e.text) for e in oi.findall(MODS + "publisher") if e.text]
+        for d in ("dateIssued", "dateCreated", "dateOther"):
+            facts += [("canon/date", None, e.text) for e in oi.findall(MODS + d) if e.text]
+    for g in m.findall(MODS + "genre"):
+        if g.text:
+            facts.append(("canon/subject", None, g.text))
+    for e in m.findall(MODS + "identifier"):
+        if e.text:
+            facts.append(("canon/identifier", None, e.text))
+    for t in ("note", "abstract", "tableOfContents"):
+        facts += [("canon/note", None, e.text) for e in m.findall(MODS + t) if e.text]
+    for sj in m.findall(MODS + "subject"):
+        parts = []
+        for ch in sj:
+            if ch.tag == MODS + "name":
+                parts += [", ".join(e.text for e in ch.findall(MODS + "namePart") if e.text)]
+            elif ch.tag == MODS + "titleInfo":
+                parts += [e.text for e in ch.findall(MODS + "title") if e.text]
+            elif ch.text and ch.text.strip():
+                parts.append(ch.text)
+        if parts:
+            facts.append(("canon/subject", None, ["--".join(parts), parts[0]] + parts))
+    for u in m.findall(MODS + "location/" + MODS + "url"):
+        if u.text:
+            facts.append(("canon/digital-object", None, u.text))
+    return key, facts
+
+
+def sru_read(d, reader, tag):
+    out = {}
+    for f in sorted(glob.glob(os.path.join(d, "*.xml"))):
+        for rec in ET.parse(f).getroot().iter(tag):
+            k, facts = reader(rec)
+            if k:
+                out[k] = facts
+    return out
+
+
+def md_json(d):
+    """museum-digital's own JSON of each object (`json/object`), keyed
+    `<instance>-<object id>` as its file is named: its name, inventory
+    number, description, images, and the people and time of its production
+    (event type 1, "Hergestellt")."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(d, "*.json"))):
+        key = os.path.basename(f)[:-5]
+        host = key.rsplit("-", 1)[0]
+        o = json.load(open(f, encoding="utf-8"))
+        facts = [("canon/title", None, o.get("object_name")),
+                 ("canon/identifier", None, o.get("object_inventory_number")),
+                 ("canon/note", None, o.get("object_description"))]
+        for im in o.get("object_images") or []:
+            # the images are served under the object's subset (`md_subset`:
+            # "san" of a global object), not its instance
+            base = "https://assets.museum-digital.org/%s/%s/" % (o.get("md_subset") or host, (im.get("folder") or "").strip("/"))
+            # a document's file name may be its whole URL already
+            facts += [("canon/digital-object", None, im[n] if re.match(r"https?://", im[n]) else base + im[n])
+                      for n in ("filename_loc", "preview") if im.get(n)]
+        for e in o.get("object_events") or []:
+            if e.get("event_type") != 1:
+                continue
+            ps = e.get("people") or []
+            for p in (ps if isinstance(ps, list) else [ps]):
+                names = [p.get(n) for n in ("displayname", "people_name", "people_display_name") if p.get(n)]
+                if names:
+                    facts.append(("canon/agent", "creator", names))
+            t = e.get("time") or {}
+            if isinstance(t, dict) and t.get("time_name"):
+                facts.append(("canon/date", None, [t["time_name"]] + [t[n] for n in ("time_start", "time_end") if t.get(n)]))
+        out[key] = [x for x in facts if x[2]]
+    return out
+
+
+LIDO = "{http://www.lido-schema.org}"
+
+
+def lido_source(corpus):
+    """An independent reading of each LIDO record, keyed as `md_json`: its
+    titles, work ids, descriptions, linked resources, and the actors and
+    display dates of its events."""
+    by = {}
+    for f in sorted(glob.glob(os.path.join(corpus, "page-*.xml"))):
+        for rec in ET.parse(f).getroot().iter(LIDO + "lido"):
+            link = rec.find(".//" + LIDO + "recordInfoLink")
+            m = link is not None and re.match(r"https?://([\w-]+)\.museum-digital\.(?:de|org)/object/(\d+)", (link.text or "").strip())
+            if not m:
+                continue
+            b = collections.defaultdict(list)
+            for path, fld in ((".//" + LIDO + "titleSet/" + LIDO + "appellationValue", "canon/title"),
+                              (".//" + LIDO + "workID", "canon/identifier"),
+                              (".//" + LIDO + "descriptiveNoteValue", "canon/note"),
+                              (".//" + LIDO + "linkResource", "canon/digital-object"),
+                              (".//" + LIDO + "actorInRole//" + LIDO + "appellationValue", "canon/agent"),
+                              (".//" + LIDO + "eventDate/" + LIDO + "displayDate", "canon/date"),
+                              (".//" + LIDO + "eventDate//" + LIDO + "earliestDate", "canon/date"),
+                              (".//" + LIDO + "eventDate//" + LIDO + "latestDate", "canon/date")):
+                b[fld] += [norm(e.text) for e in rec.findall(path) if e.text and e.text.strip()]
+            by["%s-%s" % m.groups()] = b
+    return by
+
+
+class FactsExplainer(Explainer):
+    """An explainer over an independent reading that gives facts in the
+    oracle's own shape."""
+
+    def __init__(self, facts, fields=None):
+        by = {}
+        for k, fs in facts.items():
+            b = collections.defaultdict(list)
+            for f, r, v in fs:
+                for x in (v if isinstance(v, list) else [v]):
+                    if x:
+                        b[f].append(norm(x))
+                        if f == "part":
+                            b["part-title"].append(norm(x))
+                if f == "canon/relator":
+                    b[f].append("%s|%s" % (norm(r or ""), v))
+            by[k] = b
+        super().__init__(by, fields)
+
+
+SOURCES = {"hal": lambda c: Explainer(oai_dc_source(c)), "dnb-rdf": lambda c: Explainer(dnb_marc_source(c), {"canon/agent", "canon/date", "canon/identifier", "canon/title", "canon/relator"}),
+           "dnb-mods": lambda c: Explainer(dnb_marc_source(c), {"canon/agent", "canon/title", "canon/relator"}),
+           "loc-mods-of-marc": lambda c: FactsExplainer(sru_read(os.path.join(c, "marcxml"), marc_facts, MARC + "record")),
+           "loc-marc-of-mods": lambda c: FactsExplainer(sru_read(os.path.join(c, "mods"), mods_facts, MODS + "mods")),
+           "md": lambda c: Explainer(lido_source(c)),
+           "dnb-dc": lambda c: FactsExplainer(sru_read(os.path.join(c, "MARC21-xml"), marc_facts, MARC + "record"))}
+
+ORACLES = {"dnb-rdf": dnb_rdf, "dnb-mods": dnb_mods, "dnb-dc": dnb_dc, "hal": hal_json,
+           # LoC: its MODS of a MARC record, and its MARC of a MODS record
+           "loc-mods-of-marc": lambda d: sru_read(os.path.join(d, "mods"), mods_facts, MODS + "mods"),
+           "loc-marc-of-mods": lambda d: sru_read(os.path.join(d, "marcxml"), marc_facts, MARC + "record"),
+           "md": md_json}
+
+# How Palomar's key of a record reads as the oracle's.
+KEYS = {"loc-marc-of-mods": lambda k: re.sub(r"^r", "", k), "loc-mods-of-marc": lambda k: re.sub(r"^r", "", k),
+        "hal": lambda k: (re.search(r"([a-z][a-z0-9_]*-\d{8})", k) or re.search(r"(.*)", k)).group(1)}
+
+# What of Palomar's facts each oracle is expected to state (default: all
+# of the fields it states at all).
+SCOPES = {"dnb-mods": creators_only}
+
+
+def compare(oracle, pal, out, source=None):
+    tally = collections.Counter()
+    ex = collections.defaultdict(list)
+    cov = collections.defaultdict(lambda: [0, 0])
+    oracle_fields = {f for facts in oracle.values() for f, _, _ in facts}
+    shared = [k for k in pal if k in oracle]
+
+    def note(field, outcome, key, *detail):
+        tally[(field, outcome)] += 1
+        if len(ex[(field, outcome)]) < 20:
+            ex[(field, outcome)].append([key] + list(detail))
+
+    def keyed(facts):
+        # a relator is the pair of its agent's name and its code: two
+        # authors' "aut" are two facts
+        for f, r, v in facts:
+            if f == "canon/relator":
+                yield f, None, "%s|%s" % (norm(r or ""), v if not isinstance(v, list) else v[0])
+            else:
+                yield f, r, v
+
+    for k in shared:
+        pal[k] = list(keyed(pal[k]))
+        oracle[k] = list(keyed(oracle[k]))
+        p = {(f, norm(v)): r for f, r, v in pal[k] if v}
+        # An oracle value may be a list of the forms the institution's
+        # conversion is known to give the same fact (HAL writes a name with
+        # or without its middle initial): any of them agrees.
+        ofacts = [(f, r, v if isinstance(v, list) else [v]) for f, r, v in oracle[k] if v]
+        o = {(f, norm(a)): r for f, r, alts in ofacts for a in alts if a}
+        p_by_v = collections.defaultdict(set)
+        for f, v in p:
+            p_by_v[v].add(f)
+        o_bare = {(f, bare(v)) for f, v in o}
+        p_bare = {(f, bare(v)) for f, v in p}
+        o_by_v = collections.defaultdict(set)
+        for f, v in o:
+            o_by_v[v].add(f)
+        for (f, v), r in p.items():
+            if f not in oracle_fields:
+                continue
+            cov[f][1] += 1
+            if (f, v) in o:
+                cov[f][0] += 1
+                orole = o[(f, v)]
+                if orole is not None and r is not None and orole != r and f != "canon/relator":
+                    note(f, "role", k, v, r, orole)
+                else:
+                    note(f, "agree", k, v)
+            elif (f, bare(v)) in o_bare and bare(v):
+                cov[f][0] += 1
+                note(f, "agree-but-punctuation", k, v)
+            elif source is not None and source.palomar(k, f, v):
+                note(f, source.palomar(k, f, v), k, v)
+            elif o_by_v.get(v):
+                note(f, "elsewhere", k, v, sorted(o_by_v[v]))
+            else:
+                note(f, "palomar-only", k, v)
+        for f, _, alts in ofacts:
+            ns = [norm(a) for a in alts if a and norm(a)]
+            if ns and not any((f, v) in p or p_by_v.get(v) or (f, bare(v)) in p_bare for v in ns):
+                if source is None:
+                    note(f, "oracle-only", k, ns[0])
+                    continue
+                note(f, source.oracle(k, f, ns), k, ns[0])
+    res = {
+        "palomar-records": len(pal), "oracle-records": len(oracle), "shared": len(shared),
+        "tally": {"%s|%s" % key: n for key, n in sorted(tally.items())},
+        "coverage": {f: {"confirmed": c, "values": t} for f, (c, t) in sorted(cov.items())},
+        "examples": {"%s|%s" % key: xs for key, xs in sorted(ex.items())},
+    }
+    with open(out, "w", encoding="utf-8") as w:
+        json.dump(res, w, ensure_ascii=False, indent=1)
+    return res
+
+
+def main():
+    name, pal_path, d, out = sys.argv[1:5]
+    corpus = sys.argv[5] if len(sys.argv) > 5 else None
+    pal = {}
+    with open(pal_path, encoding="utf-8") as fh:
+        for line in fh:
+            r = json.loads(line)
+            key = KEYS.get(name, lambda k: k)(r["key"])
+            pal.setdefault(key, [])
+            pal[key].extend(r["facts"])
+    oracle = ORACLES[name](d)
+    if name in SCOPES:
+        pal = {k: SCOPES[name](v) for k, v in pal.items()}
+    source = SOURCES[name](corpus) if corpus and name in SOURCES else None
+    res = compare(oracle, pal, out, source)
+    print("%s: palomar %d, oracle %d, shared %d" % (name, res["palomar-records"], res["oracle-records"], res["shared"]))
+    for key, n in sorted(res["tally"].items(), key=lambda kv: (kv[0].split("|")[0], -kv[1])):
+        print("  %-22s %-13s %6d" % tuple(key.split("|") + [n]))
+    for f, c in res["coverage"].items():
+        print("  coverage %-20s %6d / %6d" % (f, c["confirmed"], c["values"]))
+
+
+if __name__ == "__main__":
+    main()
