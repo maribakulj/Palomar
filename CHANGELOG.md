@@ -599,6 +599,47 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **A numeric subfield is no part of a MARC21 heading** (ADR 0100). The
+  subject reading took `$7` and `$9` for heading subfields: the DNB's
+  `$9 rswk-swf` gave "Symboldidaktik rswk-swf" beside "Symboldidaktik",
+  in every target (223 subject fields of 67 of the 3,000 DNB records).
+  Every numeric subfield is now a control subfield. Found by the V5
+  oracle (the DNB's Dublin Core of its own MARC).
+- **Two rules of one field place their values by occurrence** (ADR
+  0099). The added-entry and analytical name/title rules both read MARC21
+  700 $a (and 710 $a) and each counted its names from 0: on a record with
+  both kinds of entry, the first analytical entry's name shared the
+  fragment of the first added entry's, and took its relators. Library of
+  Congress record 18924851 made George Herbert the editor of his own
+  poems; 119 of the 4,000 Library of Congress records were affected. A
+  rule with a `:mapping/where` now places a value by the occurrence of
+  the field it read it in. Found by the V5 oracle (the Library of
+  Congress's MODS of its own MARC).
+- **An object not said to be made shows nothing in Linked Art** (ADR
+  0098). Of a LIDO object with no production and no work type naming an
+  artefact, the CRM view states neither what it depicts nor what it is
+  about; Linked Art wrote every subject as `about`, a role chosen by
+  default. 1,215 labels on 58 of the 140 museum-digital pages were audited
+  invented. They are now reported dropped at export. The Linked Art audit
+  also reads the names of an object stated of nothing but its title.
+- **A UNIMARC name repeated in two fields is read in each** (ADR 0097).
+  Two 702 of one family name ("Boydell, Josiah", "Boydell, John") share
+  one source value `Boydell`; the per-field grouping of ADR 0083 took only
+  the first field it was attested in, so the second person was read as no
+  agent, unreported, and a third field's relator went to the first person.
+  On the BnF UNIMARC corpus, 11 of 2,532 records lost 12 persons. Each
+  field is now a group, with its own values and attestations. Found by
+  the audit of a corpus page during plan V5.
+- **A value of white space only is no value** (ADR 0096). The `:trim`
+  transform kept a value of no-break spaces (U+00A0, U+2007, U+202F),
+  zero-width spaces or byte-order marks, and trimmed a value of other
+  white space to `""`, which was placed: four HAL `dc:subject` of one
+  no-break space became subject headings in every target, and a blank
+  `dc:creator` or `dc:description` became an empty agent or note. `:trim`
+  now strips white space of every kind from both edges and gives no value
+  when none is left; the DC subject reading does the same, and the audit
+  does not check a blank native value and compares values trimmed the same
+  way. Found by the HAL oracle of plan V5.
 - **The RDF view writes the record's notes** (ADR 0095). A MARC 21 5XX, a
   UNIMARC 3XX, a MODS abstract or note, a DC description: the floor's
   `:canon/note`, written by Linked Art, DC, MODS and MARC 21, was lost in

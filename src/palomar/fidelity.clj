@@ -59,6 +59,7 @@
             [palomar.plugins.marc21.export :as marc21-export]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]
+            [palomar.plugins.transforms :as tx]
             [palomar.spokes :as spokes]
             [palomar.xml :as rx]))
 
@@ -138,10 +139,11 @@
 ;; --- the audit ---------------------------------------------------------------
 
 (defn- norm
-  "Whitespace-insensitive form of a value: XML text is trimmed and its runs of
+  "Whitespace-insensitive form of a value: XML text is trimmed of white space
+   of every kind, as the mappings' `:trim` does (ADR 0096), and its runs of
    whitespace are not significant to the spokes' mappings."
   [s]
-  (str/replace (str/trim (str s)) #"\s+" " "))
+  (str/replace (or (tx/strip-space (str s)) "") #"\s+" " "))
 
 (def ^:private written-aspects
   "Loss aspects that leave the value written: only its qualifier, granularity
@@ -958,16 +960,20 @@
    from its in-force and pending assertions: `{role #{label …}}`, with its
    names (`:name`), what is said of it (`:statement`) and the years its
    production begins and ends (`:begin`, `:end`). The object is the subject a
-   production or a material is stated of."
+   production or a material is stated of, or an entity of a physical
+   object's class: an object stated of nothing else still has its names
+   (ADR 0098)."
   [record]
   (let [as      (filter *stated?* (:assertions record))
         out     (group-by (juxt :subject :predicate) as)
         targets (fn [s p] (keep #(when (model/reference-value? (:value %)) (:value/target (:value %))) (out [s p])))
         label   (fn [s] (keep #(when (string? (:value %)) (norm (:value %))) (out [s :crm/P190_has_symbolic_content])))
-        objects (into #{} (keep #(when (#{:crm/P108i_was_produced_by :crm/P45_consists_of :crm/P62_depicts
-                                          :crm/P65_shows_visual_item :crm/P50_has_current_keeper}
-                                        (:predicate %))
-                                   (:subject %)))
+        objects (into (into #{} (keep #(when (#{:crm/E22_Human-Made_Object :crm/E19_Physical_Object} (:kind %)) (:id %)))
+                            (:entities record))
+                      (keep #(when (#{:crm/P108i_was_produced_by :crm/P45_consists_of :crm/P62_depicts
+                                      :crm/P65_shows_visual_item :crm/P50_has_current_keeper}
+                                    (:predicate %))
+                               (:subject %)))
                       as)
         strings (fn [s p] (keep #(when (string? (:value %)) (:value %)) (out [s p])))
         reach   (fn [path] (reduce (fn [nodes p] (mapcat #(targets % p) nodes)) objects path))
@@ -1279,7 +1285,9 @@
                          :when (and (or (convert/keeps-history? to) (*stated?* a))
                                     (or (not (cov/derived? a))
                                         (and rdf? (export/viewable-predicate? (:predicate a)))))
-                         [k v] (if (string? (:value a)) [[nil (:value a)]] (cov/structured-values a))]
+                         [k v] (if (string? (:value a)) [[nil (:value a)]] (cov/structured-values a))
+                          ;; a value of white space only is no value (ADR 0096)
+                         :when (or (not (string? v)) (tx/strip-space v))]
                      (cond-> {:subject (:subject a) :predicate (:predicate a) :value v}
                        k (assoc :part? true :field k :whole (:value/fields (:value a))))))
            ;; a part of a structured value may be written inside a larger

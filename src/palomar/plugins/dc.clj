@@ -58,6 +58,7 @@
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.plugins.shape :as shape]
+            [palomar.plugins.transforms :as tx]
             [palomar.xml :as rx]))
 
 ;; ---------------------------------------------------------------------------
@@ -183,8 +184,7 @@
    and its trimmed text (nil when it has none)."
   [root]
   (->> (:content root) (filter map?)
-       (map (fn [e] [(:tag e) (let [t (str/trim (apply str (filter string? (:content e))))]
-                                (when-not (str/blank? t) t))]))
+       (map (fn [e] [(:tag e) (tx/strip-space (apply str (filter string? (:content e))))]))
        distinct))
 
 (defn- ingest-losses
@@ -251,7 +251,7 @@
   (let [rid  (:id record)
         subs (for [t [:dc/subject :dcterms/subject]
                    [i e] (map-indexed vector (filter #(= t (:tag %)) (filter map? (:content root))))
-                   :let [v (some-> (apply str (filter string? (:content e))) str/trim not-empty)]
+                   :let [v (tx/strip-space (apply str (filter string? (:content e))))]
                    :when v]
                (let [ns  (if (= :dc/subject t) dc-uri dcterms-uri)
                      fid (model/mint-fragment-id rid [t i])]

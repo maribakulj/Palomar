@@ -59,3 +59,25 @@
 (deftest the-whole-name-is-audited-faithful
   (doseq [to [:dc :mods :marc21 :ntriples :linked-art]]
     (is (= :faithful (fid/verdict (fid/audit {:from :unimarc :to to :source source}))) (name to))))
+
+(def ^:private namesakes
+  "Two 702 of one family name, as BnF cb47277720g gives Josiah and John
+   Boydell: one source value `Boydell` read in two fields (ADR 0097)."
+  (unimarc ["700" "a" "Watson" "b" "Caroline" "4" "510"]
+           ["702" "a" "Boydell" "b" "Josiah" "f" "1752-1817" "4" "650"]
+           ["702" "a" "Boydell" "b" "John" "f" "1719-1804" "4" "650"]
+           ["702" "a" "Boydell" "b" "John" "4" "070"]))
+
+(deftest two-namesakes-are-two-agents
+  (let [r (first (:records (convert/to-wemi :unimarc {} namesakes)))]
+    (is (= #{["Watson, Caroline" :creator] ["Boydell, Josiah" :contributor] ["Boydell, John" :contributor]}
+           (agents r)))
+    (testing "each field keeps its own relator"
+      (let [as   (:assertions r)
+            name (into {} (keep #(when (and (= :canon/agent (:predicate %)) (string? (:value %))) [(:subject %) (:value %)]) as))]
+        (is (= #{["Watson, Caroline" "ltg"] ["Boydell, Josiah" "pbl"] ["Boydell, John" "pbl"] ["Boydell, John" "aut"]}
+               (set (keep #(when (= :canon/relator (:predicate %)) [(name (:subject %)) (:value %)]) as))))))))
+
+(deftest two-namesakes-are-audited-faithful
+  (doseq [to [:dc :mods :marc21 :ntriples :linked-art]]
+    (is (= :faithful (fid/verdict (fid/audit {:from :unimarc :to to :source namesakes}))) (name to))))

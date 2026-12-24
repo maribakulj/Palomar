@@ -300,3 +300,16 @@
         "an LC name is a 600's heading, ind2 0, no $2")
     (is (re-find #"tag=\"084\" ind1=\" \" ind2=\" \"><subfield code=\"a\">34B11</subfield><subfield code=\"2\">iconclass</subfield>" m)
         "an Iconclass notation is a classification of source iconclass")))
+
+(deftest an-object-not-said-to-be-made-shows-nothing-in-linked-art
+  ;; museum-digital's Bühnenaccessoire, a concept "Folk metal" named by
+  ;; Wikidata: the CRM view states no role for it, and Linked Art guessed
+  ;; one (ADR 0098)
+  (let [xml (-> (subject-record "description" [(concept "Folk metal" "http://www.wikidata.org/entity/Q484179") (actor "Blake" nil)])
+                (str/replace #"<lido:objectClassificationWrap>.*</lido:objectClassificationWrap>" "")
+                (str/replace #"<lido:eventWrap>.*</lido:eventWrap>" ""))
+        objs (filter #(= "HumanMadeObject" (get % "type")) (docs :lido {} :linked-art xml))]
+    (is (= 1 (count objs)) "still written, as Linked Art's only class for a physical object")
+    (is (nil? (visual xml)) "no visual item: what it shows, depicted or about, is not stated")
+    (is (not (str/includes? (pr-str objs) "Folk metal")))
+    (is (= :faithful (fidelity/verdict (fidelity/audit {:from :lido :to :linked-art :source xml}))))))
