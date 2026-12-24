@@ -309,7 +309,7 @@
         lost (set (keep #(when (str/starts-with? (str (get-in % [:detail :loss/source-field])) ":canon/subject")
                            [(get-in % [:detail :loss/source-field]) (get-in % [:detail :loss/value])])
                         loss))]
-    (is (contains? lost [:canon/subject-scheme "lcsh"]))
+    (is (not (contains? lost [:canon/subject-scheme "lcsh"])) "its scheme's authority document lists its node (ADR 0107)")
     (is (contains? lost [:canon/subject-subdivision "History"]))
     (is (contains? lost [:canon/subject-id "(DE-588)118554727"]) "an id that is no IRI names no node")
     (is (contains? lost [:canon/subject-kind "Hugo, Victor, 1802-1885 -- Correspondence."]) "a person is no class of the view")

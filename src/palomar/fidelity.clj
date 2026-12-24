@@ -1217,9 +1217,12 @@
           titles  (when on (on-kind #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation}))
            ;; a subject's heading is written on the node the view links to
            ;; the Expression, and its IRI id is that node (ADR 0075)
+          scheme-nodes (into #{} (keep #(when (= :crm/E32_Authority_Document (:kind %)) (:id %))) (:entities record))
           subj-node (into {} (for [a (:assertions record)
                                    :when (and (= :crm/P190_has_symbolic_content (:predicate a))
-                                              (= :rule.subjects/link (get-in a [:provenance :rule])))
+                                              (= :rule.subjects/link (get-in a [:provenance :rule]))
+                                              ;; not its scheme's authority document (ADR 0107)
+                                              (not (scheme-nodes (:subject a))))
                                    ev (model/evidence-of a) :when (:fragment ev)]
                                [(:fragment ev) (:subject a)]))
           tags    (when on (languages-by-subject to output))
@@ -1242,6 +1245,11 @@
                             (case predicate
                               :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))
                               :canon/subject-id (= value (view-iri n))
+                              ;; its scheme, as the authority document that
+                              ;; lists its node (ADR 0107)
+                              :canon/subject-scheme (let [d (view-iri (subjects/scheme-node value))]
+                                                      (and (contains? (get on d #{}) (norm value))
+                                                           (contains? facts [d (str export/crm-base "P71_lists") [:iri (view-iri n)]])))
                               ;; a subject's language, as its heading's tag
                               :canon/lang       (boolean (some->> (export/language-tag value) str/lower-case
                                                                   (contains? (get tags (view-iri n) #{}))))

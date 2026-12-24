@@ -495,12 +495,41 @@
   [{:keys [id]}]
   (when (and (string? id) (re-matches #"(?i)https?://\S+" id) (nil? (nt/iri-problem id))) id))
 
+(defn scheme-node
+  "The id of the node of subject scheme `scheme` in the WEMI view: the
+   authority document that lists the subjects of that scheme (ADR 0107). One
+   node per scheme's code, the same in every record."
+  [scheme]
+  (model/mint-entity-id :crm/E32_Authority_Document [::scheme scheme]))
+
+(defn written-scheme
+  "Subject `s`'s scheme when the view writes it: a code that is a string,
+   not blank."
+  [{:keys [scheme]}]
+  (when (and (string? scheme) (not (str/blank? scheme))) scheme))
+
+(defn- scheme-documents
+  "The authority documents of `record`'s subject schemes (`occs`), one per
+   scheme's code, each identified by its code and evidenced by the subjects
+   of that scheme (ADR 0107)."
+  [rid occs]
+  (for [[sch ss] (group-by written-scheme occs)
+        :when sch
+        :let [d    (scheme-node sch)
+              prov (model/provenance {:pass :infer :rule :rule.subjects/link :derivation [rid]
+                                      :evidence (vec (distinct (map #(hash-map :fragment (:fragment %)) ss)))})]
+        f [{:kind :entity :value (model/entity {:id d :kind :crm/E32_Authority_Document :key [::scheme sch] :provenance prov})}
+           {:kind :assertion :value (model/assertion {:subject d :predicate :crm/P190_has_symbolic_content :value sch
+                                                      :status :asserted :provenance prov})}]]
+    f))
+
 (defn- link-runner
   [record]
   (if-let [[expr status] (own-expression record)]
     (let [rid (:id record)]
       (vec
        (apply concat
+              (scheme-documents rid (occurrences record))
               (for [{:keys [fragment heading kind relation] :as s} (occurrences record)
                     :let [form?  (= :form relation)
                           class  (if form? :crm/E55_Type (get node-classes kind :crm/E1_CRM_Entity))
@@ -509,11 +538,16 @@
                           node   (model/mint-entity-id class key)
                           prov   (model/provenance {:pass :infer :rule :rule.subjects/link :derivation [rid]
                                                     :evidence [{:fragment fragment}]})]]
-                [{:kind :entity :value (model/entity (cond-> {:id node :kind class :key key :provenance prov} iri (assoc :iri iri)))}
-                 {:kind :assertion :value (model/assertion {:subject node :predicate :crm/P190_has_symbolic_content :value heading
-                                                            :status :asserted :provenance prov})}
-                 {:kind :assertion :value (model/assertion {:subject expr :predicate (if form? :crm/P2_has_type :crm/P129_is_about)
-                                                            :value (model/reference node) :status status :provenance prov})}]))))
+                (concat
+                 [{:kind :entity :value (model/entity (cond-> {:id node :kind class :key key :provenance prov} iri (assoc :iri iri)))}
+                  {:kind :assertion :value (model/assertion {:subject node :predicate :crm/P190_has_symbolic_content :value heading
+                                                             :status :asserted :provenance prov})}
+                  {:kind :assertion :value (model/assertion {:subject expr :predicate (if form? :crm/P2_has_type :crm/P129_is_about)
+                                                             :value (model/reference node) :status status :provenance prov})}]
+                 ;; listed by its scheme's authority document (ADR 0107)
+                 (when-let [sch (written-scheme s)]
+                   [{:kind :assertion :value (model/assertion {:subject (scheme-node sch) :predicate :crm/P71_lists
+                                                               :value (model/reference node) :status :asserted :provenance prov})}]))))))
     []))
 
 (def ^:private link-rule
@@ -523,7 +557,8 @@
   "`record`, projected to WEMI, with what its own Expression is about
    (`P129_is_about`) or has as its form (`P2_has_type`): one node per
    subject, its authority IRI's or the record's own, labelled with its
-   heading (ADR 0075, decisions 3 and 4)."
+   heading (ADR 0075, decisions 3 and 4), and listed by its scheme's
+   authority document (ADR 0107)."
   [record]
   (:record (runtime/run-phase record [link-rule] :infer)))
 
@@ -540,14 +575,14 @@
 (defn rdf-read-back
   "Subject `s` as the WEMI view says it: its heading, its relation, its kind
    when its node's class tells it (an `E55_Type` is a genre under `P2`, a
-   topic under `P129`), its id when it is an IRI; no scheme, source or
-   subdivision. Its language is the one its heading's literal is tagged
-   with, which the view decides (`palomar.plugins.lrmoo.export`): none
-   here."
+   topic under `P129`), its id when it is an IRI, its scheme (the authority
+   document that lists its node, ADR 0107); no source or subdivision. Its
+   language is the one its heading's literal is tagged with, which the view
+   decides (`palomar.plugins.lrmoo.export`): none here."
   [{:keys [kind relation] :as s}]
   (let [class (if (= :form relation) :crm/E55_Type (get node-classes kind))]
     (assoc s
            :kind (cond (nil? class) nil
                        (= :crm/E55_Type class) (if (= :form relation) :genre :topic)
                        :else kind)
-           :id (iri-id s) :scheme nil :source nil :lang nil :subdivisions [])))
+           :id (iri-id s) :scheme (written-scheme s) :source nil :lang nil :subdivisions [])))
