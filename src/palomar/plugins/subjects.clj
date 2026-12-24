@@ -562,6 +562,25 @@
   [record]
   (:record (runtime/run-phase record [link-rule] :infer)))
 
+(defn linked-nodes
+  "Subject fragment -> the id of the node the WEMI view writes for it
+   (`add-subject-links`): the node its heading labels, not its scheme's
+   authority document (ADR 0107)."
+  [record]
+  (let [docs (into #{} (keep #(when (= :crm/E32_Authority_Document (:kind %)) (:id %))) (:entities record))]
+    (into {} (for [a (:assertions record)
+                   :when (and (= :crm/P190_has_symbolic_content (:predicate a))
+                              (= :rule.subjects/link (get-in a [:provenance :rule]))
+                              (not (docs (:subject a))))
+                   ev (model/evidence-of a) :when (:fragment ev)]
+               [(:fragment ev) (:subject a)]))))
+
+(defn written-id
+  "Subject `s`'s id when the view writes it as an identifier of its node: a
+   string, not blank, that is no IRI the node is (ADR 0108)."
+  [{:keys [id] :as s}]
+  (when (and (string? id) (not (str/blank? id)) (nil? (iri-id s))) id))
+
 (defn linked-fragments
   "The subject fragments of `record` the WEMI view links (`add-subject-links`)."
   [record]
@@ -575,8 +594,9 @@
 (defn rdf-read-back
   "Subject `s` as the WEMI view says it: its heading, its relation, its kind
    when its node's class tells it (an `E55_Type` is a genre under `P2`, a
-   topic under `P129`), its id when it is an IRI, its scheme (the authority
-   document that lists its node, ADR 0107); no source or subdivision. Its
+   topic under `P129`), its id (the node when it is an IRI, an identifier of
+   the node else, ADR 0108), its scheme (the authority document that lists
+   its node, ADR 0107); no source or subdivision. Its
    language is the one its heading's literal is tagged with, which the view
    decides (`palomar.plugins.lrmoo.export`): none here."
   [{:keys [kind relation] :as s}]
@@ -585,4 +605,4 @@
            :kind (cond (nil? class) nil
                        (= :crm/E55_Type class) (if (= :form relation) :genre :topic)
                        :else kind)
-           :id (iri-id s) :scheme (written-scheme s) :source nil :lang nil :subdivisions [])))
+           :id (or (iri-id s) (written-id s)) :scheme (written-scheme s) :source nil :lang nil :subdivisions [])))
