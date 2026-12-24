@@ -140,3 +140,4 @@ Briefly, what else was on the table and why it was rejected.
 ## Consequences
 What becomes easier. What becomes harder. What future decisions are gated on this.
 ```
+| [0104](./0104-an-intermarc-record-s-agents-are-its-headings.md) | An INTERMARC record's agents are its 1XX and 7XX headings | Accepted |

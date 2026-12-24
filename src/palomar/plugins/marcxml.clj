@@ -155,8 +155,9 @@
    for a datafield, `:ind1`/`:ind2`, the ordered `:subfields` `[[code value] …]`
    and, when it has a `$3` (materials specified), `:materials`, its first `$3`
    trimmed, and when it has a `$t` (a title), `:titled \"t\"`: a mapping can be
-   restricted by either (`:mapping/where`)."
-  [ns record-id field n]
+   restricted by either (`:mapping/where`). A family's `locate` policy adds
+   its own keys to a datafield's locator."
+  [ns locate record-id field n]
   (let [tag (attr field "tag")]
     (model/fragment
      {:id      (model/mint-fragment-id record-id [(keyword ns (str "f" tag)) n])
@@ -173,19 +174,20 @@
                             :ind2       (attr field "ind2")
                             :subfields  sfs}
                      m3 (assoc :materials m3)
-                     (some (fn [[c _]] (= "t" c)) sfs) (assoc :titled "t"))))})))
+                     (some (fn [[c _]] (= "t" c)) sfs) (assoc :titled "t")
+                     locate locate)))})))
 
 (defn- field-fragments
   "One `field-fragment` per control/data field of `elem`, numbered per tag in
    document order."
-  [ns record-id elem]
+  [ns locate record-id elem]
   (let [fields (filter #(and (#{"controlfield" "datafield"} (local-name %))
                              (re-matches #"[A-Za-z0-9]+" (str (attr % "tag"))))
                        (:content elem))]
     (first (reduce (fn [[acc seen] f]
                      (let [tag (attr f "tag")
                            n   (get seen tag 0)]
-                       [(conj acc (field-fragment ns record-id f n)) (assoc seen tag (inc n))]))
+                       [(conj acc (field-fragment ns locate record-id f n)) (assoc seen tag (inc n))]))
                    [[] {}] fields))))
 
 (defn- field-occurrence-assertions
@@ -214,15 +216,16 @@
 
 (defn- build-record
   "Construct one IR Record from a record `elem` per the family `policies`
-   (`:ns :record-id :kind :source`): the flat assertions (leader and subfields)
-   and one fragment per field occurrence."
-  [{:keys [ns record-id kind source]} elem]
+   (`:ns :record-id :kind :source`, and `:locate`, a datafield locator's own
+   keys): the flat assertions (leader and subfields) and one fragment per
+   field occurrence."
+  [{:keys [ns record-id kind source locate]} elem]
   (let [rid (record-id elem)]
     (model/record
      {:id         rid
       :kind       (kind elem)
       :source     (when source (source elem))
-      :fragments  (field-fragments ns rid elem)
+      :fragments  (field-fragments ns locate rid elem)
       :assertions (vec (concat (leader-assertion ns rid elem)
                                (field-occurrence-assertions ns rid elem)))
       :diagnostics (vec (non-sorting-losses ns rid elem))})))

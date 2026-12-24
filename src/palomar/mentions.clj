@@ -113,6 +113,7 @@
             [palomar.agent-events :as ae]
             [palomar.model :as model]
             [palomar.plugins.eac :as eac]
+            [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.lido-rules :as lido-rules]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.rules :as rules]))
@@ -295,12 +296,6 @@
                "210" (spec :group nil :name ["a"] :type :described)
                "220" (spec :family nil :name ["a"] :dates "f" :type :described)}})
 
-(defn- copy-function?
-  "Whether an INTERMARC function code is a copy's (\"Intervenant sur
-   l'exemplaire\", 4010-4990: a former owner, a binder, a donor…)."
-  [code]
-  (boolean (and code (re-matches #"4\d\d\d" code) (<= 4010 (parse-long code) 4990))))
-
 (defn- all-of
   "Every value of subfield `code` among `sfs` (`[[code value] ..]`), trimmed,
    blanks skipped, in source order."
@@ -397,7 +392,7 @@
         parts (into (sorted-map) (keep (fn [c] (when-let [v (first-of subfields c)] [c v]))) (:parts sp))
         ids   (field-ids subfields (:ids sp))
         arec  (authority-record record fmt subfields (:control sp))
-        typ   (if (and (= :intermarc fmt) (= :agent (:type sp)) (copy-function? rel)) :provenance (:type sp))]
+        typ   (if (and (= :intermarc fmt) (= :agent (:type sp)) (intermarc/copy-function? rel)) :provenance (:type sp))]
     (when nm
       (cond-> {:id     [rid tag occurrence]
                :record rid

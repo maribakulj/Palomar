@@ -101,7 +101,7 @@
     :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-corporate-110 :mapping/from [:marc21/f110_a :marc21/f110_b] :mapping/to :canon/agent
-    :mapping/combine ". " :mapping/combine-within :field
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-meeting-111 :mapping/from :marc21/f111_a :mapping/to :canon/agent
@@ -117,12 +117,12 @@
     :mapping/qualifier {:value :contributor :as :canon/role}
     :mapping/doc "A name/title entry of second indicator 2 (analytical) names a work the resource contains: its name contributed to the resource. Of any other indicator, it names a related work, whose author is none of the resource's (ADR 0086)."}
    {:mapping/id :map/marc21-added-corporate-710 :mapping/from [:marc21/f710_a :marc21/f710_b] :mapping/to :canon/agent
-    :mapping/combine ". " :mapping/combine-within :field
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/marc21-analytic-710 :mapping/from [:marc21/f710_a :marc21/f710_b] :mapping/to :canon/agent
-    :mapping/combine ". " :mapping/combine-within :field
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
     :mapping/where {:titled #{"t"} :ind2 #{"2"}}
     :mapping/qualifier {:value :contributor :as :canon/role}

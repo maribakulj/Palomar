@@ -599,6 +599,17 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- An INTERMARC record's only agent on the canonical floor was its 100 main
+  entry: co-authors, performers, collaborators and corporate authors (700–702,
+  110, 710–712) were written by no target (ADR 0104). They are now agents, a
+  contributor in a 7XX and a creator in a 1XX. A heading whose function is a
+  copy's (a former owner, a binder: 4010–4990) names no agent, nor does a
+  100 with such a function; one 100 in the BnF corpus was written as the
+  creator. Against the BnF's own Dublin Core of 6,015 records, confirmed
+  agents go from 2,754 to 3,785, and none is unexplained. A person heading
+  whose name part repeats in one field (two `$m`) states no name: which is
+  the person's is not said (ADR 0080); a body's repeated `$b` units are
+  still joined (ADR 0101).
 - **A MODS part number and part name are read** (ADR 0103). A
   `titleInfo`'s `partNumber` ("Vol. 1") and `partName` were neither read
   nor reported. They are now natives, reported as dropped wherever they
