@@ -24,7 +24,7 @@
    |---------------------------------|----------------------|
    | `titleInfo/title` (+ nonSort), untyped | `:canon/title` |
    | `titleInfo[@type=uniform]/title`| `:canon/uniform-title` |
-   | `name` (joined nameParts)       | `:canon/agent`, `:canon/role :creator` when its `roleTerm` is creator (or `cre`); else no role, its role terms and `usage` reported (ADR 0082); a MARC relator code, a `:canon/relator` of the agent (ADR 0109) |
+   | `name` (joined nameParts)       | `:canon/agent`, `:canon/role :creator` when its `roleTerm` is creator (or `cre`); else no role, its role terms and `usage` reported (ADR 0082); a MARC relator code, a `:canon/relator` of the agent (ADR 0109); its `@valueURI` a `:canon/agent-authority`, each `nameIdentifier` a `:canon/agent-id` (ADR 0110) |
    | `originInfo/publisher`          | `:canon/agent`, `:canon/role :publisher` |
    | `originInfo/dateIssued`         | `:canon/date`        |
    | `identifier`                    | `:canon/identifier`  |
@@ -252,22 +252,35 @@
   [n]
   (if (some creator-term? (role-terms n)) "creator-name" "name"))
 
+(defn- name-qualifiers
+  "The qualifiers of a `name` read on its own fragment, as `[native value
+   xpath]`, the XPath relative to the `name`: one `name-relator` per MARC
+   relator code, at its first role term (ADR 0109); its `@valueURI`, the
+   authority record of the name, as `name-authority`, and each
+   `nameIdentifier` as `name-identifier` (ADR 0110)."
+  [n]
+  (let [firsts (fn [xs] (second (reduce (fn [[seen acc] [_ v :as x]] (if (seen v) [seen acc] [(conj seen v) (conj acc x)])) [#{} []] xs)))]
+    (concat
+     (firsts (keep (fn [t] (when-let [c (relator-code t)] ["name-relator" c (:xpath t)])) (role-terms n)))
+     (when-let [u (some-> (get-in n [:attrs :valueURI]) str/trim not-empty)]
+       [["name-authority" u "@valueURI"]])
+     (firsts (for [[j e] (map-indexed vector (children-named n "nameIdentifier"))
+                   :let [v (some-> (text-of e) str/trim not-empty)] :when v]
+               ["name-identifier" v (str "*[local-name()='nameIdentifier'][" (inc j) "]")])))))
+
 (defn- name-fragments
-  "For each `name` with a MARC relator code (ADR 0109): `[fragment
+  "For each `name` with a qualifier (`name-qualifiers`): `[fragment
    assertions]`, the record referencing the fragment by the name's
-   predicate, the fragment carrying the name and one `name-relator` per
-   code, as the shape adapter lays down a qualified value. The mapping then
-   lifts the name to `:canon/agent` and each code to `:canon/relator` on
-   that fragment."
+   predicate, the fragment carrying the name and each qualifier, as the
+   shape adapter lays down a qualified value. The mapping then lifts the
+   name to `:canon/agent`, a code to `:canon/relator`, the authority to
+   `:canon/agent-authority` and an identifier to `:canon/agent-id`, on that
+   fragment."
   [rid mods]
   (for [[i n] (indexed-children mods "name")
         :let [nm    (name-string n)
-              ;; each code once, at its first role term
-              codes (->> (role-terms n)
-                         (keep (fn [t] (when-let [c (relator-code t)] [c (:xpath t)])))
-                         (reduce (fn [[seen acc] [c :as x]] (if (seen c) [seen acc] [(conj seen c) (conj acc x)])) [#{} []])
-                         second)]
-        :when (and (seq nm) (seq codes))
+              quals (name-qualifiers n)]
+        :when (and (seq nm) (seq quals))
         :let [fid  (model/mint-fragment-id rid [:mods/name i])
               pred (name-predicate n)
               xp   (step "name" i)
@@ -275,7 +288,7 @@
                                                    :provenance (model/provenance {:pass :ingest :evidence [{:selector {:type :xpath :value x} :fragment fid}]})}))]]
     [(model/fragment {:id fid :source [:mods "name" i] :locator {:tag "name" :occurrence i}})
      (into [(at rid pred (model/reference fid) xp) (at fid pred nm xp)]
-           (for [[c cx] codes] (at fid "name-relator" c (str xp "/" cx))))]))
+           (for [[p v x] quals] (at fid p v (str xp "/" x))))]))
 
 (defn- record-assertions [rid mods]
   (concat
@@ -309,9 +322,10 @@
      (assertion rid pred v (str (step "titleInfo" i) "/" (step el j))))
    ;; a name whose role term says creator is the creator; any other is
    ;; read with no role, its role reported (`name-losses`); a name with a
-   ;; MARC relator code is read on its own fragment (`name-fragments`)
+   ;; MARC relator code, an authority or an identifier is read on its own
+   ;; fragment (`name-fragments`)
    (for [[i n] (indexed-children mods "name")
-         :let [nm (name-string n)] :when (and (seq nm) (empty? (keep relator-code (role-terms n))))]
+         :let [nm (name-string n)] :when (and (seq nm) (empty? (name-qualifiers n)))]
      (assertion rid (name-predicate n) nm (step "name" i)))
    (for [[i oi] (indexed-children mods "originInfo")
          [j p]  (indexed-children oi "publisher")
@@ -482,6 +496,10 @@
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/mods-name-relator :mapping/from :mods/name-relator :mapping/to :canon/relator
     :mapping/doc "A name's MARC relator code, on the name's own fragment (ADR 0109)."}
+   {:mapping/id :map/mods-name-authority :mapping/from :mods/name-authority :mapping/to :canon/agent-authority
+    :mapping/doc "A name's `@valueURI`, the authority record of the name, on the name's own fragment (ADR 0110)."}
+   {:mapping/id :map/mods-name-identifier :mapping/from :mods/name-identifier :mapping/to :canon/agent-id
+    :mapping/doc "A name's `nameIdentifier`, an identifier of the agent, on the name's own fragment (ADR 0110)."}
    {:mapping/id :map/mods-publisher :mapping/from :mods/publisher :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/qualifier {:value :publisher :as :canon/role}}

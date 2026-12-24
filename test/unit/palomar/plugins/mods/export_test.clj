@@ -41,8 +41,8 @@
       (is (str/includes? out "xmlns=\"http://www.loc.gov/mods/v3\""))
       (is (str/includes? out "<recordInfo><recordIdentifier>11761548</recordIdentifier></recordInfo>")) ; from :source
       (is (str/includes? out "<titleInfo><title>Sound and fury</title></titleInfo>"))
-      (is (str/includes? out "<name><namePart>Alterman, Eric</namePart><role><roleTerm type=\"text\" authority=\"marcrelator\">creator</roleTerm></role></name>")
-          "the creator keeps its role term (ADR 0082)")
+      (is (str/includes? out "<name valueURI=\"http://id.loc.gov/authorities/names/n92101908\"><namePart>Alterman, Eric</namePart><role><roleTerm type=\"text\" authority=\"marcrelator\">creator</roleTerm></role></name>")
+          "the creator keeps its role term (ADR 0082) and its authority (ADR 0110)")
       (is (str/includes? out "<originInfo><publisher>Cornell University Press</publisher></originInfo>")) ; role kept
       (is (not (str/includes? out "<name><namePart>Cornell University Press")))
       (is (str/includes? out "<originInfo><dateIssued>c1999</dateIssued></originInfo>"))

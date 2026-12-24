@@ -495,6 +495,11 @@ def marc_facts(rec):
                 term = "j" if tag in ("111", "711") else "e"
                 facts += [("canon/relator", forms, LOC_RELATORS[t]) for c, e in subs if c == term
                           for t in [re.sub(r"[\s.,;:]+$", "", e.strip().lower())] if t in LOC_RELATORS]
+                # $0 the authority record of the name, $1 the agent itself;
+                # a name/title entry's identify the work
+                if not any(c == "t" for c, _ in subs):
+                    facts += [("canon/agent-authority", forms, x.strip()) for c, x in subs if c == "0" and x.strip()]
+                    facts += [("canon/agent-id", forms, x.strip()) for c, x in subs if c == "1" and x.strip()]
         elif tag in ("260", "264"):
             if tag == "264" and df.get("ind2") == "4":
                 continue  # a copyright notice: no date of the resource (ADR 0086)
@@ -563,6 +568,11 @@ def mods_facts(m):
         for rt in nm.findall(".//" + MODS + "roleTerm"):
             if rt.text and rt.get("type") == "code":
                 facts.append(("canon/relator", n, rt.text.strip()))
+        # the name's authority record (@valueURI), the agent's ids
+        forms = [n, parts[0], ", ".join(allp), " ".join(allp)]
+        if (nm.get("valueURI") or "").strip():
+            facts.append(("canon/agent-authority", forms, nm.get("valueURI").strip()))
+        facts += [("canon/agent-id", forms, e.text.strip()) for e in nm.findall(MODS + "nameIdentifier") if e.text and e.text.strip()]
     for oi in m.findall(MODS + "originInfo"):
         facts += [("canon/agent", "publisher", e.text) for e in oi.findall(MODS + "publisher") if e.text]
         for d in ("dateIssued", "dateCreated", "dateOther"):
@@ -915,8 +925,8 @@ class FactsExplainer(Explainer):
                         b[f].append(norm(x))
                         if f == "part":
                             b["part-title"].append(norm(x))
-                if f == "canon/relator":
-                    b[f] += ["%s|%s" % (norm(x), v) for x in (r if isinstance(r, list) else [r or ""])]
+                if f in ("canon/relator", "canon/agent-authority", "canon/agent-id"):
+                    b[f] += [norm("%s|%s" % (norm(x), v)) for x in (r if isinstance(r, list) else [r or ""])]
                 if f == "canon/subject-scheme":
                     # keyed as `compare` keys it: the heading's bare form and the code
                     b[f] += [norm("%s|%s" % (bare(r[0] if isinstance(r, list) else (r or "")), x)) for x in (v if isinstance(v, list) else [v])]
@@ -1049,7 +1059,7 @@ def compare(oracle, pal, out, source=None, known=None):
         # a relator is the pair of its agent's name and its code: two
         # authors' "aut" are two facts
         for f, r, v in facts:
-            if f == "canon/relator":
+            if f in ("canon/relator", "canon/agent-authority", "canon/agent-id"):
                 code = v if not isinstance(v, list) else v[0]
                 # an agent's name may come in several forms: any of them agrees
                 yield f, None, (["%s|%s" % (norm(x), code) for x in r] if isinstance(r, list) else "%s|%s" % (norm(r or ""), code))

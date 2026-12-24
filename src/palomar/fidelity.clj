@@ -577,7 +577,8 @@
    author and an illustrator are both `:canon/agent`, and only the role tells
    them apart. A relator (`:canon/relator`, ADR 0071) is the relator of one
    agent: its role is that agent's name, normalised, so that a relator
-   written on another agent is not the same fact. A subject's heading
+   written on another agent is not the same fact; so is an agent's
+   authority or id (ADR 0110). A subject's heading
    (`:canon/subject`, ADR 0075) has its kind as its role; its scheme, id and
    source are of that heading (their role is the heading, normalised), and
    each subdivision is its text, of that heading and of its kind."
@@ -602,7 +603,7 @@
                     (and (= "canon" (namespace predicate)) (string? value))
                     [predicate
                      (case predicate
-                       :canon/relator (named subject)
+                       (:canon/relator :canon/agent-authority :canon/agent-id) (named subject)
                        :canon/subject (kind subject)
                        (:canon/subject-scheme :canon/subject-id :canon/subject-source) (heading subject)
                        (role subject))

@@ -101,23 +101,59 @@
   (apply str (for [c (distinct relators) :when (marc-relator? c)]
                (str "<role><roleTerm type=\"code\" authority=\"marcrelator\">" (xml-escape c) "</roleTerm></role>"))))
 
+(defn- uri-string? [v] (boolean (re-matches #"(?i)https?://\S+" v)))
+
+(defn- value-uri
+  "The authority of an agent a `name` writes as its `@valueURI`: the first
+   that is a URI (ADR 0110)."
+  [authorities]
+  (first (filter uri-string? authorities)))
+
+(defn- name-identifiers
+  "The `nameIdentifier` of each id of an agent (ADR 0110)."
+  [ids]
+  (apply str (for [v (distinct ids)] (str "<nameIdentifier>" (xml-escape v) "</nameIdentifier>"))))
+
 (defn- agent-elements
   "`[open close value]` for each of `record`'s agents: a publisher is
    `originInfo/publisher`, a creator a `name` with the role term `creator`,
    every other agent a bare `name` (`open`/`close`); a `name` carries a role
-   term per MARC relator code of its agent (ADR 0109). One element per name,
-   kind, role and relators written: a name credited as creator and
-   contributor is a creator's `<name>` and a bare one. A provider of a
-   digital surrogate is not written (`export-coverage/provider-losses`)."
+   term per MARC relator code of its agent (ADR 0109), the first of its
+   authorities that is a URI as its `@valueURI` and a `nameIdentifier` per
+   id (ADR 0110). One element per name, kind, role and relators written: a
+   name credited as creator and contributor is a creator's `<name>` and a
+   bare one. A provider of a digital surrogate is not written
+   (`export-coverage/provider-losses`)."
   [record open close]
   (distinct
-   (for [{nm :name role :role rels :relators} (agents/occurrences record)
+   (for [{nm :name role :role rels :relators as :authorities is :ids} (agents/occurrences record)
          :when (not= :provider role)
-         :let [roles (relator-roles rels)]]
+         :let [tail (str (relator-roles rels) (name-identifiers is) "</name>")
+               open (if-let [u (value-uri as)] (str/replace open "<name>" (str "<name valueURI=\"" (xml-escape u) "\">")) open)]]
      (case role
        :publisher ["<originInfo><publisher>" "</publisher></originInfo>" nm]
-       :creator   [open (str/replace close "</name>" (str creator-role roles "</name>")) nm]
-       [open (str/replace close "</name>" (str roles "</name>")) nm]))))
+       :creator   [open (str/replace close "</name>" (str creator-role tail)) nm]
+       [open (str/replace close "</name>" tail) nm]))))
+
+(defn- id-losses
+  "One `:dropped` export loss per identifier of an agent MODS does not
+   write: a publisher's (`originInfo/publisher` has none), a provider's
+   (not written), an authority that is no URI, or past the first URI (a
+   `name` has one `@valueURI`; ADR 0110)."
+  [record]
+  (distinct
+   (for [{nm :name role :role as :authorities is :ids} (agents/occurrences record)
+         :let [none (case role :publisher "a MODS publisher has none" :provider "the provider is not written" nil)]
+         [p v why] (concat (for [v (distinct as)
+                                 :when (or none (not= v (value-uri as)))]
+                             [:canon/agent-authority v (cond none none
+                                                             (uri-string? v) "a name has one @valueURI"
+                                                             :else "it is no URI, which a @valueURI is")])
+                           (for [v (distinct is) :when none]
+                             [:canon/agent-id v none]))]
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
+               :cause :inexpressible :value v :aspect :qualifier
+               :message (str "identifier " (pr-str v) " of " (pr-str nm) " is not written: " why)}))))
 
 (defn- relator-losses
   "One `:dropped` export loss per relator of an agent MODS does not write: a
@@ -258,7 +294,7 @@
   "The canonical fields and coords the MODS export writes (`canon->mods`; the role
    picks name vs originInfo/publisher; a subject and its coords,
    `subject-element`, whose read-back reports what an element does not carry)."
-  (into #{:canon/role :canon/relator :canon/note-kind :canon/rights-scope
+  (into #{:canon/role :canon/relator :canon/agent-authority :canon/agent-id :canon/note-kind :canon/rights-scope
           :canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
           :canon/subject-id :canon/subject-source :canon/subject-subdivision}
         (map first) canon->mods))
@@ -284,6 +320,7 @@
    (cov/unexpressed record written-canon "mods" "MODS")
    (unplaced-note-kinds record)
    (relator-losses record)
+   (id-losses record)
    (subjects/unwritten-coords record "MODS" subject-read-back)
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")

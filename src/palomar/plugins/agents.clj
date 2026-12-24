@@ -14,22 +14,30 @@
   "Every in-force `:canon/agent` literal of `record`, in assertion order, as
    `{:name string :role keyword-or-nil}`, plus `:relators`, the relator codes
    the source attests for that occurrence (`:canon/relator`, ADR 0071), when
-   it attests any. `:role` is nil when the source did not state one."
+   it attests any, and `:authorities` and `:ids`, the authority records and
+   the identifiers its source gives it (`:canon/agent-authority`,
+   `:canon/agent-id`, ADR 0110), when it gives any. `:role` is nil when the
+   source did not state one."
   [record]
   (let [live (remove model/out-of-force? (:assertions record))
-        rels (reduce (fn [m {:keys [subject predicate value]}]
-                       (if (and (= :canon/relator predicate) (string? value))
-                         (update m subject (fnil conj []) value)
-                         m))
-                     {} live)
+        coords (fn [p] (reduce (fn [m {:keys [subject predicate value]}]
+                                 (if (and (= p predicate) (string? value))
+                                   (update m subject (fnil conj []) value)
+                                   m))
+                               {} live))
+        rels (coords :canon/relator)
+        auth (coords :canon/agent-authority)
+        ids  (coords :canon/agent-id)
         role (reduce (fn [m {:keys [subject predicate value]}]
                        (if (and (= :canon/role predicate) (not (contains? m subject))) (assoc m subject value) m))
                      {} live)]
     (for [{:keys [subject predicate value]} live
           :when (and (= :canon/agent predicate) (string? value))
-          :let  [rs (get rels subject)]]
+          :let  [rs (get rels subject) as (get auth subject) is (get ids subject)]]
       (cond-> {:name value :role (get role subject)}
-        (seq rs) (assoc :relators (vec (distinct rs)))))))
+        (seq rs) (assoc :relators (vec (distinct rs)))
+        (seq as) (assoc :authorities (vec (distinct as)))
+        (seq is) (assoc :ids (vec (distinct is)))))))
 
 (defn creators
   "The names of `record`'s creators: agents with role `:creator`, or, when there

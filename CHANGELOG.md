@@ -599,6 +599,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A heading's authority link was read only to reconcile agents: no target
+  wrote it, even MARC21 to MARC21 lost a `$0`, and the MODS reader dropped
+  a name's `@valueURI` and `nameIdentifier` without reporting them
+  (ADR 0110). A MARC21 `$0` and `$1`, a UNIMARC or INTERMARC `$3` and
+  `$o`/`$1`, a MODS `@valueURI` and `nameIdentifier` are now kept on the
+  agent as written; MARC21 writes them back in `$0` and `$1`, MODS a URI
+  authority as `@valueURI` and each id as a `nameIdentifier`.
 - The MODS reader read a name's role only when it said creator, and the
   MODS writer wrote no relator: 107 relators of 300 LoC MARC 21 records,
   378 of 300 BnF UNIMARC ones, were reported lost by the MODS export

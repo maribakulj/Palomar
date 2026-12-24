@@ -22,6 +22,7 @@
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.mentions :as mentions]
+            [palomar.plugins.agent-ids :as agent-ids]
             [palomar.model :as model]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]
@@ -30,7 +31,8 @@
 (def native-targets
   "Native predicate → the set of canonical predicates spoke mappings lift it to:
    the mapping's `:mapping/to`, and for a `{:from :as}` qualifier its `:as`;
-   and the subject subfields the subject step lifts (`subjects/native-targets`)."
+   the subject subfields the subject step lifts (`subjects/native-targets`),
+   and a heading's identifiers (`agent-ids/native-targets`)."
   (merge-with into
               (reduce (fn [idx {:mapping/keys [from to qualifier]}]
                         (cond-> (reduce #(update %1 %2 (fnil conj #{}) to)
@@ -38,7 +40,8 @@
                           (:from qualifier) (update (:from qualifier) (fnil conj #{}) (:as qualifier))))
                       {}
                       (mapcat :mapping (vals spokes/plugins)))
-              subjects/native-targets))
+              subjects/native-targets
+              agent-ids/native-targets))
 
 (def conditional-natives
   "Native predicates a spoke mapping lifts only under a condition
@@ -48,9 +51,13 @@
    (`unlifted`). So are a subject field's scheme, id and source subfields,
    of which the subject step lifts the first (`subjects/first-only-natives`:
    a UNIMARC subdivision's own `$3` is not). A native a conditional rule
-   joins with others (a corporate body's `$a` and `$b`, ADR 0101) is one too."
-  (into subjects/first-only-natives (comp (filter :mapping/where) (map :mapping/from) (mapcat #(if (vector? %) % [%])))
-        (mapcat :mapping (vals spokes/plugins))))
+   joins with others (a corporate body's `$a` and `$b`, ADR 0101) is one too,
+   and so is a heading's identifier: a field that names no agent of the
+   resource (a name/title entry) has none on the floor (ADR 0110)."
+  (-> subjects/first-only-natives
+      (into (keys agent-ids/native-targets))
+      (into (comp (filter :mapping/where) (map :mapping/from) (mapcat #(if (vector? %) % [%])))
+            (mapcat :mapping (vals spokes/plugins)))))
 
 (def combined-natives
   "Native predicates a spoke mapping joins with others into one canonical value
@@ -67,6 +74,7 @@
    :canon/role          #{:canon/agent}
    :canon/relator       #{:canon/agent}
    :canon/agent-id      #{:canon/agent}
+   :canon/agent-authority #{:canon/agent}
    :canon/note-kind     #{:canon/note}
    :canon/note-label    #{:canon/note}
    :canon/note-label-lang #{:canon/note}
