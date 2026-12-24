@@ -147,3 +147,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0108](./0108-a-subject-s-id-in-the-rdf-view.md) | The RDF view writes a subject's id that is no IRI on its node | Accepted |
 | [0109](./0109-a-mods-name-s-marc-relator-code.md) | A MODS name's MARC relator code is read and written | Accepted |
 | [0110](./0110-an-agent-s-authority-and-id.md) | An agent's authority record and identifier are kept and written | Accepted |
+| [0111](./0111-an-agent-s-ids-in-the-rdf-view.md) | An agent's authority and ids in the RDF view | Accepted |

@@ -114,6 +114,6 @@
 
 (deftest every-round-trip-is-faithful
   (doseq [[from src] [[:marc21 marc-source] [:unimarc unimarc-source] [:intermarc intermarc-source] [:mods mods-source]]
-          to [:marc21 :mods :dc :ntriples :linked-art]]
+          to [:marc21 :mods :dc :ntriples :turtle :jsonld :crm :linked-art]]
     (testing (str (name from) " → " (name to))
       (is (= :faithful (fid/verdict (fid/audit {:from from :to to :source src :export {:with-proposals? false}})))))))

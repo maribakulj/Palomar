@@ -49,6 +49,7 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.retention :as retention]
+            [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.crm :as crm]
@@ -427,6 +428,21 @@
              [e export/symbolic-content [:lit (norm id) nil nil]]]]
       t)))
 
+(defn- agent-id-forms
+  "The triples that write the authority records and ids of the record's
+   agents among `as` on the node of each actor the view states for them:
+   actor —P1→ E42 —P190→ \"id\" (ADR 0111)."
+  [record iri as]
+  (let [actors (agent-ids/actor-nodes record)]
+    (for [a as
+          :when (and (#{:canon/agent-authority :canon/agent-id} (:predicate a)) (string? (:value a)))
+          n (actors (:subject a))
+          :let [ni (iri n) e (export/identifier-iri ni (:value a))]
+          t [[ni export/identified-by [:iri e]]
+             [e export/rdf-type [:iri export/identifier-class]]
+             [e export/symbolic-content [:lit (norm (:value a)) nil nil]]]]
+      t)))
+
 (defn- note-forms
   "The triples that write the record's notes among `as` on its one
    Manifestation: F3 —P3_has_note→ \"text\" (ADR 0095)."
@@ -447,6 +463,7 @@
         (into (comp (mapcat #(forms iri langs %)) cat) as)
         (into (identifier-forms record iri as))
         (into (subject-id-forms record iri as))
+        (into (agent-id-forms record iri as))
         (into (note-forms record iri as)))))
 
 (defn- in-scope
@@ -1081,16 +1098,24 @@
     (export/term-iri :lrmoo/F30_Manifestation_Creation)
     (str crm/crm-base "E65_Creation") (str crm/crm-base "E12_Production")})
 
+(defn- identifier-nodes
+  "The nodes RDF triples `facts` type E42 Identifier: what identifies a node
+   (an agent's or a subject's id, ADR 0108 and 0111), not its name."
+  [facts]
+  (into #{} (keep (fn [[s p [k o]]] (when (and (= export/rdf-type p) (= :iri k) (= export/identifier-class o)) s))) facts))
+
 (defn- creation-actor-names
   "The names (`bare`) of the actors of the creations and publications an RDF
    output states, from its triples `facts` (`[s p term]`): `c —P14→ a`, `c`
-   typed one (`creation-classes`), `a —P1→ n —P190→ \"name\"`. An agent so
-   named is written as an event's actor; which event is not checked."
+   typed one (`creation-classes`), `a —P1→ n —P190→ \"name\"`, `n` no
+   E42 Identifier (an agent's id, ADR 0111). An agent so named is written as
+   an event's actor; which event is not checked."
   [facts]
   (let [p14   (str crm/crm-base "P14_carried_out_by")
+        ids   (identifier-nodes facts)
         made  (into #{} (keep (fn [[s p [k o]]] (when (and (= export/rdf-type p) (= :iri k) (creation-classes o)) s))) facts)
         acts  (into #{} (keep (fn [[s p [k o]]] (when (and (= p14 p) (= :iri k) (made s)) o))) facts)
-        apps  (into {} (keep (fn [[s p [k o]]] (when (and (acts s) (= export/identified-by p) (= :iri k)) [o s]))) facts)]
+        apps  (into {} (keep (fn [[s p [k o]]] (when (and (acts s) (= export/identified-by p) (= :iri k) (not (ids o))) [o s]))) facts)]
     (into #{} (keep (fn [[s p [k o]]] (when (and (apps s) (= export/symbolic-content p) (= :lit k)) (bare o)))) facts)))
 
 (defn- heads?
@@ -1106,9 +1131,11 @@
    triples `facts`, by what was created: `{:work #{…} :expression #{…}}`. An
    F27 is a Work's creation, an F28 an Expression's; in a pure-CRM view, an
    E65 Creation that is no E12 Production is an F27 (the F28 is an E12, as a
-   publication is: the two are not told apart, and neither is checked)."
+   publication is: the two are not told apart, and neither is checked). An
+   actor's name is on an appellation, not on an E42 Identifier."
   [facts]
   (let [p14   (str crm/crm-base "P14_carried_out_by")
+        ids   (identifier-nodes facts)
         types (reduce (fn [m [s p [k o]]] (if (and (= export/rdf-type p) (= :iri k)) (update m s (fnil conj #{}) o) m)) {} facts)
         f27   (export/term-iri :lrmoo/F27_Work_Creation)
         f28   (export/term-iri :lrmoo/F28_Expression_Creation)
@@ -1118,7 +1145,7 @@
                              (ts f28) :expression
                              (and (ts e65) (not (ts e12))) :work))
         acts  (keep (fn [[s p [k o]]] (when-let [c (and (= p14 p) (= :iri k) (kind (get types s #{})))] [c o])) facts)
-        apps  (reduce (fn [m [s p [k o]]] (if (and (= export/identified-by p) (= :iri k)) (update m s (fnil conj []) o) m)) {} facts)
+        apps  (reduce (fn [m [s p [k o]]] (if (and (= export/identified-by p) (= :iri k) (not (ids o))) (update m s (fnil conj []) o) m)) {} facts)
         names (reduce (fn [m [s p [k o]]] (if (and (= export/symbolic-content p) (= :lit k)) (update m s (fnil conj []) (bare o)) m)) {} facts)]
     (reduce (fn [m [c a]] (update m c (fnil into #{}) (mapcat names (get apps a)))) {} acts)))
 
@@ -1236,6 +1263,9 @@
            ;; a subject's heading is written on the node the view links to
            ;; the Expression, and its IRI id is that node (ADR 0075)
           subj-node (subjects/linked-nodes record)
+           ;; an agent's ids are written on the node of each actor the view
+           ;; states for it (ADR 0111)
+          actors  (agent-ids/actor-nodes record)
           tags    (when on (languages-by-subject to output))
           dates   (when on (on-kind #{:crm/E52_Time-Span}))
            ;; an identifier is written on the Manifestation (ADR 0093)
@@ -1252,6 +1282,11 @@
                           (and (= :canon/date predicate) (string? value) (contains? dates (norm value)))
                           (and (= :canon/identifier predicate) (string? value) (contains? idents (norm value)))
                           (and note? (note? a) (contains? facts [manif-iri export/has-note [:lit (norm value) nil nil]]))
+                          (and (#{:canon/agent-authority :canon/agent-id} predicate) (string? value)
+                               (some (fn [n] (let [ni (view-iri n) e (export/identifier-iri ni value)]
+                                               (and (contains? facts [ni export/identified-by [:iri e]])
+                                                    (contains? facts [e export/symbolic-content [:lit (norm value) nil nil]]))))
+                                     (actors subject)))
                           (when-let [n (subj-node subject)]
                             (case predicate
                               :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))

@@ -599,6 +599,11 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The RDF views wrote no agent's authority record or identifier
+  (ADR 0111). They are now written on the node of the actor the view
+  writes for the agent, as an `E42_Identifier`; the audit reads an
+  actor's name from its appellations only, so an id is not taken for a
+  second name.
 - A heading's authority link was read only to reconcile agents: no target
   wrote it, even MARC21 to MARC21 lost a `$0`, and the MODS reader dropped
   a name's `@valueURI` and `nameIdentifier` without reporting them
