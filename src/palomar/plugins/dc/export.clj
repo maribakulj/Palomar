@@ -36,6 +36,7 @@
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.plugins.dc :as dc]
+            [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]
@@ -64,8 +65,14 @@
   "`{:value :canon/lang :canon/role …}` for each `p` literal of `record`; the
    providers among the agents are left out (`role->dc`)."
   [record p]
-  (cond->> (qualified/occurrences record p [:canon/lang :canon/role :canon/rights-scope :canon/subject-relation])
-    (= :canon/agent p) (remove #(= :provider (:canon/role %)))))
+  (let [occs (qualified/occurrences record p [:canon/lang :canon/role :canon/rights-scope :canon/subject-relation])]
+    (if (= :canon/agent p)
+      ;; each agent in the role DC writes it in (`agents/written-role`):
+      ;; `agents/occurrences` reads the same literals, in the same order
+      (->> (map (fn [q o] (cond-> q (:canon/role q) (assoc :canon/role (agents/written-role o))))
+                occs (agents/occurrences record))
+           (remove #(= :provider (:canon/role %))))
+      occs)))
 
 (defn- element
   "The DC element of occurrence `occ` of `p`, written by default as `local`:
@@ -153,7 +160,8 @@
                 (subjects/unwritten-coords record "Dublin Core" subject-read-back)
                 (cov/provider-losses record "Dublin Core")
                 (cov/occurrence-losses record "Dublin Core")
-                (cov/scope-losses record "dc:rights"))))
+                (cov/scope-losses record "dc:rights")
+                (cov/role-losses record "Dublin Core"))))
 
 (defn exporter
   "ADR 0007 exporter: render the canonical view of `records` as Dublin Core XML

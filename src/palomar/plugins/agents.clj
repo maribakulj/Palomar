@@ -90,6 +90,49 @@
   [role relators]
   (and (= :creator role) (seq relators) (not-any? marc21-code? relators)))
 
+(def non-creation-relators
+  "The MARC21 relator codes that say an agent made none of the content of
+   the resource described (ADR 0119): an editor, a translator, a publishing
+   director, a publisher, a printer, a distributor, a bookseller, an owner,
+   a former owner, a donor. An illustrator, an engraver, a performer, an
+   arranger make some of it, and are not among them."
+  #{"edt" "trl" "pbd" "pbl" "prt" "dst" "bsl" "own" "fmo" "dnr"})
+
+(def uncertain-creation-codes
+  "The BnF function codes, kept in their scheme (ADR 0072), that say an
+   agent's part is presumed or alleged, not established (ADR 0119), with
+   the label the BnF's own Dublin Core of the same records gives each:
+   INTERMARC 0051 (Arrangeur présumé), 0071 (Auteur présumé du texte), 0073
+   (Auteur prétendu du texte), 0151 (Cartographe présumé), 0221
+   (Compositeur présumé), 0223 (Compositeur prétendu), 0271 (Copiste
+   présumé), 0311 (Dessinateur présumé), 0411 (Graveur présumé), 0471
+   (Librettiste présumé), 0BE1 (Graveur présumé, of the manifestation);
+   UNIMARC 330, to which the BnF converts 0071 and 0073. A code not here
+   is not read as uncertain."
+  #{"intermarc:0051" "intermarc:0071" "intermarc:0073" "intermarc:0151" "intermarc:0221" "intermarc:0223"
+    "intermarc:0271" "intermarc:0311" "intermarc:0411" "intermarc:0471" "intermarc:0BE1" "unimarc:330"})
+
+(defn creation-unasserted?
+  "Whether an occurrence of responsibility `role` attesting `relators` is a
+   creator by its field (a main entry) whose every coded function says it
+   made none of the content (`non-creation-relators`) or that its part is
+   only presumed or alleged (`uncertain-creation-codes`), ADR 0119: a 100
+   of an editor, of a presumed author."
+  [role relators]
+  (boolean (and (= :creator role) (seq relators)
+                (every? #(or (non-creation-relators %) (uncertain-creation-codes %)) relators))))
+
+(defn written-role
+  "The role a target that says creator or contributor (Dublin Core, MODS)
+   writes occurrence `o` (`occurrences`) in (ADR 0119): its `:role`, but a
+   contributor for a creator whose coded functions do not assert it created
+   (`creation-unasserted?`). A contributor stays one, whatever its function: a
+   contributor is no false statement of a co-author, and a creator would
+   be of some (a librettist, a UNIMARC 702 author, for the BnF). The floor
+   keeps the field's role (ADR 0071)."
+  [{:keys [role relators]}]
+  (if (creation-unasserted? role relators) :contributor role))
+
 (defn translator?
   "Whether an occurrence attesting `relators` is a translator (`trl`)."
   [relators]

@@ -15,7 +15,19 @@ For each record both sides hold, each value of a field the oracle covers
 is:
 
 - agree        : both state it in that field (its role compared apart);
-- role         : both state it in that field under different roles;
+- role         : both state it in that field, and Palomar states a role
+                 the oracle does not (the roles of a value are compared as
+                 sets: a name may be a creator's and a publisher's; a name
+                 the oracle gives with no stated role, `UNSTATED`, agrees
+                 with any);
+- role-weaker  : Palomar writes a contributor, the oracle the same name a
+                 creator or a publisher (the BnF writes an added entry by
+                 the function it codes; the LoC's MODS writes a main entry
+                 primary whose coded function denies it created, ADR 0119):
+                 contributor says less and nothing contrary, counted apart
+                 and not a disagreement;
+- role-missed  : both state it in that field, and the oracle a role
+                 Palomar does not (a loss, as oracle-only is);
 - elsewhere    : both state it, in different fields;
 - palomar-only : Palomar states it and the oracle nowhere;
 - oracle-only  : the oracle states it and Palomar nowhere.
@@ -567,7 +579,13 @@ def mods_facts(m):
             continue
         n = ", ".join(parts) if nm.get("type") == "personal" and len(parts) > 1 else ". ".join(parts)
         facts.append(("canon/agent", None, [", ".join(allp), " ".join(allp)]))
-        role = "creator" if nm.get("usage") == "primary" else "contributor"
+        # `usage="primary"` says the main entry, a creator. Its absence says
+        # no role: the LoC's MODS gives it to a personal name only (none of
+        # 1 531 corporate and 33 conference names of its MODS of the LoC
+        # corpus has it), and the LoC's own Dublin Core of the same records
+        # writes every name, main or added, a dc:creator. Any role agrees
+        # with a name of no stated role (`UNSTATED`)
+        role = "creator" if nm.get("usage") == "primary" else UNSTATED
         facts.append(("canon/agent", role, [n, parts[0]]))
         for rt in nm.findall(".//" + MODS + "roleTerm"):
             if rt.text and rt.get("type") == "code":
@@ -577,8 +595,28 @@ def mods_facts(m):
         if (nm.get("valueURI") or "").strip():
             facts.append(("canon/agent-authority", forms, nm.get("valueURI").strip()))
         facts += [("canon/agent-id", forms, e.text.strip()) for e in nm.findall(MODS + "nameIdentifier") if e.text and e.text.strip()]
+    # the author of a work the resource contains (a MARC 700 or 710 of
+    # second indicator 2 with a $t), which the LoC writes as the name of a
+    # constituent `relatedItem`: a contributor of the resource (ADR 0086)
+    for ri in m.findall(MODS + "relatedItem"):
+        if ri.get("type") != "constituent":
+            continue
+        for nm in ri.findall(MODS + "name"):
+            parts = [e.text for e in nm.findall(MODS + "namePart") if e.text and not e.get("type") in ("date", "termsOfAddress")]
+            if parts:
+                n = ", ".join(parts) if nm.get("type") == "personal" and len(parts) > 1 else ". ".join(parts)
+                facts.append(("canon/agent", "contributor", [n, parts[0]]))
     for oi in m.findall(MODS + "originInfo"):
         facts += [("canon/agent", "publisher", e.text) for e in oi.findall(MODS + "publisher") if e.text]
+        # MODS 3.8 writes a 260 or 264 $b as an `agent` of the originInfo
+        # (LoC 11801860: `<agent><namePart>Northwest Wisconsin History
+        # Center</namePart></agent>`), a publisher unless its role, or the
+        # event (`eventType` production, distribution, manufacture), says otherwise
+        for ag in (oi.findall(MODS + "agent") if oi.get("eventType") in (None, "publication") else []):
+            terms = [t.text.strip().lower() for t in ag.findall(".//" + MODS + "roleTerm") if t.text]
+            names = [e.text for e in ag.findall(MODS + "namePart") if e.text]
+            if names and (not terms or "publisher" in terms):
+                facts.append(("canon/agent", "publisher", " ".join(names)))
         for d in ("dateIssued", "dateCreated", "dateOther"):
             facts += [("canon/date", None, e.text) for e in oi.findall(MODS + d) if e.text]
     for g in m.findall(MODS + "genre"):
@@ -1082,11 +1120,22 @@ def compare(oracle, pal, out, source=None, known=None):
         pal[k] = list(keyed(pal[k]))
         oracle[k] = list(keyed(oracle[k]))
         p = {(f, norm(v)): r for f, r, v in pal[k] if v and norm(v)}
+        # the roles each side states of a value: a name may be a creator's
+        # and a publisher's at once, which one role per value would hide
+        p_roles = collections.defaultdict(set)
+        for f, r, v in pal[k]:
+            if v and norm(v) and isinstance(r, str):
+                p_roles[(f, norm(v))].add(r)
         # An oracle value may be a list of the forms the institution's
         # conversion is known to give the same fact (HAL writes a name with
         # or without its middle initial): any of them agrees.
         ofacts = [(f, r, v if isinstance(v, list) else [v]) for f, r, v in oracle[k] if v]
         o = {(f, norm(a)): r for f, r, alts in ofacts for a in alts if a}
+        o_roles = collections.defaultdict(set)
+        for f, r, alts in ofacts:
+            for a in alts:
+                if a and isinstance(r, str):
+                    o_roles[(f, norm(a))].add(r)
         p_by_v = collections.defaultdict(set)
         for f, v in p:
             p_by_v[v].add(f)
@@ -1101,9 +1150,23 @@ def compare(oracle, pal, out, source=None, known=None):
             cov[f][1] += 1
             if (f, v) in o:
                 cov[f][0] += 1
-                orole = o[(f, v)]
-                if orole is not None and r is not None and orole != r and f != "canon/relator":
-                    note(f, "role", k, v, r, orole)
+                prs, ors = p_roles[(f, v)], o_roles[(f, v)]
+                # a role Palomar states that the oracle does not, unless the
+                # oracle also gives the value with no role it says (`UNSTATED`)
+                extra = prs - ors if UNSTATED not in ors else set()
+                missed = ors - {UNSTATED} - prs
+                if prs and ors and extra and f != "canon/relator":
+                    # a name Palomar writes a contributor that the institution
+                    # writes a creator or a publisher (the BnF, by the
+                    # function it codes; the LoC, a main entry whose function
+                    # does not assert it created, ADR 0119): contributor says
+                    # less, nothing contrary
+                    weaker = extra == {"contributor"} and missed <= {"creator", "publisher"}
+                    note(f, "role-weaker" if weaker else "role", k, v, sorted(prs), sorted(ors))
+                elif prs and missed and f != "canon/relator":
+                    # a role the oracle states and Palomar does not (a BnF
+                    # publisher, which Palomar keeps native): a loss
+                    note(f, "role-missed", k, v, sorted(prs), sorted(ors))
                 else:
                     note(f, "agree", k, v)
             elif (f, bare(v)) in o_bare and bare(v):
@@ -1153,6 +1216,10 @@ FACT_KEYS = {"iiif": "canon/identifier"}
 # (role) or another field (elsewhere), or that the source has in another
 # field (in-source-other-field). A record with any of them is not counted
 # in the bound until it is explained.
+UNSTATED = "unstated"
+"""The role of an agent whose institution's conversion does not say it: any
+role Palomar states agrees with it."""
+
 DISAGREEMENTS = {"palomar-only", "role", "elsewhere", "in-source-other-field"}
 
 

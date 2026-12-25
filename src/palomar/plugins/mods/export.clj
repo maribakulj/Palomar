@@ -130,7 +130,8 @@
     nil))
 
 (defn- agent-elements
-  "`[open close value]` for each of `record`'s agents: a publisher is
+  "`[open close value]` for each of `record`'s agents, by the role MODS
+   writes it in (`agents/written-role`): a publisher is
    `originInfo/publisher`, a creator a `name` with the role term `creator`,
    every other agent a bare `name` (`open`/`close`); a `name` carries a role
    term per MARC relator code of its agent (ADR 0109), the first of its
@@ -148,7 +149,7 @@
                  type (name-type record m)
                  tail (str (relator-roles rels) (name-identifiers is) "</name>")
                  open (str/replace open "<name>" (str "<name" (attr "type" type) (attr "valueURI" (value-uri as)) ">"))]]
-       (case role
+       (case (agents/written-role o)
          :publisher ["<originInfo><publisher>" "</publisher></originInfo>" nm]
          :creator   [open (str/replace close "</name>" (str creator-role tail)) nm]
          [open (str/replace close "</name>" tail) nm])))))
@@ -340,6 +341,7 @@
    (subjects/unwritten-coords record "MODS" subject-read-back)
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")
+   (cov/role-losses record "MODS")
    (for [f (pivot-dropped-fields record)]
      (dx/loss {:category     :dropped
                :subject      (:id record)

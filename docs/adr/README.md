@@ -155,3 +155,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0116](./0116-marc21-writes-an-agent-in-the-field-of-its-kind.md) | MARC21 writes an agent in the field of its kind | Accepted |
 | [0117](./0117-the-audit-compares-the-kind-of-each-agent.md) | The audit compares the kind of each agent | Accepted |
 | [0118](./0118-a-name-of-no-stated-kind-is-no-person.md) | A name of no stated kind is no person | Accepted |
+| [0119](./0119-a-coded-function-that-does-not-assert-creation-wins.md) | A coded function that does not assert creation wins over the field | Accepted |

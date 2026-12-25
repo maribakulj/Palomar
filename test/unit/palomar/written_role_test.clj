@@ -1,0 +1,89 @@
+(ns palomar.written-role-test
+  "A coded function that does not assert creation wins over the field (ADR
+   0119): a 100 whose every function says it made none of the content (an
+   editor, a translator) or that its part is presumed or alleged (a BnF
+   presumed author) is written a contributor by Dublin Core and MODS, and
+   the change is reported; the floor and MARC21 keep the field's role."
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [palomar.convert :as convert]
+            [palomar.fidelity :as fid]
+            [palomar.plugins.agents :as agents]))
+
+(defn- marc [& fields]
+  (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+       "<leader>00000nam a2200000 a 4500</leader><controlfield tag=\"001\">w1</controlfield>"
+       (apply str fields) "</record></collection>"))
+
+(defn- df [tag i1 & kvs]
+  (str "<datafield tag=\"" tag "\" ind1=\"" i1 "\" ind2=\" \">"
+       (apply str (for [[c v] (partition 2 kvs)] (str "<subfield code=\"" c "\">" v "</subfield>")))
+       "</datafield>"))
+
+(defn- rec [src] (first (:records (convert/to-wemi :marc21 {} src))))
+
+(def ^:private editor (marc (df "100" "1" "a" "Bacilly, Bertrand de" "4" "edt") (df "245" "1" "a" "Airs")))
+
+(deftest the-rule
+  (is (agents/creation-unasserted? :creator ["edt"]))
+  (is (agents/creation-unasserted? :creator ["edt" "trl"]))
+  (is (not (agents/creation-unasserted? :creator ["edt" "aut"])) "an author too")
+  (is (not (agents/creation-unasserted? :creator ["egr"])) "an engraver makes the content")
+  (is (not (agents/creation-unasserted? :creator [])) "no function coded: the field says")
+  (is (not (agents/creation-unasserted? :contributor ["edt"])))
+  (is (agents/creation-unasserted? :creator ["intermarc:0071"]) "a presumed author of the text")
+  (is (agents/creation-unasserted? :creator ["unimarc:330" "edt"]))
+  (is (not (agents/creation-unasserted? :creator ["intermarc:0070"])) "a code not read as uncertain"))
+
+(deftest a-main-entry-of-an-editor-is-written-a-contributor
+  (let [r (rec editor)]
+    (testing "the floor keeps the field's role (ADR 0071)"
+      (is (= [:creator] (map :role (agents/occurrences r)))))
+    (testing "Dublin Core: dc:contributor, the change reported"
+      (let [{:keys [output loss]} (convert/export-records :dc [r] {})]
+        (is (str/includes? output "<dc:contributor>Bacilly, Bertrand de</dc:contributor>") output)
+        (is (not (str/includes? output "<dc:creator>")) output)
+        (is (some #(str/includes? (str (:message %)) "writes it as a contributor") loss))))
+    (testing "MODS: no creator role term next to the editor's code"
+      (let [out (:output (convert/export-records :mods [r] {}))]
+        (is (not (str/includes? out ">creator</roleTerm>")) out)
+        (is (str/includes? out "<roleTerm type=\"code\" authority=\"marcrelator\">edt</roleTerm>") out)))
+    (testing "MARC21 keeps the 100"
+      (is (re-find #"tag=\"100\"[^\n]*Bacilly" (:output (convert/export-records :marc21 [r] {})))))
+    (doseq [to [:dc :mods :marc21 :linked-art :ntriples]]
+      (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to)))))
+
+(deftest an-author-stays-a-creator
+  (doseq [rels [["aut"] ["edt" "aut"] ["egr"] []]]
+    (let [r (rec (marc (apply df "100" "1" "a" "Hugo, Victor" (mapcat (fn [c] ["4" c]) rels)) (df "245" "1" "a" "Odes")))]
+      (is (str/includes? (:output (convert/export-records :dc [r] {})) "<dc:creator>Hugo, Victor</dc:creator>") (pr-str rels)))))
+
+(deftest a-dc-output-that-writes-the-editor-a-creator-is-faithful-to-the-field-but-says-more
+  (testing "the audit accepts the reported contributor; a DC output writing dc:creator again is the field's role, not flagged"
+    (let [r (rec editor)]
+      (with-redefs [palomar.convert/exporters
+                    (update-in (var-get #'palomar.convert/exporters) [:dc :render]
+                               (fn [f] (comp #(str/replace % "dc:contributor" "dc:creator") f)))]
+        (is (= :faithful (fid/verdict (fid/audit-record :dc r [] {:with-proposals? false}))))))))
+
+(defn- intermarc-of [function]
+  (str "<srw:searchRetrieveResponse xmlns:srw=\"http://www.loc.gov/zing/srw/\"><srw:records><srw:record><srw:recordData>"
+       "<mxc:record xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\" format=\"InterMARC\" id=\"ark:/12148/cb30000001x\" type=\"Bibliographic\">"
+       "<mxc:leader>00374n6 m 22000271h 45a </mxc:leader>"
+       "<mxc:controlfield tag=\"001\">FRBNF300000010000003</mxc:controlfield>"
+       "<mxc:datafield tag=\"100\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"a\">Maréchal</mxc:subfield>"
+       "<mxc:subfield code=\"m\">Sylvain</mxc:subfield><mxc:subfield code=\"4\">" function "</mxc:subfield></mxc:datafield>"
+       "<mxc:datafield tag=\"245\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"a\">Almanach</mxc:subfield></mxc:datafield>"
+       "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
+
+(deftest a-main-entry-of-a-presumed-author-is-written-a-contributor
+  (testing "INTERMARC 0071, Auteur présumé du texte: the BnF's own Dublin Core writes a contributor"
+    (let [r   (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0071"))))
+          out (:output (convert/export-records :dc [r] {}))]
+      (is (str/includes? out "<dc:contributor>Maréchal, Sylvain</dc:contributor>") out)
+      (is (not (str/includes? out "<dc:creator>")) out)
+      (doseq [to [:dc :mods :linked-art]]
+        (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to)))))
+  (testing "INTERMARC 0070, Auteur du texte, stays a creator"
+    (let [r (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0070"))))]
+      (is (str/includes? (:output (convert/export-records :dc [r] {})) "<dc:creator>Maréchal, Sylvain</dc:creator>")))))

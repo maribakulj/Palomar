@@ -23,6 +23,7 @@
             [palomar.diagnostics :as dx]
             [palomar.mentions :as mentions]
             [palomar.plugins.agent-ids :as agent-ids]
+            [palomar.plugins.agents :as agents]
             [palomar.model :as model]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]
@@ -291,6 +292,20 @@
                 :cause :unimplemented
                 :message (str n " occurrences of " (pr-str nm) (when role (str " (" (name role) ")"))
                               " are " f " value of the canonical floor: " target " writes the name " f " time(s)")}))))
+
+(defn role-losses
+  "One `:under-specified` loss per name `target` writes in another role
+   than its field's (`agents/written-role`, ADR 0119): a creator whose
+   coded functions do not assert it created, written a contributor."
+  [record target]
+  (for [[nm role w] (distinct (for [o (agents/occurrences record)
+                                    :let [w (agents/written-role o)]
+                                    :when (not= w (:role o))]
+                                [(:name o) (:role o) w]))]
+    (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/agent
+              :value nm :aspect :qualifier :cause :inexpressible
+              :message (str (pr-str nm) " is a " (name role) " by its field, but no function the record codes for it says it made the content: "
+                            target " writes it as a " (name w))})))
 
 (defn scope-losses
   "One `:under-specified` loss per rights statement scoped to the digital
