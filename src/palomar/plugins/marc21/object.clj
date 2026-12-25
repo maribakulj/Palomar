@@ -167,16 +167,23 @@
         creators (filter #(= "creator" (:responsibility %)) in-prod)
         others   (remove #(= "creator" (:responsibility %)) in-prod)
         titles  (distinct (strings record :lido/title))
+        ;; a person's name or a group's, as its type says; one whose type
+        ;; says neither is an uncontrolled name of no stated kind, a 720
+        ;; with a blank first indicator, never a main entry (ADR 0115)
         name-f  (fn [main? {:keys [name uri type role birth death qualifier attribution]}]
-                  (let [group? (lido/group-types type)
-                        tag    (if group? (if main? "110" "710") (if main? "100" "700"))]
-                    (datafield tag (if group? "2" "1") " "
-                               (concat [["a" name] ["d" (when (or birth death) (str birth "-" death))]]
-                                       ;; what its attribution says first ("after",
-                                       ;; "formerly"), then each role its own $e (K2)
-                                       (when (#{"influence" "related" "former" "uncertain"} attribution) [["e" qualifier]])
-                                       (for [r (when role (str/split role #"; "))] ["e" r])
-                                       [["0" uri]]))))
+                  (let [group?  (lido/group-types type)
+                        kindless? (not (or group? (lido/person-type? type)))
+                        tag     (cond kindless? "720" group? (if main? "110" "710") :else (if main? "100" "700"))
+                        roles   (concat (when (#{"influence" "related" "former" "uncertain"} attribution) [["e" qualifier]])
+                                        (for [r (when role (str/split role #"; "))] ["e" r]))]
+                    (if kindless?
+                      (datafield tag " " " " (concat [["a" name]] roles))
+                      (datafield tag (if group? "2" "1") " "
+                                 (concat [["a" name] ["d" (when (or birth death) (str birth "-" death))]]
+                                         ;; what its attribution says first ("after",
+                                         ;; "formerly"), then each role its own $e (K2)
+                                         roles
+                                         [["0" uri]])))))
         ;; #7 says the source is in $2: only for a vocabulary MARC has a code
         ;; for; LCSH is #0; any other concept is #4, source not specified,
         ;; its URI in $0
@@ -220,8 +227,12 @@
                  (for [{:keys [name uri type birth death]} (fields record :lido/subject-person)
                        :let [[ind2 code] (name-source uri)
                              group?      (lido/group-types type)]]
-                   (datafield (if group? "610" "600") (cond group? "2" (str/includes? name ",") "1" :else "0") ind2
-                              [["a" name] ["d" (when (and (not group?) (or birth death)) (str birth "-" death))] ["0" uri] ["2" code]]))
+                   (if (or group? (lido/person-type? type))
+                     (datafield (if group? "610" "600") (cond group? "2" (str/includes? name ",") "1" :else "0") ind2
+                                [["a" name] ["d" (when (and (not group?) (or birth death)) (str birth "-" death))] ["0" uri] ["2" code]])
+                     ;; a name of no stated kind: an uncontrolled index term
+                     ;; whose second indicator says no kind (ADR 0115)
+                     (datafield "653" " " " " [["a" name]])))
                  (for [{:keys [name uri]} (fields record :lido/subject-place)
                        :let [[ind2 code] (name-source uri)]]
                    (datafield "651" " " ind2 [["a" name] ["0" uri] ["2" code]]))
@@ -274,12 +285,15 @@
        (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
                  :message (str (pr-str p) " has no field in the MARC21 object profile (ADR 0053)")}))
      (cov/unwritten-fields record
-                           {:lido/actor #{:name :uri :role :birth :death}
+                           {:lido/actor #(if (or (lido/group-types (:type %)) (lido/person-type? (:type %)))
+                                           #{:name :uri :role :birth :death} #{:name :role})
                             :lido/event #{:date}
                             ;; a 650 has no place for what kind of subject it is
                             :lido/subject-concept #{:uri :label}
                             ;; nor what kind of person, nor where a place is (N7)
-                            :lido/subject-person #(if (lido/group-types (:type %)) #{:name :uri} #{:name :uri :birth :death})
+                            :lido/subject-person #(cond (lido/group-types (:type %)) #{:name :uri}
+                                                        (lido/person-type? (:type %)) #{:name :uri :birth :death}
+                                                        :else #{:name})
                             :lido/subject-place #{:name :uri}
                             :lido/title-name #{:content}}
                            "in the MARC21 object profile")

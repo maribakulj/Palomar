@@ -599,6 +599,26 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A LIDO actor whose type said neither a person nor a group (an
+  `institution`, a `constituent`, or no type, as every museum-digital
+  actor has) was made a Person, in every target. It is now a group when
+  its type says so, else an `E39_Actor`. Linked Art, which has only
+  Person and Group, does not write it and reports it. MARC21 writes it
+  as a 720 or a 653 of no kind. The audit checks a LIDO actor's class
+  against its type (ADR 0115).
+- The formulas a cataloguer writes when the resource names no place or
+  publisher (`[S.l.]`, `(S. l. n. d.)`, `s.n.`, `o. O.`, `[publisher
+  not identified]`) were treated as names. The graph targets had a Place
+  "(S. l. n. d.)" and an Actor "s. n.", and Linked Art a Place and a
+  Group. These formulas now name no entity, and Linked Art reports the
+  publisher as lost (ADR 0114).
+- The graph targets wrote every creation's actor as a person, and a
+  corporate body by its entry element alone: "France $b Parlement de
+  Paris" became a person named "France" carrying the Parlement's ISNI
+  (ADR 0113). An actor now has its field's kind and its whole name, and
+  Linked Art writes a `Group` for a body. The audit checks each inferred
+  actor against the floor read from the same field, so a wrong inference
+  no longer explains its own output.
 - The V1 bound rested on a check by a person that was never made
   (ADR 0079). It now rests on concordance with the institutions' own
   conversions (ADR 0112): with no *palomar-only* fact among *n* records,

@@ -44,8 +44,8 @@
             [palomar.plugins.lrmoo.ntriples :as nt]))
 
 (def agent-kinds
-  "The CRM classes of an identified agent: a Person, or a Group — a corporate
-   body or a family."
+  "The CRM classes of an identified agent: a Person, a Group — a corporate
+   body or a family — or an Actor of no stated kind."
   agents/identified-kinds)
 
 (defn agent-kind

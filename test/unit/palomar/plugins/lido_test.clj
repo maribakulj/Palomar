@@ -101,7 +101,7 @@
        "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType>"
        (when code (str "<lido:conceptID>http://terminology.lido-schema.org/" code "</lido:conceptID>"))
        (when term (str "<lido:term>" term "</lido:term>")) "</lido:eventType>"
-       (when actor (str "<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>" actor
+       (when actor (str "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>" actor
                         "</lido:appellationValue></lido:nameActorSet></lido:actor></lido:actorInRole></lido:eventActor>"))
        "</lido:event></lido:eventSet></lido:eventWrap></lido:descriptiveMetadata></lido:lido>"))
 
@@ -137,7 +137,7 @@
        "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>Bronze</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
        "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:conceptID>http://terminology.lido-schema.org/lido00007</lido:conceptID></lido:eventType>"
        (apply str (for [[nm role] actors]
-                    (str "<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>" nm
+                    (str "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>" nm
                          "</lido:appellationValue></lido:nameActorSet></lido:actor>"
                          (when role (str "<lido:roleActor><lido:term xml:lang=\"en\">" role "</lido:term></lido:roleActor>"))
                          "</lido:actorInRole></lido:eventActor>")))
@@ -188,9 +188,9 @@
   (let [xml (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>R-3</lido:lidoRecID><lido:descriptiveMetadata>"
                  "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
                  "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:conceptID>http://terminology.lido-schema.org/lido00007</lido:conceptID></lido:eventType>"
-                 "<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Pub C</lido:appellationValue></lido:nameActorSet></lido:actor>"
+                 "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Pub C</lido:appellationValue></lido:nameActorSet></lido:actor>"
                  "<lido:roleActor><lido:term>publisher</lido:term></lido:roleActor><lido:roleActor><lido:term>painter</lido:term></lido:roleActor></lido:actorInRole></lido:eventActor>"
-                 "<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Printer B</lido:appellationValue></lido:nameActorSet></lido:actor>"
+                 "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Printer B</lido:appellationValue></lido:nameActorSet></lido:actor>"
                  "<lido:roleActor><lido:conceptID>http://vocab.getty.edu/aat/300025574</lido:conceptID></lido:roleActor></lido:actorInRole></lido:eventActor>"
                  "</lido:event></lido:eventSet></lido:eventWrap></lido:descriptiveMetadata></lido:lido>")
         m   (:output (convert/convert {:from :lido :to :marc21-object :source xml}))
@@ -339,7 +339,7 @@
                         (missing (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>V-2</lido:lidoRecID>"
                                       "<lido:descriptiveMetadata xml:lang=\"de\"><lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap></lido:descriptiveMetadata>"
                                       "<lido:descriptiveMetadata><lido:eventWrap><lido:eventSet><lido:event>"
-                                      "<lido:eventActor><lido:actorInRole><lido:actor><lido:actorID>x</lido:actorID></lido:actor></lido:actorInRole></lido:eventActor>"
+                                      "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:actorID>x</lido:actorID></lido:actor></lido:actorInRole></lido:eventActor>"
                                       "</lido:event></lido:eventSet></lido:eventWrap></lido:descriptiveMetadata></lido:lido>")))))))
   (testing "an empty xml:lang says no language"
     (let [xml (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>L-3</lido:lidoRecID><lido:descriptiveMetadata xml:lang=\"de\">"
@@ -415,7 +415,7 @@
        "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>fossil</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
        "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>Ammonite</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
        "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:conceptID>http://terminology.lido-schema.org/lido00002</lido:conceptID></lido:eventType>"
-       "<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Mary Anning</lido:appellationValue></lido:nameActorSet></lido:actor></lido:actorInRole></lido:eventActor>"
+       "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Mary Anning</lido:appellationValue></lido:nameActorSet></lido:actor></lido:actorInRole></lido:eventActor>"
        "</lido:event></lido:eventSet></lido:eventWrap>"
        "<lido:objectRelationWrap><lido:subjectWrap><lido:subjectSet><lido:subject><lido:subjectConcept><lido:conceptID>http://vocab.getty.edu/aat/300011074</lido:conceptID><lido:term>shell</lido:term></lido:subjectConcept></lido:subject></lido:subjectSet></lido:subjectWrap></lido:objectRelationWrap>"
        "</lido:descriptiveMetadata></lido:lido>"))
@@ -570,7 +570,7 @@
                     (str "<lido:eventSet><lido:event><lido:eventType>"
                          (if (str/starts-with? t "lido") (str "<lido:conceptID>http://terminology.lido-schema.org/" t "</lido:conceptID>") (str "<lido:term>" t "</lido:term>"))
                          "</lido:eventType>"
-                         (when actor (str "<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>" actor
+                         (when actor (str "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>" actor
                                           "</lido:appellationValue></lido:nameActorSet></lido:actor>"
                                           (when role (str "<lido:roleActor><lido:term>" role "</lido:term></lido:roleActor>"))
                                           "</lido:actorInRole></lido:eventActor>"))
@@ -607,7 +607,7 @@
   (testing "a commissioner of the production took part in it (P11); the sculptor and the founder carried it out (P14) (post-audit 6, H2)"
     (let [xml (str/replace (events-record "sculpture" ["lido00007" "Rodin" "sculptor" "1902"])
                            "</lido:eventActor>"
-                           (str "</lido:eventActor><lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Musée</lido:appellationValue></lido:nameActorSet></lido:actor>"
+                           (str "</lido:eventActor><lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Musée</lido:appellationValue></lido:nameActorSet></lido:actor>"
                                 "<lido:roleActor><lido:term>commissioner</lido:term></lido:roleActor></lido:actorInRole></lido:eventActor>"))
           nt  (:output (convert/convert {:from :lido :to :ntriples :source xml}))
           ts  (nt/parse nt)
@@ -707,7 +707,7 @@
   (testing "a seller and a buyer took part; that they gave and received the title is proposed"
     (let [xml (str/replace (events-record "painting" ["lido00001" "Dealer" "seller" "1950"])
                            "</lido:eventActor>"
-                           (str "</lido:eventActor><lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Museum</lido:appellationValue></lido:nameActorSet></lido:actor>"
+                           (str "</lido:eventActor><lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Museum</lido:appellationValue></lido:nameActorSet></lido:actor>"
                                 "<lido:roleActor><lido:term>Käufer</lido:term></lido:roleActor></lido:actorInRole></lido:eventActor>"))
           ps  (triples-of xml)
           all (set (for [[_ p _] (nt/parse (:output (convert/convert {:from :lido :to :ntriples :source xml :with-proposals? true})))]

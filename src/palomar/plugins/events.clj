@@ -53,10 +53,46 @@
 
 (defn clean
   "A transcribed value without its ISBD punctuation and brackets: `[Forbach ]`
-   and `Washington, D.C. :` name the places Forbach and Washington, D.C."
+   and `Washington, D.C. :` name the places Forbach and Washington, D.C. A
+   parenthesis that wraps the whole value, or opens or closes it unmatched,
+   goes too (`(S. l. n. d.)`, `(S. l.`, ADR 0114); one inside the value
+   stays (`Washington (D.C.)`)."
   [s]
-  (let [v (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") str/trim)]
+  (let [v (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") str/trim)
+        v (cond (and (str/starts-with? v "(") (str/ends-with? v ")")) (subs v 1 (dec (count v)))
+                (and (str/starts-with? v "(") (not (str/includes? v ")"))) (subs v 1)
+                (and (str/ends-with? v ")") (not (str/includes? v "("))) (subs v 0 (dec (count v)))
+                :else v)
+        v (str/trim (str/replace v #"[\s:;,/=]+$" ""))]
     (when-not (str/blank? v) v)))
+
+(def ^:private unnamed-forms
+  "The formulas a cataloguer transcribes for a place or an agent the
+   resource does not name (ISBD, RDA, AACR2, RAK, in the corpora's
+   languages), as their letters alone, lower-cased and unaccented: \"[S.l.]\",
+   \"(S. l. n. d.)\", \"s. n.\", \"n. p.\", \"o. O.\", \"o. V.\", \"Place of
+   publication not identified\", \"publisher not identified\", \"Lieu de
+   publication non identifié\", \"éditeur non identifié\" (ADR 0114)."
+  #{"sl" "sln" "slnd" "slsn" "slsnd" "slnn" "sn" "snd" "sineloco" "sinenomine" "sinelocoetanno" "sinelocoetnomine"
+    "np" "npnd" "nplace" "npub" "oo" "ov" "ooov" "oooj" "ohneort" "ohneverlag"
+    "placeofpublicationnotidentified" "placeofproductionnotidentified" "placeofdistributionnotidentified"
+    "placeofmanufacturenotidentified" "publishernotidentified" "producernotidentified"
+    "distributornotidentified" "manufacturernotidentified" "nameofpublishernotidentified"
+    "lieudepublicationnonidentifie" "lieudeproductionnonidentifie" "lieudediffusionnonidentifie"
+    "lieudefabricationnonidentifie" "lieunonidentifie" "editeurnonidentifie" "nomdelediteurnonidentifie"
+    "producteurnonidentifie" "diffuseurnonidentifie" "fabricantnonidentifie" "sansnom" "sanslieu"
+    "verlagsortnichtermittelbar" "verlagnichtermittelbar" "erscheinungsortnichtermittelbar"})
+
+(defn unnamed?
+  "True when the transcribed value `s` says the resource names no place or
+   agent there (`unnamed-forms`): it names no entity, and none is made of
+   it (ADR 0114). An abbreviation counts only with its full stops (`S.l.`,
+   not `Sl`)."
+  [s]
+  (let [letters (-> (java.text.Normalizer/normalize (str/lower-case (str s)) java.text.Normalizer$Form/NFD)
+                    (str/replace #"[^a-z]" ""))]
+    (and (contains? unnamed-forms letters)
+         (or (< 5 (count letters)) (str/includes? (str s) ".")))))
 
 (defn- occurrences
   "The event-stating field occurrences of `record`: `{:fragment id :tag t
@@ -102,7 +138,7 @@
         event  (model/mint-entity-id :lrmoo/F30_Manifestation_Creation ekey)
         named  (fn [k] (distinct (for [[v ev] (get subfields (get spec k))
                                        :let [c (clean v)]
-                                       :when (and c (not-empty (text/norm c)))]
+                                       :when (and c (not-empty (text/norm c)) (not (unnamed? c)))]
                                    [c ev])))
         dates  (distinct (for [[v ev] (get subfields (:date spec))
                                :let [d (some-> v str/trim not-empty)]

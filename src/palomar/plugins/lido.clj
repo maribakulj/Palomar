@@ -163,11 +163,24 @@
   [table term concept]
   (boolean (some #(contains? % concept) (rules/vocab-concepts table term))))
 
+(defn actor-class
+  "The CIDOC CRM class of a LIDO actor of type `t`, by
+   resources/palomar/vocab/lido/actor-classes.edn: `E21_Person`,
+   `E74_Group`, or `E39_Actor` for a type that states neither, or none
+   (ADR 0115)."
+  [t]
+  (rules/lookup-value :lido/actor-classes (or t "")))
+
 (defn group-types
   "True when a LIDO actor type is a group (CIDOC CRM `E74_Group`), not a
-   person, by resources/palomar/vocab/lido/actor-classes.edn (K5)."
+   person (`actor-class`)."
   [t]
-  (= :crm/E74_Group (rules/lookup-value :lido/actor-classes (or t ""))))
+  (= :crm/E74_Group (actor-class t)))
+
+(defn person-type?
+  "True when a LIDO actor type is a person (`actor-class`)."
+  [t]
+  (= :crm/E21_Person (actor-class t)))
 
 (defn- concept
   "The concept of a LIDO concept element (`objectWorkType`, `roleActor`…):

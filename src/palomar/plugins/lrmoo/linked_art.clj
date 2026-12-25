@@ -54,6 +54,7 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lido :as lido]
             [palomar.plugins.lido-rules :as lido-rules]
@@ -114,10 +115,12 @@
                                                    "classified_as" [(type-obj aat-brief-text "Brief Text")])]
                            "content" content})
 (defn- person-obj
-  "A Linked Art Person. `iri` (an authority id, e.g. an ISNI URI) is attached as
-   `id` when present — an *identified* creator (D7-certified), not a bare label."
-  [label iri]
-  (cond-> {"type" "Person" "_label" label}
+  "A Linked Art Person, or a Group when the occurrence names a group or a
+   family (`group?`, ADR 0113). `iri` (an authority id, e.g. an ISNI URI)
+   is attached as `id` when present — an *identified* creator
+   (D7-certified), not a bare label."
+  [label iri group?]
+  (cond-> {"type" (if group? "Group" "Person") "_label" label}
     iri (assoc "id" iri)))
 
 (defn- text-creators
@@ -133,7 +136,7 @@
         unheld (for [m (mentions/mentions record)
                      :when (and (= :agent (:type m)) (not (held (key (:name m))))
                                 (agents/translator? (mentions/attested-relators m)))]
-                 (:name m))
+                 (mentions/full-name record m))
         ts     (distinct (concat (agents/translators record) unheld))]
     (if (seq ts) ts (agents/authors record))))
 
@@ -151,7 +154,7 @@
         cs     (cond (seq trans) trans
                      said?       (filter #(agents/author? (:responsibility %) (::relators %)) ms)
                      :else       (filter #(nil? (:responsibility %)) ms))]
-    (reduce (fn [m {:keys [name local]}] (if local (update m name (fnil conj []) local) m)) {} cs)))
+    (reduce (fn [m {:keys [local] :as o}] (if local (update m (mentions/full-name record o) (fnil conj []) local) m)) {} cs)))
 
 (defn- persons
   "Linked Art Person objects for the record's `names`. A name given by one
@@ -169,18 +172,20 @@
         iris    (into {} (keep (fn [{:keys [name iri via]}] (when (and name (= :source via)) [name iri]))) ids)
         claimed (set (keep #(when (= :claim (:via %)) (:id %)) ids))
         by-name (group-by :name (filter #(= :claim (:via %)) ids))
-        locals  (creator-locals record)]
+        locals  (creator-locals record)
+        group?  (into #{} (keep #(when (#{:group :family} (:kind %)) (mentions/full-name record %)))
+                      (mentions/mentions record))]
     (vec (mapcat (fn [nm]
                    (let [ls (get locals nm)]
                      (if (< 1 (count ls))
-                       (for [l ls] (person-obj nm (export/entity-iri l)))
+                       (for [l ls] (person-obj nm (export/entity-iri l) (group? nm)))
                        ;; the creator's own local agent, when a claim identifies
                        ;; it; with no occurrence read (a record with no native
                        ;; fields), the one local agent of that name a claim identifies
                        (let [own (if (seq ls)
                                    (first (filter claimed ls))
                                    (let [cs (distinct (map :id (by-name nm)))] (when (= 1 (count cs)) (first cs))))]
-                         [(person-obj nm (or (iris nm) (some-> own export/entity-iri)))]))))
+                         [(person-obj nm (or (iris nm) (some-> own export/entity-iri)) (group? nm))]))))
                  names))))
 
 (defn- publishing
@@ -379,7 +384,7 @@
         title      (or (first names) work-title)
         others     (map #(dissoc (name-obj %) "classified_as") (rest names))
         creators   (when record-fields? (text-creators record))
-        publishers (when record-fields? (agents/with-role record :publisher))
+        publishers (when record-fields? (seq (remove events/unnamed? (agents/with-role record :publisher))))
         events     (events-of record (:id manif))
         ;; the notes, and the rights stated as text; a rights URI is a Right
         ;; the text is subject to
@@ -604,16 +609,18 @@
         in-event (fn [n xs] (filter #(= n (:event %)) xs))
         ;; an actor with no authority id is the record's own node, as in the
         ;; CRM view (scoped to the record, ADR 0041): a reference, not an identity
+        ;; a Person or a Group, as its type says; an actor whose type says
+        ;; neither is no Linked Art actor (`untyped-actor-losses`, ADR 0115)
         actor    (fn [{:keys [name uri type position] :as a}]
-                   (let [group? (lido/group-types type)
-                         kind   (if group? :crm/E74_Group :crm/E21_Person)]
-                     ;; an event's actor is the node the CRM view's rules make
-                     ;; of it, its occurrence
-                     {"id"     (or uri (export/entity-iri (if position
-                                                            (lido-rules/agent-node (:id record) a)
-                                                            (model/mint-entity-id kind [(str (:id record)) name]))))
-                      "type"   (if group? "Group" "Person")
-                      "_label" name}))
+                   (let [kind (lido/actor-class type)]
+                     (when (#{:crm/E21_Person :crm/E74_Group} kind)
+                       ;; an event's actor is the node the CRM view's rules make
+                       ;; of it, its occurrence
+                       {"id"     (or uri (export/entity-iri (if position
+                                                              (lido-rules/agent-node (:id record) a)
+                                                              (model/mint-entity-id kind [(str (:id record)) name]))))
+                        "type"   (if (= :crm/E74_Group kind) "Group" "Person")
+                        "_label" name})))
         timespan (fn [{:keys [date earliest latest]}]
                    (let [b (instant earliest false) e (instant latest true)]
                      (when (or date b e)
@@ -631,9 +638,12 @@
         ;; the node the CRM view's rules make of it (N7)
         shown    (for [p [:lido/subject-person :lido/subject-place] :when made? f (flds p)
                        ;; one IRI, one class: one a concept names is that concept (N7 review)
-                       :when (not (contains? (set (keep :uri subjects)) (:uri f)))]
-                   (let [k (lido-rules/subject-class p f)
-                         n (lido-rules/subject-node (:id record) p f)]
+                       :when (not (contains? (set (keep :uri subjects)) (:uri f)))
+                       :let [k (lido-rules/subject-class p f)]
+                   ;; one whose type says neither a person nor a group is no
+                   ;; Linked Art reference (ADR 0115)
+                       :when (not= :crm/E39_Actor k)]
+                   (let [n (lido-rules/subject-node (:id record) p f)]
                      {:node n
                       :ref  {"id"     (or (:uri f) (export/entity-iri n))
                              "type"   (case k :crm/E74_Group "Group" :crm/E53_Place "Place" "Person")
@@ -674,12 +684,12 @@
             (cond-> {"type" "Production"}
               ;; one node an authority names twice in the event (after, and
               ;; author of the text) is written once (K5 review)
-              (seq cs) (assoc "carried_out_by" (vec (distinct (map actor cs))))
-              (seq infl) (assoc "influenced_by" (vec (distinct (map actor infl))))
-              (seq os) (assoc "part" (mapv (fn [a] (cond-> {"type" "Production" "carried_out_by" [(actor a)]}
-                                                     (:role a) (assoc "_label" (:role a))
-                                                     (:role-uri a) (assoc "classified_as" [(type-ref {:uri (:role-uri a) :label (:role a)} "Type")])))
-                                           os))
+              (seq (keep actor cs)) (assoc "carried_out_by" (vec (distinct (keep actor cs))))
+              (seq (keep actor infl)) (assoc "influenced_by" (vec (distinct (keep actor infl))))
+              (seq (filter actor os)) (assoc "part" (mapv (fn [a] (cond-> {"type" "Production" "carried_out_by" [(actor a)]}
+                                                                    (:role a) (assoc "_label" (:role a))
+                                                                    (:role-uri a) (assoc "classified_as" [(type-ref {:uri (:role-uri a) :label (:role a)} "Type")])))
+                                                          (filter actor os)))
               ts       (assoc "timespan" ts)
               (seq ps) (assoc "took_place_at" (mapv (fn [u] {"id" u "type" "Place"}) ps))
               (seq tq) (assoc "technique" (mapv #(type-ref % "Type") tq)))))
@@ -923,9 +933,10 @@
    (`used_for` Publishing): a contributor, an editor, the author of a
    translated text (Linked Art would need a distinct part of the Creation,
    or the Work, for it), a presumed author (ADR 0072: Linked Art states no
-   uncertain creation)."
+   uncertain creation), a publisher the source says it does not name
+   (`s. n.`, ADR 0114: no Group is made of it)."
   [record]
-  (let [expressed (into (set (text-creators record)) (agents/with-role record :publisher))
+  (let [expressed (into (set (text-creators record)) (remove events/unnamed? (agents/with-role record :publisher)))
         presumed  (set (agents/presumed-authors record))]
     (for [{nm :name role :role} (distinct (agents/occurrences record))
           :when (and (= 1 (count (texts record)))       ; else no agent is attributed (`structure-losses`)
@@ -934,10 +945,14 @@
                 :subject      (:id record)
                 :edge         :export
                 :source-field :canon/agent
-                :cause        :unimplemented
-                :message      (if (presumed nm)
+                :cause        (if (events/unnamed? nm) :inexpressible :unimplemented)
+                :message      (cond
+                                (events/unnamed? nm)
+                                (str "agent " (pr-str nm) " says the resource names no publisher: no Group is made of it")
+                                (presumed nm)
                                 (str "agent " (pr-str nm) " is a presumed author: its relator is of another scheme,"
                                      " which Palomar does not read; Linked Art states no uncertain creation")
+                                :else
                                 (str "agent " (pr-str nm) " (" (if role (name role) "no role")
                                      ") is neither creator nor publisher; not expressed in the Linked Art profile (V1)"))}))))
 
@@ -1045,6 +1060,24 @@
                                       (get stated [(production-node (:id record) (:event a)) (lido-rules/agent-node (:id record) a)]))))]
             (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/actor :value a
                       :message (str (pr-str (:name a)) " took part in the production and did not carry it out: the Linked Art object profile has no place for who only took part")})))
+        ;; an actor whose type says neither a person nor a group: Linked Art
+        ;; states an actor only as one or the other (ADR 0115)
+        (for [a (native-fields record :lido/actor)
+              :when (and (contains? (lido/production-keys evs) (:event a))
+                         (= :crm/E39_Actor (lido/actor-class (:type a))))]
+          (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/actor :value a :cause :inexpressible
+                    :message (str "actor " (pr-str (:name a)) ": its source says neither a person nor a group, and Linked Art"
+                                  " states an actor only as one or the other")}))
+        (for [a (native-fields record :lido/actor)
+              :when (and (contains? (lido/production-keys evs) (:event a)) (= "creator" (:responsibility a))
+                         (= :crm/E39_Actor (lido/actor-class (:type a))))]
+          (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/agent :value (:name a) :cause :inexpressible
+                    :message (str "the creator " (pr-str (:name a)) " is written nowhere: its source says neither a person nor a group")}))
+        (for [f (native-fields record :lido/subject-person)
+              :when (and (lido/human-made? record) (= :crm/E39_Actor (lido/actor-class (:type f))))]
+          (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/subject-person :value f :cause :inexpressible
+                    :message (str "subject " (pr-str (:name f)) ": its source says neither a person nor a group, and Linked Art"
+                                  " references an actor only as one or the other")}))
         ;; a former or uncertain attribution of the making is no fact (K2)
         (for [a (native-fields record :lido/actor)
               :when (and (contains? (lido/production-keys evs) (:event a)) (#{"former" "uncertain"} (:attribution a)))]

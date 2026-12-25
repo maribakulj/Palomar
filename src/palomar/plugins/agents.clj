@@ -121,9 +121,9 @@
   (vec (distinct (keep #(when (= role (:role %)) (:name %)) (occurrences record)))))
 
 (def identified-kinds
-  "The CRM classes of an identified agent: a Person, or a Group — a corporate
-   body or a family."
-  #{:crm/E21_Person :crm/E74_Group})
+  "The CRM classes of an identified agent: a Person, a Group — a corporate
+   body or a family — or an Actor whose source states neither (ADR 0115)."
+  #{:crm/E21_Person :crm/E74_Group :crm/E39_Actor})
 
 (defn identified
   "`record`'s identified agents, as `[{:id :iri :name :via}]`, each with the
