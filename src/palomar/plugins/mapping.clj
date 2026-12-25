@@ -92,7 +92,9 @@
    `{:ind2 #{\"1\"}}`, MARC 264 second indicator 1, a publication statement. A
    value whose fragment is unknown does not satisfy it. `[:not #{…}]` in place
    of a set is satisfied by a locator whose value at that key is none of them,
-   or which has none (`{:materials [:not #{\"digital reproduction\"}]}`)."
+   or which has none (`{:materials [:not #{\"digital reproduction\"}]}`);
+   `:absent` by a locator which has none at that key (`{:materials :absent}`,
+   a MARC field with no `$3`, ADR 0121)."
   [:and
    [:map {:closed true}
     [:mapping/id         :keyword]
@@ -108,7 +110,7 @@
      [:fn {:error/message ":mapping/default cannot be nil — it would emit a shape-invalid assertion"}
       some?]]
     [:mapping/confidence {:optional true} model/Confidence]
-    [:mapping/where      {:optional true} [:map-of :keyword [:or [:set :string] [:tuple [:= :not] [:set :string]]]]]
+    [:mapping/where      {:optional true} [:map-of :keyword [:or [:set :string] [:tuple [:= :not] [:set :string]] [:= :absent]]]]
     [:mapping/doc        {:optional true} :string]]
    [:fn {:error/message
          ":mapping/on-empty :default ⇔ :mapping/default (both or neither)"}
@@ -490,9 +492,9 @@
                 ;; of the listed values (a MARC field's indicators)
                 locs    (into {} (map (juxt :id :locator)) (:fragments record))
                 ev-ok?  (fn [e] (let [loc (locs (:fragment e))]
-                                  (every? (fn [[k vs]] (if (vector? vs)
-                                                         (not (contains? (second vs) (get loc k)))
-                                                         (contains? vs (get loc k))))
+                                  (every? (fn [[k vs]] (cond (= :absent vs) (nil? (get loc k))
+                                                             (vector? vs)   (not (contains? (second vs) (get loc k)))
+                                                             :else          (contains? vs (get loc k))))
                                           where)))
                 where?  (fn [t] (some ev-ok? (ev-of t)))
                 ;; two rules may read one native predicate, each the field

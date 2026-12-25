@@ -599,6 +599,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A link to a part of the resource was published as the resource's
+  digital object: the 856 41 `$3 Table of contents` of LoC 988615 was a
+  MODS `location/url`, a Linked Art `representation`, and a MARC21 856
+  without its `$3`. An 856 with a `$3` is no longer read as the
+  resource's digital object; it stays native and is reported lost (ADR
+  0121). This covers 80 links in the LoC corpus and 10 in the DNB
+  corpus. A MODS `url` that the record also gives as the location of a
+  `relatedItem` is that item's, and is kept native too. A mapping
+  condition can now require a locator key to be absent.
 - A date of production, distribution or manufacture was published as a
   date of publication. In a MARC21 264 of second indicator 0, 2 or 3, the
   `$c` was written as:

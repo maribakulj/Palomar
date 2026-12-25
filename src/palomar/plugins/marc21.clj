@@ -27,7 +27,7 @@
    | `100/110/111 $a`, `700/710/711/720 $a`, `260 $b` | `:canon/agent` |
    | `260 $c`, `264 $c` but of a copyright notice (of a production, distribution or manufacture, its event as `:canon/role`) | `:canon/date` |
    | `010/015-017/020/022/024/025/028/030/032/035/037 $a` | `:canon/identifier` |
-   | `856 $u` but of a related resource      | `:canon/digital-object` |
+   | `856 $u` but of a related resource, or of a part (`$3`) | `:canon/digital-object` |
 
    A 700 or 710 with a `$t` names a work: of second indicator 2, one the
    resource contains, whose author is a contributor; of any other, a related
@@ -207,8 +207,8 @@
     :mapping/doc "037 $a, the stock number (ADR 0105); its source is no identifier."}
    {:mapping/id :map/marc21-url-856 :mapping/from :marc21/f856_u :mapping/to :canon/digital-object
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"2"}]}
-    :mapping/doc "856 of second indicator 2 links a related resource (a table of contents, a publisher's description), not the resource or a version of it (ADR 0086)."}
+    :mapping/where {:ind2 [:not #{"2"}] :materials :absent}
+    :mapping/doc "856 of second indicator 2 links a related resource (a table of contents, a publisher's description), not the resource or a version of it (ADR 0086); one with a $3 links the part of the resource it specifies, not the whole (ADR 0121)."}
    {:mapping/id :map/marc21-note-500 :mapping/from :marc21/f500_a :mapping/to :canon/note
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-contents-505 :mapping/from :marc21/f505_a :mapping/to :canon/note

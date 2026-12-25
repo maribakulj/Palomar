@@ -383,10 +383,17 @@
    (for [[i nt] (indexed-children mods "note")
          :let [v (text-of nt)] :when v]
      (assertion rid (if (performers-note? nt) "performers-note" "note") v (step "note" i)))
-   (for [[i loc] (indexed-children mods "location")
-         [j u]   (indexed-children loc "url")
-         :let [v (text-of u)] :when v]
-     (assertion rid "url" v (str (step "location" i) "/" (step "url" j))))
+   ;; a url that is also the location of a related item is that item's
+   ;; (the LoC writes a MARC 856 42 both ways), kept native (ADR 0121)
+   (let [related (set (for [ri (children-named mods "relatedItem")
+                            loc (children-named ri "location")
+                            u (children-named loc "url")
+                            :let [v (text-of u)] :when v]
+                        (str/trim v)))]
+     (for [[i loc] (indexed-children mods "location")
+           [j u]   (indexed-children loc "url")
+           :let [v (text-of u)] :when v]
+       (assertion rid (if (related (str/trim v)) "related-url" "url") v (str (step "location" i) "/" (step "url" j)))))
    ;; a rights statement's text and its URI (xlink:href) are each a value; a
    ;; blank text is none
    (for [[i ac] (indexed-children mods "accessCondition")
