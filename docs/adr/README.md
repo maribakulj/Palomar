@@ -158,3 +158,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0119](./0119-a-coded-function-that-does-not-assert-creation-wins.md) | A coded function that does not assert creation wins over the field | Accepted |
 | [0120](./0120-a-date-is-of-the-event-its-field-states.md) | A date is of the event its field states | Accepted |
 | [0121](./0121-a-link-to-a-part-is-not-the-resource-s-object.md) | A link to a part is not the resource's digital object | Accepted |
+| [0122](./0122-one-record-does-not-decide-the-batch.md) | One record does not decide the fate of the batch | Accepted |

@@ -468,14 +468,15 @@
 (defn- record-identifier [mods]
   (some-> (child-named mods "recordInfo") (child-named "recordIdentifier") text-of))
 
-(defn- record-id-of [opts mods]
+(defn- record-id-of
+  "The record's id: `:record-id` of `opts`, else from its recordIdentifier,
+   else from its identifier; nil with none of them (ADR 0122)."
+  [opts mods]
   (or (:record-id opts)
       ;; injective: a slugged identifier gets a digest suffix
       (when-let [ri (record-identifier mods)] (record-id/from-identifier "mods" "r" ri))
       (when-let [id (some-> (child-named mods "identifier") text-of)]
-        (record-id/from-identifier "mods" "r" id))
-      (throw (ex-info "MODS record needs :record-id, a recordIdentifier, or an identifier"
-                      {:title (some-> (child-named mods "titleInfo") (child-named "title") text-of)}))))
+        (record-id/from-identifier "mods" "r" id))))
 
 ;; ---------------------------------------------------------------------------
 ;; Importer (ADR 0007) + mapping + plugin
@@ -492,16 +493,28 @@
     :else (throw (ex-info "MODS importer expects a string or tagged source"
                           {:source source}))))
 
-(defn- mods-elements [xml-string]
-  (filter #(= "mods" (local-name %)) (elements (rx/parse-str xml-string))))
+(defn- mods-elements
+  "The `mods` elements of `xml-string`. A document that holds none and whose
+   root is neither `mods` nor `modsCollection` is not a MODS document, and is
+   refused: reading it as one that holds nothing would pass it for an empty
+   conversion (ADR 0122)."
+  [xml-string]
+  (let [root (rx/parse-str xml-string)
+        ms   (filter #(= "mods" (local-name %)) (elements root))]
+    (when (and (empty? ms) (not (contains? #{"mods" "modsCollection"} (local-name root))))
+      (throw (ex-info (str "not a MODS document: its root is <" (local-name root) ">")
+                      {:root (local-name root)})))
+    ms))
 
-(defn- record-of [opts mods]
-  (let [rid   (record-id-of opts mods)
+(defn- record-of [opts n mods]
+  (let [own   (record-id-of opts mods)
+        [rid none] (if own [own nil] (record-id/unidentified "mods" n "no recordIdentifier, no identifier"))
         subjs (subject-fragments rid mods)
         names (name-fragments rid mods)]
     (model/record {:id         rid
                    :kind       (or (:kind opts) :mods/record)
                    :source     (record-identifier mods)
+                   :diagnostics (if none [none] [])
                    :fragments  (into (mapv first subjs) (map first) names)
                    :assertions (vec (concat (record-assertions rid mods)
                                             (mapcat second names)
@@ -516,15 +529,16 @@
   "Parse a MODS `xml-string` (a bare `<mods>` or a `<modsCollection>`) into Records
    carrying native `:mods/*` assertions. `opts` may carry `:record-id` and `:kind`."
   [xml-string opts]
-  (mapv #(record-of opts %) (mods-elements xml-string)))
+  (vec (map-indexed #(record-of opts (inc %1) %2) (mods-elements xml-string))))
 
 (defn importer
   "ADR 0007 importer: `(fn [opts source] -> {:records [...] :diagnostics [...]})`.
    Reports unmodelled top-level MODS elements as import loss. Parses once."
   [opts source]
-  (let [ms (mods-elements (source->string source))]
-    {:records     (mapv #(record-of opts %) ms)
-     :diagnostics (vec (mapcat #(ingest-losses (record-id-of opts %) %) ms))}))
+  (let [ms   (mods-elements (source->string source))
+        recs (vec (map-indexed #(record-of opts (inc %1) %2) ms))]
+    {:records     recs
+     :diagnostics (vec (mapcat #(ingest-losses (:id %1) %2) recs ms))}))
 
 (def mapping
   "Declarative MODS→canonical mapping for the bibliographic core."

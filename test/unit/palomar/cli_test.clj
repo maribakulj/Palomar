@@ -151,12 +151,12 @@
       (is (= 2 exit))
       (is (= "" out))
       (is (str/includes? err "not a MARC21 document"))))
-  (testing "an empty MARC21 collection yields 0 records — a loud warning,"
+  (testing "an empty MARC21 collection yields 0 records: the conversion fails (exit 3, ADR 0122),"
     (testing "not a silent exit-0 success that writes nothing"
       (let [f (doto (java.io.File/createTempFile "palomar-empty-" ".xml") .deleteOnExit)]
         (spit f "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"/>")
         (let [{:keys [exit out err]} (cli/run ["convert" (str f) "--from" "marc21" "--to" "dc"])]
-          (is (= 0 exit))                                   ; empty parse is legal — warn, don't fail
+          (is (= 3 exit))                                   ; nothing written: a chain must see it
           (is (= "" out))                                   ; nothing was produced
           (is (str/includes? err "0 records parsed"))
           (is (str/includes? err "--from marc21")))))))     ; actionable: points at the likely cause

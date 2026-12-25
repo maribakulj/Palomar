@@ -70,14 +70,12 @@
   "`record-id-from-control` of the 001, qualified by the 003 when the record
    has one (`:marc/o<003>-<001>-h…`): a control number is unique only within
    the organisation that issued it, so two records with one 001 and two 003s
-   are two records."
+   are two records. Nil with no 001: the record is unidentified (ADR 0122)."
   [elem]
-  (if-let [cn (marcxml/control-value elem "001")]
+  (when-let [cn (marcxml/control-value elem "001")]
     (if-let [org (some-> (marcxml/control-value elem "003") str/trim not-empty)]
       (record-id/from-qualified-identifier "marc" "o" org cn)
-      (record-id-from-control cn))
-    (throw (ex-info "MARC21 record has no 001 control number to derive an id from"
-                    {:record-local-name (marcxml/local-name elem)}))))
+      (record-id-from-control cn))))
 
 ;; ---------------------------------------------------------------------------
 ;; MARC21 → canonical mapping (ADR 0009)
@@ -260,6 +258,7 @@
    :record?   (fn [e] (and (= "record" (marcxml/local-name e))
                            (contains? #{"" marc21slim-uri} (xml/qname-uri (:tag e)))))
    :record-id record-id
+   :no-id     "no 001 control number"
    ;; a document with no record is a MARC21 one only when its root is a
    ;; collection, or an SRU or OAI-PMH envelope that found nothing
    :container? (fn [e] (contains? #{"collection" "searchRetrieveResponse" "OAI-PMH"} (marcxml/local-name e)))

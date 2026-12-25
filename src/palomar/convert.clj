@@ -18,6 +18,7 @@
             [clojure.walk :as walk]
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.digest-set :as digest-set]
             [palomar.plugins.eac :as eac]
             [palomar.plugins.ead :as ead]
             [palomar.plugins.lido :as lido]
@@ -377,6 +378,34 @@
      :records (pivot-imported (oai/formats prefix) source records)
      :deleted deleted}))
 
+(defn unidentified?
+  "True when `record` states no identifier (`:record/no-id`, ADR 0122): its
+   id is valid only within its conversion, and it is not converted."
+  [record]
+  (boolean (some #(= :record/no-id (:code %)) (:diagnostics record))))
+
+(defn- unidentified-entry
+  "Where an unidentified record stands in its document, and why: `{:at n
+   :message …}`."
+  [record]
+  (let [d (first (filter #(= :record/no-id (:code %)) (:diagnostics record)))]
+    {:at (get-in d [:detail :at]) :message (:message d)}))
+
+(defn- duplicate
+  "`record` flagged as not valid: an earlier record of its conversion has its
+   id, and the two would merge into one resource (ADR 0122)."
+  [record]
+  (update record :diagnostics (fnil conj [])
+          (model/diagnostic {:severity :error :code :record/duplicate-id :subject (:id record)
+                             :message  (str "an earlier record of this conversion has the same identifier "
+                                            (pr-str (:id record)) ": the two would merge into one resource")})))
+
+(defn- flag-duplicates
+  "`records` with each record after the first of an id flagged (`duplicate`)."
+  [records]
+  (second (reduce (fn [[seen acc] r] [(conj seen (:id r)) (conj acc (cond-> r (seen (:id r)) duplicate))])
+                  [#{} []] records)))
+
 (defn to-wemi
   "Import `source` through `spoke`, normalise to the canonical floor, then project
    each record to WEMI by the appropriate rung — INTERMARC's enriched `derive-wemi`
@@ -384,12 +413,21 @@
    `:canon/*` is populated for every spoke (the round-trip exporters read it).
    From `:edn` the source is already the pivot (`palomar.ir`, ADR 0034): its
    records are read, validated, and returned as they were written.
-   Returns `{:records [wemi…] :ingest [loss…]}`."
+   Returns `{:records [wemi…] :ingest [loss…]}`, and `:unidentified`, the
+   place and the reason of each record that states no identifier, when there
+   is one: such a record is not among the `:records`, nor are its losses
+   among the `:ingest`. A record whose id an earlier record has is not
+   valid (`:record/duplicate-id`, ADR 0122)."
   [from opts source]
-  (case from
-    :edn {:ingest [] :records (ir/read-records source)}     ; already the pivot (ADR 0034)
-    :oai (oai-to-wemi opts source)
-    (to-wemi* from opts source)))
+  (let [res  (case from
+               :edn {:ingest [] :records (ir/read-records source)}     ; already the pivot (ADR 0034)
+               :oai (oai-to-wemi opts source)
+               (to-wemi* from opts source))
+        none (filterv unidentified? (:records res))
+        ids  (into #{} (map :id) none)]
+    (cond-> (update res :records #(flag-duplicates (remove unidentified? %)))
+      (seq none) (-> (assoc :unidentified (mapv unidentified-entry none))
+                     (update :ingest #(vec (remove (fn [l] (contains? ids (:subject l))) %)))))))
 
 (defn- in-force-or-unstated? [a]
   (model/in-force? a))
@@ -615,20 +653,25 @@
    With `:guard? true` (ADR 0090) every record is audited as written, and
    one the audit does not find faithful, or outside the perimeter, is not
    written: `:quarantine` lists each with its reasons (`guard-record`), and
-   `:records` counts those written."
+   `:records` counts those written.
+
+   A record that states no identifier is never written, guarded or not:
+   `:unidentified` gives the place of each in its document (ADR 0122)."
   [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri guard?] :or {opts {}}}]
   (when-not (contains? (source-formats) from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
     (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
-  (let [{all :records ingest :ingest deleted :deleted} (to-wemi from opts source)
+  (let [{all :records ingest :ingest deleted :deleted none :unidentified} (to-wemi from opts source)
         ;; guarded (ADR 0090): a record the audit does not vouch for is
         ;; quarantined, not written
-        quarantine      (when guard?
-                          (vec (keep #(guard-record from to opts % ingest {:with-proposals? (boolean with-proposals?) :base-iri base-iri})
-                                     all)))
-        held            (into #{} (map :record) quarantine)
-        records         (if guard? (vec (remove #(contains? held (:id %)) all)) all)
+        ;; record by record, not by id: a duplicate shares its id with the
+        ;; record it would merge into (ADR 0122)
+        checked         (when guard?
+                          (mapv #(vector % (guard-record from to opts % ingest {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
+                                all))
+        quarantine      (when guard? (vec (keep second checked)))
+        records         (if guard? (vec (keep (fn [[r q]] (when-not q r)) checked)) all)
         bad             (invalid-records records)
         _               (when fail-on-invalid? (refuse-invalid! bad))
         projection-loss (dx/collect-many records)
@@ -652,7 +695,9 @@
                 ;; facts stated with no provenance: said, not lost
                  (seq unsourced) (assoc :unsourced-facts {:records (count unsourced)
                                                           :facts   (reduce + (map (comp :count :detail) unsourced))}))}
-      guard? (assoc :quarantine quarantine))))
+      guard? (assoc :quarantine quarantine)
+      ;; records that state no identifier: not converted, in any mode (ADR 0122)
+      (seq none) (assoc :unidentified none))))
 
 (defn convert-report
   "Convenience: `convert` plus the human-readable loss report appended, for CLI /
@@ -701,7 +746,12 @@
    written; one the audit does not vouch for is not written but handed to
    `(quarantine held)` (`guard-record`'s map, the record's 1-based place
    as `:at`), and `:quarantined` counts them. `:records` counts the
-   records written."
+   records written.
+
+   A record that states no identifier is not written (`:unidentified`, its
+   place and reason), and one whose id an earlier record of the stream has
+   is not valid, as in batch (ADR 0122). The ids seen are kept as 64-bit
+   digests (`digest-set`)."
   [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256 guard? quarantine]} emit]
   (when-not (contains? spokes/plugins from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
@@ -709,42 +759,50 @@
     (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
   (let [to-pivot (pivot-of from)
         compiled (compiled-mappings from)
+        seen     (digest-set/create)
         result   (reduce
-                  (fn [{:keys [n acc withheld invalid errors] [ur uf] :unsourced held-n :held} raw]
+                  (fn [{:keys [n pos acc withheld invalid errors] [ur uf] :unsourced held-n :held :as state} raw0]
+                    (if (unidentified? raw0)
+                      ;; no identifier: not converted (ADR 0122)
+                      (-> state (update :pos inc) (update :unidentified conj (unidentified-entry raw0)))
                     ;; validity is read after normalisation, as in batch; an
                     ;; invalid record stops the stream before it is written
                     ;; when asked to; else it is counted
-                    (let [norm (:record (runtime/run-phase (with-digest (in-nfc raw) source-sha256) compiled :normalize))
-                          bad  (invalid-records [norm])
-                          _    (when fail-on-invalid? (refuse-invalid! bad (inc n)))
-                          wemi (withhold-corrupt (to-pivot norm))
-                          _    (refuse-unchecked-identity! wemi (inc n))
+                      (let [at   (inc pos)
+                            raw  (cond-> raw0 (digest-set/seen! seen (:id raw0)) duplicate)
+                            norm (:record (runtime/run-phase (with-digest (in-nfc raw) source-sha256) compiled :normalize))
+                            bad  (invalid-records [norm])
+                            _    (when fail-on-invalid? (refuse-invalid! bad at))
+                            wemi (withhold-corrupt (to-pivot norm))
+                            _    (refuse-unchecked-identity! wemi at)
                           ;; guarded (ADR 0090): a record the audit does not
                           ;; vouch for is handed to `quarantine`, not written
-                          held (when guard? (guard-record from to {} wemi [] {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
-                          _    (when (and held quarantine) (quarantine (assoc held :at (inc n))))
-                          {doc :output loss :loss w :withheld}
-                          (if held
-                            {:output "" :loss [] :withheld 0}
-                            (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
-                                                            :require-provenance? require-provenance?
-                                                            :base-iri base-iri})
-                                 (catch clojure.lang.ExceptionInfo e
-                                   (if (:unsourced (ex-data e))
-                                     (throw (ex-info (str "record " (inc n) ": " (ex-message e) "; the streamed conversion is refused there")
-                                                     (assoc (ex-data e) :at (inc n))))
-                                     (throw e)))))
-                          found (filter #(= unsourced-code (:code %)) loss)]
-                      (when-not (str/blank? doc) (emit doc))
-                      {:n        (inc n)
-                       :held     (cond-> held-n held inc)
-                       :unsourced [(+ ur (count found)) (+ uf (reduce + (map (comp :count :detail) found)))]
-                       :invalid  (+ invalid (count bad))
-                       :errors   (into errors (take (max 0 (- 20 (count errors))))
-                                       (:errors (invalid-report bad)))
-                       :withheld (+ withheld w)
-                       :acc      (if held acc (lr/accumulate acc (concat (dx/collect wemi) loss)))}))
-                  {:n 0 :held 0 :acc lr/empty-acc :withheld 0 :invalid 0 :errors [] :unsourced [0 0]}
+                            held (when guard? (guard-record from to {} wemi [] {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
+                            _    (when (and held quarantine) (quarantine (assoc held :at at)))
+                            {doc :output loss :loss w :withheld}
+                            (if held
+                              {:output "" :loss [] :withheld 0}
+                              (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
+                                                              :require-provenance? require-provenance?
+                                                              :base-iri base-iri})
+                                   (catch clojure.lang.ExceptionInfo e
+                                     (if (:unsourced (ex-data e))
+                                       (throw (ex-info (str "record " at ": " (ex-message e) "; the streamed conversion is refused there")
+                                                       (assoc (ex-data e) :at at)))
+                                       (throw e)))))
+                            found (filter #(= unsourced-code (:code %)) loss)]
+                        (when-not (str/blank? doc) (emit doc))
+                        {:n        (inc n)
+                         :pos      at
+                         :unidentified (:unidentified state)
+                         :held     (cond-> held-n held inc)
+                         :unsourced [(+ ur (count found)) (+ uf (reduce + (map (comp :count :detail) found)))]
+                         :invalid  (+ invalid (count bad))
+                         :errors   (into errors (take (max 0 (- 20 (count errors))))
+                                         (:errors (invalid-report bad)))
+                         :withheld (+ withheld w)
+                         :acc      (if held acc (lr/accumulate acc (concat (dx/collect wemi) loss)))})))
+                  {:n 0 :pos 0 :unidentified [] :held 0 :acc lr/empty-acc :withheld 0 :invalid 0 :errors [] :unsourced [0 0]}
                   records)
         [ur uf]  (:unsourced result)
         written  (- (:n result) (:held result))]
@@ -753,4 +811,5 @@
              :loss    (cond-> (assoc (lr/finalize (:acc result) {:records written})
                                      :withheld-proposals (:withheld result))
                         (pos? ur) (assoc :unsourced-facts {:records ur :facts uf}))}
-      guard? (assoc :quarantined (:held result)))))
+      guard? (assoc :quarantined (:held result))
+      (seq (:unidentified result)) (assoc :unidentified (:unidentified result)))))

@@ -599,6 +599,20 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- One record decided the fate of a whole conversion (ADR 0122):
+  - A MARC21 record with no 001, or a MODS record with no identifier,
+    failed the whole file, even under `--guard`. A MARCXChange record
+    with no ARK was silently not read.
+  - Such a record is no longer converted, but the others are. The report
+    names it by its place in the document, in batch, in stream and under
+    the guard.
+  - Two records of one conversion with one identifier merged into one
+    resource without a word. Each record after the first now carries an
+    error: it is counted as not valid, a guarded conversion withholds
+    it, and `--fail-on-invalid` refuses the conversion.
+  - A conversion that writes no record now exits 3 and publishes
+    nothing.
+  - The MODS reader refuses a document that is not MODS.
 - A link to a part of the resource was published as the resource's
   digital object: the 856 41 `$3 Table of contents` of LoC 988615 was a
   MODS `location/url`, a Linked Art `representation`, and a MARC21 856

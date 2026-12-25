@@ -94,15 +94,16 @@
         (is (= 0 exit))
         (is (str/includes? out "Ray Charles"))
         (is (str/includes? err "every record written was found faithful"))))
-    (testing "outside the perimeter: nothing written, each record named"
+    (testing "outside the perimeter: nothing written, each record named, and a conversion that writes none fails (ADR 0122)"
       (let [{:keys [exit out err]} (cli-run ["convert" marc21 "--from" "marc21" "--to" "edn" "--guard"])]
-        (is (= 0 exit))
+        (is (= 3 exit))
+        (is (str/includes? err "no record written"))
         (is (not (str/includes? out "Ray Charles")))
         (is (str/includes? err "2 records quarantined"))
         (is (str/includes? err "outside-perimeter"))))
     (testing "a stream quarantines as a batch does"
       (let [path (str (java.io.File/createTempFile "guard" ".xml"))
             {:keys [exit err]} (cli-run ["convert" marc21 "--from" "marc21" "--to" "edn" "--stream" "--guard" "--out" path])]
-        (is (= 0 exit))
+        (is (= 3 exit))
         (is (str/includes? err "2 records quarantined"))
         (is (str/includes? err "quarantined :marc/r12149120: outside-perimeter"))))))
