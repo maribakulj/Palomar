@@ -211,10 +211,17 @@
                                :unattributed (count (remove #(contains? subs (:subject %)) ls))})))
         (when (and imp (empty? (:records imp)))
           (swap! errs conj {:page file :import-error "no record"}))
-        (doseq [rec (:records imp) :while (< @seen mx)]
-          (swap! seen inc)
-          (try (run-record w file rec (:ingest imp))
-               (catch Throwable e (swap! errs conj {:page file :record (:id rec) :error (short-ex e)})))))))
+        ;; the records of a page are run in parallel and their rows written
+        ;; in the page's order: the rows are those of a sequential run
+        (let [recs (take (- mx @seen) (:records imp))]
+          (swap! seen + (count recs))
+          (doseq [[rec rows err] (pmap (fn [rec]
+                                         (let [sw (java.io.StringWriter.)]
+                                           (try (run-record sw file rec (:ingest imp)) [rec (str sw) nil]
+                                                (catch Throwable e [rec (str sw) (short-ex e)]))))
+                                       recs)]
+            (.write w ^String rows)
+            (when err (swap! errs conj {:page file :record (:id rec) :error err})))))))
   (spit (io/file out (str name ".errors.edn")) (pr-str @errs))
   (spit (io/file out (str name ".pages.edn")) (pr-str @pages))
   (let [rows (with-open [r (io/reader rows-f)] (doall (map edn/read-string (line-seq r))))
