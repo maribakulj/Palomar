@@ -37,7 +37,7 @@
         (field "700" "1" "2" "a" "Kinsella, John," "t" "Works." "k" "Selections.")))
 
 (deftest one-loss-of-a-role-accounts-for-one-fact
-  (let [drop-creator #(str/replace-first % #"<name><namePart>Kinsella[^<]*</namePart><role>.*?</role></name>" "")]
+  (let [drop-creator #(str/replace-first % #"<name(?: [^>]*)?><namePart>Kinsella[^<]*</namePart><role>.*?</role></name>" "")]
     (is (= :faithful (verdict :mods creator-also-contained)))
     (is (= :flagged (verdict :mods creator-also-contained drop-creator)))))
 
@@ -65,6 +65,6 @@
         (field "610" "2" "0" "a" "Seoul Museum of History" "v" "Catalogs.")))
 
 (deftest a-creator-dropped-is-checked-though-its-name-is-a-subject
-  (let [drop-creator #(str/replace-first % #"<name><namePart>Seoul[^<]*</namePart><role>.*?</role></name>" "")]
+  (let [drop-creator #(str/replace-first % #"<name(?: [^>]*)?><namePart>Seoul[^<]*</namePart><role>.*?</role></name>" "")]
     (is (= :faithful (verdict :mods creator-also-subject)))
     (is (= :flagged (verdict :mods creator-also-subject drop-creator)))))

@@ -153,10 +153,13 @@
 
 (def agent-types
   "The authority types each agent kind may be the same as. A person agent
-   is a person; a group a corporate body or a family. An undifferentiated
+   is a person; a group a corporate body or a family; an actor of no
+   stated kind any of them (ADR 0118). An undifferentiated
    person (a GND Tn), a work or any other stated type is none of them."
   {:crm/E21_Person #{"person"}
-   :crm/E74_Group  #{"corporateBody" "family"}})
+   :crm/E74_Group  #{"corporateBody" "family"}
+   ;; an actor of no stated kind may be either (E21 and E74 are E39s)
+   :crm/E39_Actor  #{"person" "corporateBody" "family"}})
 
 (defn kind-agrees?
   "Whether an agent of kind `kind` may be an authority of stated type

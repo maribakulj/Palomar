@@ -599,6 +599,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A name whose source states no kind was made a person: a Dublin Core or
+  HAL creator ("ATLAS Collaboration"), a MODS `name` with no type, a
+  MARC21 720 was an E21 Person, and Linked Art wrote it as a `Person`.
+  Such a name is now an E39 Actor, unless its authority states a type, and
+  Linked Art writes it as a statement of the Creation (ADR 0118). The MODS
+  reader ignored `name/@type`, with no loss reported: all 452 agent names
+  of 300 LoC MODS records were read with no kind. It now reads the type,
+  and the MODS export writes it back. A MARC21 711 is now read as an added
+  meeting, and a meeting is written as a 111 or 711.
 - The audit did not compare an agent's kind in the output. A MARC21
   export that wrote a corporate body as a 100, or a Linked Art Group
   written as a Person, kept every name and role and was called faithful.

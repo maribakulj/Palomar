@@ -216,7 +216,9 @@
   (model/record {:id rid :kind :book
                  :assertions (mapv #(model/assertion {:subject rid :predicate :canon/agent :value %}) names)}))
 
-(defn- link [nm iri rid] {:name nm :authority-id iri :certifiable? true :status :accepted :records #{rid}})
+(defn- link
+  ([nm iri rid] {:name nm :authority-id iri :certifiable? true :status :accepted :records #{rid}})
+  ([nm iri rid entity-type] (assoc (link nm iri rid) :entity-type entity-type)))
 
 (def ^:private marx   "https://isni.org/isni/0000000121232615")
 (def ^:private engels "https://isni.org/isni/0000000121358464")
@@ -224,12 +226,12 @@
 (deftest every-creator-of-a-record-is-reconciled
   (testing "two accepted links in one record make two identified agents (post-audit 2, D1)"
     (let [r (record-with-agents :r/m "Marx, Karl" "Engels, Friedrich")
-          {:keys [records applied refused]} (rec/apply-agent-links [r] [(link "Marx, Karl" marx :r/m)
-                                                                        (link "Engels, Friedrich" engels :r/m)])]
+          {:keys [records applied refused]} (rec/apply-agent-links [r] [(link "Marx, Karl" marx :r/m "person")
+                                                                        (link "Engels, Friedrich" engels :r/m "person")])]
       (is (= #{["Marx, Karl" marx] ["Engels, Friedrich" engels]} (set (map (juxt :name :iri) applied))))
       (is (empty? refused))
       (is (= #{marx engels} (set (keep :iri (:entities (first records))))))
-      (is (= 2 (count (filter #(= :crm/E21_Person (:kind %)) (:entities (first records))))) "two local agents")
+      (is (= 2 (count (filter #(= :crm/E21_Person (:kind %)) (:entities (first records))))) "two local agents, Persons by the authorities' stated type (ADR 0118)")
       (testing "and each agent keeps its own name"
         (is (= {marx "Marx, Karl" engels "Engels, Friedrich"}
                (into {} (map (juxt :iri :label)) (:agents (rec/reconcile-agents records)))))))))
@@ -268,20 +270,30 @@
     (let [r    (-> (record-with-agents :r/m "Marx, Karl" "Engels, Friedrich")
                    (update :entities (fnil conj []) (model/entity {:id :m/m :kind :lrmoo/F3_Manifestation}))
                    (update :assertions conj (model/assertion {:subject :m/m :predicate :lrmoo/R33_has_string :value "Manifest"})))
-          {out :records applied :applied} (rec/apply-agent-links [r] [(link "Marx, Karl" marx :r/m) (link "Engels, Friedrich" engels :r/m)])
+          {out :records applied :applied} (rec/apply-agent-links [r] [(link "Marx, Karl" marx :r/m "person") (link "Engels, Friedrich" engels :r/m "person")])
           doc  (first (linked-art/documents (first out)))
           node (into {} (map (juxt :name (comp export/entity-iri :local))) applied)]
       (is (= node (into {} (map (juxt #(get % "_label") #(get % "id"))) (get-in doc ["created_by" "carried_out_by"]))))
       (is (not-any? #(contains? % "equivalent") (get-in doc ["created_by" "carried_out_by"])) "a link applied in bulk is no curator's decision")
       (testing "a signed per-claim acceptance gives the equivalent"
-        (let [props [{:name "Marx, Karl" :authority-id marx :score 1.0 :certifiable? true :status :proposed :decision :propose}
-                     {:name "Engels, Friedrich" :authority-id engels :score 1.0 :certifiable? true :status :proposed :decision :propose}]
+        (let [props [{:name "Marx, Karl" :authority-id marx :score 1.0 :certifiable? true :status :proposed :decision :propose :entity-type "person"}
+                     {:name "Engels, Friedrich" :authority-id engels :score 1.0 :certifiable? true :status :proposed :decision :propose :entity-type "person"}]
               [al]  (rec/align-agents [r] props)
               acc   (reduce (fn [x a] (:record (curate/decide-one x a :accept "right" {:by "curator"})))
                             al (filter #(= :palomar/matchesAuthority (:predicate %)) (:assertions al)))
               d     (first (linked-art/documents acc))]
           (is (= {"Marx, Karl" [marx] "Engels, Friedrich" [engels]}
-                 (into {} (map (juxt #(get % "_label") #(mapv (fn [e] (get e "id")) (get % "equivalent")))) (get-in d ["created_by" "carried_out_by"])))))))))
+                 (into {} (map (juxt #(get % "_label") #(mapv (fn [e] (get e "id")) (get % "equivalent")))) (get-in d ["created_by" "carried_out_by"])))))))
+    (testing "authorities of no stated type: the creators are of no kind, statements, and the claims are reported (ADR 0118)"
+      (let [r    (-> (record-with-agents :r/m "Marx, Karl" "Engels, Friedrich")
+                     (update :entities (fnil conj []) (model/entity {:id :m/m :kind :lrmoo/F3_Manifestation}))
+                     (update :assertions conj (model/assertion {:subject :m/m :predicate :lrmoo/R33_has_string :value "Manifest"})))
+            out  (:records (rec/apply-agent-links [r] [(link "Marx, Karl" marx :r/m) (link "Engels, Friedrich" engels :r/m)]))
+            doc  (first (linked-art/documents (first out)))]
+        (is (nil? (get-in doc ["created_by" "carried_out_by"])))
+        (is (= #{"Marx, Karl" "Engels, Friedrich"} (set (map #(get % "content") (get-in doc ["created_by" "referred_to_by"])))))
+        (is (some #(= :palomar/matchesAuthority (get-in % [:detail :loss/source-field])) (linked-art/export-losses (first out)))
+            (pr-str (map :detail (linked-art/export-losses (first out)))))))))
 
 ;; --- dates as contrary evidence (lot M3) ------------------------------------
 

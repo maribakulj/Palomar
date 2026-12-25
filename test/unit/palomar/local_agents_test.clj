@@ -288,17 +288,29 @@
 
 (defn- carried-out-by [doc] (get-in doc ["created_by" "carried_out_by"]))
 
+(defn- creator-statements
+  "The names of no stated kind a Linked Art text's Creation states (ADR 0118)."
+  [doc]
+  (map #(get % "content") (get-in doc ["created_by" "referred_to_by"])))
+
 (deftest the-exports-write-two-occurrences-of-one-name
-  (testing "Linked Art: two creators of one name are two actors, each its local agent"
+  (testing "Linked Art: two creators of one name, of no stated kind, are two statements (ADR 0118)"
     (let [r   (dc-record "creator" "Martin, Jean" "creator" "Martin, Jean")
+          ms  (martins r)
+          doc (first (linked-art/documents r))]
+      (is (= 2 (count ms)))
+      (is (nil? (carried-out-by doc)))
+      (is (= ["Martin, Jean" "Martin, Jean"] (creator-statements doc)))))
+  (testing "Linked Art: two creators of one name of a stated kind are two actors, each its local agent"
+    (let [r   (marc21 "m2" (df "100" "1" "a" "Martin, Jean") (df "700" "1" "a" "Martin, Jean" "4" "aut"))
           ms  (martins r)
           doc (first (linked-art/documents r))]
       (is (= 2 (count ms)))
       (is (= (set (map (comp export/entity-iri :local) ms)) (set (map #(get % "id") (carried-out-by doc)))))
       (is (= ["Martin, Jean" "Martin, Jean"] (map #(get % "_label") (carried-out-by doc))))))
-  (testing "Linked Art: one creator of a name is one actor, written as before"
-    (is (= [{"type" "Person" "_label" "Martin, Jean"}]
-           (carried-out-by (first (linked-art/documents (dc-record "creator" "Martin, Jean" "contributor" "Martin, Jean")))))))
+  (testing "Linked Art: one creator of a name is one statement, written as before"
+    (is (= ["Martin, Jean"]
+           (creator-statements (first (linked-art/documents (dc-record "creator" "Martin, Jean" "contributor" "Martin, Jean")))))))
   (testing "Linked Art: a LIDO production with two actors of one name carries out by two"
     (let [actor (fn [] (str "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Martin, Jean"
                             "</lido:appellationValue></lido:nameActorSet></lido:actor>"
@@ -472,7 +484,7 @@
     ;; (MARC 21 writes no record from Dublin Core, which states no type of
     ;; record, ADR 0081)
     (testing "Linked Art counts occurrences: two actors; DC and MODS count distinct facts: one name, and say so"
-      (is (= 2 (count (carried-out-by (first (linked-art/documents r))))))
+      (is (= 2 (count (creator-statements (first (linked-art/documents r))))))
       (doseq [to [:dc :mods]]
         (let [{:keys [output loss]} (api/export to [r])]
           (is (= 1 (count (re-seq #"Martin, Jean" output))) (str to))

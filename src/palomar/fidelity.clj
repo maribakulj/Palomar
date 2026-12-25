@@ -784,22 +784,33 @@
   (reduce (fn [m x] (if-let [k (:kind x)] (update m (actor-name (mentions/full-name record x)) (fnil conj #{}) k) m))
           {} (mentions/mentions record)))
 
+(def ^:private kind-targets
+  "The re-imported targets that write an agent's kind: a MARC21 heading's
+   field, a MODS `name/@type`."
+  #{:marc21 :mods})
+
 (defn- kind-errors
   "The agents a re-import `back` of an output reads as of a kind `record`
    does not state them as (ADR 0117): a corporate body written as a
    personal name, a person as a body, a family as a person, a name of no
-   stated kind written as one's. Each is `{:predicate :canon/agent :value
-   name :kind k :expected [kinds]}`. A name the re-import reads with no
-   kind, or that the record does not name, is not compared here."
-  [record back]
+   stated kind written as one's; and, for a target that writes kinds
+   (`kind-targets`: MARC21, MODS), an agent of a kind the record states
+   that the re-import reads with none (ADR 0118). Each is `{:predicate
+   :canon/agent :value name :kind k :expected [kinds]}`, `k` nil for a
+   kind not written. A name the record does not name is not compared
+   here."
+  [to record back]
   (let [want  (mention-kinds record)
         names (into #{} (map #(actor-name (mentions/full-name record %))) (mentions/mentions record))]
     (distinct
      (for [r (:records back)
            x (mentions/mentions r)
-           :let [k (:kind x) v (mentions/full-name r x) n (actor-name v)]
-           :when (and k (contains? names n) (not (contains? (get want n #{}) k)))]
-       {:predicate :canon/agent :value v :kind k :expected (vec (sort (get want n)))}))))
+           :let [k (:kind x) v (mentions/full-name r x) n (actor-name v) ks (get want n #{})]
+           :when (and (contains? names n)
+                      (if k
+                        (not (contains? ks k))
+                        (and (contains? kind-targets to) (seq ks))))]
+       {:predicate :canon/agent :value v :kind k :expected (vec (sort ks))}))))
 
 (defn- reimport-audit
   "Read `output` of XML target `to` back, and compare its canonical facts with
@@ -907,7 +918,7 @@
                     :unaccounted (mapv as-map (:unaccounted klass))}
          :invented (into (vec (for [fact (sort-by str (concat (remove explained? got) (remove under? (unplaced-facts back record))))]
                                 (as-map fact)))
-                         (kind-errors record back))}))))
+                         (kind-errors to record back))}))))
 
 ;; --- Linked Art: roles read from the structure ----------------
 
@@ -1211,7 +1222,8 @@
    does not state (ADR 0117): a node typed `Person` or `Group` whose
    `_label` is the name of an actor or a mention of the record that is
    never of that kind (an E21 Person a `Person`, an E74 Group or a group
-   or family mention a `Group`, a mention of no stated kind either). A
+   or family mention a `Group`, a mention of no stated kind neither, ADR
+   0118). A
    name the record does not state is the string audit's. Each is
    `{:predicate :rdf/type :value type :expected [types] :name label
    :reason :actor-class}`."
@@ -1225,7 +1237,7 @@
                                                    (la (kinds (:subject a))))]
                                     (add m (:value a) ts) m))
                         m (filter *stated?* (:assertions record)))
-                (reduce (fn [m x] (add m (mentions/full-name record x) (get la (:kind x) #{"Person" "Group"})))
+                (reduce (fn [m x] (add m (mentions/full-name record x) (get la (:kind x) #{})))
                         m (mentions/mentions record)))
         docs  (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))]
     (distinct

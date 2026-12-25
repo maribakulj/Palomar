@@ -137,12 +137,14 @@
   "The CRM class of a local agent node: the mention's stated kind (a Group
    for a group or a family, a Person for a person); when it states none,
    the authority's `entity-type` (a Group for a corporate body or a
-   family); else a Person."
+   family, a Person for a person); else an Actor, of no kind (ADR 0118: a
+   name whose source states no kind is no person)."
   [kind entity-type]
   (cond (#{:group :family} kind)                    :crm/E74_Group
         (= :person kind)                            :crm/E21_Person
         (#{"corporateBody" "family"} entity-type)   :crm/E74_Group
-        :else                                       :crm/E21_Person))
+        (= "person" entity-type)                    :crm/E21_Person
+        :else                                       :crm/E39_Actor))
 
 (declare occurrences resolve-local)
 
@@ -199,8 +201,7 @@
    described entity's: an id an earlier version of the
    record gave may name another field now. Otherwise the name decides."
   [record nm {:keys [kind entity-type mention]}]
-  (let [k      (node-class kind entity-type)
-        n      (some-> nm str/trim)
+  (let [n      (some-> nm str/trim)
         os     (by-name record nm)
         agents (filter #(#{:agent :described} (:type %)) os)
         given  (when (some? mention)
@@ -208,12 +209,42 @@
                                 (occurrences record))))
         one    (cond given                      given
                      (= 1 (count agents))       (first agents)
-                     (and (empty? agents) (= 1 (count os))) (first os))]
+                     (and (empty? agents) (= 1 (count os))) (first os))
+        ;; the class the occurrence's own kind states when none is given,
+        ;; so that the node is the one its mention mints (`:local`)
+        k      (node-class (or kind (:kind one)) entity-type)]
     (cond
       one                    {:local {:id (model/mint-entity-id k (::key one)) :kind k :key (::key one)}}
       (and (empty? os) n)    {:local {:id (model/mint-entity-id k [(:id record) nm]) :kind k :key [(:id record) nm]}}
       (nil? n)               {:reason :no-name}
       :else                  {:reason :several-occurrences})))
+
+(declare mentions full-name)
+
+(defn mention-finder
+  "A function of an agent occurrence `o` of `record` (`agents/occurrences`,
+   `{:name :role}`) to the mention it was read from: one whose whole name
+   (`full-name`) is `o`'s and whose responsibility is its role, else the
+   first of that name; nil when no mention has it."
+  [record]
+  (let [named (group-by #(full-name record %) (filter #(= :agent (:type %)) (mentions record)))]
+    (fn [{nm :name role :role}]
+      (let [ms (get named nm)] (or (first (filter #(= role (:responsibility %)) ms)) (first ms))))))
+
+(defn meeting?
+  "True when mention `m` of `record` names a meeting, a group its source
+   tells from a corporate body by its field (ADR 0118): a MARC21 111, 611
+   or 711, a MODS `name` of type `conference`. A UNIMARC 71X's first
+   indicator is not read so: the BnF writes 1 for bodies that are no
+   meeting (\"Centre international Jules Verne\")."
+  [record m]
+  (let [ev  (or (:evidence m) (get-in m [:source :evidence]))
+        loc (some (fn [{f :fragment}] (some #(when (= f (:id %)) (:locator %)) (:fragments record))) ev)
+        fld (get-in m [:source :field])]
+    (boolean (case (get-in m [:source :format])
+               :marc21 (#{"111" "611" "711"} fld)
+               :mods   (= "conference" (:name-type loc))
+               false))))
 
 (defn full-name
   "The whole name of mention `m` of `record`: the floor's `:canon/agent`
@@ -578,6 +609,21 @@
 
 (def ^:private mods-fields {:mods/creator-name :mods/name})
 
+(def ^:private mods-name-kinds
+  "A MODS `name/@type`, as its fragment keeps it, → the kind it states
+   (ADR 0118)."
+  {"personal" :person "corporate" :group "conference" :group "family" :family})
+
+(defn- mods-kinds
+  "MODS mentions `ms` of `record`, each with the kind its `name/@type`
+   states (`:name-type` on the name's fragment), when it states one."
+  [record ms]
+  (let [types (into {} (keep #(when-let [t (get-in % [:locator :name-type])] [(:id %) t])) (:fragments record))]
+    (mapv (fn [m] (if-let [k (some #(mods-name-kinds (types (:fragment %))) (get-in m [:source :evidence]))]
+                    (assoc m :kind k)
+                    m))
+          ms)))
+
 (defn- indexed-mentions
   "The mentions of the string assertions of `record` whose predicate is a key
    of `roles` (to the role it states, or nil), each numbered among its
@@ -632,7 +678,7 @@
       :lido                         (lido-mentions record)
       :eac-cpf                      (eac-mentions record)
       :dc                           (indexed-mentions record :dc dc-roles)
-      :mods                         (indexed-mentions record :mods mods-roles mods-fields)
+      :mods                         (mods-kinds record (indexed-mentions record :mods mods-roles mods-fields))
       [])))
 
 (defn- content-of
@@ -681,6 +727,17 @@
    its own."
   [record]
   (into {} (keep (fn [o] (when-let [k (::key o)] [(:local o) k]))) (occurrences record)))
+
+(defn kind-nodes
+  "`{local-agent-id #{node ..}}`: for each occurrence of `record` that
+   states no kind, the other nodes its local agent is minted as when an
+   authority's stated type gives it a class (`node-class`, as
+   `reconcile/align-agents` mints it): a Person's and a Group's."
+  [record]
+  (into {} (keep (fn [o] (when (and (nil? (:kind o)) (::key o))
+                           [(:local o) #{(model/mint-entity-id :crm/E21_Person (::key o))
+                                         (model/mint-entity-id :crm/E74_Group (::key o))}])))
+        (occurrences record)))
 
 (defn occurrence-contents
   "`{local-agent-id content}`: what each local agent's occurrence states,
