@@ -599,6 +599,24 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- Linked Art wrote an identifier that no source states: the data.bnf.fr
+  IRI that Palomar builds from an INTERMARC record's ARK, as a
+  System-Assigned Number. That IRI is now only the node's `id`. The ARK
+  the record states, in its 003, is written as before.
+- A subject heading with subdivisions ("Scotland -- History -- Sources")
+  was typed by its entry element, as a place or a person. It is now a
+  concept, an `E55_Type` and a Linked Art `Type`, and the entry
+  element's kind is reported lost (ADR 0123). This changes 899 headings
+  in the LoC MARC21 corpus, 1 162 in the BnF INTERMARC corpus and 706 in
+  the LoC MODS corpus.
+- The MARC21 export wrote blank most indicators that the source states
+  (ADR 0124):
+  - A MARC21 source's 245 and subject-field indicators are now copied.
+    In the LoC corpus this covers 4 000 245s and 347 600/610/611s.
+  - A UNIMARC name's coded form indicator is written as the first
+    indicator.
+  - With no MARC21 245 to copy, the 245's first indicator says whether
+    a main entry is written.
 - One record decided the fate of a whole conversion (ADR 0122):
   - A MARC21 record with no 001, or a MODS record with no identifier,
     failed the whole file, even under `--guard`. A MARCXChange record

@@ -381,6 +381,13 @@
   {:topic "Type" :genre "Type" :person "Person" :family "Group" :corporate "Group" :meeting "Group"
    :place "Place" :period "Period" :event "Event" :work "PropositionalObject"})
 
+(defn- subject-type
+  "The type of subject `s`'s Linked Art reference: a heading with
+   subdivisions is a `Type`, a concept, whatever its entry element names
+   (ADR 0123); any other by its kind (`subject-types`)."
+  [{:keys [kind subdivisions]}]
+  (if (seq subdivisions) "Type" (get subject-types kind "Type")))
+
 (defn- subject-links
   "The subjects the WEMI view links to Expression `expr`
    (`subjects/add-subject-links`): `{:assertion :subject :iri}`, the subject
@@ -402,8 +409,8 @@
    classified as a genre (aat:300435443)."
   [record expr]
   (let [ls (subject-links record expr)]
-    [(vec (for [{a :assertion {:keys [heading kind]} :subject iri :iri} ls :when (= :crm/P129_is_about (:predicate a))]
-            {"id" iri "type" (get subject-types kind "Type") "_label" heading}))
+    [(vec (for [{a :assertion {:keys [heading] :as s} :subject iri :iri} ls :when (= :crm/P129_is_about (:predicate a))]
+            {"id" iri "type" (subject-type s) "_label" heading}))
      (vec (for [{a :assertion {:keys [heading]} :subject iri :iri} ls :when (= :crm/P2_has_type (:predicate a))]
             {"id" iri "type" "Type" "_label" heading "classified_as" [(type-obj aat-genre "Genre")]}))]))
 
@@ -414,7 +421,7 @@
    `Group` says no kind), its id when it is an IRI; no scheme, source,
    language or subdivision: a reference's `_label` has no language."
   [{:keys [kind relation] :as s}]
-  (let [t (if (= :form relation) "Type" (get subject-types kind "Type"))]
+  (let [t (if (= :form relation) "Type" (subject-type s))]
     (assoc s
            :kind (case t
                    "Type"  (if (= :form relation) :genre :topic)
@@ -453,9 +460,9 @@
         notes      (when record-fields? (into (note-objs record) (map rights-statement (remove rights-uri? rights))))
         digis      (when record-fields? (digital-objs record))
         [abouts forms] (when record-fields? (subject-refs record expr))
-        idents     (cond-> []
-                     (:iri manif)   (conj (identifier-obj (:iri manif)))
-                     record-fields? (into (map identifier-obj (canon-vals record :canon/identifier))))]
+        ;; the node's IRI (a data.bnf.fr one built from the ARK) is its
+        ;; `id`, not an identifier the record states (ADR 0123)
+        idents     (if record-fields? (mapv identifier-obj (canon-vals record :canon/identifier)) [])]
     (cond-> {"@context" context
              "id"       (text-iri manif)
              "type"     "LinguisticObject"

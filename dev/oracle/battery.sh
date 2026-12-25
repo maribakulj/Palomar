@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# The V5 oracle battery: Palomar's facts against each institution's own
+# conversion, every comparison in one run.
+#
+#   dev/oracle/battery.sh corpora <out-dir>   # the campaign corpora (target/corpora, target/oracle)
+#   dev/oracle/battery.sh control <out-dir>   # the V9 control sample (target/control, target/control-oracle)
+#
+# Each comparison writes <out-dir>/<name>.json and its summary to
+# <out-dir>/<name>.log; <out-dir>/<name>.jsonl holds Palomar's facts. A
+# source read from the oracle's own harvest (DNB MARC21, BnF MARCXChange,
+# the paired LoC MODS) is keyed as the oracle is. Downloaded data is
+# untrusted: the Python is run with -I, from the repository root, and no
+# script is written into a data directory.
+set -euo pipefail
+mode=${1:?corpora|control}; out=${2:?out-dir}
+mkdir -p "$out"
+case "$mode" in
+  corpora) C=target/corpora; O=target/oracle
+           LOC_SRC=$O/loc-src; LOCMODS=$O/locmods; LOCMODS_SRC=$O/locmods-src
+           STAEDEL=$O/staedel; YCBA=$O/ycba ;;
+  control) C=target/control; O=target/control-oracle
+           # views of the frozen sample, in <out-dir>: nothing is written in it
+           V=$(cd "$out" && pwd)/views; mkdir -p "$V"
+           LOC_SRC=$C/loc-marc21; LOCMODS=$O/loc; LOCMODS_SRC=$V/loc-mods-src
+           # the museums' oai_dc was harvested flat: the reader looks under oai_dc/
+           STAEDEL=$V/staedel-dc; YCBA=$V/ycba-dc
+           for m in staedel ycba; do mkdir -p "$V/$m-dc"; ln -sfn "$(pwd)/$O/$m" "$V/$m-dc/oai_dc"; done
+           # the paired sources, as the oracle's harvest gives them
+           mkdir -p "$V/dnb-src" "$V/loc-mods-src"
+           python3 -I - "$(pwd)/$O" "$V" <<'EOF'
+import glob, json, os, sys
+o, v = sys.argv[1], sys.argv[2]
+for d, fmt, src in [("dnb-src", "marc21", "dnb/MARC21-xml"), ("loc-mods-src", "mods", "loc/mods")]:
+    pages = [{"file": os.path.relpath(p, os.path.join(v, d))} for p in sorted(glob.glob(os.path.join(o, src, "*.xml")))]
+    json.dump({"format": fmt, "source": "V9 control: " + src + ", harvested with the oracle", "pages": pages},
+              open(os.path.join(v, d, "manifest.json"), "w"), indent=1)
+EOF
+           ;;
+  *) echo "mode: corpora or control" >&2; exit 2 ;;
+esac
+
+facts() { clojure -J-Xmx3g -M:sandbox:dev dev/oracle/facts.clj "$1" "$out/$2.jsonl" > "$out/$2.facts.log" 2>&1; }
+cmp() { python3 -I dev/oracle/compare.py "$1" "$out/$2.jsonl" "$3" "$out/$4.json" ${5:+"$5"} > "$out/$4.log" 2>&1 || echo "compare $4 failed" >> "$out/failures.log"; }
+
+facts "${V:-$O}/dnb-src" dnb
+cmp dnb-mods dnb "$O/dnb" dnb-mods "$O/dnb"
+cmp dnb-rdf  dnb "$O/dnb" dnb-rdf  "$O/dnb"
+cmp dnb-dc   dnb "$O/dnb" dnb-dc   "$O/dnb"
+facts "$C/loc-marc21" locmarc
+cmp loc-mods-of-marc locmarc "$O/loc" loc-mods-of-marc "$LOC_SRC"
+facts "$LOCMODS_SRC" locmods
+cmp loc-marc-of-mods locmods "$LOCMODS" loc-marc-of-mods "$LOCMODS"
+facts "$C/hal-dc" hal
+cmp hal hal "$O/hal" hal "$C/hal-dc"
+facts "$O/bnf/intermarcxchange" bnfi
+cmp bnf-dc-intermarc bnfi "$O/bnf" bnf-dc-intermarc "$O/bnf"
+facts "$O/bnf/unimarcxchange" bnfu
+cmp bnf-dc-unimarc bnfu "$O/bnf" bnf-dc-unimarc "$O/bnf"
+facts "$C/museum-digital-lido" md
+cmp md md "$O/md" md "$C/museum-digital-lido"
+facts "$C/staedel-lido" staedel
+cmp staedel-dc staedel "$STAEDEL" staedel-dc "$C/staedel-lido"
+facts "$C/ycba-lido" ycba
+cmp ycba-dc ycba "$YCBA" ycba-dc "$C/ycba-lido"
+if [ "$mode" = corpora ]; then
+  facts "$C/iiif-manifests" iiif
+  cmp iiif iiif "$C/iiif-manifests" iiif
+fi
+echo "battery $mode done: $out"

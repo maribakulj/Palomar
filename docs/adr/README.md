@@ -159,3 +159,5 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0120](./0120-a-date-is-of-the-event-its-field-states.md) | A date is of the event its field states | Accepted |
 | [0121](./0121-a-link-to-a-part-is-not-the-resource-s-object.md) | A link to a part is not the resource's digital object | Accepted |
 | [0122](./0122-one-record-does-not-decide-the-batch.md) | One record does not decide the fate of the batch | Accepted |
+| [0123](./0123-a-built-value-is-not-a-stated-one.md) | A built value is not a stated one, and a heading is typed whole | Accepted |
+| [0124](./0124-the-marc21-export-writes-the-indicators-a-source-states.md) | The MARC21 export writes the indicators a source states | Accepted |

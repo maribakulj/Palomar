@@ -20,15 +20,17 @@
    Agents follow their `:canon/role`: the first creator is the 100 main entry,
    other creators and contributors are 700 added entries, a publisher is 260 $b.
    A role-less agent counts as a creator, as in the Work key, so a record that
-   keyed a Work still keys it after a MARC round-trip. Personal vs corporate vs
-   meeting names (100/110/111, 700/710) are not on the floor, so all come back
-   as personal-name fields — part of the agent collapse loss.
+   keyed a Work still keys it after a MARC round-trip. Each agent is written
+   in the field of its kind (100/700, 110/710, 111/711), by the occurrence it
+   was read from (`heading`).
 
    Output is a `<record>` string in the MARC21slim namespace (correct XML
    escaping), re-importable through `palomar.plugins.marc21`; `001` is emitted
    from the record's `:source` (its original control number) so the trip is
-   id-stable. The floor carries no indicators (ingest keeps them only on the
-   native field fragments), so blanks are emitted. Like
+   id-stable. The floor carries no indicators: ingest keeps them on the
+   native field fragments, from which a 245, a name heading and a subject
+   field take those the source states (ADR 0124); any other is blank, but
+   for the fields `indicators` fixes. Like
    the LRMoo/DC exporters this is kept out of the plugin `:exporter` slot to avoid
    a require cycle — wiring is a later assembly step."
   (:require [clojure.set :as set]
@@ -111,7 +113,9 @@
    family's first indicator 3), a corporate body's a 110/710, its entry
    element in `$a` and its subordinate units in `$b`, a meeting's
    (`meeting?`, `mentions/meeting?`) a 111/711, its units in `$e`; a
-   MARC21 source's first indicator kept. An agent
+   MARC21 source's first indicator kept, a UNIMARC one's form of name
+   indicator (its second) written as the first, in the same codes (ADR
+   0124). An agent
    no occurrence states the kind of (a MARC21 720, ADR 0106) is a 720 of no
    kind, and never the main entry (ADR 0116)."
   [frags m meeting? main? {nm :name}]
@@ -119,7 +123,13 @@
         src   (get-in m [:source :field])
         sfs   (get-in m [:source :subfields])
         loc   (some-> (get-in m [:source :evidence]) first :fragment frags)
-        ind1  (when (= :marc21 fmt) (let [i (str (:ind1 loc))] (when (re-matches #"[0-9]" i) i)))
+        ind1  (case fmt
+                ;; a MARC21 source's own
+                :marc21  (let [i (str (:ind1 loc))] (when (re-matches #"[0-9]" i) i))
+                ;; a UNIMARC name's form indicator, its second, in the codes
+                ;; of MARC21's first (ADR 0124)
+                :unimarc (let [i (str (:ind2 loc))] (when (contains? (if (= :group (:kind m)) #{"0" "1" "2"} #{"0" "1"}) i) i))
+                nil)
         part  (let [g (get group-parts fmt)] (if (map? g) (get g src) g))]
     (case (:kind m)
       :group  (let [a   (some (fn [[c v]] (when (= "a" c) v)) sfs)
@@ -251,17 +261,64 @@
    indexing source in `$5`. A term of no stated type is a 653 of blank
    indicators, its main part in `$a` and nothing else: a 653 has no
    subdivision, scheme, id or source (ADR 0084)."
-  [{:keys [kind relation scheme id source subdivisions] :as s}]
-  (let [ind2 (cond (nil? scheme) "4" (scheme->ind2 scheme) (scheme->ind2 scheme) :else "7")]
-    (if (and (= :term kind) (not= :form relation))
-      ["653" [["a" (subjects/main-part s)]] [" " " "]]
-      [(if (= :form relation) "655" (subject-kind->tag kind "650"))
-       (cond-> [["a" (subjects/main-part s)]]
-         :always (into (for [{k :kind t :text} subdivisions] [(subdivision-code k "x") t]))
-         (= "7" ind2) (conj ["2" scheme])
-         id (conj ["0" id])
-         source (conj ["5" source]))
-       [(if (= :family kind) "3" " ") ind2]])))
+  ([s] (subject-field s nil))
+  ([{:keys [kind relation scheme id source subdivisions] :as s} {:keys [fmt loc]}]
+   (let [ind2 (cond (nil? scheme) "4" (scheme->ind2 scheme) (scheme->ind2 scheme) :else "7")
+         tag  (if (= :form relation) "655" (subject-kind->tag kind "650"))
+         ;; the first indicator the source states (ADR 0124): a MARC21
+         ;; field's own, when it is the field written; a UNIMARC 600 or 601
+         ;; form of name indicator (its second), in the codes of a 600's or
+         ;; a 610/611's first
+         own  (case fmt
+                :marc21  (when (= tag (:tag loc)) (let [i (str (:ind1 loc))] (when (re-matches #"[ 0-9]" i) i)))
+                :unimarc (let [i (str (:ind2 loc))]
+                           (case [(:tag loc) tag]
+                             ["600" "600"]                 (when (contains? #{"0" "1"} i) i)
+                             (["601" "610"] ["601" "611"]) (when (contains? #{"0" "1" "2"} i) i)
+                             nil))
+                nil)]
+     (if (and (= :term kind) (not= :form relation))
+       ["653" [["a" (subjects/main-part s)]] [" " " "]]
+       [tag
+        (cond-> [["a" (subjects/main-part s)]]
+          :always (into (for [{k :kind t :text} subdivisions] [(subdivision-code k "x") t]))
+          (= "7" ind2) (conj ["2" scheme])
+          id (conj ["0" id])
+          source (conj ["5" source]))
+        [(cond (= :family kind) "3" own own :else " ") ind2]]))))
+
+(defn- source-format
+  "The MARC family `record` was read from, by its native fields: `:marc21`,
+   `:unimarc` or `:intermarc`; nil for any other source."
+  [record]
+  (some #(let [ns (some-> (:predicate %) namespace)] (#{"marc21" "unimarc" "intermarc"} ns))
+        (:assertions record)))
+
+(defn- native-locators
+  "`(key a)` of each of `record`'s `pred` assertions -> the locator of the
+   native field it was read from (its evidence's fragment)."
+  [record pred key]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
+    (into {} (for [a (:assertions record)
+                   :when (= pred (:predicate a))
+                   :let [loc (some frags (keep :fragment (model/evidence-of a)))]
+                   :when loc]
+               [(key a) loc]))))
+
+(defn- title-fields
+  "`[tag code value pre post inds]`, a 245, for each of `record`'s titles.
+   A MARC21 source's 245 gives its own indicators. Else the first says
+   whether a main entry is written (`main?`): 1, an added entry for the
+   title, or 0; the second, the count of nonfiling characters, is blank,
+   as no other source states it (ADR 0124)."
+  [record main?]
+  (let [marc21? (= "marc21" (source-format record))
+        locs    (native-locators record :canon/title :value)]
+    (for [v (canon-literals record :canon/title)
+          :let [loc (locs v)]]
+      ["245" "a" v nil nil (if (and marc21? (= "245" (:tag loc)))
+                             [(:ind1 loc) (:ind2 loc)]
+                             [(if main? "1" "0") " "])])))
 
 (defn- subject-read-back
   "Subject `s` as a MARC21 re-import reads its field back (`subject-field`):
@@ -304,9 +361,14 @@
    and dates ($c) make one imprint field, as MARC has them; a subject field
    states its indicators (`subject-field`)."
   [record]
-  (let [fields (for [[p tag code] canon->marc
+  (let [agents (agent-fields record)
+        main?  (some #(contains? #{"100" "110" "111"} (first %)) agents)
+        fmt    (some-> (source-format record) keyword)
+        slocs  (native-locators record :canon/subject :subject)
+        fields (for [[p tag code] canon->marc
                      f (case p
-                         :canon/agent (agent-fields record)
+                         :canon/title (title-fields record main?)
+                         :canon/agent agents
                          :canon/note  (note-fields record)
                          :canon/date  (date-fields record)
                          :canon/rights (rights-fields record)
@@ -317,7 +379,7 @@
              (cond-> (vec (for [[tag code v pre post inds] fields :when (not= "260" tag)]
                             (cond-> [tag (into (conj (vec pre) [code v]) post)] inds (conj inds))))
                (seq imprint) (conj ["260" imprint])
-               :always (into (map subject-field (subjects/occurrences record)))))))
+               :always (into (map #(subject-field % {:fmt fmt :loc (slocs (:fragment %))}) (subjects/occurrences record)))))))
 
 (def ^:private marc21-types
   "MARC 21 Leader/06, type of record."
