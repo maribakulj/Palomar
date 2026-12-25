@@ -170,7 +170,9 @@
 (deftest linked-art-writes-an-accepted-identity-as-equivalent
   (let [r       (dc-record)
         nm      (:name (first (agents/occurrences r)))
-        [p]     (rec/align-agents [r] [(prop (:id r) nm ark)])
+        ;; a Dublin Core creator states no kind: the authority's stated
+        ;; type makes its local agent a Person (ADR 0118)
+        [p]     (rec/align-agents [r] [(assoc (prop (:id r) nm ark) :entity-type "person")])
         [acc]   (curate-all [p])
         la      (fn [x opts] (mapv json/read-str (lines (nt :linked-art [x] opts))))]
     (is (some? nm) "the fixture names an agent")
@@ -184,6 +186,10 @@
       (is (not-any? #(= identity/authority-match (get-in % [:detail :loss/source-field])) (linked-art/export-losses acc))))
     (testing "a bulk acceptance is no equivalent"
       (is (not-any? #(contains? % "equivalent") (mapcat persons (la (first (accept-all [p])) {})))))
+    (testing "an authority of no stated type: the creator is an Actor of no kind, no Person, and the claim is reported (ADR 0118)"
+      (let [[q] (curate-all (rec/align-agents [r] [(prop (:id r) nm ark)]))]
+        (is (empty? (mapcat persons (la q {}))))
+        (is (some #(= identity/authority-match (get-in % [:detail :loss/source-field])) (linked-art/export-losses q)))))
     (testing "an authority whose stated type is not the actor's is no equivalent"
       (let [[q] (curate-all (rec/align-agents [r] [(-> (prop (:id r) nm ark) (assoc :entity-type "corporateBody")
                                                        (assoc-in [:mention :kind] :person))]))]
@@ -209,20 +215,22 @@
         la    (fn [rec] (mapv json/read-str (lines (nt :linked-art [rec] {}))))]
     (testing "a name-only claim: the name is a creator's and a publisher's, two occurrences, so it reaches neither (lot O3)"
       (let [[acc] (curate-all (rec/align-agents [r] [(prop :dc/x "Dumas, Alexandre" isni)]))]
-        (is (= #{"Person"} (set (map #(get % "type") (actors (la acc))))) "one name, a Person (the creator); the publisher, of no stated kind, is a statement (ADR 0117)")
+        (is (empty? (actors (la acc))) "one name of no stated kind: no actor, the creator and the publisher are statements (ADR 0117, 0118)")
         (is (not-any? #(contains? % "equivalent") (actors (la acc))))
         (is (empty? (claims acc identity/authority-match)))))
     (testing "a claim about the creator's occurrence: its local agent is the Person, which bears the equivalent; the Group none"
-      (let [[acc] (curate-all (rec/align-agents [r] [(assoc-in (prop :dc/x "Dumas, Alexandre" isni) [:mention :id] [:dc/x "dc:creator" 0])]))
+      (let [[acc] (curate-all (rec/align-agents [r] [(-> (prop :dc/x "Dumas, Alexandre" isni) (assoc :entity-type "person")
+                                                         (assoc-in [:mention :id] [:dc/x "dc:creator" 0]))]))
             as    (actors (la acc))
             [p]   (filter #(= "Person" (get % "type")) as)]
         (is (= [{"id" isni "type" "Person" "_label" "Dumas, Alexandre"}] (get p "equivalent")))
-        (is (= (export/entity-iri (mentions/local-node r "Dumas, Alexandre" {:mention [:dc/x "dc:creator" 0]})) (get p "id")))
+        (is (= (export/entity-iri (mentions/local-node r "Dumas, Alexandre" {:mention [:dc/x "dc:creator" 0] :entity-type "person"})) (get p "id")))
         (is (not-any? #(contains? % "equivalent") (filter #(= "Group" (get % "type")) as)))
         (testing "and it is no loss"
           (is (not-any? #(= identity/authority-match (get-in % [:detail :loss/source-field])) (linked-art/export-losses acc))))))
     (testing "a claim about the publisher's occurrence: the publisher is no actor, and the name is of two local agents: the creator's Person takes no equivalent by it, and it is reported"
-      (let [[acc] (curate-all (rec/align-agents [r] [(assoc-in (prop :dc/x "Dumas, Alexandre" isni) [:mention :id] [:dc/x "dc:publisher" 0])]))]
+      (let [[acc] (curate-all (rec/align-agents [r] [(-> (prop :dc/x "Dumas, Alexandre" isni) (assoc :entity-type "person")
+                                                         (assoc-in [:mention :id] [:dc/x "dc:publisher" 0]))]))]
         (is (seq (claims acc identity/authority-match)))
         (is (not-any? #(contains? % "equivalent") (actors (la acc))))
         (is (some #(and (= identity/authority-match (get-in % [:detail :loss/source-field]))

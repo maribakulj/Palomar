@@ -268,11 +268,30 @@
                    :let [v (some-> (text-of e) str/trim not-empty)] :when v]
                ["name-identifier" v (str "*[local-name()='nameIdentifier'][" (inc j) "]")])))))
 
+(def ^:private name-types
+  "The MODS `name/@type`s that state a kind of agent (ADR 0118); the
+   mention reads which (`palomar.mentions`)."
+  #{"personal" "corporate" "conference" "family"})
+
+(defn- name-type
+  "The `@type` of a `name` that states a kind (`name-types`), or nil."
+  [n]
+  (let [t (some-> (get-in n [:attrs :type]) str/trim str/lower-case)]
+    (when (contains? name-types t) t)))
+
+(defn- fragmented?
+  "True when a `name` is read on its own fragment: it has a qualifier
+   (`name-qualifiers`) or a `@type` stating its kind (`name-type`)."
+  [n]
+  (boolean (or (seq (name-qualifiers n)) (name-type n))))
+
 (defn- name-fragments
-  "For each `name` with a qualifier (`name-qualifiers`): `[fragment
-   assertions]`, the record referencing the fragment by the name's
-   predicate, the fragment carrying the name and each qualifier, as the
-   shape adapter lays down a qualified value. The mapping then lifts the
+  "For each `name` with a qualifier (`name-qualifiers`) or a kind
+   (`name-type`): `[fragment assertions]`, the record referencing the
+   fragment by the name's predicate, the fragment carrying the name and
+   each qualifier, as the shape adapter lays down a qualified value. The
+   fragment's locator keeps the `@type` (`:name-type`), which the mention
+   of the name reads as its kind (ADR 0118). The mapping then lifts the
    name to `:canon/agent`, a code to `:canon/relator`, the authority to
    `:canon/agent-authority` and an identifier to `:canon/agent-id`, on that
    fragment."
@@ -280,13 +299,14 @@
   (for [[i n] (indexed-children mods "name")
         :let [nm    (name-string n)
               quals (name-qualifiers n)]
-        :when (and (seq nm) (seq quals))
+        :when (and (seq nm) (fragmented? n))
         :let [fid  (model/mint-fragment-id rid [:mods/name i])
               pred (name-predicate n)
               xp   (step "name" i)
               at   (fn [s p v x] (model/assertion {:subject s :predicate (keyword "mods" p) :value v
                                                    :provenance (model/provenance {:pass :ingest :evidence [{:selector {:type :xpath :value x} :fragment fid}]})}))]]
-    [(model/fragment {:id fid :source [:mods "name" i] :locator {:tag "name" :occurrence i}})
+    [(model/fragment {:id fid :source [:mods "name" i]
+                      :locator (cond-> {:tag "name" :occurrence i} (name-type n) (assoc :name-type (name-type n)))})
      (into [(at rid pred (model/reference fid) xp) (at fid pred nm xp)]
            (for [[p v x] quals] (at fid p v (str xp "/" x))))]))
 
@@ -322,10 +342,10 @@
      (assertion rid pred v (str (step "titleInfo" i) "/" (step el j))))
    ;; a name whose role term says creator is the creator; any other is
    ;; read with no role, its role reported (`name-losses`); a name with a
-   ;; MARC relator code, an authority or an identifier is read on its own
-   ;; fragment (`name-fragments`)
+   ;; MARC relator code, an authority, an identifier or a kind is read on
+   ;; its own fragment (`name-fragments`)
    (for [[i n] (indexed-children mods "name")
-         :let [nm (name-string n)] :when (and (seq nm) (empty? (name-qualifiers n)))]
+         :let [nm (name-string n)] :when (and (seq nm) (not (fragmented? n)))]
      (assertion rid (name-predicate n) nm (step "name" i)))
    (for [[i oi] (indexed-children mods "originInfo")
          [j p]  (indexed-children oi "publisher")

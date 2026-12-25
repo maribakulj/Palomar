@@ -24,7 +24,7 @@
    |-----------------------------------------|----------------------|
    | `245 $a`                                | `:canon/title`       |
    | `240 $a`                                | `:canon/uniform-title` |
-   | `100/110/111 $a`, `700/710/720 $a`, `260 $b` | `:canon/agent` |
+   | `100/110/111 $a`, `700/710/711/720 $a`, `260 $b` | `:canon/agent` |
    | `260 $c`, `264 $c` but of a copyright notice | `:canon/date`   |
    | `010/015-017/020/022/024/025/028/030/032/035/037 $a` | `:canon/identifier` |
    | `856 $u` but of a related resource      | `:canon/digital-object` |
@@ -127,6 +127,11 @@
     :mapping/where {:titled #{"t"} :ind2 #{"2"}}
     :mapping/qualifier {:value :contributor :as :canon/role}
     :mapping/doc "As 700: an analytical name/title entry's name contributed to the resource (ADR 0086)."}
+   {:mapping/id :map/marc21-added-meeting-711 :mapping/from :marc21/f711_a :mapping/to :canon/agent
+    :mapping/transform [:trim]
+    :mapping/where {:titled [:not #{"t"}]}
+    :mapping/qualifier {:value :contributor :as :canon/role}
+    :mapping/doc "An added meeting contributed to the resource, as a 710 does; its name is its `$a`, as a 111's (ADR 0118)."}
    {:mapping/id :map/marc21-uncontrolled-720 :mapping/from :marc21/f720_a :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/where {:titled [:not #{"t"}]}

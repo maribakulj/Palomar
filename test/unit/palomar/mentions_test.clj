@@ -305,14 +305,20 @@
           (is (= (mentions/local-node r (:name m) {:entity-type et}) got)
               "a mention stating no kind takes the authority's: a Group for a corporate body")))
       (is (every? @seen [[:intermarc :person] [:marc21 :person] [:marc21 :family] [:marc21 :group] [:unimarc :group]
-                         [:lido :person] [:dc nil] [:mods nil]])
+                         [:lido :person] [:dc nil] [:mods :person]])
           (pr-str @seen))))
-  (testing "a bare name proposal (no mention): the authority's entity type, as before"
+  (testing "a bare name proposal (no mention): the occurrence of that name, of the kind it states, whatever the authority's type (ADR 0118)"
     (let [r (second @local-cases)]
-      (is (= (model/mint-entity-id :crm/E74_Group [(:id r) "Hugo, Victor,"])
+      (is (= (model/mint-entity-id :crm/E21_Person [(:id r) "Hugo, Victor,"])
              (aligned-local r {:name "Hugo, Victor," :authority-id "http://example.org/a1" :score 1.0 :entity-type "corporateBody"})))
       (is (= (model/mint-entity-id :crm/E21_Person [(:id r) "Hugo, Victor,"])
              (aligned-local r {:name "Hugo, Victor," :authority-id "http://example.org/a1" :score 1.0})))))
+  (testing "a name no occurrence gives: the authority's type, else an Actor of no kind (ADR 0118)"
+    (let [r (second @local-cases)]
+      (is (= (model/mint-entity-id :crm/E74_Group [(:id r) "Nobody here"])
+             (mentions/local-node r "Nobody here" {:entity-type "corporateBody"})))
+      (is (= (model/mint-entity-id :crm/E39_Actor [(:id r) "Nobody here"])
+             (mentions/local-node r "Nobody here")))))
   (testing "a LIDO actor's node is the rules' and Linked Art's, whoever mints it"
     (let [r (first (filter #(= :lido (mentions/source-format %)) @local-cases))
           m (first (filter #(= "Dominic Serres" (:name %)) (mentions/mentions r)))]

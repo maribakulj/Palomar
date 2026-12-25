@@ -115,13 +115,26 @@
                                                    "classified_as" [(type-obj aat-brief-text "Brief Text")])]
                            "content" content})
 (defn- person-obj
-  "A Linked Art Person, or a Group when the occurrence names a group or a
-   family (`group?`, ADR 0113). `iri` (an authority id, e.g. an ISNI URI)
-   is attached as `id` when present — an *identified* creator
-   (D7-certified), not a bare label."
-  [label iri group?]
-  (cond-> {"type" (if group? "Group" "Person") "_label" label}
+  "A Linked Art actor of type `type`: a Person, or a Group when the
+   occurrence names a group or a family (ADR 0113); `type` nil for a name
+   whose source states no kind, which `creation-obj` writes as a
+   statement (ADR 0118). `iri` (an authority id, e.g. an ISNI URI) is
+   attached as `id` when present — an *identified* creator (D7-certified),
+   not a bare label."
+  [label iri type]
+  (cond-> {"type" type "_label" label}
     iri (assoc "id" iri)))
+
+(defn- creation-obj
+  "The Creation of a text by `actors` (`person-obj`s): those of a stated
+   type carry it out; a name of no stated kind is a statement of the
+   Creation (Brief Text), as Linked Art has no actor of no kind (ADR
+   0118)."
+  [actors]
+  (let [{typed true untyped false} (group-by (comp some? #(get % "type")) actors)]
+    (cond-> {"type" "Creation"}
+      (seq typed)   (assoc "carried_out_by" (vec typed))
+      (seq untyped) (assoc "referred_to_by" (mapv #(statement (get % "_label") aat-brief-text "Brief Text") untyped)))))
 
 (defn- text-creators
   "The names of the agents that created the text `record` carries, as the
@@ -173,19 +186,36 @@
         claimed (set (keep #(when (= :claim (:via %)) (:id %)) ids))
         by-name (group-by :name (filter #(= :claim (:via %)) ids))
         locals  (creator-locals record)
-        group?  (into #{} (keep #(when (#{:group :family} (:kind %)) (mentions/full-name record %)))
-                      (mentions/mentions record))]
+        alts    (mentions/kind-nodes record)
+        ;; the node a claim identifies an occurrence's local agent by: its
+        ;; own, or, for one of no stated kind, the one an authority's
+        ;; stated type gave it
+        claim-of (fn [l] (first (filter claimed (cons l (sort (alts l))))))
+        kinds   (reduce (fn [m x] (update m (mentions/full-name record x) (fnil conj #{}) (:kind x)))
+                        {} (filter #(= :agent (:type %)) (mentions/mentions record)))
+        classes (into {} (map (juxt :id :kind)) (:entities record))
+        src-ids (into {} (keep (fn [{:keys [name id via]}] (when (and name (= :source via)) [name id]))) ids)
+        ;; the type the occurrences of a name state, when they agree on one,
+        ;; else the class of the node it is written as: an entity the
+        ;; source identifies, or a local agent whose class an authority's
+        ;; stated type gave (ADR 0118); none for an Actor of no kind
+        type-of (fn [nm node]
+                  (let [ks (disj (get kinds nm #{}) nil)]
+                    (cond (and (seq ks) (every? #{:group :family} ks)) "Group"
+                          (= #{:person} ks)                           "Person"
+                          (seq ks)                                    nil
+                          :else (case (classes node) :crm/E74_Group "Group" :crm/E21_Person "Person" nil))))]
     (vec (mapcat (fn [nm]
                    (let [ls (get locals nm)]
                      (if (< 1 (count ls))
-                       (for [l ls] (person-obj nm (export/entity-iri l) (group? nm)))
+                       (for [l ls :let [n (or (claim-of l) l)]] (person-obj nm (export/entity-iri n) (type-of nm n)))
                        ;; the creator's own local agent, when a claim identifies
                        ;; it; with no occurrence read (a record with no native
                        ;; fields), the one local agent of that name a claim identifies
                        (let [own (if (seq ls)
-                                   (first (filter claimed ls))
+                                   (some claim-of ls)
                                    (let [cs (distinct (map :id (by-name nm)))] (when (= 1 (count cs)) (first cs))))]
-                         [(person-obj nm (or (iris nm) (some-> own export/entity-iri)) (group? nm))]))))
+                         [(person-obj nm (or (iris nm) (some-> own export/entity-iri)) (type-of nm (or (src-ids nm) own)))]))))
                  names))))
 
 (defn- publisher-parts
@@ -426,8 +456,7 @@
       (or title (seq idents)) (assoc "identified_by" (-> (if title [(name-obj title)] [])
                                                          (into others)
                                                          (into idents)))
-      (seq creators)          (assoc "created_by" {"type" "Creation"
-                                                   "carried_out_by" (persons record creators)})
+      (seq creators)          (assoc "created_by" (creation-obj (persons record creators)))
       ;; the publication events say who published, where and when; without
       ;; them the record's publishers make one Publishing activity
       (seq events)            (assoc "used_for" (mapv event-activity events))
@@ -806,9 +835,11 @@
     (for [a (:assertions record)
           :when (and (identity/relation? (:predicate a)) (model/reference-value? (:value a)))
           :let [iri (:iri (ents (:value/target (:value a))))]
-          :when (and (string? iri) (nil? (nt/iri-problem iri)) (identity/linked-art-equivalent? a ctx))]
+          :when (and (string? iri) (nil? (nt/iri-problem iri)) (identity/linked-art-equivalent? a ctx)
+                     (#{:crm/E74_Group :crm/E21_Person} (:kind (ents (:subject a)))))]
       {:claim a :node (export/entity-iri (:subject a)) :name (names (:subject a)) :iri iri
-       :type  (if (= :crm/E74_Group (:kind (ents (:subject a)))) "Group" "Person")})))
+       ;; an actor of no stated kind is no Linked Art actor (ADR 0118)
+       :type  (case (:kind (ents (:subject a))) :crm/E74_Group "Group" :crm/E21_Person "Person" nil)})))
 
 (defn- actors-of
   "Every Linked Art `Person` and `Group` of `docs`."
@@ -1304,8 +1335,8 @@
   "The strings `record`'s Linked Art documents write, by where they sit:
    `:names` the content of a Name outside a time-span, `:times` the
    content or label of a time-span, `:actors` the label of a Person or a
-   Group or a statement of a Publishing activity (a publisher of no stated
-   kind, ADR 0117), `:identifiers` the content of an Identifier, `:all` every
+   Group or a statement of a Creation or a Publishing activity (a creator
+   or a publisher of no stated kind, ADR 0117 and 0118), `:identifiers` the content of an Identifier, `:all` every
    string, each as `cov/twin-text` compares it."
   [record]
   (let [acc (volatile! {:names #{} :times #{} :actors #{} :identifiers #{} :all #{}})
@@ -1317,9 +1348,10 @@
                   (when (= "Name" t) (add (if time? :times :names) (get x "content")))
                   (when (= "TimeSpan" t) (add :times (get x "_label")))
                   (when (#{"Person" "Group"} t) (add :actors (get x "_label")))
-                  ;; a publisher of no stated kind: a statement of its
-                  ;; Publishing activity (`publisher-parts`)
-                  (when (and (= "Activity" t) (some #(= aat-publishing (get % "id")) (get x "classified_as")))
+                  ;; a creator or a publisher of no stated kind: a
+                  ;; statement of its Creation or Publishing activity
+                  ;; (`creation-obj`, `publisher-parts`)
+                  (when (or (= "Creation" t) (and (= "Activity" t) (some #(= aat-publishing (get % "id")) (get x "classified_as"))))
                     (doseq [st (get x "referred_to_by")] (add :actors (get st "content"))))
                   (when (= "Identifier" t) (add :identifiers (get x "content")))
                   (doseq [[k v] x]

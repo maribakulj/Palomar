@@ -52,8 +52,9 @@
         (is (= "http://vocab.getty.edu/aat/300435704" (get-in ident ["classified_as" 0 "id"])))))
     (testing "the text is created_by the author and part_of the Work"
       (is (= "Creation" (get-in doc ["created_by" "type"])))
-      (is (= "Flaubert" (get-in doc ["created_by" "carried_out_by" 0 "_label"])))
-      (is (= "Person" (get-in doc ["created_by" "carried_out_by" 0 "type"])))
+      ;; a name of no stated kind is a statement of the Creation, no Person (ADR 0118)
+      (is (= "Flaubert" (get-in doc ["created_by" "referred_to_by" 0 "content"])))
+      (is (nil? (get-in doc ["created_by" "carried_out_by"])))
       (is (= "PropositionalObject" (get-in doc ["part_of" 0 "type"]))))
     (testing "the note is a referred_to_by LinguisticObject; the image a representation DigitalObject"
       (is (= "a novel" (get-in doc ["referred_to_by" 0 "content"])))
@@ -136,7 +137,7 @@
                                  "<dc:publisher>Gallimard</dc:publisher>"
                                  "<dc:creator>Victor Hugo</dc:creator></metadata>"))
           doc     (json/read-str (la/->jsonld rec*))
-          names   (map #(get % "_label") (get-in doc ["created_by" "carried_out_by"]))
+          names   (map #(get % "content") (get-in doc ["created_by" "referred_to_by"]))
           pub     (first (get doc "used_for"))
           dropped (filter #(= :canon/agent (get-in % [:detail :loss/source-field]))
                           (la/export-losses rec*))]

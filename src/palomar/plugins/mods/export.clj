@@ -32,6 +32,7 @@
    require cycle — wiring is the `palomar.convert` assembly step."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.mentions :as mentions]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.mods :as mods]
@@ -114,6 +115,20 @@
   [ids]
   (apply str (for [v (distinct ids)] (str "<nameIdentifier>" (xml-escape v) "</nameIdentifier>"))))
 
+(defn- attr [k v] (when v (str " " k "=\"" (xml-escape v) "\"")))
+
+(defn- name-type
+  "The `@type` of the `name` of an agent read from mention `m` of `record`:
+   the kind its source states (ADR 0118), a person `personal`, a family
+   `family`, a meeting `conference`, another group `corporate`; nil when it
+   states none."
+  [record m]
+  (case (:kind m)
+    :person "personal"
+    :family "family"
+    :group  (if (mentions/meeting? record m) "conference" "corporate")
+    nil))
+
 (defn- agent-elements
   "`[open close value]` for each of `record`'s agents: a publisher is
    `originInfo/publisher`, a creator a `name` with the role term `creator`,
@@ -122,18 +137,21 @@
    authorities that is a URI as its `@valueURI` and a `nameIdentifier` per
    id (ADR 0110). One element per name, kind, role and relators written: a
    name credited as creator and contributor is a creator's `<name>` and a
-   bare one. A provider of a digital surrogate is not written
+   bare one. A `name` states the kind its source states (`name-type`). A provider of a digital surrogate is not written
    (`export-coverage/provider-losses`)."
   [record open close]
-  (distinct
-   (for [{nm :name role :role rels :relators as :authorities is :ids} (agents/occurrences record)
-         :when (not= :provider role)
-         :let [tail (str (relator-roles rels) (name-identifiers is) "</name>")
-               open (if-let [u (value-uri as)] (str/replace open "<name>" (str "<name valueURI=\"" (xml-escape u) "\">")) open)]]
-     (case role
-       :publisher ["<originInfo><publisher>" "</publisher></originInfo>" nm]
-       :creator   [open (str/replace close "</name>" (str creator-role tail)) nm]
-       [open (str/replace close "</name>" tail) nm]))))
+  (let [of (mentions/mention-finder record)]
+    (distinct
+     (for [{nm :name role :role rels :relators as :authorities is :ids :as o} (agents/occurrences record)
+           :when (not= :provider role)
+           :let [m    (of o)
+                 type (name-type record m)
+                 tail (str (relator-roles rels) (name-identifiers is) "</name>")
+                 open (str/replace open "<name>" (str "<name" (attr "type" type) (attr "valueURI" (value-uri as)) ">"))]]
+       (case role
+         :publisher ["<originInfo><publisher>" "</publisher></originInfo>" nm]
+         :creator   [open (str/replace close "</name>" (str creator-role tail)) nm]
+         [open (str/replace close "</name>" tail) nm])))))
 
 (defn- id-losses
   "One `:dropped` export loss per identifier of an agent MODS does not
@@ -201,8 +219,6 @@
 (def ^:private subdivision-part
   {:topic ["<topic>" "</topic>"] :place ["<geographic>" "</geographic>"]
    :period ["<temporal>" "</temporal>"] :form ["<genre>" "</genre>"]})
-
-(defn- attr [k v] (when v (str " " k "=\"" (xml-escape v) "\"")))
 
 (defn- subject-element
   "The MODS element for subject `s` (`subjects/occurrences`): one of

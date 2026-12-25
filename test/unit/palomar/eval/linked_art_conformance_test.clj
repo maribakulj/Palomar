@@ -158,7 +158,8 @@
 
 (deftest a-rich-record-deviates-only-in-the-two-known-ways
   (let [errs (text-errors @rich-doc)]
-    (is (seq errs))                                                ; the bar is not vacuous
+    (testing "a creator and a publisher of no stated kind are statements, no actor without an id: no error (ADR 0118)"
+      (is (empty? errs)))
     (testing "no error at the root"
       (is (empty? (root-errors errs))))
     (testing "every error sits on an agent reference without an id, or on part_of"
