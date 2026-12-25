@@ -230,7 +230,7 @@
                       "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
                       "<lido:objectRelationWrap><lido:subjectWrap><lido:subjectSet><lido:subject lido:type=\"" type "\">" body
                       "</lido:subject></lido:subjectSet></lido:subjectWrap></lido:objectRelationWrap></lido:descriptiveMetadata></lido:lido>"))
-          body (str "<lido:subjectActor><lido:actor><lido:actorID lido:source=\"ULAN\">500012489</lido:actorID><lido:nameActorSet><lido:appellationValue>Blake</lido:appellationValue></lido:nameActorSet></lido:actor></lido:subjectActor>"
+          body (str "<lido:subjectActor><lido:actor lido:type=\"person\"><lido:actorID lido:source=\"ULAN\">500012489</lido:actorID><lido:nameActorSet><lido:appellationValue>Blake</lido:appellationValue></lido:nameActorSet></lido:actor></lido:subjectActor>"
                     "<lido:subjectActor><lido:actor lido:type=\"organization\"><lido:nameActorSet><lido:appellationValue>Guild</lido:appellationValue></lido:nameActorSet></lido:actor></lido:subjectActor>"
                     "<lido:subjectPlace><lido:place><lido:placeID lido:source=\"TGN\">7011961</lido:placeID><lido:namePlaceSet><lido:appellationValue>Dorset</lido:appellationValue></lido:namePlaceSet></lido:place></lido:subjectPlace>"
                     "<lido:subjectPlace><lido:displayPlace>Arkadia</lido:displayPlace></lido:subjectPlace>")
@@ -245,9 +245,9 @@
     (let [xml (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>R-2</lido:lidoRecID><lido:descriptiveMetadata>"
                    "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>Bronze</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
                    "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:conceptID>http://terminology.lido-schema.org/lido00007</lido:conceptID></lido:eventType>"
-                   "<lido:eventActor><lido:actorInRole><lido:actor><lido:actorID>http://d-nb.info/gnd/118603353</lido:actorID><lido:nameActorSet><lido:appellationValue>Rodin</lido:appellationValue></lido:nameActorSet></lido:actor>"
+                   "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:actorID>http://d-nb.info/gnd/118603353</lido:actorID><lido:nameActorSet><lido:appellationValue>Rodin</lido:appellationValue></lido:nameActorSet></lido:actor>"
                    "<lido:roleActor><lido:term xml:lang=\"en\">sculptor</lido:term></lido:roleActor></lido:actorInRole></lido:eventActor>"
-                   "<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Rudier</lido:appellationValue></lido:nameActorSet></lido:actor>"
+                   "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Rudier</lido:appellationValue></lido:nameActorSet></lido:actor>"
                    "<lido:roleActor><lido:conceptID>http://vocab.getty.edu/aat/300025249</lido:conceptID><lido:term xml:lang=\"en\">founder</lido:term></lido:roleActor></lido:actorInRole></lido:eventActor>"
                    "</lido:event></lido:eventSet></lido:eventWrap></lido:descriptiveMetadata></lido:lido>")
           out (:output (convert/convert {:from :lido :to :linked-art :source xml}))

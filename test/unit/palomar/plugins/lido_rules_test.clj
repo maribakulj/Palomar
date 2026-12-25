@@ -57,14 +57,14 @@
       (is (= 2 (count (filter #(= "Jean Martin" (:value %)) as))) "each named")))
   (testing "an authority says they are one"
     (let [xml (-> (events-record "painting" ["lido00007" "Jean Martin" "painter" "1850"] ["lido00034" "Jean Martin" "restorer" "1920"])
-                  (str/replace "<lido:actor><lido:nameActorSet>" "<lido:actor><lido:actorID>http://d-nb.info/gnd/1-1</lido:actorID><lido:nameActorSet>"))]
+                  (str/replace "<lido:actor lido:type=\"person\"><lido:nameActorSet>" "<lido:actor lido:type=\"person\"><lido:actorID>http://d-nb.info/gnd/1-1</lido:actorID><lido:nameActorSet>"))]
       (is (= 1 (:agents (doings (ruled (first (records xml))))))))))
 
 (deftest a-role-is-read-in-its-vocabulary
   (testing "a commissioner took part; a seller took part and is only proposed to have given up the title"
     (let [xml (str/replace (events-record "painting" ["lido00001" "Dealer" "seller" "1950"])
                            "</lido:eventActor>"
-                           (str "</lido:eventActor><lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Museum</lido:appellationValue></lido:nameActorSet></lido:actor>"
+                           (str "</lido:eventActor><lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Museum</lido:appellationValue></lido:nameActorSet></lido:actor>"
                                 "<lido:roleActor><lido:term>commissioner</lido:term></lido:roleActor></lido:actorInRole></lido:eventActor>"))
           ds  (set (map (fn [[_ p s n]] [p s n]) (:doings (doings (ruled (first (records xml)))))))]
       (is (contains? ds [:crm/P11_had_participant :asserted "Dealer"]))
@@ -99,12 +99,12 @@
 (deftest the-crm-and-linked-art-say-the-same
   (testing "an authority's node is its IRI, in the CRM view the rules write (post-audit 8, K5)"
     (let [xml (str/replace (events-record "painting" ["lido00007" "Rodin" "painter" "1890"])
-                           "<lido:actor><lido:nameActorSet>" "<lido:actor><lido:actorID>http://d-nb.info/gnd/118603426</lido:actorID><lido:nameActorSet>")]
+                           "<lido:actor lido:type=\"person\"><lido:nameActorSet>" "<lido:actor lido:type=\"person\"><lido:actorID>http://d-nb.info/gnd/118603426</lido:actorID><lido:nameActorSet>")]
       (is (some (fn [[_ p o]] (and (str/ends-with? (:iri p) "P14_carried_out_by") (= "http://d-nb.info/gnd/118603426" (:iri o)))) (nt-of xml)))))
   (testing "a commissioner took part in the CRM view; Linked Art does not say it carried the production out"
     (let [xml (str/replace (events-record "sculpture" ["lido00007" "Rodin" "sculptor" "1902"])
                            "</lido:eventActor>"
-                           (str "</lido:eventActor><lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Musée</lido:appellationValue></lido:nameActorSet></lido:actor>"
+                           (str "</lido:eventActor><lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Musée</lido:appellationValue></lido:nameActorSet></lido:actor>"
                                 "<lido:roleActor><lido:term>commissioner</lido:term></lido:roleActor></lido:actorInRole></lido:eventActor>"))
           la  (json/read-str (:output (convert/convert {:from :lido :to :linked-art :source xml})))]
       (is (not (str/includes? (json/write-str (get la "produced_by")) "Musée")))
@@ -124,7 +124,7 @@
 (deftest what-an-actor-did-is-said-event-by-event
   (testing "one artist, by authority, influenced one production and carried out another: Linked Art says each (K5 review)"
     (let [xml (-> (events-record "print" ["lido00007" "Rubens" nil "1620"] ["lido00007" "Rubens" "engraver" "1630"])
-                  (str/replace "<lido:actor><lido:nameActorSet>" "<lido:actor><lido:actorID>http://d-nb.info/gnd/118603426</lido:actorID><lido:nameActorSet>")
+                  (str/replace "<lido:actor lido:type=\"person\"><lido:nameActorSet>" "<lido:actor lido:type=\"person\"><lido:actorID>http://d-nb.info/gnd/118603426</lido:actorID><lido:nameActorSet>")
                   (str/replace-first "</lido:actor>" "</lido:actor><lido:attributionQualifierActor>after</lido:attributionQualifierActor>"))
           la  (json/read-str (:output (convert/convert {:from :lido :to :linked-art :source xml})))
           pb  (get la "produced_by")
@@ -134,7 +134,7 @@
 
 (deftest one-node-is-written-once
   (testing "an authority named twice in a production, after and as the text's author, influenced it once (K5 review)"
-    (let [actor (fn [q] (str "<lido:eventActor><lido:actorInRole><lido:actor><lido:actorID>http://vocab.getty.edu/ulan/500017706</lido:actorID>"
+    (let [actor (fn [q] (str "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:actorID>http://vocab.getty.edu/ulan/500017706</lido:actorID>"
                              "<lido:nameActorSet><lido:appellationValue>Cumberland</lido:appellationValue></lido:nameActorSet></lido:actor>"
                              "<lido:attributionQualifierActor>" q "</lido:attributionQualifierActor></lido:actorInRole></lido:eventActor>"))
           xml (str/replace (events-record "print" ["lido00007" "Engraver" "engraver" "1800"])
@@ -158,5 +158,5 @@
       (is (str/includes? all "P11_had_participant"))))
   (testing "an authority's IRI of any scheme names its node, in both views (K5 review)"
     (let [xml (str/replace (events-record "painting" ["lido00007" "Rodin" "painter" "1890"])
-                           "<lido:actor><lido:nameActorSet>" "<lido:actor><lido:actorID>urn:nbn:de:101:1-2014</lido:actorID><lido:nameActorSet>")]
+                           "<lido:actor lido:type=\"person\"><lido:nameActorSet>" "<lido:actor lido:type=\"person\"><lido:actorID>urn:nbn:de:101:1-2014</lido:actorID><lido:nameActorSet>")]
       (is (some (fn [[_ p o]] (and (str/ends-with? (:iri p) "P14_carried_out_by") (= "urn:nbn:de:101:1-2014" (:iri o)))) (nt-of xml))))))

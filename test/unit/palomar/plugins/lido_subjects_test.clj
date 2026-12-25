@@ -85,12 +85,12 @@
                             (filter #(= :import (get-in % [:detail :loss/edge])) (:ingest (wemi (subject-record "description" [(place "Dorset" "50.7830, -2.3160" ["TGN" "7011961"])])))))))))))
 
 (deftest a-represented-person-is-decided-by-the-rules
-  (testing "described or identified, or of no type (a named individual, LIDO's Identification): depicted (P62); interpreted: what the visual item is about (P129)"
-    (is (= #{[:crm/P62_depicts :crm/E21_Person "Blake"]} (said (record (subject-record "description" [(actor "Blake" nil "http://vocab.getty.edu/ulan/500012489")])))))
-    (is (= #{[:crm/P62_depicts :crm/E21_Person "Blake"]} (said (record (subject-record "identification" [(actor "Blake" nil)])))))
-    (is (= #{[:crm/P129_is_about :crm/E21_Person "Blake"]} (said (record (subject-record "interpretation" [(actor "Blake" nil)])))))
+  (testing "described or identified (LIDO's Identification): depicted (P62); interpreted: what the visual item is about (P129)"
+    (is (= #{[:crm/P62_depicts :crm/E21_Person "Blake"]} (said (record (subject-record "description" [(actor "Blake" "person" "http://vocab.getty.edu/ulan/500012489")])))))
+    (is (= #{[:crm/P62_depicts :crm/E21_Person "Blake"]} (said (record (subject-record "identification" [(actor "Blake" "person")])))))
+    (is (= #{[:crm/P129_is_about :crm/E21_Person "Blake"]} (said (record (subject-record "interpretation" [(actor "Blake" "person")])))))
     (is (= #{[:crm/P62_depicts :crm/E21_Person "Janauschek"]} (said (record (subject-record nil [(actor "Janauschek" "person" "http://d-nb.info/gnd/117077879")]))))
-        "of no type, a named person is depicted, whatever names it (N7 review)")
+        "of no subject type, a named person is depicted, whatever names it (N7 review)")
     (is (= #{[:crm/P62_depicts :crm/E53_Place "Olympia"]} (said (record (subject-record nil [(place "Olympia" nil "https://d-nb.info/gnd/4043508-8")])))))
     (is (= #{[:crm/P129_is_about :crm/E53_Place "Olympia"]} (said (record (subject-record "interpretation" [(place "Olympia" nil "https://d-nb.info/gnd/4043508-8")]))))
         "typed an interpretation, still what it is about"))
@@ -99,7 +99,7 @@
     (is (= #{[:crm/P62_depicts :crm/E53_Place "Dorset"]} (said (record (subject-record "description" [(place "Dorset" nil ["TGN" "7011961"])])))))
     (is (= #{[:crm/P129_is_about :crm/E53_Place "Arkadia"]} (said (record (subject-record "interpretation" [(place "Arkadia" nil)]))))))
   (testing "an object not said to be made depicts nothing, and that is reported"
-    (let [xml (-> (subject-record "description" [(actor "Blake" nil) (place "Dorset" nil)])
+    (let [xml (-> (subject-record "description" [(actor "Blake" "person") (place "Dorset" nil)])
                   (str/replace #"<lido:objectClassificationWrap>.*</lido:objectClassificationWrap>" "")
                   (str/replace #"<lido:eventWrap>.*</lido:eventWrap>" ""))
           {:keys [records]} (wemi xml)]
@@ -112,18 +112,18 @@
   (testing "an authority's IRI names the node; else a node of the record, never one of another record by its name"
     (let [ts  (fn [xml] (nt/parse (:output (convert/convert {:from :lido :to :ntriples :source xml}))))
           dep (fn [xml] (set (keep (fn [[_ p o]] (when (str/ends-with? (:iri p) "P62_depicts") (:iri o))) (ts xml))))]
-      (is (= #{"http://vocab.getty.edu/ulan/500012489"} (dep (subject-record "description" [(actor "Blake" nil ["ULAN" "500012489"])]))))
+      (is (= #{"http://vocab.getty.edu/ulan/500012489"} (dep (subject-record "description" [(actor "Blake" "person" ["ULAN" "500012489"])]))))
       (is (= #{"http://vocab.getty.edu/tgn/7011961"} (dep (subject-record "description" [(place "Dorset" nil ["TGN" "7011961"])]))))
-      (let [a (dep (subject-record "A-1" "description" [(actor "John Smith" nil)]))
-            b (dep (subject-record "B-1" "description" [(actor "John Smith" nil)]))]
+      (let [a (dep (subject-record "A-1" "description" [(actor "John Smith" "person")]))
+            b (dep (subject-record "B-1" "description" [(actor "John Smith" "person")]))]
         (is (= 1 (count a) (count b)))
         (is (not= a b) "two records' John Smiths are two"))
-      (is (= 1 (count (dep (subject-record "description" [(actor "John Smith" nil) (actor "John Smith" nil)]))))
+      (is (= 1 (count (dep (subject-record "description" [(actor "John Smith" "person") (actor "John Smith" "person")]))))
           "in one record, one name is one node, as a local concept is"))))
 
 (deftest a-represented-person-in-each-export
-  (let [xml (subject-record "description" [(actor "Blake" nil ["ULAN" "500012489"]) (place "Dorset" "50.7830, -2.3160" ["TGN" "7011961"])
-                                           (actor "John Smith" nil)])]
+  (let [xml (subject-record "description" [(actor "Blake" "person" ["ULAN" "500012489"]) (place "Dorset" "50.7830, -2.3160" ["TGN" "7011961"])
+                                           (actor "John Smith" "person")])]
     (testing "Linked Art: the VisualItem represents them, as the CRM view says; the local person by its CRM node"
       (let [vi  (visual xml)
             crm (some (fn [[_ p o]] (when (and (str/ends-with? (:iri p) "P62_depicts") (not (str/starts-with? (:iri o) "http"))) (:iri o)))
@@ -131,7 +131,7 @@
         (is (= #{["http://vocab.getty.edu/ulan/500012489" "Person" "Blake"] ["http://vocab.getty.edu/tgn/7011961" "Place" "Dorset"] [crm "Person" "John Smith"]}
                (set (map (juxt #(get % "id") #(get % "type") #(get % "_label")) (get vi "represents")))))
         (is (nil? (get vi "about"))))
-      (let [vi (visual (subject-record "interpretation" [(actor "Blake" nil ["ULAN" "500012489"]) (place "Arkadia" nil)]))]
+      (let [vi (visual (subject-record "interpretation" [(actor "Blake" "person" ["ULAN" "500012489"]) (place "Arkadia" nil)]))]
         (is (= #{"Blake" "Arkadia"} (set (map #(get % "_label") (get vi "about")))))
         (is (nil? (get vi "represents")))))
     (testing "MARC21: a person in 600, a group in 610, a place in 651, with their authority"
@@ -156,14 +156,16 @@
         (is (empty? (:unaccounted (fidelity/audit {:from :lido :to to :source xml}))) (str to))))))
 
 (deftest real-records-represent-their-persons-and-places
-  (testing "YCBA types every subject set a description: its persons and places are represented (N7)"
-    (let [la  (docs :oai {:metadata-prefix "lido"} :linked-art (slurp "test/fixtures/documentary/lido/ycba-oai-lido.xml"))
-          rep (set (for [v la :when (= "VisualItem" (get v "type")) s (get v "represents") :when (#{"Person" "Place"} (get s "type"))]
-                     [(get s "type") (get s "id")]))]
-      (is (contains? rep ["Person" "http://vocab.getty.edu/ulan/500012489"]) "William Blake, by ULAN")
-      (is (contains? rep ["Person" "https://doi.org/10.1093/ref:odnb/37150"]) "David Barclay, by the ODNB")
+  (testing "YCBA types every subject set a description: its places are represented (N7); its actors, typed constituents, which says neither a person nor a group, are reported (ADR 0115)"
+    (let [src (slurp "test/fixtures/documentary/lido/ycba-oai-lido.xml")
+          la  (docs :oai {:metadata-prefix "lido"} :linked-art src)
+          rep (set (for [v la :when (= "VisualItem" (get v "type")) s (get v "represents") :when (#{"Person" "Group" "Place"} (get s "type"))]
+                     [(get s "type") (get s "id")]))
+          lost (set (keep #(let [d (:detail %)] (when (and (= :lido/subject-person (:loss/source-field d)) (= :inexpressible (:loss/cause d))) (:message %)))
+                          (:loss (convert/export-records :linked-art (:records (convert/to-wemi :oai {:metadata-prefix "lido"} src)) {}))))]
       (is (contains? rep ["Place" "http://vocab.getty.edu/tgn/7011543"]) "the Stour, by TGN")
-      (is (= 7 (count rep)) "the 2 persons and 5 distinct places of the fixture")
+      (is (= 5 (count rep)) "the 5 distinct places of the fixture")
+      (is (some #(str/includes? % "Blake, William") lost) "William Blake, reported")
       (is (not-any? #(and (= "VisualItem" (get % "type")) (some (fn [s] (#{"Person" "Place"} (get s "type"))) (get % "about"))) la))))
   (testing "Städel types no subject set: its named persons are depicted (N7 review)"
     (let [vis (fn [f] (filter #(= "VisualItem" (get % "type")) (docs :oai {:metadata-prefix "lido"} :linked-art (slurp (str "test/fixtures/documentary/lido/" f)))))
@@ -188,7 +190,7 @@
 
 (deftest no-person-is-depicted-by-code
   (testing "the projection's code states no P62: every depiction is a rule's, which cites the rule"
-    (let [r (record (subject-record nil [(actor "Blake" nil)]))]
+    (let [r (record (subject-record nil [(actor "Blake" "person")]))]
       (is (not-any? #(and (= :crm/P62_depicts (:predicate %)) (= :rule.lido/project (get-in % [:provenance :rule]))) (:assertions r)))
       (is (every? #(= "rule.lido.subject" (namespace (get-in % [:provenance :rule])))
                   (filter #(#{:crm/P62_depicts :crm/P129_is_about :crm/P65_shows_visual_item} (:predicate %)) (:assertions r)))))))
@@ -198,7 +200,7 @@
 (defn- typed-actor
   "A subjectActor named `nm` whose ids are `[[type text]…]` (`lido:type` of the id)."
   [nm & ids]
-  (str "<lido:subjectActor><lido:actor>"
+  (str "<lido:subjectActor><lido:actor lido:type=\"person\">"
        (apply str (for [[t v] ids] (str "<lido:actorID lido:type=\"" t "\">" v "</lido:actorID>")))
        "<lido:nameActorSet><lido:appellationValue>" nm "</lido:appellationValue></lido:nameActorSet></lido:actor></lido:subjectActor>"))
 
@@ -233,12 +235,12 @@
            (said (record (subject-record nil [(concept "Zeus" "http://d-nb.info/gnd/118772635" "http://iconclass.org/92B1")]))))))
   (testing "a person's or a place's IRI is chosen by the sources' order (ULAN, GND, TGN, Wikidata, LoC, VIAF), never alphabetically"
     (is (= "https://d-nb.info/gnd/118540238"
-           (node-iri (subject-record nil [(actor "Goethe" nil "https://term.museum-digital.de/md-de/persinst/1" "http://viaf.org/viaf/24602065" "https://d-nb.info/gnd/118540238")])
+           (node-iri (subject-record nil [(actor "Goethe" "person" "https://term.museum-digital.de/md-de/persinst/1" "http://viaf.org/viaf/24602065" "https://d-nb.info/gnd/118540238")])
                      :lido/subject-person "Goethe")))
     (is (= "http://vocab.getty.edu/tgn/7000874"
            (node-iri (subject-record nil [(place "Rom" nil "https://www.wikidata.org/wiki/Q220" ["TGN" "7000874"])]) :lido/subject-place "Rom"))))
   (testing "never an Iconclass notation, a catalogue's page or a Wikipedia article: reported, the node the record's"
-    (let [xml (subject-record nil [(actor "Zeus" nil "https://catalogue.bnf.fr/ark:/12148/cb119505426" "http://iconclass.org/92B1")
+    (let [xml (subject-record nil [(actor "Zeus" "person" "https://catalogue.bnf.fr/ark:/12148/cb119505426" "http://iconclass.org/92B1")
                                    (place "Place des Vosges" nil "https://en.wikipedia.org/wiki/Place_des_Vosges")])
           r   (record xml)]
       (is (nil? (node-iri xml :lido/subject-person "Zeus")))
@@ -254,14 +256,15 @@
 
 (deftest a-person-named-only-as-displayed-is-the-record-s
   (let [xml (subject-record "description" ["<lido:subjectActor><lido:displayActor>Ein Mann</lido:displayActor></lido:subjectActor>"])]
-    (is (= #{[:crm/P62_depicts :crm/E21_Person "Ein Mann"]} (said (record xml))))
+    (is (= #{[:crm/P62_depicts :crm/E39_Actor "Ein Mann"]} (said (record xml)))
+        "of no type, an actor of no stated kind (ADR 0115)")
     (is (empty? (:unaccounted (fidelity/audit {:from :lido :to :ntriples :source xml}))))))
 
 (deftest one-node-depicted-and-about-is-written-in-both
   (testing "two subject sets, one depicts Blake, one interprets him: Linked Art says both, as the CRM view does"
-    (let [xml (str/replace (subject-record "description" [(actor "Blake" nil ["ULAN" "500012489"])])
+    (let [xml (str/replace (subject-record "description" [(actor "Blake" "person" ["ULAN" "500012489"])])
                            "</lido:subjectSet>"
-                           (str "</lido:subjectSet><lido:subjectSet><lido:subject lido:type=\"interpretation\">" (actor "Blake" nil ["ULAN" "500012489"])
+                           (str "</lido:subjectSet><lido:subjectSet><lido:subject lido:type=\"interpretation\">" (actor "Blake" "person" ["ULAN" "500012489"])
                                 "</lido:subject></lido:subjectSet>"))
           vi  (visual xml)]
       (is (= #{[:crm/P62_depicts :crm/E21_Person "Blake"] [:crm/P129_is_about :crm/E21_Person "Blake"]} (said (record xml))))
@@ -294,7 +297,7 @@
 
 (deftest marc-names-a-person-by-its-heading-source
   (let [m (:output (convert/convert {:from :lido :to :marc21-object
-                                     :source (subject-record "description" [(actor "Twain, Mark" nil "http://id.loc.gov/authorities/names/n79021164")
+                                     :source (subject-record "description" [(actor "Twain, Mark" "person" "http://id.loc.gov/authorities/names/n79021164")
                                                                             (concept "dog" "http://iconclass.org/34B11")])}))]
     (is (re-find #"tag=\"600\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Twain, Mark</subfield>.*<subfield code=\"0\">http://id.loc.gov/authorities/names/n79021164</subfield></datafield>" m)
         "an LC name is a 600's heading, ind2 0, no $2")
@@ -305,7 +308,7 @@
   ;; museum-digital's Bühnenaccessoire, a concept "Folk metal" named by
   ;; Wikidata: the CRM view states no role for it, and Linked Art guessed
   ;; one (ADR 0098)
-  (let [xml (-> (subject-record "description" [(concept "Folk metal" "http://www.wikidata.org/entity/Q484179") (actor "Blake" nil)])
+  (let [xml (-> (subject-record "description" [(concept "Folk metal" "http://www.wikidata.org/entity/Q484179") (actor "Blake" "person")])
                 (str/replace #"<lido:objectClassificationWrap>.*</lido:objectClassificationWrap>" "")
                 (str/replace #"<lido:eventWrap>.*</lido:eventWrap>" ""))
         objs (filter #(= "HumanMadeObject" (get % "type")) (docs :lido {} :linked-art xml))]
@@ -313,3 +316,21 @@
     (is (nil? (visual xml)) "no visual item: what it shows, depicted or about, is not stated")
     (is (not (str/includes? (pr-str objs) "Folk metal")))
     (is (= :faithful (fidelity/verdict (fidelity/audit {:from :lido :to :linked-art :source xml}))))))
+
+(deftest an-actor-of-no-stated-kind-is-no-person
+  (testing "a represented actor whose type says neither a person nor a group is an E39_Actor (ADR 0115)"
+    (doseq [t [nil "constituent"]]
+      (is (= #{[:crm/P62_depicts :crm/E39_Actor "Blake"]} (said (record (subject-record "description" [(actor "Blake" t)])))) (str t))))
+  (let [xml (subject-record "description" [(actor "Blake" nil "http://vocab.getty.edu/ulan/500012489")])]
+    (testing "Linked Art, which states an actor only as a Person or a Group, does not write it and reports it"
+      (is (empty? (get (visual xml) "represents")))
+      (is (some #(= :inexpressible (get-in % [:detail :loss/cause]))
+                (filter #(= :lido/subject-person (get-in % [:detail :loss/source-field]))
+                        (:loss (convert/export-records :linked-art (:records (wemi xml)) {}))))))
+    (testing "MARC21 writes it as an uncontrolled term of no kind, a 653, not a 600"
+      (let [m (:output (convert/convert {:from :lido :to :marc21-object :source xml}))]
+        (is (re-find #"tag=\"653\" ind1=\" \" ind2=\" \">\s*<subfield code=\"a\">Blake</subfield>" m) m)
+        (is (not (re-find #"tag=\"600\"" m)))))
+    (testing "every value is written or reported"
+      (doseq [to [:ntriples :crm :linked-art :dc :marc21-object]]
+        (is (empty? (:unaccounted (fidelity/audit {:from :lido :to to :source xml}))) (str to))))))

@@ -149,3 +149,6 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0110](./0110-an-agent-s-authority-and-id.md) | An agent's authority record and identifier are kept and written | Accepted |
 | [0111](./0111-an-agent-s-ids-in-the-rdf-view.md) | An agent's authority and ids in the RDF view | Accepted |
 | [0112](./0112-the-v1-bound-rests-on-institutional-concordance.md) | The V1 bound rests on concordance with the institutions' conversions | Accepted |
+| [0113](./0113-an-inferred-actor-is-stated-as-its-field-reads-it.md) | An inferred actor is stated as its field reads it | Accepted |
+| [0114](./0114-an-unnamed-place-or-publisher-is-no-entity.md) | An unnamed place or publisher is no entity | Accepted |
+| [0115](./0115-a-lido-actor-of-no-stated-kind-is-no-person.md) | A LIDO actor of no stated kind is no person | Accepted |

@@ -100,7 +100,8 @@
 
 (defn- occurrences
   "`record`'s agent occurrences, each `{:name :mention :evidence :author?
-   :presumed? :translator?}`, the name without its ISBD punctuation: an
+   :presumed? :translator?}`, the whole name (`mentions/full-name`: a
+   body's subordinate units with it, ADR 0113) without its ISBD punctuation: an
    author, a presumed author or a translator by the responsibility the
    source attests (`mentions/attested-relators`, read as `agents/author?`,
    `agents/presumed-author?` and `agents/translator?` read the floor, ADR
@@ -108,7 +109,7 @@
   [record]
   (for [m (mentions/mentions record)
         :when (= :agent (:type m))
-        :let [n  (events/clean (:name m))
+        :let [n  (events/clean (mentions/full-name record m))
               rs (mentions/attested-relators m)]
         :when (and n (not-empty (text/norm n)))]
     {:name n :mention m :evidence (first (or (:evidence m) (get-in m [:source :evidence])))
@@ -143,7 +144,7 @@
                  (if-let [id (known (text/norm n))]
                    [(claim st event :crm/P14_carried_out_by (model/reference id) ev)
                     (claim st id :crm/P190_has_symbolic_content n ev)]
-                   (when-let [{:keys [id] lk :kind lkey :key} (mentions/local-agent record (:name m) {:mention (:id m)})]
+                   (when-let [{:keys [id] lk :kind lkey :key} (mentions/local-agent record (:name m) {:mention (:id m) :kind (:kind m)})]
                      (cond-> [(claim st event :crm/P14_carried_out_by (model/reference id) ev)
                               (claim st id :crm/P190_has_symbolic_content n ev)]
                        (not (ids id)) (conj (entity id lk lkey)))))))

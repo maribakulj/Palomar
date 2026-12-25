@@ -215,6 +215,20 @@
       (nil? n)               {:reason :no-name}
       :else                  {:reason :several-occurrences})))
 
+(defn full-name
+  "The whole name of mention `m` of `record`: the floor's `:canon/agent`
+   read from the same source field, which keeps a corporate body's
+   subordinate units (ADR 0101), else the mention's own name (its entry
+   element, for a body; ADR 0113)."
+  [record m]
+  (let [f (:fragment (first (or (:evidence m) (get-in m [:source :evidence]))))]
+    (or (when f
+          (some #(when (and (= :canon/agent (:predicate %)) (string? (:value %))
+                            (some (fn [e] (= f (:fragment e))) (model/evidence-of %)))
+                   (:value %))
+                (:assertions record)))
+        (:name m))))
+
 (defn local-node
   "The id of `local-agent`."
   ([record nm] (local-node record nm {}))

@@ -51,6 +51,8 @@
             [palomar.retention :as retention]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.events :as events]
+            [palomar.plugins.lido :as lido]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.crm :as crm]
             [palomar.plugins.lrmoo.dataset :as dataset]
@@ -1160,6 +1162,69 @@
                                  (map bare))
                        docs)}))
 
+(defn- actor-name
+  "A name compared as an actor's: as the events rule cleans it
+   (`events/clean`), `bare`, without a closing full stop."
+  [s]
+  (str/replace (bare (or (events/clean s) s)) #"\.$" ""))
+
+(defn- actor-errors
+  "The actors of `record`'s events (`:crm/P14_carried_out_by` targets) that
+   its inference does not state as the source reads them (ADR 0113): a
+   name (`:crm/P190_has_symbolic_content`) that is not the floor's name of
+   the agent read in the same source field (`:canon/agent`: the whole
+   name, a corporate body's subordinate units with it, ADR 0101), and a
+   class that is not the kind the field states (a Group for a group or a
+   family, a Person for a person) or a Person where the field states none.
+   Each is `{:predicate :value :expected :reason}`, `:reason` `:actor-name`
+   or `:actor-class`. A LIDO actor, which has no field fragment, is read by
+   its name: a Person or a Group no actor of that name is typed as is
+   flagged. The audit compares an output with the record; this
+   compares the record's inferred actors with its own floor, so that an
+   output the inference explains is not, for that, faithful."
+  [record]
+  (let [stated  (filter *stated?* (:assertions record))
+        kinds   (into {} (map (juxt :id :kind)) (:entities record))
+        actors  (into #{} (keep #(when (= :crm/P14_carried_out_by (:predicate %)) (get-in % [:value :value/target])))
+                      stated)
+        frags   (fn [a] (into #{} (keep :fragment) (model/evidence-of a)))
+        floor   (reduce (fn [m a] (if (and (= :canon/agent (:predicate a)) (string? (:value a)))
+                                    (reduce #(update %1 %2 (fnil conj #{}) (actor-name (:value a))) m (frags a))
+                                    m))
+                        {} stated)
+        by-frag (into {} (for [m (mentions/mentions record)
+                               :let [ev (first (or (:evidence m) (get-in m [:source :evidence])))]
+                               :when (:fragment ev)]
+                           [(:fragment ev) m]))
+        class   (fn [k] (case k (:group :family) :crm/E74_Group :person :crm/E21_Person nil))
+        ;; a LIDO actor has no field fragment: its class is the one its type
+        ;; states (`lido/actor-class`), read by its name
+        lido    (reduce (fn [m a] (if (and (= :lido/actor (:predicate a)) (model/structured-value? (:value a)))
+                                    (let [f (:value/fields (:value a))]
+                                      (update m (actor-name (:name f)) (fnil conj #{}) (lido/actor-class (:type f))))
+                                    m))
+                        {} stated)]
+    (distinct
+     (for [c stated
+           :when (and (actors (:subject c)) (= :crm/P190_has_symbolic_content (:predicate c)) (string? (:value c)))
+           :let [fs    (frags c)
+                 names (into #{} (mapcat floor) fs)
+                 m     (some by-frag fs)
+                 have  (kinds (:subject c))
+                 want  (when m (class (:kind m)))]
+           e     [(when (and (seq names) (not (names (actor-name (:value c)))))
+                    {:predicate :crm/P190_has_symbolic_content :value (:value c)
+                     :expected (first (sort names)) :reason :actor-name})
+                  (when (and m (if want (not= want have) (= :crm/E21_Person have)))
+                    {:predicate :rdf/type :value have :expected (or want :crm/E39_Actor)
+                     :name (:value c) :reason :actor-class})
+                  (when-let [ks (and (nil? m) (lido (actor-name (:value c))))]
+                    (when (and (#{:crm/E21_Person :crm/E74_Group} have) (not (ks have)))
+                      {:predicate :rdf/type :value have :expected (first (sort ks))
+                       :name (:value c) :reason :actor-class}))]
+           :when e]
+       e))))
+
 (defn- misattributed
   "The creations an output states that the responsibility `record` attests
    does not justify (ADR 0071, decision 6): `[{:predicate
@@ -1404,8 +1469,10 @@
                :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))}
         (relation-parsers to) (assoc :relations (relation-audit to record output all)
                                      :invented (invention-audit to record output)
-                                     :misattributed (misattributed record (if facts (creation-actors facts) {})))
-        (= :linked-art to)    (assoc :misattributed (misattributed record (linked-art-text-creators output)))
+                                     :misattributed (into (misattributed record (if facts (creation-actors facts) {}))
+                                                          (actor-errors record)))
+        (= :linked-art to)    (assoc :misattributed (into (misattributed record (linked-art-text-creators output))
+                                                          (actor-errors record)))
         (reimport-opts to)    (merge (reimport-audit to record output seen all))
         (= :linked-art to)    (merge (linked-art-audit record output seen all))))
     {:target to :unchecked true}))

@@ -300,7 +300,7 @@
     (is (= [{"type" "Person" "_label" "Martin, Jean"}]
            (carried-out-by (first (linked-art/documents (dc-record "creator" "Martin, Jean" "contributor" "Martin, Jean")))))))
   (testing "Linked Art: a LIDO production with two actors of one name carries out by two"
-    (let [actor (fn [] (str "<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Martin, Jean"
+    (let [actor (fn [] (str "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Martin, Jean"
                             "</lido:appellationValue></lido:nameActorSet></lido:actor>"
                             "<lido:roleActor><lido:term xml:lang=\"en\">sculptor</lido:term></lido:roleActor></lido:actorInRole></lido:eventActor>"))
           xml   (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>O3-1</lido:lidoRecID><lido:descriptiveMetadata>"
@@ -451,7 +451,7 @@
     (is (str/includes? out "<datafield tag=\"700\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Martin, Jean</subfield><subfield code=\"4\">ill</subfield></datafield>"))))
 
 (deftest lido-roles-conflict-within-one-event-only
-  (let [actor (fn [uri term] (str "<lido:eventActor><lido:actorInRole><lido:actor><lido:nameActorSet><lido:appellationValue>Martin, Jean"
+  (let [actor (fn [uri term] (str "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Martin, Jean"
                                   "</lido:appellationValue></lido:nameActorSet></lido:actor><lido:roleActor><lido:conceptID lido:type=\"URI\">" uri
                                   "</lido:conceptID><lido:term xml:lang=\"en\">" term "</lido:term></lido:roleActor></lido:actorInRole></lido:eventActor>"))
         event (fn [type & as] (str "<lido:eventSet><lido:event><lido:eventType><lido:conceptID>" type "</lido:conceptID></lido:eventType>"
