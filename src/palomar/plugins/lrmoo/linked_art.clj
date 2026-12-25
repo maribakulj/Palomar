@@ -73,6 +73,7 @@
 (def ^:private aat-brief-text    "http://vocab.getty.edu/aat/300418049")
 (def ^:private aat-digital-image "http://vocab.getty.edu/aat/300215302")
 (def ^:private aat-publishing    "http://vocab.getty.edu/aat/300054686")
+(def ^:private aat-production    "http://vocab.getty.edu/aat/300054713")
 (def ^:private aat-credit        "http://vocab.getty.edu/aat/300026687")
 (def ^:private aat-rights        "http://vocab.getty.edu/aat/300435434")
 (def ^:private aat-genre         "http://vocab.getty.edu/aat/300435443")
@@ -246,14 +247,18 @@
            (publisher-parts (for [n names] [n (type n) nil])))))
 
 (defn- event-activity
-  "A publication event (ADR 0036) as a Linked Art Publishing `Activity`: who
+  "A publication or production event (ADR 0036) as a Linked Art `Activity`,
+   classified Publishing or, for a production, Production (ADR 0120): who
    carried it out (an E74 Group a `Group`, an E21 Person a `Person`, an
    actor of no stated kind a statement, `publisher-parts`), where, and its
    time-span named by the date as transcribed (the source gives no ISO date
    to bound it)."
-  [{:keys [agents places dates]}]
+  [{:keys [agents places dates kind]}]
   (cond-> (merge {"type"          "Activity"
-                  "classified_as" [(type-obj aat-publishing "Publishing")]}
+                  ;; a production states no publication (ADR 0120)
+                  "classified_as" [(if (= :production kind)
+                                     (type-obj aat-production "Production")
+                                     (type-obj aat-publishing "Publishing"))]}
                  (publisher-parts (for [[id n k] agents]
                                     [n (case k :crm/E74_Group "Group" :crm/E21_Person "Person" nil) (export/entity-iri id)])))
     (seq places) (assoc "took_place_at" (mapv (fn [[id n]] {"id" (export/entity-iri id) "type" "Place" "_label" n}) places))
@@ -344,7 +349,8 @@
 
 (defn- events-of
   "The publication events whose R24 created Manifestation `manif-id`, each as
-   `{:id :agents :places :dates :nodes}`: the actors and places as `[id name
+   `{:id :kind :agents :places :dates :nodes}` (`:kind` the event the field
+   states, `events/kinds`): the actors and places as `[id name
    kind]`
    (a minted node has an IRI, so Linked Art can reference it), and `:nodes`,
    the time-span, place and actor nodes it reaches."
@@ -361,6 +367,7 @@
                                        :when n]
                                    [id n (ks id)])))]]
     {:id     ev
+     :kind   (get (events/kinds record) ev :publication)
      :agents (nm ac)
      :places (nm pl)
      :dates  (vec (distinct (mapcat #(filter string? (objects record % :crm/P82_at_some_time_within)) ts)))

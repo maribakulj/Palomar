@@ -171,6 +171,20 @@
                    (filter #(contains? event-kinds (kind-of %)) (occurrences record))))
       [])))
 
+(defn kinds
+  "Event id → the kind its field states (`:publication`, `:production`) for
+   the events `record` has or would have: the id is minted from the
+   Manifestation and the field occurrence, as `event-productions` mints it
+   (ADR 0120)."
+  [record]
+  (let [ms (view/manifestations record)]
+    (if (= 1 (count ms))
+      (into {} (for [o (occurrences record)
+                     :let [k (kind-of o)]
+                     :when (contains? event-kinds k)]
+                 [(model/mint-entity-id :lrmoo/F30_Manifestation_Creation [(:id (first ms)) (:fragment o)]) k]))
+      {})))
+
 (def rule
   "The compiled `:infer` rule that adds the events (ADR 0036)."
   (rules/compiled-rule {:id :rule.events/manifestation-creation :phase :infer :runner runner}))

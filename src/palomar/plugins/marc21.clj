@@ -25,7 +25,7 @@
    | `245 $a`                                | `:canon/title`       |
    | `240 $a`                                | `:canon/uniform-title` |
    | `100/110/111 $a`, `700/710/711/720 $a`, `260 $b` | `:canon/agent` |
-   | `260 $c`, `264 $c` but of a copyright notice | `:canon/date`   |
+   | `260 $c`, `264 $c` but of a copyright notice (of a production, distribution or manufacture, its event as `:canon/role`) | `:canon/date` |
    | `010/015-017/020/022/024/025/028/030/032/035/037 $a` | `:canon/identifier` |
    | `856 $u` but of a related resource      | `:canon/digital-object` |
 
@@ -154,8 +154,23 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"4"}]}
-    :mapping/doc "264 of second indicator 4 is a copyright notice: its $c is no date of the resource's production, publication, distribution or manufacture (ADR 0086)."}
+    :mapping/where {:ind2 [:not #{"0" "2" "3" "4"}]}
+    :mapping/doc "264 of second indicator 1 is a publication statement: its $c is the date of publication. Of 4, a copyright notice, it is no date of the resource (ADR 0086); of 0, 2 and 3, the date of another event (ADR 0120)."}
+   {:mapping/id :map/marc21-production-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 #{"0"}}
+    :mapping/qualifier {:value :production :as :canon/role}
+    :mapping/doc "264 of second indicator 0 is a production statement: its $c dates the production of an unpublished resource, no publication (ADR 0120)."}
+   {:mapping/id :map/marc21-distribution-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 #{"2"}}
+    :mapping/qualifier {:value :distribution :as :canon/role}
+    :mapping/doc "264 of second indicator 2 is a distribution statement: its $c dates a distribution (ADR 0120)."}
+   {:mapping/id :map/marc21-manufacture-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 #{"3"}}
+    :mapping/qualifier {:value :manufacture :as :canon/role}
+    :mapping/doc "264 of second indicator 3 is a manufacture statement: its $c dates a manufacture (ADR 0120)."}
    {:mapping/id :map/marc21-lccn-010 :mapping/from :marc21/f010_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-isbn-020 :mapping/from :marc21/f020_a :mapping/to :canon/identifier

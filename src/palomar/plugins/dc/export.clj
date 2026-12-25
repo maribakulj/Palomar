@@ -161,7 +161,8 @@
                 (cov/provider-losses record "Dublin Core")
                 (cov/occurrence-losses record "Dublin Core")
                 (cov/scope-losses record "dc:rights")
-                (cov/role-losses record "Dublin Core"))))
+                (cov/role-losses record "Dublin Core")
+                (cov/date-event-losses record "Dublin Core"))))
 
 (defn exporter
   "ADR 0007 exporter: render the canonical view of `records` as Dublin Core XML

@@ -35,3 +35,9 @@ Roles are compared as sets, by field and value (ADR 0119):
 
 A LoC MODS name without `usage` states no role. `facts.clj` dumps the
 role that Dublin Core and MODS write (`agents/written-role`).
+
+A date's role is the event it dates (ADR 0120):
+- a date of no stated event is a publication's;
+- a MARC 264 dates the event of its second indicator;
+- a MODS `dateOther` dates its `originInfo`'s `eventType`;
+- a `dateCreated` states none.

@@ -51,7 +51,7 @@
   [[:canon/title          "245" "a"]
    [:canon/uniform-title  "240" "a"]
    [:canon/agent          "700" "a"]    ; per :canon/role, see `agent-fields`
-   [:canon/date           "260" "c"]    ; 264 also -> date
+   [:canon/date           "260" "c"]    ; 264 also -> date; per :canon/role, see `date-fields`
    [:canon/identifier     "024" "a"]    ; 010/020/022/024/035 -> identifier; 024 8_ types none
    [:canon/digital-object "856" "u"]
    [:canon/note           "500" "a"]    ; per :canon/note-kind, see `note-fields`
@@ -205,6 +205,21 @@
   (for [{:keys [value coord]} (qualified/values record :canon/note :canon/note-kind)]
     [(get note-kind->tag coord "500") "a" value]))
 
+(def ^:private event->ind2
+  "The second indicator of the 264 a date of an event other than a
+   publication (`:canon/role`) is written in (ADR 0120)."
+  {:production "0" :distribution "2" :manufacture "3"})
+
+(defn- date-fields
+  "`[tag code value pre post inds]` for each of `record`'s dates: a date of
+   a production, distribution or manufacture the `$c` of a 264 of that
+   second indicator, any other the 260 `$c` of the imprint."
+  [record]
+  (for [{:keys [value coord]} (qualified/values record :canon/date :canon/role)]
+    (if-let [i2 (event->ind2 coord)]
+      ["264" "c" value nil nil [" " i2]]
+      ["260" "c" value])))
+
 (defn- rights-fields
   "`[tag code value pre]` for each of `record`'s rights statements: 540, the
    terms governing use and reproduction, `$u` for a URI and `$a` for a text;
@@ -293,6 +308,7 @@
                      f (case p
                          :canon/agent (agent-fields record)
                          :canon/note  (note-fields record)
+                         :canon/date  (date-fields record)
                          :canon/rights (rights-fields record)
                          (for [v (canon-literals record p)] [tag code v]))]
                  f)

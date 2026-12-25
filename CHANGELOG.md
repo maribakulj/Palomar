@@ -599,6 +599,23 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A date of production, distribution or manufacture was published as a
+  date of publication. In a MARC21 264 of second indicator 0, 2 or 3, the
+  `$c` was written as:
+  - a MODS `dateIssued`;
+  - a MARC21 260 `$c`;
+  - in Linked Art, a Publishing. LoC in00024857810, an unreleased tape,
+    shows it.
+
+  The floor now keeps the event as the date's role (ADR 0120). MODS writes
+  it as an `originInfo` of that `eventType` with a `dateOther`, and reads
+  it back. MARC21 writes a 264 of that indicator. Linked Art classifies a
+  production as a Production. Dublin Core writes a `dc:date` and reports
+  the event lost.
+
+  The audit, which judged the wrong output faithful, now flags it. LoC
+  records whose dated event disagrees with the LoC's MODS went from 12 to
+  0.
 - A main entry coded with a function of no part in the content was
   published as its creator. The 100 of BnF 41037928 codes Bertrand de
   Bacilly an editor; Dublin Core wrote him `dc:creator`, and MODS wrote a

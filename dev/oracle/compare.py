@@ -520,7 +520,10 @@ def marc_facts(rec):
             if tag == "264" and df.get("ind2") == "4":
                 continue  # a copyright notice: no date of the resource (ADR 0086)
             facts += [("canon/agent", "publisher", v) for c, v in subs if c == "b"]
-            facts += [("canon/date", None, v) for c, v in subs if c == "c"]
+            # a 264 of second indicator 0, 2 or 3 dates a production, a
+            # distribution or a manufacture (ADR 0120)
+            ev = EVENT_OF_264.get(df.get("ind2")) if tag == "264" else None
+            facts += [("canon/date", ev, v) for c, v in subs if c == "c"]
         elif tag in ("010", "015", "016", "017", "020", "022", "024", "025", "027", "028", "030", "032", "035", "037"):
             facts += [("canon/identifier", None, v) for v in a]
             if tag == "028":
@@ -617,8 +620,15 @@ def mods_facts(m):
             names = [e.text for e in ag.findall(MODS + "namePart") if e.text]
             if names and (not terms or "publisher" in terms):
                 facts.append(("canon/agent", "publisher", " ".join(names)))
-        for d in ("dateIssued", "dateCreated", "dateOther"):
-            facts += [("canon/date", None, e.text) for e in oi.findall(MODS + d) if e.text]
+        # the date of issue is a publication's; a `dateOther` of an event
+        # (`eventType`) is that event's (ADR 0120); a `dateCreated`, or a
+        # `dateOther` of no event, says no event of the record's
+        ev = oi.get("eventType")
+        facts += [("canon/date", None if ev in (None, "publication") else UNSTATED, e.text)
+                  for e in oi.findall(MODS + "dateIssued") if e.text]
+        facts += [("canon/date", UNSTATED, e.text) for e in oi.findall(MODS + "dateCreated") if e.text]
+        facts += [("canon/date", ev if ev in EVENT_OF_264.values() else UNSTATED, e.text)
+                  for e in oi.findall(MODS + "dateOther") if e.text]
     for g in m.findall(MODS + "genre"):
         if g.text:
             facts.append(("canon/subject", None, g.text))
@@ -1123,9 +1133,12 @@ def compare(oracle, pal, out, source=None, known=None):
         # the roles each side states of a value: a name may be a creator's
         # and a publisher's at once, which one role per value would hide
         p_roles = collections.defaultdict(set)
+        # a date of no stated event is a publication's, on both sides (ADR 0120)
+        def role_of(f, r):
+            return r if isinstance(r, str) else ("publication" if f == "canon/date" else None)
         for f, r, v in pal[k]:
-            if v and norm(v) and isinstance(r, str):
-                p_roles[(f, norm(v))].add(r)
+            if v and norm(v) and role_of(f, r):
+                p_roles[(f, norm(v))].add(role_of(f, r))
         # An oracle value may be a list of the forms the institution's
         # conversion is known to give the same fact (HAL writes a name with
         # or without its middle initial): any of them agrees.
@@ -1134,8 +1147,8 @@ def compare(oracle, pal, out, source=None, known=None):
         o_roles = collections.defaultdict(set)
         for f, r, alts in ofacts:
             for a in alts:
-                if a and isinstance(r, str):
-                    o_roles[(f, norm(a))].add(r)
+                if a and role_of(f, r):
+                    o_roles[(f, norm(a))].add(role_of(f, r))
         p_by_v = collections.defaultdict(set)
         for f, v in p:
             p_by_v[v].add(f)
@@ -1216,6 +1229,10 @@ FACT_KEYS = {"iiif": "canon/identifier"}
 # (role) or another field (elsewhere), or that the source has in another
 # field (in-source-other-field). A record with any of them is not counted
 # in the bound until it is explained.
+EVENT_OF_264 = {"0": "production", "2": "distribution", "3": "manufacture"}
+"""The event a MARC 264 of a second indicator dates, other than a
+publication (ADR 0120)."""
+
 UNSTATED = "unstated"
 """The role of an agent whose institution's conversion does not say it: any
 role Palomar states agrees with it."""

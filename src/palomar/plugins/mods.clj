@@ -27,6 +27,7 @@
    | `name` (joined nameParts)       | `:canon/agent`, `:canon/role :creator` when its `roleTerm` is creator (or `cre`); else no role, its role terms and `usage` reported (ADR 0082); a MARC relator code, a `:canon/relator` of the agent (ADR 0109); its `@valueURI` a `:canon/agent-authority`, each `nameIdentifier` a `:canon/agent-id` (ADR 0110) |
    | `originInfo/publisher`          | `:canon/agent`, `:canon/role :publisher` |
    | `originInfo/dateIssued`         | `:canon/date`        |
+   | `originInfo[@eventType]/dateOther` (production, distribution, manufacture) | `:canon/date`, its event as `:canon/role` |
    | `identifier`                    | `:canon/identifier`  |
    | `abstract`, `tableOfContents`, `note` | `:canon/note` (`:canon/note-kind` `:abstract`, `:contents`; a `note[@type=performers]` `:credits`) |
    | `location/url`                  | `:canon/digital-object` |
@@ -183,6 +184,12 @@
                      :provenance (model/provenance
                                   {:pass     :ingest
                                    :evidence (when xpath [{:selector {:type :xpath :value xpath}}])})})))
+
+(def event-types
+  "The `originInfo/@eventType` values whose `dateOther` the reader reads, and
+   the export writes: the events of a MARC 264 other than a publication
+   (ADR 0120)."
+  #{"production" "distribution" "manufacture"})
 
 (defn- step [local i] (str "*[local-name()='" local "'][" (inc i) "]"))
 
@@ -355,6 +362,15 @@
          [j d]  (indexed-children oi "dateIssued")
          :let [v (text-of d)] :when v]
      (assertion rid "date-issued" v (str (step "originInfo" i) "/" (step "dateIssued" j))))
+   ;; the date of another event than a publication, as MODS 3.5 and the LoC
+   ;; write a MARC 264 of second indicator 0, 2 or 3: an `originInfo` of
+   ;; that `eventType` and its `dateOther` of that type (ADR 0120)
+   (for [[i oi] (indexed-children mods "originInfo")
+         :let [ev (get-in oi [:attrs :eventType])] :when (contains? event-types ev)
+         [j d]  (indexed-children oi "dateOther")
+         :when (contains? #{nil ev} (get-in d [:attrs :type]))
+         :let [v (text-of d)] :when v]
+     (assertion rid (str "date-" ev) v (str (step "originInfo" i) "/" (step "dateOther" j))))
    (for [[i e] (indexed-children mods "identifier")
          :let [v (text-of e)] :when v]
      (assertion rid "identifier" v (step "identifier" i)))
@@ -525,6 +541,18 @@
     :mapping/qualifier {:value :publisher :as :canon/role}}
    {:mapping/id :map/mods-date :mapping/from :mods/date-issued :mapping/to :canon/date
     :mapping/transform [:trim]}
+   {:mapping/id :map/mods-production-date :mapping/from :mods/date-production :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :production :as :canon/role}
+    :mapping/doc "The `dateOther` of an `originInfo` of `eventType` production, the date of a production (ADR 0120)."}
+   {:mapping/id :map/mods-distribution-date :mapping/from :mods/date-distribution :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :distribution :as :canon/role}
+    :mapping/doc "The `dateOther` of an `originInfo` of `eventType` distribution (ADR 0120)."}
+   {:mapping/id :map/mods-manufacture-date :mapping/from :mods/date-manufacture :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :manufacture :as :canon/role}
+    :mapping/doc "The `dateOther` of an `originInfo` of `eventType` manufacture (ADR 0120)."}
    {:mapping/id :map/mods-identifier :mapping/from :mods/identifier :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/mods-abstract :mapping/from :mods/abstract :mapping/to :canon/note

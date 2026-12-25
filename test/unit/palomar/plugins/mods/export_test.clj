@@ -77,8 +77,8 @@
           losses (mex/export-losses canon)]
       (is (contains? (set (mex/pivot-dropped-fields canon)) :mods/subtitle))
       (is (some #(and (= :dropped (dx/loss-category %)) (= :mods/subtitle (dx/loss-source-field %))) losses))
-      (testing "name/publisher -> :canon/agent and abstract/note -> :canon/note are the collapses"
-        (is (= #{:canon/agent :canon/note} mex/collapsed-predicates))
+      (testing "name/publisher -> :canon/agent, abstract/note -> :canon/note and the dates of each event -> :canon/date (ADR 0120) are the collapses"
+        (is (= #{:canon/agent :canon/note :canon/date} mex/collapsed-predicates))
         (testing "but the publisher keeps its role, so the agent collapse is recovered on export"
           (is (not-any? #(and (= :under-specified (dx/loss-category %))
                               (= :canon/agent (dx/loss-source-field %))) losses)))
