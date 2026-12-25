@@ -599,6 +599,64 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- Linked Art wrote an identifier that no source states: the data.bnf.fr
+  IRI that Palomar builds from an INTERMARC record's ARK, as a
+  System-Assigned Number. That IRI is now only the node's `id`. The ARK
+  the record states, in its 003, is written as before.
+- A subject heading with subdivisions ("Scotland -- History -- Sources")
+  was typed by its entry element, as a place or a person. It is now a
+  concept, an `E55_Type` and a Linked Art `Type`, and the entry
+  element's kind is reported lost (ADR 0123). This changes 899 headings
+  in the LoC MARC21 corpus, 1 162 in the BnF INTERMARC corpus and 706 in
+  the LoC MODS corpus.
+- The MARC21 export wrote blank most indicators that the source states
+  (ADR 0124):
+  - A MARC21 source's 245 and subject-field indicators are now copied.
+    In the LoC corpus this covers 4 000 245s and 347 600/610/611s.
+  - A UNIMARC name's coded form indicator is written as the first
+    indicator.
+  - With no MARC21 245 to copy, the 245's first indicator says whether
+    a main entry is written.
+- One record decided the fate of a whole conversion (ADR 0122):
+  - A MARC21 record with no 001, or a MODS record with no identifier,
+    failed the whole file, even under `--guard`. A MARCXChange record
+    with no ARK was silently not read.
+  - Such a record is no longer converted, but the others are. The report
+    names it by its place in the document, in batch, in stream and under
+    the guard.
+  - Two records of one conversion with one identifier merged into one
+    resource without a word. Each record after the first now carries an
+    error: it is counted as not valid, a guarded conversion withholds
+    it, and `--fail-on-invalid` refuses the conversion.
+  - A conversion that writes no record now exits 3 and publishes
+    nothing.
+  - The MODS reader refuses a document that is not MODS.
+- A link to a part of the resource was published as the resource's
+  digital object: the 856 41 `$3 Table of contents` of LoC 988615 was a
+  MODS `location/url`, a Linked Art `representation`, and a MARC21 856
+  without its `$3`. An 856 with a `$3` is no longer read as the
+  resource's digital object; it stays native and is reported lost (ADR
+  0121). This covers 80 links in the LoC corpus and 10 in the DNB
+  corpus. A MODS `url` that the record also gives as the location of a
+  `relatedItem` is that item's, and is kept native too. A mapping
+  condition can now require a locator key to be absent.
+- A date of production, distribution or manufacture was published as a
+  date of publication. In a MARC21 264 of second indicator 0, 2 or 3, the
+  `$c` was written as:
+  - a MODS `dateIssued`;
+  - a MARC21 260 `$c`;
+  - in Linked Art, a Publishing. LoC in00024857810, an unreleased tape,
+    shows it.
+
+  The floor now keeps the event as the date's role (ADR 0120). MODS writes
+  it as an `originInfo` of that `eventType` with a `dateOther`, and reads
+  it back. MARC21 writes a 264 of that indicator. Linked Art classifies a
+  production as a Production. Dublin Core writes a `dc:date` and reports
+  the event lost.
+
+  The audit, which judged the wrong output faithful, now flags it. LoC
+  records whose dated event disagrees with the LoC's MODS went from 12 to
+  0.
 - A main entry coded with a function of no part in the content was
   published as its creator. The 100 of BnF 41037928 codes Bertrand de
   Bacilly an editor; Dublin Core wrote him `dc:creator`, and MODS wrote a

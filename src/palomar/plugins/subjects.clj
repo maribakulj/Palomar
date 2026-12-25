@@ -477,6 +477,17 @@
   {:topic :crm/E55_Type :genre :crm/E55_Type :place :crm/E53_Place
    :period :crm/E4_Period :event :crm/E5_Event})
 
+(defn node-class
+  "The CRM class of subject `s`'s node in the WEMI view: a form's is an
+   `E55_Type`, and so is a heading with subdivisions (\"Scotland -- History
+   -- Sources\"), a concept that the place, person or period of its entry
+   element is not (ADR 0123); any other by its kind (`node-classes`), an
+   `E1_CRM_Entity` for a kind it does not list."
+  [{:keys [kind relation subdivisions]}]
+  (cond (= :form relation) :crm/E55_Type
+        (seq subdivisions) :crm/E55_Type
+        :else              (get node-classes kind :crm/E1_CRM_Entity)))
+
 (defn- own-expression
   "`[expression status]`: the Expression the record's one Manifestation
    embodies, and how sure that link is (ADR 0070); nil when there is not
@@ -532,7 +543,7 @@
               (scheme-documents rid (occurrences record))
               (for [{:keys [fragment heading kind relation] :as s} (occurrences record)
                     :let [form?  (= :form relation)
-                          class  (if form? :crm/E55_Type (get node-classes kind :crm/E1_CRM_Entity))
+                          class  (node-class s)
                           iri    (iri-id s)
                           key    (or iri [(str rid) heading (str (some-> kind name))])
                           node   (model/mint-entity-id class key)
@@ -600,9 +611,9 @@
    language is the one its heading's literal is tagged with, which the view
    decides (`palomar.plugins.lrmoo.export`): none here."
   [{:keys [kind relation] :as s}]
-  (let [class (if (= :form relation) :crm/E55_Type (get node-classes kind))]
+  (let [class (node-class s)]
     (assoc s
-           :kind (cond (nil? class) nil
+           :kind (cond (= :crm/E1_CRM_Entity class) nil
                        (= :crm/E55_Type class) (if (= :form relation) :genre :topic)
                        :else kind)
            :id (or (iri-id s) (written-id s)) :scheme (written-scheme s) :source nil :lang nil :subdivisions [])))

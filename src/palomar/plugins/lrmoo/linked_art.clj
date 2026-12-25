@@ -73,6 +73,7 @@
 (def ^:private aat-brief-text    "http://vocab.getty.edu/aat/300418049")
 (def ^:private aat-digital-image "http://vocab.getty.edu/aat/300215302")
 (def ^:private aat-publishing    "http://vocab.getty.edu/aat/300054686")
+(def ^:private aat-production    "http://vocab.getty.edu/aat/300054713")
 (def ^:private aat-credit        "http://vocab.getty.edu/aat/300026687")
 (def ^:private aat-rights        "http://vocab.getty.edu/aat/300435434")
 (def ^:private aat-genre         "http://vocab.getty.edu/aat/300435443")
@@ -246,14 +247,18 @@
            (publisher-parts (for [n names] [n (type n) nil])))))
 
 (defn- event-activity
-  "A publication event (ADR 0036) as a Linked Art Publishing `Activity`: who
+  "A publication or production event (ADR 0036) as a Linked Art `Activity`,
+   classified Publishing or, for a production, Production (ADR 0120): who
    carried it out (an E74 Group a `Group`, an E21 Person a `Person`, an
    actor of no stated kind a statement, `publisher-parts`), where, and its
    time-span named by the date as transcribed (the source gives no ISO date
    to bound it)."
-  [{:keys [agents places dates]}]
+  [{:keys [agents places dates kind]}]
   (cond-> (merge {"type"          "Activity"
-                  "classified_as" [(type-obj aat-publishing "Publishing")]}
+                  ;; a production states no publication (ADR 0120)
+                  "classified_as" [(if (= :production kind)
+                                     (type-obj aat-production "Production")
+                                     (type-obj aat-publishing "Publishing"))]}
                  (publisher-parts (for [[id n k] agents]
                                     [n (case k :crm/E74_Group "Group" :crm/E21_Person "Person" nil) (export/entity-iri id)])))
     (seq places) (assoc "took_place_at" (mapv (fn [[id n]] {"id" (export/entity-iri id) "type" "Place" "_label" n}) places))
@@ -344,7 +349,8 @@
 
 (defn- events-of
   "The publication events whose R24 created Manifestation `manif-id`, each as
-   `{:id :agents :places :dates :nodes}`: the actors and places as `[id name
+   `{:id :kind :agents :places :dates :nodes}` (`:kind` the event the field
+   states, `events/kinds`): the actors and places as `[id name
    kind]`
    (a minted node has an IRI, so Linked Art can reference it), and `:nodes`,
    the time-span, place and actor nodes it reaches."
@@ -361,6 +367,7 @@
                                        :when n]
                                    [id n (ks id)])))]]
     {:id     ev
+     :kind   (get (events/kinds record) ev :publication)
      :agents (nm ac)
      :places (nm pl)
      :dates  (vec (distinct (mapcat #(filter string? (objects record % :crm/P82_at_some_time_within)) ts)))
@@ -373,6 +380,13 @@
    and a meeting are each a `Group`, a kind not stated a `Type`."
   {:topic "Type" :genre "Type" :person "Person" :family "Group" :corporate "Group" :meeting "Group"
    :place "Place" :period "Period" :event "Event" :work "PropositionalObject"})
+
+(defn- subject-type
+  "The type of subject `s`'s Linked Art reference: a heading with
+   subdivisions is a `Type`, a concept, whatever its entry element names
+   (ADR 0123); any other by its kind (`subject-types`)."
+  [{:keys [kind subdivisions]}]
+  (if (seq subdivisions) "Type" (get subject-types kind "Type")))
 
 (defn- subject-links
   "The subjects the WEMI view links to Expression `expr`
@@ -395,8 +409,8 @@
    classified as a genre (aat:300435443)."
   [record expr]
   (let [ls (subject-links record expr)]
-    [(vec (for [{a :assertion {:keys [heading kind]} :subject iri :iri} ls :when (= :crm/P129_is_about (:predicate a))]
-            {"id" iri "type" (get subject-types kind "Type") "_label" heading}))
+    [(vec (for [{a :assertion {:keys [heading] :as s} :subject iri :iri} ls :when (= :crm/P129_is_about (:predicate a))]
+            {"id" iri "type" (subject-type s) "_label" heading}))
      (vec (for [{a :assertion {:keys [heading]} :subject iri :iri} ls :when (= :crm/P2_has_type (:predicate a))]
             {"id" iri "type" "Type" "_label" heading "classified_as" [(type-obj aat-genre "Genre")]}))]))
 
@@ -407,7 +421,7 @@
    `Group` says no kind), its id when it is an IRI; no scheme, source,
    language or subdivision: a reference's `_label` has no language."
   [{:keys [kind relation] :as s}]
-  (let [t (if (= :form relation) "Type" (get subject-types kind "Type"))]
+  (let [t (if (= :form relation) "Type" (subject-type s))]
     (assoc s
            :kind (case t
                    "Type"  (if (= :form relation) :genre :topic)
@@ -446,9 +460,9 @@
         notes      (when record-fields? (into (note-objs record) (map rights-statement (remove rights-uri? rights))))
         digis      (when record-fields? (digital-objs record))
         [abouts forms] (when record-fields? (subject-refs record expr))
-        idents     (cond-> []
-                     (:iri manif)   (conj (identifier-obj (:iri manif)))
-                     record-fields? (into (map identifier-obj (canon-vals record :canon/identifier))))]
+        ;; the node's IRI (a data.bnf.fr one built from the ARK) is its
+        ;; `id`, not an identifier the record states (ADR 0123)
+        idents     (if record-fields? (mapv identifier-obj (canon-vals record :canon/identifier)) [])]
     (cond-> {"@context" context
              "id"       (text-iri manif)
              "type"     "LinguisticObject"

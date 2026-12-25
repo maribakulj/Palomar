@@ -29,6 +29,7 @@
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
+            [palomar.plugins.record-id :as record-id]
             [palomar.xml :as rx])
   (:import [clojure.data.xml.event EmptyElementEvent EndElementEvent StartElementEvent]))
 
@@ -215,12 +216,14 @@
                        :provenance (model/provenance {:pass :ingest})})]))
 
 (defn- build-record
-  "Construct one IR Record from a record `elem` per the family `policies`
-   (`:ns :record-id :kind :source`, and `:locate`, a datafield locator's own
-   keys): the flat assertions (leader and subfields) and one fragment per
-   field occurrence."
-  [{:keys [ns record-id kind source locate]} elem]
-  (let [rid (record-id elem)]
+  "Construct one IR Record from a record `elem`, the `n`th of its document,
+   per the family `policies` (`:ns :record-id :kind :source :no-id`, and
+   `:locate`, a datafield locator's own keys): the flat assertions (leader
+   and subfields) and one fragment per field occurrence. A record whose
+   `:record-id` is nil is `unidentified`, `:no-id` saying what it lacks."
+  [{:keys [ns record-id kind source locate no-id]} n elem]
+  (let [own        (record-id elem)
+        [rid none] (if own [own nil] (record-id/unidentified ns n (or no-id "no identifier")))]
     (model/record
      {:id         rid
       :kind       (kind elem)
@@ -228,7 +231,7 @@
       :fragments  (field-fragments ns locate rid elem)
       :assertions (vec (concat (leader-assertion ns rid elem)
                                (field-occurrence-assertions ns rid elem)))
-      :diagnostics (vec (non-sorting-losses ns rid elem))})))
+      :diagnostics (cond-> (vec (non-sorting-losses ns rid elem)) none (conj none))})))
 
 (defn parse-records
   "Parse a MARCXML `xml-string` into a vector of IR Records. The caller supplies
@@ -250,7 +253,7 @@
     (when (and container? (empty? rs) (not (record? root)) (not (container? root)))
       (throw (ex-info (str "not a " label " document: its root is <" (local-name root) ">")
                       {:root (local-name root)})))
-    (mapv #(build-record policies %) rs)))
+    (vec (map-indexed #(build-record policies (inc %1) %2) rs))))
 
 (defn stream-records
   "Lazily parse a MARCXML `readable` (a `Reader`/`InputStream`) into a **lazy** seq
@@ -298,7 +301,7 @@
                  (let [[own more] (take-element s)]
                    (cons (xml-tree/event-tree own) (records more)))
                  (records (rest s))))))]
-    (map #(build-record policies %) (records (rx/event-seq readable)))))
+    (map-indexed #(build-record policies (inc %1) %2) (records (rx/event-seq readable)))))
 
 ;; ---------------------------------------------------------------------------
 ;; MARCXChange (BnF) family policies — shared by INTERMARC and UNIMARC, which
@@ -307,10 +310,14 @@
 ;; ---------------------------------------------------------------------------
 
 (defn- mxc-record?
-  "True for an `<mxc:record>` — a `record` element carrying an `id` ARK — as opposed
-   to the SRU `<srw:record>` wrapper, which has none."
+  "True for an `<mxc:record>` — a `record` element carrying an `id` ARK, or,
+   with none, a leader or a field — as opposed to the SRU `<srw:record>`
+   wrapper, which has neither."
   [elem]
-  (and (= "record" (local-name elem)) (some? (attr elem "id"))))
+  (and (= "record" (local-name elem))
+       (or (some? (attr elem "id"))
+           (some #(contains? #{"leader" "controlfield" "datafield"} (local-name %))
+                 (filter map? (:content elem))))))
 
 (defn- record-id-from-ark
   "`:bnf/<cb-number>` from an ARK like \"ark:/12148/cb304403926\"."
@@ -326,7 +333,8 @@
   [ns opts]
   {:ns        ns
    :record?   mxc-record?
-   :record-id (fn [e] (record-id-from-ark (attr e "id")))
+   :record-id (fn [e] (some-> (attr e "id") record-id-from-ark))
+   :no-id     "no ARK in its id attribute"
    :kind      (fn [e] (or (:kind opts)
                           (keyword ns (str/lower-case (or (attr e "type") "record")))))
    :source    (fn [e] (attr e "id"))})

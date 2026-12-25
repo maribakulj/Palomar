@@ -60,3 +60,14 @@
   (let [s (:source record)]
     (cond (and (string? s) (not (str/blank? s))) s
           (keyword? s)                           (name s))))
+
+(defn unidentified
+  "The id and the diagnostic of record `n` (1-based, its place in the
+   document) of format `ns`, which states no identifier (`missing`, what
+   is missing): an id valid only within one conversion, and an `:error`,
+   `:record/no-id`, which no conversion writes (ADR 0122)."
+  [ns n missing]
+  (let [rid (keyword "unidentified" (str ns "-" n))]
+    [rid (model/diagnostic {:severity :error :code :record/no-id :subject rid :detail {:at n}
+                            :message  (str "record " n " of the document states no identifier (" missing
+                                           "): it is not converted")})]))

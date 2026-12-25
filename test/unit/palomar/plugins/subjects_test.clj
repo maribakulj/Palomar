@@ -330,7 +330,8 @@
       (is (= {"id" "http://id.loc.gov/authorities/subjects/sh85051403" "type" "Type" "_label" "France -- History -- 1789-1799."}
              (abt "France -- History -- 1789-1799.")))
       (is (= "Place" (get-in abt ["Paris (France)" "type"])))
-      (is (= "Person" (get-in abt ["Hugo, Victor, 1802-1885 -- Correspondence." "type"])))
+      ;; a heading with subdivisions is a concept, not its entry element's person (ADR 0123)
+      (is (= "Type" (get-in abt ["Hugo, Victor, 1802-1885 -- Correspondence." "type"])))
       (is (= "Group" (get-in abt ["Bourbon, House of." "type"])))
       (is (every? #(get % "id") (vals abt))))
     (testing "a form classifies the text as a genre"

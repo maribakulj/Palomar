@@ -25,9 +25,9 @@
    | `245 $a`                                | `:canon/title`       |
    | `240 $a`                                | `:canon/uniform-title` |
    | `100/110/111 $a`, `700/710/711/720 $a`, `260 $b` | `:canon/agent` |
-   | `260 $c`, `264 $c` but of a copyright notice | `:canon/date`   |
+   | `260 $c`, `264 $c` but of a copyright notice (of a production, distribution or manufacture, its event as `:canon/role`) | `:canon/date` |
    | `010/015-017/020/022/024/025/028/030/032/035/037 $a` | `:canon/identifier` |
-   | `856 $u` but of a related resource      | `:canon/digital-object` |
+   | `856 $u` but of a related resource, or of a part (`$3`) | `:canon/digital-object` |
 
    A 700 or 710 with a `$t` names a work: of second indicator 2, one the
    resource contains, whose author is a contributor; of any other, a related
@@ -70,14 +70,12 @@
   "`record-id-from-control` of the 001, qualified by the 003 when the record
    has one (`:marc/o<003>-<001>-h…`): a control number is unique only within
    the organisation that issued it, so two records with one 001 and two 003s
-   are two records."
+   are two records. Nil with no 001: the record is unidentified (ADR 0122)."
   [elem]
-  (if-let [cn (marcxml/control-value elem "001")]
+  (when-let [cn (marcxml/control-value elem "001")]
     (if-let [org (some-> (marcxml/control-value elem "003") str/trim not-empty)]
       (record-id/from-qualified-identifier "marc" "o" org cn)
-      (record-id-from-control cn))
-    (throw (ex-info "MARC21 record has no 001 control number to derive an id from"
-                    {:record-local-name (marcxml/local-name elem)}))))
+      (record-id-from-control cn))))
 
 ;; ---------------------------------------------------------------------------
 ;; MARC21 → canonical mapping (ADR 0009)
@@ -154,8 +152,23 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"4"}]}
-    :mapping/doc "264 of second indicator 4 is a copyright notice: its $c is no date of the resource's production, publication, distribution or manufacture (ADR 0086)."}
+    :mapping/where {:ind2 [:not #{"0" "2" "3" "4"}]}
+    :mapping/doc "264 of second indicator 1 is a publication statement: its $c is the date of publication. Of 4, a copyright notice, it is no date of the resource (ADR 0086); of 0, 2 and 3, the date of another event (ADR 0120)."}
+   {:mapping/id :map/marc21-production-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 #{"0"}}
+    :mapping/qualifier {:value :production :as :canon/role}
+    :mapping/doc "264 of second indicator 0 is a production statement: its $c dates the production of an unpublished resource, no publication (ADR 0120)."}
+   {:mapping/id :map/marc21-distribution-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 #{"2"}}
+    :mapping/qualifier {:value :distribution :as :canon/role}
+    :mapping/doc "264 of second indicator 2 is a distribution statement: its $c dates a distribution (ADR 0120)."}
+   {:mapping/id :map/marc21-manufacture-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 #{"3"}}
+    :mapping/qualifier {:value :manufacture :as :canon/role}
+    :mapping/doc "264 of second indicator 3 is a manufacture statement: its $c dates a manufacture (ADR 0120)."}
    {:mapping/id :map/marc21-lccn-010 :mapping/from :marc21/f010_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-isbn-020 :mapping/from :marc21/f020_a :mapping/to :canon/identifier
@@ -192,8 +205,8 @@
     :mapping/doc "037 $a, the stock number (ADR 0105); its source is no identifier."}
    {:mapping/id :map/marc21-url-856 :mapping/from :marc21/f856_u :mapping/to :canon/digital-object
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"2"}]}
-    :mapping/doc "856 of second indicator 2 links a related resource (a table of contents, a publisher's description), not the resource or a version of it (ADR 0086)."}
+    :mapping/where {:ind2 [:not #{"2"}] :materials :absent}
+    :mapping/doc "856 of second indicator 2 links a related resource (a table of contents, a publisher's description), not the resource or a version of it (ADR 0086); one with a $3 links the part of the resource it specifies, not the whole (ADR 0121)."}
    {:mapping/id :map/marc21-note-500 :mapping/from :marc21/f500_a :mapping/to :canon/note
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-contents-505 :mapping/from :marc21/f505_a :mapping/to :canon/note
@@ -245,6 +258,7 @@
    :record?   (fn [e] (and (= "record" (marcxml/local-name e))
                            (contains? #{"" marc21slim-uri} (xml/qname-uri (:tag e)))))
    :record-id record-id
+   :no-id     "no 001 control number"
    ;; a document with no record is a MARC21 one only when its root is a
    ;; collection, or an SRU or OAI-PMH envelope that found nothing
    :container? (fn [e] (contains? #{"collection" "searchRetrieveResponse" "OAI-PMH"} (marcxml/local-name e)))

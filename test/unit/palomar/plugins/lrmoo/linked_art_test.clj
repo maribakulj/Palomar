@@ -42,14 +42,13 @@
       (is (= "LinguisticObject" (get doc "type")))
       (is (nil? (get doc "carries")))
       (is (= "Madame Bovary" (get doc "_label"))))
-    (testing "identified_by: a Primary Name and a System-Assigned Number (the ARK)"
+    (testing "identified_by: a Primary Name; the node's IRI is its id, no identifier the record states (ADR 0123)"
       (let [ib    (get doc "identified_by")
             named (first (filter #(= "Name" (get % "type")) ib))
             ident (first (filter #(= "Identifier" (get % "type")) ib))]
         (is (= "Madame Bovary" (get named "content")))
         (is (= "http://vocab.getty.edu/aat/300404670" (get-in named ["classified_as" 0 "id"])))
-        (is (= "http://data.bnf.fr/ark:/12148/cbX" (get ident "content")))
-        (is (= "http://vocab.getty.edu/aat/300435704" (get-in ident ["classified_as" 0 "id"])))))
+        (is (nil? ident))))
     (testing "the text is created_by the author and part_of the Work"
       (is (= "Creation" (get-in doc ["created_by" "type"])))
       ;; a name of no stated kind is a statement of the Creation, no Person (ADR 0118)

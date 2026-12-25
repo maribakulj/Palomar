@@ -126,10 +126,13 @@
     "                urn:palomar:, in every RDF target and in Linked Art"
     "  --guard       convert: write only the records the fidelity audit finds faithful, within the V1 perimeter;"
     "                each other record is quarantined, not written, and the report names it with its reasons (ADR 0090)"
+    "                convert writes no record that states no identifier, and names it by its place; it exits 3,"
+    "                publishing nothing, when it writes no record at all (ADR 0122)"
     "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
     "                provenance; without it, the loss report counts such facts"
     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
-    "                    (one that carries an error: today a LIDO record its XSD rejects; the wrap is not checked)"
+    "                    (one that carries an error: a LIDO record its XSD rejects, or a record whose identifier"
+    "                    an earlier record has; the wrap is not checked)"
     "  --with-proposals  convert: also state the proposed claims (uncurated inferences) as facts; by default a"
     "                plain RDF or record export holds facts only, and trig/nquads/prov keep each claim with its status"
     "  --manifest    convert: write the run manifest (versions, digests, options, loss) as EDN;"
@@ -205,16 +208,21 @@
 
 (defn- fmt-line [label fs] (str label (str/join " " (sort (map name fs)))))
 
-(defn- zero-records-note
-  "A stderr warning appended when a parse yields no records — almost always a
-   wrong `--from` or wrong file rather than a legitimately empty collection
-   (which would also be 0, so this stays a warning, not an error). Empty string
-   when records > 0, so the happy path is untouched."
-  [records from input]
-  (if (zero? records)
-    (str "\nwarning: 0 records parsed from " input
-         " — is --from " from " correct for this file?")
-    ""))
+(defn- nothing-written-note
+  "The report's last line when a conversion writes no record: it fails, exit
+   3, and publishes nothing (ADR 0122). When it read none (`parsed` zero),
+   the cause is almost always a wrong `--from` or a wrong file, and the line
+   says so."
+  [parsed from input]
+  (str "\nerror: no record written, nothing published"
+       (when (zero? parsed)
+         (str ": 0 records parsed from " input " — is --from " from " correct for this file?"))))
+
+(defn- unidentified-note
+  "The report's lines on the records that state no identifier, which no
+   conversion writes (ADR 0122)."
+  [none]
+  (apply str (for [{m :message} none] (str "\n(" m ")"))))
 
 (defn- manifest-edn
   "The run manifest of a `convert` (ADR 0030), as EDN. An input that is no
@@ -463,15 +471,21 @@
                                  (when (not= 1 (count (:deleted result))) "s")
                                  " deleted at the source: " (str/join " " (:deleted result)) ")"))
                           (invalid-note (:invalid result))
+                          (unidentified-note (:unidentified result))
                           (quarantine-note (get flags "guard") (:quarantine result))
-                          (when-not (and (get flags "guard") (seq (:quarantine result)))
-                            (zero-records-note (:records result) from input))
                           (when-let [w (perimeter/warning (keyword from) (keyword to) opts)] (str "\n" w)))]
-          (if-let [err (publish! o out m mpath)]
-            {:exit 2 :out "" :err err}
-            (if out
-              {:exit 0 :out "" :err (str "wrote " out "\n" report)}
-              {:exit 0 :out (:output result) :err report})))
+          (cond
+            ;; nothing written, and nothing deleted at the source: the
+            ;; conversion fails, and publishes nothing (ADR 0122)
+            (and (zero? (:records result)) (empty? (:deleted result)))
+            {:exit 3 :out "" :err (str report (nothing-written-note (+ (count (:quarantine result)) (count (:unidentified result)))
+                                                                    from input))}
+            :else
+            (if-let [err (publish! o out m mpath)]
+              {:exit 2 :out "" :err err}
+              (if out
+                {:exit 0 :out "" :err (str "wrote " out "\n" report)}
+                {:exit 0 :out (:output result) :err report}))))
         (catch clojure.lang.ExceptionInfo e
           (refused-or-error e))
         (catch Exception e
@@ -638,17 +652,21 @@
                                            :opts (cond-> (assoc opts :stream? true)
                                                    (get flags "with-proposals") (assoc :with-proposals? true)
                                                    (get flags "guard") (assoc :guard? true))})))
-          (if-let [err (publish! @o out @m (get flags "manifest"))]
-            {:exit 2 :out "" :err err}
-            {:exit 0 :out ""
-             :err  (str "wrote " out " — " (:records res) " record" (when (not= 1 (:records res)) "s")
-                        " streamed (bounded memory)\n"
-                        (lr/format-conversion-report (:loss res))
-                        (invalid-note (:invalid res))
-                        (quarantine-note (get flags "guard") @held)
-                        (when-not sha "\nnote: the input is no regular file (a pipe): it is read once, so no record names its document by a digest\n")
-                        (when (empty? @held) (zero-records-note (:records res) from input))
-                        (when-let [w (perimeter/warning fromk (keyword to) opts)] (str "\n" w)))}))
+          (let [report (str (lr/format-conversion-report (:loss res))
+                            (invalid-note (:invalid res))
+                            (unidentified-note (:unidentified res))
+                            (quarantine-note (get flags "guard") @held)
+                            (when-not sha "\nnote: the input is no regular file (a pipe): it is read once, so no record names its document by a digest\n")
+                            (when-let [w (perimeter/warning fromk (keyword to) opts)] (str "\n" w)))]
+            (if (zero? (:records res))
+              ;; nothing written: the conversion fails, and the staged
+              ;; output is not published (ADR 0122)
+              {:exit 3 :out "" :err (str report (nothing-written-note (+ (count @held) (count (:unidentified res))) from input))}
+              (if-let [err (publish! @o out @m (get flags "manifest"))]
+                {:exit 2 :out "" :err err}
+                {:exit 0 :out ""
+                 :err  (str "wrote " out " — " (:records res) " record" (when (not= 1 (:records res)) "s")
+                            " streamed (bounded memory)\n" report)}))))
         (catch clojure.lang.ExceptionInfo e
           (refused-or-error e))
         (catch Exception e

@@ -27,6 +27,7 @@
    | `name` (joined nameParts)       | `:canon/agent`, `:canon/role :creator` when its `roleTerm` is creator (or `cre`); else no role, its role terms and `usage` reported (ADR 0082); a MARC relator code, a `:canon/relator` of the agent (ADR 0109); its `@valueURI` a `:canon/agent-authority`, each `nameIdentifier` a `:canon/agent-id` (ADR 0110) |
    | `originInfo/publisher`          | `:canon/agent`, `:canon/role :publisher` |
    | `originInfo/dateIssued`         | `:canon/date`        |
+   | `originInfo[@eventType]/dateOther` (production, distribution, manufacture) | `:canon/date`, its event as `:canon/role` |
    | `identifier`                    | `:canon/identifier`  |
    | `abstract`, `tableOfContents`, `note` | `:canon/note` (`:canon/note-kind` `:abstract`, `:contents`; a `note[@type=performers]` `:credits`) |
    | `location/url`                  | `:canon/digital-object` |
@@ -183,6 +184,12 @@
                      :provenance (model/provenance
                                   {:pass     :ingest
                                    :evidence (when xpath [{:selector {:type :xpath :value xpath}}])})})))
+
+(def event-types
+  "The `originInfo/@eventType` values whose `dateOther` the reader reads, and
+   the export writes: the events of a MARC 264 other than a publication
+   (ADR 0120)."
+  #{"production" "distribution" "manufacture"})
 
 (defn- step [local i] (str "*[local-name()='" local "'][" (inc i) "]"))
 
@@ -355,6 +362,15 @@
          [j d]  (indexed-children oi "dateIssued")
          :let [v (text-of d)] :when v]
      (assertion rid "date-issued" v (str (step "originInfo" i) "/" (step "dateIssued" j))))
+   ;; the date of another event than a publication, as MODS 3.5 and the LoC
+   ;; write a MARC 264 of second indicator 0, 2 or 3: an `originInfo` of
+   ;; that `eventType` and its `dateOther` of that type (ADR 0120)
+   (for [[i oi] (indexed-children mods "originInfo")
+         :let [ev (get-in oi [:attrs :eventType])] :when (contains? event-types ev)
+         [j d]  (indexed-children oi "dateOther")
+         :when (contains? #{nil ev} (get-in d [:attrs :type]))
+         :let [v (text-of d)] :when v]
+     (assertion rid (str "date-" ev) v (str (step "originInfo" i) "/" (step "dateOther" j))))
    (for [[i e] (indexed-children mods "identifier")
          :let [v (text-of e)] :when v]
      (assertion rid "identifier" v (step "identifier" i)))
@@ -367,10 +383,17 @@
    (for [[i nt] (indexed-children mods "note")
          :let [v (text-of nt)] :when v]
      (assertion rid (if (performers-note? nt) "performers-note" "note") v (step "note" i)))
-   (for [[i loc] (indexed-children mods "location")
-         [j u]   (indexed-children loc "url")
-         :let [v (text-of u)] :when v]
-     (assertion rid "url" v (str (step "location" i) "/" (step "url" j))))
+   ;; a url that is also the location of a related item is that item's
+   ;; (the LoC writes a MARC 856 42 both ways), kept native (ADR 0121)
+   (let [related (set (for [ri (children-named mods "relatedItem")
+                            loc (children-named ri "location")
+                            u (children-named loc "url")
+                            :let [v (text-of u)] :when v]
+                        (str/trim v)))]
+     (for [[i loc] (indexed-children mods "location")
+           [j u]   (indexed-children loc "url")
+           :let [v (text-of u)] :when v]
+       (assertion rid (if (related (str/trim v)) "related-url" "url") v (str (step "location" i) "/" (step "url" j)))))
    ;; a rights statement's text and its URI (xlink:href) are each a value; a
    ;; blank text is none
    (for [[i ac] (indexed-children mods "accessCondition")
@@ -445,14 +468,15 @@
 (defn- record-identifier [mods]
   (some-> (child-named mods "recordInfo") (child-named "recordIdentifier") text-of))
 
-(defn- record-id-of [opts mods]
+(defn- record-id-of
+  "The record's id: `:record-id` of `opts`, else from its recordIdentifier,
+   else from its identifier; nil with none of them (ADR 0122)."
+  [opts mods]
   (or (:record-id opts)
       ;; injective: a slugged identifier gets a digest suffix
       (when-let [ri (record-identifier mods)] (record-id/from-identifier "mods" "r" ri))
       (when-let [id (some-> (child-named mods "identifier") text-of)]
-        (record-id/from-identifier "mods" "r" id))
-      (throw (ex-info "MODS record needs :record-id, a recordIdentifier, or an identifier"
-                      {:title (some-> (child-named mods "titleInfo") (child-named "title") text-of)}))))
+        (record-id/from-identifier "mods" "r" id))))
 
 ;; ---------------------------------------------------------------------------
 ;; Importer (ADR 0007) + mapping + plugin
@@ -469,16 +493,28 @@
     :else (throw (ex-info "MODS importer expects a string or tagged source"
                           {:source source}))))
 
-(defn- mods-elements [xml-string]
-  (filter #(= "mods" (local-name %)) (elements (rx/parse-str xml-string))))
+(defn- mods-elements
+  "The `mods` elements of `xml-string`. A document that holds none and whose
+   root is neither `mods` nor `modsCollection` is not a MODS document, and is
+   refused: reading it as one that holds nothing would pass it for an empty
+   conversion (ADR 0122)."
+  [xml-string]
+  (let [root (rx/parse-str xml-string)
+        ms   (filter #(= "mods" (local-name %)) (elements root))]
+    (when (and (empty? ms) (not (contains? #{"mods" "modsCollection"} (local-name root))))
+      (throw (ex-info (str "not a MODS document: its root is <" (local-name root) ">")
+                      {:root (local-name root)})))
+    ms))
 
-(defn- record-of [opts mods]
-  (let [rid   (record-id-of opts mods)
+(defn- record-of [opts n mods]
+  (let [own   (record-id-of opts mods)
+        [rid none] (if own [own nil] (record-id/unidentified "mods" n "no recordIdentifier, no identifier"))
         subjs (subject-fragments rid mods)
         names (name-fragments rid mods)]
     (model/record {:id         rid
                    :kind       (or (:kind opts) :mods/record)
                    :source     (record-identifier mods)
+                   :diagnostics (if none [none] [])
                    :fragments  (into (mapv first subjs) (map first) names)
                    :assertions (vec (concat (record-assertions rid mods)
                                             (mapcat second names)
@@ -493,15 +529,16 @@
   "Parse a MODS `xml-string` (a bare `<mods>` or a `<modsCollection>`) into Records
    carrying native `:mods/*` assertions. `opts` may carry `:record-id` and `:kind`."
   [xml-string opts]
-  (mapv #(record-of opts %) (mods-elements xml-string)))
+  (vec (map-indexed #(record-of opts (inc %1) %2) (mods-elements xml-string))))
 
 (defn importer
   "ADR 0007 importer: `(fn [opts source] -> {:records [...] :diagnostics [...]})`.
    Reports unmodelled top-level MODS elements as import loss. Parses once."
   [opts source]
-  (let [ms (mods-elements (source->string source))]
-    {:records     (mapv #(record-of opts %) ms)
-     :diagnostics (vec (mapcat #(ingest-losses (record-id-of opts %) %) ms))}))
+  (let [ms   (mods-elements (source->string source))
+        recs (vec (map-indexed #(record-of opts (inc %1) %2) ms))]
+    {:records     recs
+     :diagnostics (vec (mapcat #(ingest-losses (:id %1) %2) recs ms))}))
 
 (def mapping
   "Declarative MODS→canonical mapping for the bibliographic core."
@@ -525,6 +562,18 @@
     :mapping/qualifier {:value :publisher :as :canon/role}}
    {:mapping/id :map/mods-date :mapping/from :mods/date-issued :mapping/to :canon/date
     :mapping/transform [:trim]}
+   {:mapping/id :map/mods-production-date :mapping/from :mods/date-production :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :production :as :canon/role}
+    :mapping/doc "The `dateOther` of an `originInfo` of `eventType` production, the date of a production (ADR 0120)."}
+   {:mapping/id :map/mods-distribution-date :mapping/from :mods/date-distribution :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :distribution :as :canon/role}
+    :mapping/doc "The `dateOther` of an `originInfo` of `eventType` distribution (ADR 0120)."}
+   {:mapping/id :map/mods-manufacture-date :mapping/from :mods/date-manufacture :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :manufacture :as :canon/role}
+    :mapping/doc "The `dateOther` of an `originInfo` of `eventType` manufacture (ADR 0120)."}
    {:mapping/id :map/mods-identifier :mapping/from :mods/identifier :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/mods-abstract :mapping/from :mods/abstract :mapping/to :canon/note

@@ -72,7 +72,7 @@
   "Qualifier coord → the canonical fields it qualifies. A coord is covered by
    its field's loss when the field is not written."
   {:canon/lang          #{:canon/title :canon/uniform-title :canon/note :canon/agent :canon/rights :canon/subject}
-   :canon/role          #{:canon/agent}
+   :canon/role          #{:canon/agent :canon/date}
    :canon/relator       #{:canon/agent}
    :canon/agent-id      #{:canon/agent}
    :canon/agent-authority #{:canon/agent}
@@ -292,6 +292,18 @@
                 :cause :unimplemented
                 :message (str n " occurrences of " (pr-str nm) (when role (str " (" (name role) ")"))
                               " are " f " value of the canonical floor: " target " writes the name " f " time(s)")}))))
+
+(defn date-event-losses
+  "One `:under-specified` loss per date of an event other than a
+   publication (`:canon/role`, ADR 0120) `target` writes as a plain date,
+   having no event to say it of."
+  [record target]
+  (for [{v :value e :coord} (distinct (qualified/values record :canon/date :canon/role))
+        :when (#{:production :distribution :manufacture} e)]
+    (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/date
+              :value v :aspect :qualifier :cause :inexpressible
+              :message (str (pr-str v) " dates a " (name e) ", no publication: " target
+                            " has no event to say it of, and writes a plain date")})))
 
 (defn role-losses
   "One `:under-specified` loss per name `target` writes in another role

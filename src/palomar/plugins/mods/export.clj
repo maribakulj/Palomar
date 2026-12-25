@@ -129,6 +129,23 @@
     :group  (if (mentions/meeting? record m) "conference" "corporate")
     nil))
 
+(def ^:private date-events
+  "The events of a date (`:canon/role`) MODS writes as an `originInfo` of
+   that `eventType` with a `dateOther` (ADR 0120); any other date is the
+   date of issue."
+  #{:production :distribution :manufacture})
+
+(defn- date-elements
+  "`[open close value]` for each of `record`'s dates: the date of a
+   production, distribution or manufacture an `originInfo` of that
+   `eventType` with its `dateOther`, as the LoC writes a MARC 264 of second
+   indicator 0, 2 or 3; any other the `dateIssued` (`open`/`close`)."
+  [record open close]
+  (for [{v :value e :coord} (qualified/values record :canon/date :canon/role)]
+    (if (date-events e)
+      [(str "<originInfo eventType=\"" (name e) "\"><dateOther type=\"" (name e) "\">") "</dateOther></originInfo>" v]
+      [open close v])))
+
 (defn- agent-elements
   "`[open close value]` for each of `record`'s agents, by the role MODS
    writes it in (`agents/written-role`): a publisher is
@@ -256,6 +273,7 @@
         body  (for [[p open close] canon->mods
                     [open close v] (case p
                                      :canon/agent (agent-elements record open close)
+                                     :canon/date  (date-elements record open close)
                                      :canon/note  (note-elements record open close)
                                      :canon/rights (rights-elements record open close)
                                      (for [v (canon-literals record p)] [open close v]))]
@@ -273,7 +291,7 @@
 (def collapsed-predicates
   "Canonical predicates several MODS elements collapse onto at import (derived from
    the mods mapping's many-to-one structure: name+publisher → agent, abstract+note
-   → note). The role and the note kind bring most of them back; `export-losses`
+   → note, the date of each event → date). The role and the note kind bring most of them back; `export-losses`
    reports only what they do not (a `<name>`'s creator/contributor role)."
   (->> mods/mapping
        (group-by :mapping/to)
@@ -359,7 +377,7 @@
                :cause        :unimplemented
                :message      "contributor role not carried by MODS <name> on export"}))
    (for [p (sort-by str collapsed-predicates)
-         :when (and (not= :canon/agent p) (not= :canon/note p) ; the kind brings the element back
+         :when (and (not= :canon/agent p) (not= :canon/note p) (not= :canon/date p) ; the role or kind brings the element back
                     (seq (canon-literals record p)))]
      (dx/loss {:category     :under-specified
                :subject      (:id record)
