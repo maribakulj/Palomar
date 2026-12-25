@@ -10,11 +10,15 @@
 ;; "known": every other string value Palomar holds of the record (its
 ;; native values) or reports it did not read (its import losses), which a
 ;; fact the institution writes and Palomar does not is to be found among.
+;; An agent's role is the one Dublin Core and MODS write it in
+;; (`agents/written-role`, ADR 0119): a creator by its field whose every
+;; coded function denies it created is a contributor.
 
 (require '[clojure.data.json :as json]
          '[clojure.java.io :as io]
          '[palomar.convert :as convert]
-         '[palomar.fidelity :as fid])
+         '[palomar.fidelity :as fid]
+         '[palomar.plugins.agents :as agents])
 
 (def ^:private spoke
   {"marc21" [:marc21 {}] "intermarc" [:intermarc {}] "unimarc" [:unimarc {}] "mods" [:mods {}]
@@ -22,7 +26,14 @@
 
 (def ^:private facts
   (let [cf (var-get #'fid/canonical-facts)]
-    (fn [r] (cf (remove #(= :retracted (:status %)) (:assertions r))))))
+    (fn [r]
+      ;; the roles each name and field role is written in
+      (let [written (reduce (fn [m o] (update m [(:name o) (:role o)] (fnil conj #{}) (agents/written-role o)))
+                            {} (agents/occurrences r))]
+        (distinct
+         (for [[f ro v :as fact] (cf (remove #(= :retracted (:status %)) (:assertions r)))
+               w (if (= :canon/agent f) (get written [v ro] #{ro}) [ro])]
+           (if (= :canon/agent f) [f w v] fact)))))))
 
 (defn- key-of
   "The record's key in its source: the value of the native field the
@@ -56,12 +67,12 @@
                                  :facts (sort-by str (for [[f ro v] (facts r)] [(s f) (s ro) (s v)]))
                                  :known (sort (distinct (concat (keep #(when (and (string? (:value %)) (not= "canon" (namespace (:predicate %))))
                                                                          (:value %))
-                                                                       (:assertions r))
+                                                                      (:assertions r))
                                                                  ;; a structured value (a MODS name and its role)
                                                                  ;; by its strings
-                                                                 (keep #(let [v (get-in % [:detail :loss/value])]
-                                                                          (cond (string? v) v
-                                                                                (map? v) (clojure.string/join " " (filter string? (vals v)))))
-                                                                       (lost (:id r))))))}))
+                                                                (keep #(let [v (get-in % [:detail :loss/value])]
+                                                                         (cond (string? v) v
+                                                                               (map? v) (clojure.string/join " " (filter string? (vals v)))))
+                                                                      (lost (:id r))))))}))
       (.write w "\n")))
   (shutdown-agents))

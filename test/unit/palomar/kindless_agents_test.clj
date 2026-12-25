@@ -9,7 +9,8 @@
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
             [palomar.fidelity :as fid]
-            [palomar.mentions :as mentions]))
+            [palomar.mentions :as mentions]
+            [palomar.plugins.agents :as agents]))
 
 (def ^:private dc
   (str "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
@@ -72,14 +73,16 @@
        "<datafield tag=\"111\" ind1=\"2\" ind2=\" \"><subfield code=\"a\">Congress of Film</subfield></datafield>"
        "<datafield tag=\"245\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Proceedings</subfield></datafield>"
        "<datafield tag=\"711\" ind1=\"2\" ind2=\" \"><subfield code=\"a\">Symposium on Sound</subfield></datafield>"
+       "<datafield tag=\"711\" ind1=\"2\" ind2=\"2\"><subfield code=\"a\">Congress of Film</subfield><subfield code=\"t\">Papers.</subfield></datafield>"
        "<datafield tag=\"720\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Untyped</subfield></datafield>"
        "</record></collection>"))
 
 (deftest marc21-keeps-a-meeting-a-meeting
   (let [r (rec :marc21 {} meetings)
         x (:output (convert/export-records :marc21 [r] {}))]
-    (testing "a 711 is read, as a 710 is: an added meeting contributed"
-      (is (some #(and (= :canon/agent (:predicate %)) (= "Symposium on Sound" (:value %))) (:assertions r))))
+    (testing "a 711 is read, as a 710 is: an added meeting contributed; an analytical one too (ADR 0086)"
+      (is (some #(and (= :canon/agent (:predicate %)) (= "Symposium on Sound" (:value %))) (:assertions r)))
+      (is (= #{:creator :contributor} (set (keep #(when (= "Congress of Film" (:name %)) (:role %)) (agents/occurrences r))))))
     (is (re-find #"tag=\"111\"[^\n]*Congress of Film" x) x)
     (is (re-find #"tag=\"711\"[^\n]*Symposium on Sound" x) x)
     (is (re-find #"tag=\"720\"[^\n]*Untyped" x) x)

@@ -132,6 +132,11 @@
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}
     :mapping/doc "An added meeting contributed to the resource, as a 710 does; its name is its `$a`, as a 111's (ADR 0118)."}
+   {:mapping/id :map/marc21-analytic-711 :mapping/from :marc21/f711_a :mapping/to :canon/agent
+    :mapping/transform [:trim]
+    :mapping/where {:titled #{"t"} :ind2 #{"2"}}
+    :mapping/qualifier {:value :contributor :as :canon/role}
+    :mapping/doc "As 710: an analytical meeting name/title entry's name contributed to the resource (ADR 0086, 0118)."}
    {:mapping/id :map/marc21-uncontrolled-720 :mapping/from :marc21/f720_a :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/where {:titled [:not #{"t"}]}

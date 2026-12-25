@@ -24,3 +24,14 @@ scripts are run with `python3 -I`.
 
 `loc_relators.json` is the Library of Congress's relator list
 (`id.loc.gov/vocabulary/relators`), label to code, used as is.
+
+Roles are compared as sets, by field and value (ADR 0119):
+- `role` is a role Palomar states and the institution does not, and it
+  is a disagreement;
+- `role-weaker` is a contributor where the institution writes a creator
+  or a publisher, and it is not a disagreement;
+- `role-missed` is a role the institution states and Palomar does not,
+  and it is a loss.
+
+A LoC MODS name without `usage` states no role. `facts.clj` dumps the
+role that Dublin Core and MODS write (`agents/written-role`).

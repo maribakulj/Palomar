@@ -599,6 +599,20 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A main entry coded with a function of no part in the content was
+  published as its creator. The 100 of BnF 41037928 codes Bertrand de
+  Bacilly an editor; Dublin Core wrote him `dc:creator`, and MODS wrote a
+  `creator` role term beside his `edt` code. Dublin Core and MODS now
+  write such a name a contributor, and report the change as a loss. This
+  covers a 100 whose every coded function is an editor's, a translator's,
+  a publisher's or another function of no part in the content, or a BnF
+  presumed or alleged authorship. The floor, MARC21 and Linked Art keep
+  the field's role (ADR 0119). A MARC21 analytical 711 is now read, as a
+  710 is. The oracle now compares roles as sets.
+  - BnF records whose roles disagree with the BnF's Dublin Core went
+    from 14 to 1 (INTERMARC) and from 17 to 4 (UNIMARC); each remaining
+    record is explained in ADR 0119.
+  - Records whose roles disagree with the LoC's MODS stay at 0.
 - A name whose source states no kind was made a person: a Dublin Core or
   HAL creator ("ATLAS Collaboration"), a MODS `name` with no type, a
   MARC21 720 was an E21 Person, and Linked Art wrote it as a `Person`.
