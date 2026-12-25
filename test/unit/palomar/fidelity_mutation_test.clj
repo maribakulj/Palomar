@@ -100,7 +100,7 @@
 
 (def ^:private marc-mutations
   {:drop-value     #(str/replace-first % #"<datafield tag=\"500\"[^\n]*</datafield>" "")
-   :swap-roles     #(str/replace-first % "tag=\"100\" ind1=\" \" ind2=\" \"" "tag=\"600\" ind1=\" \" ind2=\"4\"")
+   :swap-roles     #(str/replace-first % #"tag=\"100\" ind1=\"(.)\" ind2=\" \"" "tag=\"600\" ind1=\"$1\" ind2=\"4\"")
    :invented-value #(str/replace-first % "</record>" "<datafield tag=\"700\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Invented, Person</subfield></datafield></record>")
    :role-changed    #(str/replace % "tag=\"100\"" "tag=\"700\"")
    :role-duplicated #(str/replace-first % "</record>" "<datafield tag=\"600\" ind1=\"1\" ind2=\"0\"><subfield code=\"a\">Hugo, Victor</subfield></datafield></record>")})

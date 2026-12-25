@@ -184,17 +184,29 @@ def sample_hal(n, seed, out):
 
 
 def all_ids(base, prefix, cache):
+    """Every identifier of the instance's list, not deleted. The list is
+    checkpointed after each page (`<cache>.partial`: the identifiers so far
+    and the next URL), so that a run stopped part way resumes there."""
     if os.path.exists(cache):
         return json.load(open(cache))
-    ids, url = [], "%s?verb=ListIdentifiers&metadataPrefix=%s" % (base, prefix)
+    partial = cache + ".partial"
+    if os.path.exists(partial):
+        st = json.load(open(partial))
+        ids, url = st["ids"], st["url"]
+        print("  resumed at %d" % len(ids), file=sys.stderr)
+    else:
+        ids, url = [], "%s?verb=ListIdentifiers&metadataPrefix=%s" % (base, prefix)
     while url:
         body = fetch(url)
         ids += [i.decode() for i in re.findall(rb"<header(?![^>]*deleted)[^>]*>\s*<identifier>([^<]+)</identifier>", body)]
         t = re.search(rb"<resumptionToken[^>]*>([^<]+)</resumptionToken>", body)
         url = ("%s?verb=ListIdentifiers&resumptionToken=%s" % (base, urllib.parse.quote(t.group(1).decode()))) if t else None
+        json.dump({"ids": ids, "url": url}, open(partial + ".tmp", "w"))
+        os.replace(partial + ".tmp", partial)
         print("  listed %d" % len(ids), file=sys.stderr)
         time.sleep(PAUSE)
     json.dump(ids, open(cache, "w"))
+    os.remove(partial)
     return ids
 
 

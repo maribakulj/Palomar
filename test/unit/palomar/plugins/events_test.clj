@@ -93,7 +93,8 @@
             act (first (get doc "used_for"))]
         (is (= "Paris" (get-in act ["took_place_at" 0 "_label"])))
         (is (= "1928." (get-in act ["timespan" "identified_by" 0 "content"])))
-        (is (= "Gallimard" (get-in act ["carried_out_by" 0 "_label"])))
+        ;; a publisher of no stated kind is a statement (ADR 0117)
+        (is (= "Gallimard" (get-in act ["referred_to_by" 0 "content"])))
         (is (some? (get-in act ["took_place_at" 0 "id"])))))
     (testing "Linked Art reports none of the event's claims as lost"
       (let [loss (:loss (convert/convert {:from :marc21 :to :linked-art :source xml}))]

@@ -142,7 +142,10 @@
                           (la/export-losses rec*))]
       (is (= ["Victor Hugo"] names))
       (is (= "http://vocab.getty.edu/aat/300054686" (get-in pub ["classified_as" 0 "id"])))
-      (is (= [{"type" "Group" "_label" "Gallimard"}] (get pub "carried_out_by")))
+      ;; a publisher of no stated kind is a statement of the activity, not
+      ;; a Group (ADR 0117)
+      (is (nil? (get pub "carried_out_by")))
+      (is (= ["Gallimard"] (map #(get % "content") (get pub "referred_to_by"))))
       (is (empty? dropped))))
   (testing "a contributor is neither creator nor publisher: export loss"
     (let [rec*    (dc->wemi (str "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
@@ -160,7 +163,7 @@
           doc  (json/read-str (la/->jsonld rec*))]
       (is (nil? (get doc "created_by")))
       (is (nil? (get doc "part_of")))
-      (is (= "Gallimard" (get-in doc ["used_for" 0 "carried_out_by" 0 "_label"]))))))
+      (is (= "Gallimard" (get-in doc ["used_for" 0 "referred_to_by" 0 "content"]))))))
 
 (def ^:private two-editions-and-a-copy
   "A graph record (INTERMARC-NG style): one Work, two Expressions, a Manifestation

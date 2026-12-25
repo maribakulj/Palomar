@@ -152,3 +152,5 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0113](./0113-an-inferred-actor-is-stated-as-its-field-reads-it.md) | An inferred actor is stated as its field reads it | Accepted |
 | [0114](./0114-an-unnamed-place-or-publisher-is-no-entity.md) | An unnamed place or publisher is no entity | Accepted |
 | [0115](./0115-a-lido-actor-of-no-stated-kind-is-no-person.md) | A LIDO actor of no stated kind is no person | Accepted |
+| [0116](./0116-marc21-writes-an-agent-in-the-field-of-its-kind.md) | MARC21 writes an agent in the field of its kind | Accepted |
+| [0117](./0117-the-audit-compares-the-kind-of-each-agent.md) | The audit compares the kind of each agent | Accepted |

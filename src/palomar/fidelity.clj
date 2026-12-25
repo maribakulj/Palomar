@@ -103,17 +103,21 @@
     (set (xml-node-strings (rx/parse-str (str "<fidelity-wrap>" body "</fidelity-wrap>"))))))
 
 (defn- marc21-strings
-  "The strings of a MARCXML document, and the Subject Heading and Term
-   Source Code a subject field's second indicator names (`0`: lcsh): MARC21
-   states that scheme by the indicator, not in a subfield."
+  "The strings of a MARCXML document, the Subject Heading and Term Source
+   Code a subject field's second indicator names (`0`: lcsh): MARC21 states
+   that scheme by the indicator, not in a subfield; and each agent's name as
+   a MARC21 reader joins it (a body's `$a` and `$b`, ADR 0116)."
   [doc]
   (let [body (str/replace doc #"<\?xml[^>]*\?>" "")
         tree (rx/parse-str (str "<fidelity-wrap>" body "</fidelity-wrap>"))
-        els  (tree-seq map? (comp (partial filter map?) :content) tree)]
-    (into (set (xml-node-strings tree))
-          (keep (fn [{{:keys [tag ind2]} :attrs}]
-                  (when (and tag (re-matches #"6\d\d" tag)) (subjects/marc21-schemes ind2))))
-          els)))
+        els  (tree-seq map? (comp (partial filter map?) :content) tree)
+        read (try (:records (convert/to-wemi :marc21 {} doc)) (catch clojure.lang.ExceptionInfo _ nil))]
+    (-> (set (xml-node-strings tree))
+        (into (keep (fn [{{:keys [tag ind2]} :attrs}]
+                      (when (and tag (re-matches #"6\d\d" tag)) (subjects/marc21-schemes ind2))))
+              els)
+        (into (keep #(when (and (= :canon/agent (:predicate %)) (string? (:value %))) (:value %)))
+              (mapcat :assertions read)))))
 
 (def ^:private decoders
   {:ntriples   nt-strings
@@ -729,6 +733,11 @@
         lifted? (fn [p v] (or (some #(contains? placed [% v]) (get cov/native-targets p))
                               (and (contains? cov/combined-natives p) (contains? (get cov/native-targets p) :canon/subject)
                                    (some #(str/includes? % v) parts))
+                              ;; a part of a joined name (a body's `$a` and
+                              ;; `$b`) is placed as a part of it (ADR 0116)
+                              (and (contains? cov/combined-natives p) (contains? (get cov/native-targets p) :canon/agent)
+                                   (let [w (str/replace v #"[\s.,;:]+$" "")]
+                                     (and (seq w) (some (fn [[q x]] (and (= :canon/agent q) (str/includes? x w))) placed))))
                               (and (= "marc21" (namespace p)) (re-matches #"f\d{3}_4" (name p))
                                    (contains? placed [:canon/relator v]))
                               ;; a value naming which mapping reads its field,
@@ -765,6 +774,33 @@
    (ADR 0082); a target missing here writes it with no role."
   {:dc :contributor})
 
+(declare actor-name)
+
+(defn- mention-kinds
+  "`{name #{kind}}`: the kinds (`:person`, `:group`, `:family`) the mentions
+   of `record` state, by full name (`mentions/full-name`, as `actor-name`
+   compares it)."
+  [record]
+  (reduce (fn [m x] (if-let [k (:kind x)] (update m (actor-name (mentions/full-name record x)) (fnil conj #{}) k) m))
+          {} (mentions/mentions record)))
+
+(defn- kind-errors
+  "The agents a re-import `back` of an output reads as of a kind `record`
+   does not state them as (ADR 0117): a corporate body written as a
+   personal name, a person as a body, a family as a person, a name of no
+   stated kind written as one's. Each is `{:predicate :canon/agent :value
+   name :kind k :expected [kinds]}`. A name the re-import reads with no
+   kind, or that the record does not name, is not compared here."
+  [record back]
+  (let [want  (mention-kinds record)
+        names (into #{} (map #(actor-name (mentions/full-name record %))) (mentions/mentions record))]
+    (distinct
+     (for [r (:records back)
+           x (mentions/mentions r)
+           :let [k (:kind x) v (mentions/full-name r x) n (actor-name v)]
+           :when (and k (contains? names n) (not (contains? (get want n #{}) k)))]
+       {:predicate :canon/agent :value v :kind k :expected (vec (sort (get want n)))}))))
+
 (defn- reimport-audit
   "Read `output` of XML target `to` back, and compare its canonical facts with
    those of `record` (decision 6), as `[field role value]`: a string match
@@ -784,8 +820,9 @@
    `:invented` when the record states no fact of that field and role with that
    value (a fact read back with no role is explained by the same field and
    value under any role), and so is every value the re-import's reader had to
-   drop: the record never asked for it there. Returns `{:roles {…} :invented
-   […]}`, or `{:roles {:unchecked reason}}` when the output cannot be read
+   drop: the record never asked for it there, and every agent the re-import
+   reads as of a kind the record does not state (`kind-errors`). Returns
+   `{:roles {…} :invented […]}`, or `{:roles {:unchecked reason}}` when the output cannot be read
    back."
   [to record output seen losses]
   (let [back (when-not (str/blank? output)
@@ -868,8 +905,9 @@
                     :present     (count (:present klass))
                     :reported    (count (:reported klass))
                     :unaccounted (mapv as-map (:unaccounted klass))}
-         :invented (vec (for [fact (sort-by str (concat (remove explained? got) (remove under? (unplaced-facts back record))))]
-                          (as-map fact)))}))))
+         :invented (into (vec (for [fact (sort-by str (concat (remove explained? got) (remove under? (unplaced-facts back record))))]
+                                (as-map fact)))
+                         (kind-errors record back))}))))
 
 ;; --- Linked Art: roles read from the structure ----------------
 
@@ -1167,6 +1205,37 @@
    (`events/clean`), `bare`, without a closing full stop."
   [s]
   (str/replace (bare (or (events/clean s) s)) #"\.$" ""))
+
+(defn- linked-art-kind-errors
+  "The Persons and Groups a Linked Art `output` writes of a kind `record`
+   does not state (ADR 0117): a node typed `Person` or `Group` whose
+   `_label` is the name of an actor or a mention of the record that is
+   never of that kind (an E21 Person a `Person`, an E74 Group or a group
+   or family mention a `Group`, a mention of no stated kind either). A
+   name the record does not state is the string audit's. Each is
+   `{:predicate :rdf/type :value type :expected [types] :name label
+   :reason :actor-class}`."
+  [record output]
+  (let [la    {:crm/E21_Person #{"Person"} :crm/E74_Group #{"Group"} :crm/E39_Actor #{}
+               :person #{"Person"} :group #{"Group"} :family #{"Group"}}
+        kinds (into {} (map (juxt :id :kind)) (:entities record))
+        add   (fn [m n ts] (update m (actor-name n) (fnil into #{}) ts))
+        want  (as-> {} m
+                (reduce (fn [m a] (if-let [ts (and (= :crm/P190_has_symbolic_content (:predicate a)) (string? (:value a))
+                                                   (la (kinds (:subject a))))]
+                                    (add m (:value a) ts) m))
+                        m (filter *stated?* (:assertions record)))
+                (reduce (fn [m x] (add m (mentions/full-name record x) (get la (:kind x) #{"Person" "Group"})))
+                        m (mentions/mentions record)))
+        docs  (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))]
+    (distinct
+     (for [d docs
+           n (tree-seq coll? seq d)
+           :let [t (when (map? n) (get n "type")) l (when (map? n) (get n "_label"))]
+           :when (and (#{"Person" "Group"} t) (string? l))
+           :let [ts (get want (actor-name l))]
+           :when (and ts (not (contains? ts t)))]
+       {:predicate :rdf/type :value t :expected (vec (sort ts)) :name l :reason :actor-class}))))
 
 (defn- actor-errors
   "The actors of `record`'s events (`:crm/P14_carried_out_by` targets) that
@@ -1471,8 +1540,9 @@
                                      :invented (invention-audit to record output)
                                      :misattributed (into (misattributed record (if facts (creation-actors facts) {}))
                                                           (actor-errors record)))
-        (= :linked-art to)    (assoc :misattributed (into (misattributed record (linked-art-text-creators output))
-                                                          (actor-errors record)))
+        (= :linked-art to)    (assoc :misattributed (-> (misattributed record (linked-art-text-creators output))
+                                                        (into (actor-errors record))
+                                                        (into (linked-art-kind-errors record output))))
         (reimport-opts to)    (merge (reimport-audit to record output seen all))
         (= :linked-art to)    (merge (linked-art-audit record output seen all))))
     {:target to :unchecked true}))

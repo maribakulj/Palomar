@@ -119,7 +119,7 @@
       (let [t0  (System/nanoTime)
             exp (try (let [{:keys [output loss]} (convert/export-records to [rec] export-opts)]
                        ;; what every output is (ADR 0081)
-                       {:bytes (count output) :losses (count loss)
+                       {:bytes (count output) :losses (count loss) :blank (str/blank? output)
                         :invariants (when (inv/checked-targets to) (inv/errors to (str output)))})
                      (catch Throwable e {:error (short-ex e)}))
             t1  (System/nanoTime)
@@ -133,7 +133,11 @@
                   (seq (:invariants exp)) (assoc :invariant-errors (vec (take 3 (:invariants exp))))
                   (:error aud) (assoc :audit-error (:error aud))
                   (and (not (:error aud)) (not (:unchecked aud)))
-                  (merge (counts aud) {:verdict (fid/verdict aud)} (let [s (sample aud)] (when (seq s) {:sample s})))
+                  (merge (counts aud)
+                         ;; an empty output that reports every value lost is
+                         ;; no conversion: it is counted apart, never faithful
+                         {:verdict (let [v (fid/verdict aud)] (if (and (= :faithful v) (:blank exp)) :empty v))}
+                         (let [s (sample aud)] (when (seq s) {:sample s})))
                   (:unchecked aud) (assoc :verdict :unchecked))]
         (.write w (pr-str row))
         (.write w "\n")))))

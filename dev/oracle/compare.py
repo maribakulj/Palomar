@@ -20,6 +20,10 @@ is:
 - palomar-only : Palomar states it and the oracle nowhere;
 - oracle-only  : the oracle states it and Palomar nowhere.
 
+A record with a palomar-only, role, elsewhere or in-source-other-field
+value is a record to explain (`DISAGREEMENTS`); the bound, 3 / shared at
+95 %, is given only when there is none.
+
 A field the oracle does not cover is not compared: `coverage` counts, per
 Palomar field, how many of its values the oracle confirms. Writes the
 tallies and up to 20 examples of each (field, outcome) to `<out.json>`
@@ -1050,8 +1054,12 @@ def compare(oracle, pal, out, source=None, known=None):
     oracle_fields = {f for facts in oracle.values() for f, _, _ in facts}
     shared = [k for k in pal if k in oracle]
 
+    disagree = collections.defaultdict(set)
+
     def note(field, outcome, key, *detail):
         tally[(field, outcome)] += 1
+        if outcome in DISAGREEMENTS:
+            disagree[outcome].add(key)
         if len(ex[(field, outcome)]) < 20:
             ex[(field, outcome)].append([key] + list(detail))
 
@@ -1121,8 +1129,14 @@ def compare(oracle, pal, out, source=None, known=None):
                     else:
                         c += "-held" if held(kn, ns) else "-parts-held" if parts_held(kn, ns) else "-silent"
                 note(f, c, k, ns[0])
+    wrong = set().union(*disagree.values()) if disagree else set()
     res = {
         "palomar-records": len(pal), "oracle-records": len(oracle), "shared": len(shared),
+        # the records with a fact to explain, by outcome, and all of them;
+        # the bound (rule of three, 95 %) holds only when there is none
+        "disagreeing-records": {o: len(ks) for o, ks in sorted(disagree.items())},
+        "records-to-explain": len(wrong),
+        "bound-95": (3.0 / len(shared)) if shared and not wrong else None,
         "tally": {"%s|%s" % key: n for key, n in sorted(tally.items())},
         "coverage": {f: {"confirmed": c, "values": t} for f, (c, t) in sorted(cov.items())},
         "examples": {"%s|%s" % key: xs for key, xs in sorted(ex.items())},
@@ -1133,6 +1147,13 @@ def compare(oracle, pal, out, source=None, known=None):
 
 
 FACT_KEYS = {"iiif": "canon/identifier"}
+
+# The outcomes that are a disagreement to explain (V9): a value Palomar
+# states that the oracle does not (palomar-only), states in another role
+# (role) or another field (elsewhere), or that the source has in another
+# field (in-source-other-field). A record with any of them is not counted
+# in the bound until it is explained.
+DISAGREEMENTS = {"palomar-only", "role", "elsewhere", "in-source-other-field"}
 
 
 def main():
@@ -1159,6 +1180,9 @@ def main():
     source = SOURCES[name](corpus) if corpus and name in SOURCES else None
     res = compare(oracle, pal, out, source, known)
     print("%s: palomar %d, oracle %d, shared %d" % (name, res["palomar-records"], res["oracle-records"], res["shared"]))
+    print("  records to explain %d %s; bound (95 %%) %s" % (
+        res["records-to-explain"], json.dumps(res["disagreeing-records"]),
+        "%.3f %%" % (100 * res["bound-95"]) if res["bound-95"] is not None else "none"))
     for key, n in sorted(res["tally"].items(), key=lambda kv: (kv[0].split("|")[0], -kv[1])):
         print("  %-22s %-13s %6d" % tuple(key.split("|") + [n]))
     for f, c in res["coverage"].items():

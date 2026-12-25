@@ -209,7 +209,7 @@
         la    (fn [rec] (mapv json/read-str (lines (nt :linked-art [rec] {}))))]
     (testing "a name-only claim: the name is a creator's and a publisher's, two occurrences, so it reaches neither (lot O3)"
       (let [[acc] (curate-all (rec/align-agents [r] [(prop :dc/x "Dumas, Alexandre" isni)]))]
-        (is (= #{"Person" "Group"} (set (map #(get % "type") (actors (la acc))))) "one name, a Person (the creator) and a Group (the publisher)")
+        (is (= #{"Person"} (set (map #(get % "type") (actors (la acc))))) "one name, a Person (the creator); the publisher, of no stated kind, is a statement (ADR 0117)")
         (is (not-any? #(contains? % "equivalent") (actors (la acc))))
         (is (empty? (claims acc identity/authority-match)))))
     (testing "a claim about the creator's occurrence: its local agent is the Person, which bears the equivalent; the Group none"
@@ -221,12 +221,12 @@
         (is (not-any? #(contains? % "equivalent") (filter #(= "Group" (get % "type")) as)))
         (testing "and it is no loss"
           (is (not-any? #(= identity/authority-match (get-in % [:detail :loss/source-field])) (linked-art/export-losses acc))))))
-    (testing "a claim about the publisher's occurrence: the publishing Group bears no id, and the name is on id-less actors of two types: no equivalent on either, and it is reported"
+    (testing "a claim about the publisher's occurrence: the publisher is no actor, and the name is of two local agents: the creator's Person takes no equivalent by it, and it is reported"
       (let [[acc] (curate-all (rec/align-agents [r] [(assoc-in (prop :dc/x "Dumas, Alexandre" isni) [:mention :id] [:dc/x "dc:publisher" 0])]))]
         (is (seq (claims acc identity/authority-match)))
         (is (not-any? #(contains? % "equivalent") (actors (la acc))))
         (is (some #(and (= identity/authority-match (get-in % [:detail :loss/source-field]))
-                        (str/includes? (str (:message %)) "actors of different types"))
+                        (str/includes? (str (:message %)) "names several agents of the record"))
                   (linked-art/export-losses acc)))))))
 
 (deftest the-non-rdf-exports-are-unchanged-by-an-identity-claim
