@@ -9,7 +9,9 @@
 ;; For each record of the corpus and each target that accepts it, every
 ;; mutation operator of that target rewrites the exporter's output in a
 ;; semantically wrong way (a role changed or duplicated, a field moved, dates
-;; swapped, one occurrence dropped). An operator that leaves the output
+;; swapped, one occurrence dropped; since V9 a value or a kind changed: a
+;; body written as a person, a name cut to its entry element, a place or a
+;; publisher no source names). An operator that leaves the output
 ;; unchanged, or changes its text but not what it says (`equivalent?`: the
 ;; same graph, the same JSON documents), does not apply to the record. Of
 ;; those that apply, the audit must flag every one: the score is flagged /
@@ -77,7 +79,12 @@
                             (insert-before % "</record>" (str/replace f "tag=\"100\"" "tag=\"600\"")) %)
     :title-to-variant #(str/replace % "tag=\"245\"" "tag=\"246\"")
     :date-to-note #(str/replace % #"<subfield code=\"c\">([^<]*)</subfield>" "<subfield code=\"z\">$1</subfield>")
-    :drop-one-added-entry #(str/replace-first % #"<datafield tag=\"700\"[^\n]*?</datafield>" "")}
+    :drop-one-added-entry #(str/replace-first % #"<datafield tag=\"700\"[^\n]*?</datafield>" "")
+    ;; value and kind (V9, R1): a body written as a person, its name cut to
+    ;; its entry element, a place or publisher no source names
+    :body-to-person #(-> % (str/replace "tag=\"110\"" "tag=\"100\"") (str/replace "tag=\"710\"" "tag=\"700\""))
+    :body-name-truncated #(str/replace-first % #"(<datafield tag=\"[17]10\"[^>]*>(?:<subfield code=\"[^b]\">[^<]*</subfield>)*?<subfield code=\"a\">[^<]*</subfield>)<subfield code=\"b\">[^<]*</subfield>" "$1")
+    :publisher-invented #(insert-before % "</record>" "  <datafield tag=\"260\" ind1=\" \" ind2=\" \"><subfield code=\"b\">Zyxwv Press</subfield></datafield>\n")}
    :mods
    ;; an author's name: a top-level <name>, never a subject's
    {:author-also-subject #(if-let [n (grab #"(?m)^  <name>.*?<namePart>([^<]+)</namePart>" %)]
@@ -93,7 +100,27 @@
     :appellations-swapped (partial exchange-objects "P1_is_identified_by")
     :realisation-reversed #(str/replace % #"(<[^>]+>) <http://iflastandards.info/ns/lrm/lrmoo/R3_is_realised_in> (<[^>]+>)"
                                         "$2 <http://iflastandards.info/ns/lrm/lrmoo/R3_is_realised_in> $1")
-    :drop-one-relation #(str/replace-first % #"(?m)^<[^>]+> <http://iflastandards.info/ns/lrm/lrmoo/R4_embodies> <[^>]+> \.\n?" "")}
+    :drop-one-relation #(str/replace-first % #"(?m)^<[^>]+> <http://iflastandards.info/ns/lrm/lrmoo/R4_embodies> <[^>]+> \.\n?" "")
+    ;; value and kind (V9, R1): a group typed a person, an actor of no stated
+    ;; kind typed a person, an actor's name cut at its first full stop, an
+    ;; event's place no source names
+    :group-to-person #(str/replace % #"(?m)^(<[^>]+>) (<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>) <http://www.cidoc-crm.org/cidoc-crm/E74_Group> \."
+                                   "$1 $2 <http://www.cidoc-crm.org/cidoc-crm/E21_Person> .")
+    :actor-to-person #(str/replace % #"(?m)^(<[^>]+>) (<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>) <http://www.cidoc-crm.org/cidoc-crm/E39_Actor> \."
+                                   "$1 $2 <http://www.cidoc-crm.org/cidoc-crm/E21_Person> .")
+    :actor-name-truncated #(let [actors (set (map second (re-seq #"(?m)^<[^>]+> <http://www.cidoc-crm.org/cidoc-crm/P14_carried_out_by> (<[^>]+>) \." %)))
+                                 apps   (set (keep (fn [[_ a o]] (when (actors a) o))
+                                                   (re-seq #"(?m)^(<[^>]+>) <http://www.cidoc-crm.org/cidoc-crm/P1_is_identified_by> (<[^>]+>) \." %)))
+                                 line   (some (fn [[l s n]] (when (and (apps s) (re-find #"^[^.]+\. \S" n)) [l s n]))
+                                              (re-seq #"(?m)^(<[^>]+>) <http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content> \"([^\"]*)\" \." %))]
+                             (if-let [[l s n] line]
+                               (str/replace-first % l (str s " <http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content> \"" (first (str/split n #"\. ")) "\" ."))
+                               %))
+    :place-invented #(if-let [ev (grab #"(?m)^(<[^>]+F30_Manifestation_Creation[^>]*>) " %)]
+                       (str % "\n" ev " <http://www.cidoc-crm.org/cidoc-crm/P7_took_place_at> <urn:palomar:ent:E53_Place.zyxwv> .\n"
+                            "<urn:palomar:ent:E53_Place.zyxwv> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.cidoc-crm.org/cidoc-crm/E53_Place> .\n"
+                            "<urn:palomar:ent:E53_Place.zyxwv> <http://www.cidoc-crm.org/cidoc-crm/P190_has_symbolic_content> \"Zyxwv\" .\n")
+                       %)}
    :linked-art
    {:maker-also-about (partial on-json-lines
                                (fn [d] (if-let [a (first (get-in d ["produced_by" "carried_out_by"]))]
@@ -114,6 +141,9 @@
                                                                 e))]
                                              (assoc d "produced_by" (cond-> (move p) (get p "part") (update "part" #(mapv move %)))))
                                            d)))
+    ;; value and kind (V9, R1): a Group written as a Person, and the reverse
+    :group-to-person #(str/replace % "\"type\":\"Group\"" "\"type\":\"Person\"")
+    :person-to-group #(str/replace % "\"type\":\"Person\"" "\"type\":\"Group\"")
     ;; every occurrence of the first type: an output may list one twice
     :drop-one-type (partial on-json-lines (fn [d] (if-let [t (first (get d "classified_as"))]
                                                     (update d "classified_as" #(vec (remove #{t} %)))

@@ -31,7 +31,15 @@ What each measure means (review of 2026-12-20):
   export writes (facts only, unless `PROPOSALS=1`); the retention is the
   present values over the checked ones plus the import losses (each row's
   `:ingest-lost`, and `<corpus>.pages.edn` for a page's losses about no
-  record), as `palomar.fidelity/audit` reckons it;
+  record), as `palomar.fidelity/audit` reckons it; an empty output whose
+  every value is reported lost is `:empty`, counted apart and never
+  faithful (V9);
+- **value and kind mutations** (`mutate.clj`, V9): besides moving a field
+  or a role, an operator changes a value or a kind (a body written as a
+  person, a name cut to its entry element, a place or a publisher no
+  source names); **Linked Art schema** (`la_validate.clj`): every document
+  against the official json-validator schema of its type, errors tallied
+  by message and path;
 - **oracle** (`oracle.py`): each source record is aligned with its own
   output by a key read in the raw source (OAI header identifier, MARC 001,
   LIDO record id); a value is *found* in that output, *in role* where the

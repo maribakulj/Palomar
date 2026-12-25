@@ -320,8 +320,8 @@
       (is (str/includes? out "<dc:contributor>Martin, Jean</dc:contributor>"))))
   (testing "MARC21: the 100 and the 700 of one name are both written"
     (let [out (:output (api/export :marc21 [@two-martins]))]
-      (is (str/includes? out "<datafield tag=\"100\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Martin, Jean</subfield></datafield>"))
-      (is (str/includes? out "<datafield tag=\"700\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Martin, Jean</subfield><subfield code=\"4\">ill</subfield></datafield>"))))
+      (is (str/includes? out "<datafield tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Martin, Jean</subfield></datafield>"))
+      (is (str/includes? out "<datafield tag=\"700\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Martin, Jean</subfield><subfield code=\"4\">ill</subfield></datafield>"))))
   (testing "a conversion of the two still accounts for every value"
     (let [src (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record><leader>00000nam a2200000 a 4500</leader>"
                    "<controlfield tag=\"001\">o3a</controlfield>" (df "245" "1" "a" "Livre")
@@ -448,7 +448,7 @@
 
 (deftest marc21-writes-the-relator-of-a-7xx-that-repeats-the-main-entry
   (let [out (:output (api/export :marc21 [@two-martins]))]
-    (is (str/includes? out "<datafield tag=\"700\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Martin, Jean</subfield><subfield code=\"4\">ill</subfield></datafield>"))))
+    (is (str/includes? out "<datafield tag=\"700\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Martin, Jean</subfield><subfield code=\"4\">ill</subfield></datafield>"))))
 
 (deftest lido-roles-conflict-within-one-event-only
   (let [actor (fn [uri term] (str "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Martin, Jean"

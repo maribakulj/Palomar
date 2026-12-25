@@ -188,22 +188,44 @@
                          [(person-obj nm (or (iris nm) (some-> own export/entity-iri)) (group? nm))]))))
                  names))))
 
+(defn- publisher-parts
+  "The `carried_out_by` and `referred_to_by` of a Publishing activity whose
+   publishers are `ps`, each `[name type iri]`: a publisher whose source
+   states its kind is its actor, a `Group` or a `Person`; one whose source
+   states none is a statement of the activity (Brief Text), as Linked Art
+   has no actor of no kind (ADR 0117)."
+  [ps]
+  (let [{actors true stated false} (group-by (comp boolean second) ps)]
+    (cond-> {}
+      (seq actors) (assoc "carried_out_by" (mapv (fn [[n t iri]] (cond-> {"type" t "_label" n} iri (assoc "id" iri))) actors))
+      (seq stated) (assoc "referred_to_by" (mapv (fn [[n]] (statement n aat-brief-text "Brief Text")) stated)))))
+
 (defn- publishing
-  "A Publishing `Activity` carried out by the publishers (Groups) — the Linked Art
-   pattern for an edition's publication (model/document, Creation and Publication)."
-  [names]
-  {"type"           "Activity"
-   "classified_as"  [(type-obj aat-publishing "Publishing")]
-   "carried_out_by" (mapv (fn [n] {"type" "Group" "_label" n}) names)})
+  "A Publishing `Activity` of the publishers `names` — the Linked Art pattern
+   for an edition's publication (model/document, Creation and Publication):
+   a publisher of a group or family mention a `Group`, of a person mention
+   a `Person`, of none a statement (`publisher-parts`)."
+  [record names]
+  (let [kind (reduce (fn [m x] (cond-> m (:kind x) (update (mentions/full-name record x) (fnil conj #{}) (:kind x))))
+                     {} (mentions/mentions record))
+        type (fn [n] (let [ks (get kind n #{})]
+                       (cond (and (seq ks) (every? #{:group :family} ks)) "Group"
+                             (= #{:person} ks)                           "Person")))]
+    (merge {"type"          "Activity"
+            "classified_as" [(type-obj aat-publishing "Publishing")]}
+           (publisher-parts (for [n names] [n (type n) nil])))))
 
 (defn- event-activity
   "A publication event (ADR 0036) as a Linked Art Publishing `Activity`: who
-   carried it out, where, and its time-span named by the date as transcribed
-   (the source gives no ISO date to bound it)."
+   carried it out (an E74 Group a `Group`, an E21 Person a `Person`, an
+   actor of no stated kind a statement, `publisher-parts`), where, and its
+   time-span named by the date as transcribed (the source gives no ISO date
+   to bound it)."
   [{:keys [agents places dates]}]
-  (cond-> {"type"          "Activity"
-           "classified_as" [(type-obj aat-publishing "Publishing")]}
-    (seq agents) (assoc "carried_out_by" (mapv (fn [[id n]] {"id" (export/entity-iri id) "type" "Group" "_label" n}) agents))
+  (cond-> (merge {"type"          "Activity"
+                  "classified_as" [(type-obj aat-publishing "Publishing")]}
+                 (publisher-parts (for [[id n k] agents]
+                                    [n (case k :crm/E74_Group "Group" :crm/E21_Person "Person" nil) (export/entity-iri id)])))
     (seq places) (assoc "took_place_at" (mapv (fn [[id n]] {"id" (export/entity-iri id) "type" "Place" "_label" n}) places))
     (seq dates)  (assoc "timespan" {"type" "TimeSpan"
                                     "identified_by" (mapv (fn [d] {"type" "Name" "content" d}) dates)})))
@@ -292,7 +314,8 @@
 
 (defn- events-of
   "The publication events whose R24 created Manifestation `manif-id`, each as
-   `{:id :agents :places :dates :nodes}`: the actors and places as `[id name]`
+   `{:id :agents :places :dates :nodes}`: the actors and places as `[id name
+   kind]`
    (a minted node has an IRI, so Linked Art can reference it), and `:nodes`,
    the time-span, place and actor nodes it reaches."
   [record manif-id]
@@ -302,10 +325,11 @@
               ts  (targets record ev :crm/P4_has_time-span)
               pl  (targets record ev :crm/P7_took_place_at)
               ac  (targets record ev :crm/P14_carried_out_by)
+              ks  (into {} (map (juxt :id :kind)) (:entities record))
               nm  (fn [ids] (vec (for [id (distinct ids)
                                        :let [n (first (filter string? (objects record id :crm/P190_has_symbolic_content)))]
                                        :when n]
-                                   [id n])))]]
+                                   [id n (ks id)])))]]
     {:id     ev
      :agents (nm ac)
      :places (nm pl)
@@ -407,7 +431,7 @@
       ;; the publication events say who published, where and when; without
       ;; them the record's publishers make one Publishing activity
       (seq events)            (assoc "used_for" (mapv event-activity events))
-      (and (empty? events) (seq publishers)) (assoc "used_for" [(publishing publishers)])
+      (and (empty? events) (seq publishers)) (assoc "used_for" [(publishing record publishers)])
       work                    (assoc "part_of" [(cond-> {"id" (text-iri (or (view/entity-by-id record work) {:id work}))
                                                          "type" "PropositionalObject"}
                                                   work-title (assoc "_label" work-title))])
@@ -801,6 +825,21 @@
   (into #{} (keep (fn [[nm as]] (when (< 1 (count (distinct (map #(get % "type") as)))) nm)))
         (group-by #(get % "_label") (remove #(get % "id") (actors-of docs)))))
 
+(defn- homonym-names
+  "The names of more than one agent occurrence of `record` (a creator's and
+   a publisher's of one name, each its own local agent, ADR 0041): an actor
+   bearing only that name does not say which of them a claim is about."
+  [record]
+  (into #{} (keep (fn [[nm ms]] (when (< 1 (count ms)) nm)))
+        (group-by #(mentions/full-name record %) (filter #(= :agent (:type %)) (mentions/mentions record)))))
+
+(defn- unclear-names
+  "The names an actor bearing no id cannot take an `equivalent` by: on
+   actors of several types in `docs` (`ambiguous-names`), or of several
+   actor nodes of `record` (`homonym-names`)."
+  [record docs]
+  (into (ambiguous-names docs) (homonym-names record)))
+
 (defn- with-equivalents
   "`doc` with each Linked Art `Person` or `Group` that stands for a local
    agent of an accepted identity claim given the authority as its
@@ -810,7 +849,8 @@
    the claim's (a Person for a person agent, a Group for a group) and it
    bears the agent's IRI, or, bearing none, its name (the local agent is
    scoped to the record, ADR 0041) — unless the name is on actors of
-   several types (`ambiguous`), where it is none's. An actor that already
+   several types or of several actor nodes of the record (`ambiguous`,
+   `unclear-names`), where it is none's. An actor that already
    is the authority gets none."
   [doc eqs ambiguous]
   (if (empty? eqs)
@@ -855,7 +895,7 @@
   [record]
   (let [eqs  (equivalents record)
         docs (documents* record)
-        amb  (if (seq eqs) (ambiguous-names docs) #{})]
+        amb  (if (seq eqs) (unclear-names record docs) #{})]
     (mapv #(with-equivalents % eqs amb) docs)))
 
 (defn- written-equivalents
@@ -876,14 +916,16 @@
 
 (defn- ambiguous-equivalents
   "The claims of `record` Linked Art would write as an `equivalent` but
-   for their name being on actors of several types: `[[claim name types] ..]`."
+   for their name being unclear (`unclear-names`) and no actor bearing
+   their local agent's id: `[[claim name types] ..]`."
   [record]
   (let [eqs (equivalents record)]
     (when (seq eqs)
       (let [docs (documents* record)
-            amb  (ambiguous-names docs)]
-        (for [{:keys [claim name]} eqs
-              :when (amb name)]
+            amb  (unclear-names record docs)]
+        (for [{:keys [claim name node]} eqs
+              ;; an actor bearing the claim's local agent takes it by its id
+              :when (and (amb name) (not-any? #(= node (get % "id")) (actors-of docs)))]
           [claim name (sort (distinct (map #(get % "type") (filter #(and (nil? (get % "id")) (= name (get % "_label"))) (actors-of docs)))))])))))
 
 (defn- json-leaves [x]
@@ -1217,8 +1259,10 @@
                              :source-field (:predicate claim)
                              :aspect       :relation
                              :message      (str "the name " (pr-str nm)
-                                                " names actors of different types (" (str/join ", " types)
-                                                "): no equivalent written")}))))))
+                                                (if (< 1 (count types))
+                                                  (str " names actors of different types (" (str/join ", " types) ")")
+                                                  " names several agents of the record")
+                                                ": no equivalent written")}))))))
 
 (defn- export-losses*
   [record]
@@ -1260,7 +1304,8 @@
   "The strings `record`'s Linked Art documents write, by where they sit:
    `:names` the content of a Name outside a time-span, `:times` the
    content or label of a time-span, `:actors` the label of a Person or a
-   Group, `:identifiers` the content of an Identifier, `:all` every
+   Group or a statement of a Publishing activity (a publisher of no stated
+   kind, ADR 0117), `:identifiers` the content of an Identifier, `:all` every
    string, each as `cov/twin-text` compares it."
   [record]
   (let [acc (volatile! {:names #{} :times #{} :actors #{} :identifiers #{} :all #{}})
@@ -1272,6 +1317,10 @@
                   (when (= "Name" t) (add (if time? :times :names) (get x "content")))
                   (when (= "TimeSpan" t) (add :times (get x "_label")))
                   (when (#{"Person" "Group"} t) (add :actors (get x "_label")))
+                  ;; a publisher of no stated kind: a statement of its
+                  ;; Publishing activity (`publisher-parts`)
+                  (when (and (= "Activity" t) (some #(= aat-publishing (get % "id")) (get x "classified_as")))
+                    (doseq [st (get x "referred_to_by")] (add :actors (get st "content"))))
                   (when (= "Identifier" t) (add :identifiers (get x "content")))
                   (doseq [[k v] x]
                     (if (string? v) (when-not (= "id" k) (add :all v)) (walk* v (or time? (= "timespan" k))))))

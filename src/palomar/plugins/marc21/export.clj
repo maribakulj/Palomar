@@ -99,32 +99,77 @@
         rs (relator-subfields o)]
     (vec (concat es rs))))
 
+(def ^:private group-parts
+  "Per source format and field, the subfields of a group's name that follow
+   its entry element (`$a`): its subordinate units."
+  {:marc21 {"110" "b" "710" "b" "111" "e"} :intermarc "b" :unimarc "b"})
+
+(defn- heading
+  "How agent `o` is written, by the occurrence it was read from
+   (`m`, `palomar.mentions`), as `{:tag :ind1 :a :parts}` for the main entry
+   (`main?`) or an added entry: a person's or a family's name a 100/700 (a
+   family's first indicator 3), a corporate body's a 110/710, its entry
+   element in `$a` and its subordinate units in `$b`, a MARC21 meeting's a
+   111, its units in `$e`; a MARC21 source's first indicator kept. An agent
+   no occurrence states the kind of (a MARC21 720, ADR 0106) is a 720 of no
+   kind, and never the main entry (ADR 0116)."
+  [frags m main? {nm :name}]
+  (let [fmt   (get-in m [:source :format])
+        src   (get-in m [:source :field])
+        sfs   (get-in m [:source :subfields])
+        loc   (some-> (get-in m [:source :evidence]) first :fragment frags)
+        ind1  (when (= :marc21 fmt) (let [i (str (:ind1 loc))] (when (re-matches #"[0-9]" i) i)))
+        part  (let [g (get group-parts fmt)] (if (map? g) (get g src) g))]
+    (case (:kind m)
+      :group  (let [meeting? (and (= :marc21 fmt) (= "111" src))
+                    a        (some (fn [[c v]] (when (= "a" c) v)) sfs)]
+                (if a
+                  {:tag   (if meeting? "111" (if main? "110" "710"))
+                   :ind1  ind1
+                   :a     a
+                   :parts (for [[c v] sfs :when (= part c)] [(if meeting? "e" "b") v])}
+                  {:tag (if main? "110" "710") :ind1 ind1 :a nm}))
+      :family {:tag (if main? "100" "700") :ind1 "3" :a nm}
+      (:person :person-or-family) {:tag (if main? "100" "700") :ind1 ind1 :a nm}
+      {:tag "720" :ind1 " " :a nm})))
+
 (defn- agent-fields
-  "`[tag code value pre post]` for each of `record`'s agents, by role: the
-   first creator (stated, else role-less, see `agents/creators`) is the 100
-   main entry; a publisher is 260 $b; every other agent is a 700 added
-   entry. A 100 or 700 carries the `$4` of each MARC21 relator its
-   occurrence attests (`:canon/relator`, ADR 0071). One field per tag, name
-   and relators: a creator who is also the publisher is 100 and 260 $b. The
-   main entry is one occurrence: another agent of its name, a
-   contributor, is a 700, not dropped as the main entry's double, with its
-   relator (`repeat-relators`), so that the two fields say which is which."
+  "`[tag code value pre post inds]` for each of `record`'s agents, by role:
+   the first creator (stated, else role-less, see `agents/creators`) is the
+   main entry; a publisher is 260 $b; every other agent is an added entry,
+   each in the field of its kind (`heading`). A 1XX or 7XX carries the `$4`
+   of each MARC21 relator its occurrence attests (`:canon/relator`, ADR
+   0071). One field per tag, name and relators: a creator who is also the
+   publisher is a 1XX and 260 $b. The main entry is one occurrence: another
+   agent of its name, a contributor, is an added entry, not dropped as the
+   main entry's double, with its relator (`repeat-relators`), so that the
+   two fields say which is which."
   [record]
   (let [occs  (agents/occurrences record)
         main  (first (agents/creators record))
         main? (fn [{nm :name role :role}]
-                (and (= nm main) (if (some #(= :creator (:role %)) occs) (= :creator role) (nil? role))))]
+                (and (= nm main) (if (some #(= :creator (:role %)) occs) (= :creator role) (nil? role))))
+        frags (into {} (map (juxt :id :locator)) (:fragments record))
+        named (group-by #(mentions/full-name record %) (filter #(= :agent (:type %)) (mentions/mentions record)))
+        of    (fn [{nm :name role :role}]
+                (let [ms (get named nm)] (or (first (filter #(= role (:responsibility %)) ms)) (first ms))))
+        field (fn [main? o post]
+                (let [{:keys [tag ind1 a parts]} (heading frags (of o) main? o)]
+                  [tag "a" a nil (into (vec parts) post) [ind1 nil]]))
+        mo    (first (filter main? occs))
+        mainf (when main (field true mo (relator-subfields mo)))]
     (distinct
      (concat
-      (when main [["100" "a" main nil (relator-subfields (first (filter main? occs)))]])
+      ;; a main entry whose kind no source states is a 720, an added entry
+      (when mainf [mainf])
       ;; a provider of a digital surrogate is not written
       ;; (`export-coverage/provider-losses`)
       (for [{nm :name role :role :as o} occs
             :when (and (not= :provider role) (or (= :publisher role) (not (main? o))))]
         (cond
           (= :publisher role) ["260" "b" nm]
-          (= nm main)         ["700" "a" nm nil (repeat-relators record nm role o)]
-          :else               ["700" "a" nm nil (relator-subfields o)]))))))
+          (= nm main)         (field false o (repeat-relators record nm role o))
+          :else               (field false o (relator-subfields o))))))))
 
 (defn- unwritten-relators
   "One `:dropped` loss per relator an agent occurrence attests that no `$4`
@@ -254,7 +299,8 @@
                  f)
         imprint (->> fields (filter #(= "260" (first %))) (sort-by second) (mapv (fn [[_ c v]] [c v])))]
     (sort-by first
-             (cond-> (vec (for [[tag code v pre post] fields :when (not= "260" tag)] [tag (into (conj (vec pre) [code v]) post)]))
+             (cond-> (vec (for [[tag code v pre post inds] fields :when (not= "260" tag)]
+                            (cond-> [tag (into (conj (vec pre) [code v]) post)] inds (conj inds))))
                (seq imprint) (conj ["260" imprint])
                :always (into (map subject-field (subjects/occurrences record)))))))
 
@@ -452,7 +498,7 @@
                   :source-field :marc21/indicators
                   :aspect       :qualifier
                   :cause        :unimplemented
-                  :message      "field indicators are not carried by the floor; every datafield is written with blank indicators"})])
+                  :message      "field indicators are not carried by the floor; a datafield is written with blank indicators, but for an agent's first indicator, which a MARC21 source's field or the agent's kind gives"})])
      (cov/provider-losses record "MARC21")
      (cov/occurrence-losses record "MARC21")
    ;; a creator after the first is a 700 added entry, which a MARC21 reader

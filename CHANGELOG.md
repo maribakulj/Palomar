@@ -599,6 +599,22 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The audit did not compare an agent's kind in the output. A MARC21
+  export that wrote a corporate body as a 100, or a Linked Art Group
+  written as a Person, kept every name and role and was called faithful.
+  The re-import of a MARC21 or MODS output, and a Linked Art output's
+  Person and Group nodes, are now compared with the kinds the record
+  states (ADR 0117). The Linked Art export no longer writes a publisher
+  of no stated kind as a Group: it becomes a statement of the Publishing
+  activity. An identity claim about one of two homonymous occurrences no
+  longer goes to the other one's actor by name.
+- The MARC21 export wrote every agent as a personal name, a 100 or 700
+  with blank indicators: "France. Parlement de Paris" was a 100. A body
+  is now a 110 or 710, its entry element in `$a` and its subordinate
+  units in `$b`. A family is a 100 or 700 with first indicator 3, a
+  MARC21 source's first indicator is kept, and an agent whose source
+  states no kind is a 720 (ADR 0116). The audit reads a joined name as a
+  MARC21 reader joins it.
 - A LIDO actor whose type said neither a person nor a group (an
   `institution`, a `constituent`, or no type, as every museum-digital
   actor has) was made a Person, in every target. It is now a group when
