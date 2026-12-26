@@ -8,6 +8,7 @@
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
             [palomar.model :as model]
+            [palomar.plugins.agents :as agents]
             [palomar.plugins.intermarc-ng :as ng]
             [palomar.plugins.lrmoo :as lrmoo]
             [palomar.plugins.lrmoo.crm :as crm]
@@ -29,7 +30,7 @@
   (into {} (for [e (:entities rec) :when (lrmoo/entity-kind? (:kind e))] [(:iri e) (:kind e)])))
 
 (defn- canon-vals [rec pred]
-  (set (for [a (:assertions rec) :when (= pred (:predicate a))] (:value a))))
+  (set (for [a (:assertions rec) :when (and (= pred (:predicate a)) (string? (:value a)))] (:value a))))
 
 (defn- label-of [rec iri]
   (let [id (some #(when (= iri (:iri %)) (:id %)) (:entities rec))]
@@ -53,7 +54,8 @@
         (let [person (first (filter #(= :crm/E21_Person (:kind %)) (:entities rec)))]
           (is (= baudelaire-isni (:iri person)))))
       (testing "the 700 'A pour créateur' relation surfaces the controlled creator as :canon/agent"
-        (is (= #{"Baudelaire, Charles"} (canon-vals rec :canon/agent))))
+        (is (= #{"Baudelaire, Charles"} (canon-vals rec :canon/agent)))
+        (is (= [{:name "Baudelaire, Charles" :role :creator}] (agents/occurrences rec)) "of the role the relation states (ADR 0130)"))
       (testing "the Manifestation floor projection (title + ARK identifier) is emitted too"
         (is (= #{"Les fleurs du mal"} (canon-vals rec :canon/title)))
         (is (= #{"ark:/12148/cb44496975d"} (canon-vals rec :canon/identifier))))

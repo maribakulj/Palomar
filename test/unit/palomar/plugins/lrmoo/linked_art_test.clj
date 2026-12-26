@@ -30,6 +30,8 @@
                  (model/assertion {:subject :ent/expr :predicate :lrmoo/R33_has_string :value "Madame Bovary"})
                  (model/assertion {:subject :ent/work :predicate :lrmoo/R33_has_string :value "Madame Bovary"})
                  (model/assertion {:subject :record/r1 :predicate :canon/agent :value "Flaubert"})
+                 ;; a creator the source states: one of no stated role is none (ADR 0130)
+                 (model/assertion {:subject :record/r1 :predicate :canon/role :value :creator})
                  (model/assertion {:subject :record/r1 :predicate :canon/note :value "a novel"})
                  (model/assertion {:subject :record/r1 :predicate :canon/digital-object :value "http://img/1.jpg"})
                  (model/assertion {:subject :record/r1 :predicate :canon/date :value "1857"})]}))
@@ -113,7 +115,8 @@
                            (model/assertion {:subject :ent/m :predicate :lrmoo/R33_has_string
                                              :value "Madame Bovary"})
                            (model/assertion {:subject :record/r1 :predicate :canon/agent
-                                             :value "Flaubert, Gustave"})]})
+                                             :value "Flaubert, Gustave"})
+                           (model/assertion {:subject :record/r1 :predicate :canon/role :value :creator})]})
           person (-> (la/->jsonld r) json/read-str
                      (get-in ["created_by" "carried_out_by" 0]))]
       (is (= "Person" (get person "type")))

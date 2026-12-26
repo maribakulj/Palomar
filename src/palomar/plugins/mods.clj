@@ -26,8 +26,10 @@
    | `titleInfo[@type=uniform]/title`| `:canon/uniform-title` |
    | `name` (joined nameParts)       | `:canon/agent`, `:canon/role :creator` when its `roleTerm` is creator (or `cre`); else no role, its role terms and `usage` reported (ADR 0082); a MARC relator code, a `:canon/relator` of the agent (ADR 0109); its `@valueURI` a `:canon/agent-authority`, each `nameIdentifier` a `:canon/agent-id` (ADR 0110) |
    | `originInfo/publisher`          | `:canon/agent`, `:canon/role :publisher` |
-   | `originInfo/dateIssued`         | `:canon/date`        |
+   | `originInfo/dateIssued`         | `:canon/date`; of the `originInfo`'s `eventType` when it names another event than a publication; its machine form (`@encoding`) beside a transcription no second date; a range in machine form one value (ADR 0128) |
+   | `originInfo/dateCreated`        | `:canon/date`, `:canon/role :creation` (ADR 0128) |
    | `originInfo[@eventType]/dateOther` (production, distribution, manufacture) | `:canon/date`, its event as `:canon/role` |
+   | `originInfo/dateOther`, of no `eventType` nor `type` | `:canon/date`, `:canon/role :unspecified` (ADR 0128) |
    | `identifier`                    | `:canon/identifier`  |
    | `abstract`, `tableOfContents`, `note` | `:canon/note` (`:canon/note-kind` `:abstract`, `:contents`; a `note[@type=performers]` `:credits`) |
    | `location/url`                  | `:canon/digital-object` |
@@ -199,6 +201,48 @@
   [e nm]
   (map-indexed vector (children-named e nm)))
 
+(defn- origin-dates
+  "The dates `originInfo` element `oi` states in its `el` children, each
+   `[index value]` (ADR 0128). A date in a machine form (`@encoding`) beside
+   a transcribed one is its machine form, not another date: the transcribed
+   ones are the dates. A machine form alone is the date, a range (`@point`
+   start and end) one value, `start-end`, or `start-` when its end is the
+   MARC 9999; a 9999 alone dates nothing. A machine form the institution
+   qualifies (`@qualifier`: approximate, inferred, questionable) is no firm
+   date, and is not read (`date-losses`)."
+  [oi el]
+  (let [ds     (for [[j d] (indexed-children oi el) :let [v (some-> (text-of d) str/trim)] :when (seq v)] [j d v])
+        plain  (remove (fn [[_ d]] (get-in d [:attrs :encoding])) ds)
+        point  (fn [p] (first (filter (fn [[_ d]] (= p (get-in d [:attrs :point]))) ds)))]
+    (cond
+      (seq plain) (for [[j _ v] plain] [j v])
+      (some (fn [[_ d]] (get-in d [:attrs :qualifier])) ds) []
+      :else (let [[js _ sv :as s] (point "start") [je _ ev :as e] (point "end")
+                  open? (fn [v] (re-matches #"9999|u{4}" v))
+                  range (cond (and s e) [[js (if (open? ev) (str sv "-") (str sv "-" ev))]]
+                              s         [[js (str sv "-")]]
+                              e         (when-not (open? ev) [[je (str "-" ev)]]))]
+              (concat range
+                      (for [[j d v] ds :when (and (nil? (get-in d [:attrs :point])) (not (open? v)))] [j v]))))))
+
+(defn- date-losses
+  "One import-edge `:loss/dropped` per `originInfo` date `origin-dates` does
+   not read because the institution qualifies its machine form (ADR 0128)."
+  [rid mods]
+  (for [oi (children-named mods "originInfo")
+        el ["dateIssued" "dateCreated"]
+        :let [ds (children-named oi el)]
+        :when (and (seq ds) (every? #(get-in % [:attrs :encoding]) ds))
+        d ds
+        :let [q (get-in d [:attrs :qualifier]) v (text-of d)]
+        :when (and q v)]
+    (dx/loss {:category     :dropped
+              :subject      rid
+              :edge         :import
+              :source-field (keyword "mods" (if (= "dateIssued" el) "date-issued" "date-created"))
+              :value        (str/trim v)
+              :message      (str "the " el " " (pr-str (str/trim v)) " is " q ", in a machine form only: it is no firm date, and is not read")})))
+
 (def subject-part-elements
   "The children of a `subject` read as its parts, in document order."
   #{"topic" "name" "titleInfo" "geographic" "temporal" "genre"})
@@ -358,10 +402,16 @@
          [j p]  (indexed-children oi "publisher")
          :let [v (text-of p)] :when v]
      (assertion rid "publisher" v (str (step "originInfo" i) "/" (step "publisher" j))))
+   ;; a date issued is of its `originInfo`'s event, a publication when it
+   ;; names none; a date created, of the creation (ADR 0128)
    (for [[i oi] (indexed-children mods "originInfo")
-         [j d]  (indexed-children oi "dateIssued")
-         :let [v (text-of d)] :when v]
-     (assertion rid "date-issued" v (str (step "originInfo" i) "/" (step "dateIssued" j))))
+         :let [ev (get-in oi [:attrs :eventType])]
+         [el pred] [["dateIssued" (cond (contains? #{nil "publication"} ev) "date-issued"
+                                        (contains? event-types ev) (str "date-" ev)
+                                        :else "date-unspecified")]
+                    ["dateCreated" "date-created"]]
+         [j v] (origin-dates oi el)]
+     (assertion rid pred v (str (step "originInfo" i) "/" (step el j))))
    ;; the date of another event than a publication, as MODS 3.5 and the LoC
    ;; write a MARC 264 of second indicator 0, 2 or 3: an `originInfo` of
    ;; that `eventType` and its `dateOther` of that type (ADR 0120)
@@ -371,6 +421,14 @@
          :when (contains? #{nil ev} (get-in d [:attrs :type]))
          :let [v (text-of d)] :when v]
      (assertion rid (str "date-" ev) v (str (step "originInfo" i) "/" (step "dateOther" j))))
+   ;; a `dateOther` of no type in an `originInfo` of no event: a date of no
+   ;; stated event (ADR 0128)
+   (for [[i oi] (indexed-children mods "originInfo")
+         :when (nil? (get-in oi [:attrs :eventType]))
+         [j d]  (indexed-children oi "dateOther")
+         :when (nil? (get-in d [:attrs :type]))
+         :let [v (text-of d)] :when v]
+     (assertion rid "date-unspecified" v (str (step "originInfo" i) "/" (step "dateOther" j))))
    (for [[i e] (indexed-children mods "identifier")
          :let [v (text-of e)] :when v]
      (assertion rid "identifier" v (step "identifier" i)))
@@ -431,6 +489,7 @@
   [rid mods]
   (concat
    (name-losses rid mods)
+   (date-losses rid mods)
    (for [nm (distinct (map local-name (child-elems mods)))
          :when (not (contains? handled-elements nm))]
      (dx/loss {:category     :dropped
@@ -562,6 +621,14 @@
     :mapping/qualifier {:value :publisher :as :canon/role}}
    {:mapping/id :map/mods-date :mapping/from :mods/date-issued :mapping/to :canon/date
     :mapping/transform [:trim]}
+   {:mapping/id :map/mods-creation-date :mapping/from :mods/date-created :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :creation :as :canon/role}
+    :mapping/doc "A `dateCreated`, the date of the resource's creation (ADR 0128)."}
+   {:mapping/id :map/mods-unspecified-date :mapping/from :mods/date-unspecified :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :unspecified :as :canon/role}
+    :mapping/doc "A `dateIssued` of an `originInfo` of an event MODS names and the floor does not (ADR 0128)."}
    {:mapping/id :map/mods-production-date :mapping/from :mods/date-production :mapping/to :canon/date
     :mapping/transform [:trim]
     :mapping/qualifier {:value :production :as :canon/role}

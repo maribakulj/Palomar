@@ -37,9 +37,22 @@
                as))))
 
 (deftest a-person-s-name-is-read-within-its-field
-  (is (= #{["Eaubonne, Gabriel-Joseph d'" :creator] ["Dupont, Jean" :creator] ["Martin, Paule" :creator]
+  (is (= #{["Eaubonne, Gabriel-Joseph d'" :creator] ["Dupont, Jean" :contributor] ["Martin, Paule" :contributor]
            ["Anonyme" :contributor]}
          (agents (first (:records (convert/to-wemi :unimarc {} source)))))))
+
+(deftest an-alternative-responsibility-is-a-contributor
+  (testing "a 701 or a 711 is the BnF's added entry, a contributor, as its INTERMARC 700 or 710 is (ADR 0129)"
+    (let [r (first (:records (convert/to-wemi :unimarc {} (unimarc ["700" "a" "Gluck" "b" "Christoph Willibald von" "4" "570"]
+                                                                   ["701" "a" "Moline" "b" "Pierre-Louis" "4" "570"]
+                                                                   ["711" "a" "Congrès de musique" "4" "570"]))))]
+      (is (= #{["Gluck, Christoph Willibald von" :creator] ["Moline, Pierre-Louis" :contributor]
+               ["Congrès de musique" :contributor]}
+             (agents r))))
+    (let [out (:output (convert/convert {:from :unimarc :to :dc :source (unimarc ["700" "a" "Gluck" "b" "C." "4" "570"]
+                                                                                 ["701" "a" "Moline" "b" "P." "4" "570"])}))]
+      (is (str/includes? out "<dc:creator>Gluck, C.</dc:creator>") out)
+      (is (str/includes? out "<dc:contributor>Moline, P.</dc:contributor>") out))))
 
 (deftest the-record-s-numbers-are-read-as-the-intermarc-ones-are
   (is (= #{"FRBNFn1" "http://catalogue.bnf.fr/ark:/12148/cbn1"}

@@ -79,8 +79,8 @@
                  (:assertions record))))
 
 (defn- has-creator?
-  "The record names a creator (role `:creator`, or an agent with no stated role);
-   a contributor or publisher is not one."
+  "The record names a creator (role `:creator`); a contributor, a publisher
+   or an agent of no stated role is not one (ADR 0130)."
   [record]
   (boolean (seq (agents/creators record))))
 

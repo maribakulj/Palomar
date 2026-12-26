@@ -7,6 +7,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [clojure.walk :as walk]
             [palomar.convert :as convert]
             [palomar.plugins.lido-schema :as lido-schema]
             [palomar.spokes :as spokes]))
@@ -17,6 +18,13 @@
 
 (def ^:private marc-src (slurp-gz "test/fixtures/bibr-gold/bibrcat_marc21.xml.gz"))
 (def ^:private raw (:records ((:importer (spokes/plugin :marc21)) {} marc-src)))
+
+(defn- cycles
+  "`k` cycles of the corpus, each record of cycle `i` under its own id: a
+   record repeated under its id is written once (ADR 0127)."
+  [k]
+  (for [i (range k) r raw]
+    (if (zero? i) r (walk/postwalk-replace {(:id r) (keyword (namespace (:id r)) (str (name (:id r)) "-c" i))} r))))
 
 (defn- collect-stream [request]
   (let [out (atom [])
@@ -39,7 +47,7 @@
     (let [noop  (fn [_])
           one   (convert/convert-stream {:from :marc21 :to :ntriples :records raw} noop)
           five  (convert/convert-stream {:from :marc21 :to :ntriples
-                                         :records (take (* 5 560) (cycle raw))} noop)]
+                                         :records (cycles 5)} noop)]
       (is (= (* 5 560) (:records five)))
       (testing "the distinct-field set (the accumulator's footprint) does not grow with N"
         (is (= (get-in one [:loss :source-fields]) (get-in five [:loss :source-fields])))
@@ -52,7 +60,7 @@
     (let [n   (* 20 560)                                            ; 11 200 records, lazily
           cnt (atom 0)
           res (convert/convert-stream {:from :marc21 :to :ntriples :with-proposals? true
-                                       :records (take n (cycle raw))}
+                                       :records (cycles 20)}
                                       (fn [_] (swap! cnt inc)))]
       (is (= n (:records res) @cnt))
       (is (pos? (get-in res [:loss :total]))))))
@@ -112,7 +120,8 @@
       (try
         (with-open [w (io/writer path)]
           (.write w "<marc:collection xmlns:marc=\"http://www.loc.gov/MARC21/slim\">")
-          (dotimes [_ 10] (doseq [b blocks] (.write w b)))            ; 10 × 560 = 5600 records
+          ;; 10 × 560 = 5600 records, each cycle's under its own 001
+          (dotimes [i 10] (doseq [b blocks] (.write w (str/replace b #"(tag=\"001\">)([^<]*)" (str "$1$2-c" i)))))
           (.write w "</marc:collection>"))
         (with-open [r (io/reader path)]
           (let [n   (atom 0)

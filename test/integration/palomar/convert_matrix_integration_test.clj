@@ -31,12 +31,16 @@
 (deftest every-path-composes-and-reports-loss
   (testing "all 40 source×target paths run without throwing and return a loss report"
     (doseq [from froms, to targets]
-      (let [{:keys [records loss]} (run from to)]
-        (is (= (record-counts from) records) (str from "->" to " record count"))
+      (let [{:keys [records loss refused]} (run from to)
+            refused (or refused 0)]
+        ;; a record the target cannot write is counted refused (ADR 0131):
+        ;; MARC 21 needs a type of record DC, MODS and IIIF do not state
+        (is (= (record-counts from) (+ records refused)) (str from "->" to " record count"))
+        (is (= (if (and (= :marc21 to) (#{:dc :mods :iiif} from)) (record-counts from) 0) refused) (str from "->" to " refused"))
         (is (map? loss) (str from "->" to " has a loss report"))
         (is (pos? (:total loss)) (str from "->" to " reports loss"))
         (is (seq (:by-edge loss)) (str from "->" to " has at least one loss edge"))
-        (is (= records (:records loss)) (str from "->" to " loss record count"))))))
+        (is (= (+ records refused) (:records loss)) (str from "->" to " loss record count"))))))
 
 (deftest the-pivot-and-museum-targets-render-for-every-spoke
   (testing "ntriples/turtle/jsonld/crm/crm-only/linked-art read :lrmoo/* -> non-empty for all five spokes"

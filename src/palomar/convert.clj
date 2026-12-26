@@ -391,20 +391,38 @@
   (let [d (first (filter #(= :record/no-id (:code %)) (:diagnostics record)))]
     {:at (get-in d [:detail :at]) :message (:message d)}))
 
-(defn- duplicate
-  "`record` flagged as not valid: an earlier record of its conversion has its
-   id, and the two would merge into one resource (ADR 0122)."
+(defn content-digest
+  "A digest of what `record` states: its assertions (subject, predicate,
+   value) and its entities (id, kind), in no order and without their
+   provenance, which names where in the document each was read. Two
+   records with one digest state the same (ADR 0127)."
   [record]
-  (update record :diagnostics (fnil conj [])
-          (model/diagnostic {:severity :error :code :record/duplicate-id :subject (:id record)
-                             :message  (str "an earlier record of this conversion has the same identifier "
-                                            (pr-str (:id record)) ": the two would merge into one resource")})))
+  (let [facts (sort (map pr-str (concat (map (juxt :subject :predicate :value) (:assertions record))
+                                        (map (juxt :id :kind) (:entities record)))))
+        md    (java.security.MessageDigest/getInstance "SHA-256")]
+    (doseq [f facts] (.update md (.getBytes ^String f "UTF-8")) (.update md (byte-array [10])))
+    (.getLong (java.nio.ByteBuffer/wrap (.digest md)))))
 
-(defn- flag-duplicates
-  "`records` with each record after the first of an id flagged (`duplicate`)."
+(defn- sort-identities
+  "`records` (each `[place record]`, its 1-based place in the document)
+   sorted by identity (ADR 0127): `{:records kept :collisions [{:id :at
+   [place…]}] :repeats [{:id :at place :of place}]}`. Two different
+   records of one id would merge into one resource: neither is kept, and
+   their places are a collision. A record that states what an earlier
+   record of its id states is a repeat: the first is kept, once."
   [records]
-  (second (reduce (fn [[seen acc] r] [(conj seen (:id r)) (conj acc (cond-> r (seen (:id r)) duplicate))])
-                  [#{} []] records)))
+  (let [by-id (group-by (comp :id second) records)
+        fate  (into {} (for [[id rs] by-id :when (next rs)]
+                         [id (if (apply = (map (comp content-digest second) rs)) :repeat :collision)]))
+        firsts (into {} (for [[id rs] by-id] [id (ffirst rs)]))]
+    {:records    (vec (keep (fn [[at r]] (case (fate (:id r))
+                                           :collision nil
+                                           :repeat    (when (= at (firsts (:id r))) r)
+                                           r))
+                            records))
+     :collisions (vec (for [[id rs] by-id :when (= :collision (fate id))] {:id id :at (mapv first rs)}))
+     :repeats    (vec (for [[id rs] by-id :when (= :repeat (fate id)) [at _] (rest rs)]
+                        {:id id :at at :of (ffirst rs)}))}))
 
 (defn to-wemi
   "Import `source` through `spoke`, normalise to the canonical floor, then project
@@ -416,16 +434,24 @@
    Returns `{:records [wemi…] :ingest [loss…]}`, and `:unidentified`, the
    place and the reason of each record that states no identifier, when there
    is one: such a record is not among the `:records`, nor are its losses
-   among the `:ingest`. A record whose id an earlier record has is not
-   valid (`:record/duplicate-id`, ADR 0122)."
+   among the `:ingest`. Records of one id are sorted by identity
+   (`sort-identities`, ADR 0127): `:collisions`, the places of different
+   records of one id, none of them among the `:records`; `:repeats`, a
+   record that repeats an earlier one, kept once."
   [from opts source]
   (let [res  (case from
                :edn {:ingest [] :records (ir/read-records source)}     ; already the pivot (ADR 0034)
                :oai (oai-to-wemi opts source)
                (to-wemi* from opts source))
         none (filterv unidentified? (:records res))
-        ids  (into #{} (map :id) none)]
-    (cond-> (update res :records #(flag-duplicates (remove unidentified? %)))
+        ids  (into #{} (map :id) none)
+        {kept :records cs :collisions rs :repeats}
+        (sort-identities (keep-indexed (fn [i r] (when-not (unidentified? r) [(inc i) r])) (:records res)))
+        gone (into #{} (map :id) cs)]
+    (cond-> (assoc res :records kept)
+      (seq cs)   (-> (assoc :collisions cs)
+                     (update :ingest #(vec (remove (fn [l] (contains? gone (:subject l))) %))))
+      (seq rs)   (assoc :repeats rs)
       (seq none) (-> (assoc :unidentified (mapv unidentified-entry none))
                      (update :ingest #(vec (remove (fn [l] (contains? ids (:subject l))) %)))))))
 
@@ -509,7 +535,8 @@
    0061): a claim in conflict is no `owl:sameAs` (no `equivalent`), and its
    diagnostic (`:reconcile/export-identity-conflict`, a warning, no loss) is
    returned with the export's diagnostics under `:loss`. The records given
-   are not changed.
+   are not changed. `:written` counts the documents written: a record the
+   target renders to nothing is not (ADR 0131).
 
    The status policy is applied here, once, for every target. An
    out-of-force assertion (`:rejected`, `:superseded`, `:retracted`) is never
@@ -558,14 +585,16 @@
                         records)
          unsourced (vec (unsourced-facts to records))]
      (when require-provenance? (refuse-unsourced! unsourced))
-     {:output   (let [docs (binding [export/*base-iri* base-iri]
-                             (into [] (comp (map render) (remove str/blank?)) records))]
-                  ;; a stream wraps once, around all its records (`collection`)
-                  (if bare? (str/join "\n" docs) (wrap to docs)))
-      :loss     (-> (vec found)
-                    (into unsourced)
-                    (into (mapcat #(concat (losses %) (provenance-losses to %))) records))
-      :withheld withheld})))
+     (let [docs (binding [export/*base-iri* base-iri]
+                  (into [] (comp (map render) (remove str/blank?)) records))]
+       {:output   (if bare? (str/join "\n" docs) (wrap to docs)) ; a stream wraps once (`collection`)
+        ;; a record the target renders to nothing is refused, its loss
+        ;; declared (ADR 0131)
+        :written  (count docs)
+        :loss     (-> (vec found)
+                      (into unsourced)
+                      (into (mapcat #(concat (losses %) (provenance-losses to %))) records))
+        :withheld withheld}))))
 
 (defn- invalid-records
   "The records among `records` that carry an `:error` diagnostic (a LIDO
@@ -635,6 +664,9 @@
   "Convert `source` from spoke `from` to serialisation `to`. Returns
    `{:output String :loss <conversion-report> :records N :deleted [id…] :invalid {…}}`,
    `:deleted` the identifiers an OAI-PMH response marks deleted (else empty).
+   `:records` counts the records written; `:refused`, the records the target
+   renders to nothing (a MODS record to MARC 21, ADR 0131), whose loss the
+   report declares.
 
    `opts` is threaded to the importer (e.g. `:record-id` for the single-record
    spokes). A target that states facts gets only facts unless
@@ -662,11 +694,10 @@
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
     (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
-  (let [{all :records ingest :ingest deleted :deleted none :unidentified} (to-wemi from opts source)
+  (let [{all :records ingest :ingest deleted :deleted none :unidentified cs :collisions rs :repeats} (to-wemi from opts source)
         ;; guarded (ADR 0090): a record the audit does not vouch for is
         ;; quarantined, not written
-        ;; record by record, not by id: a duplicate shares its id with the
-        ;; record it would merge into (ADR 0122)
+        ;; record by record, not by id
         checked         (when guard?
                           (mapv #(vector % (guard-record from to opts % ingest {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
                                 all))
@@ -675,14 +706,14 @@
         bad             (invalid-records records)
         _               (when fail-on-invalid? (refuse-invalid! bad))
         projection-loss (dx/collect-many records)
-        {output :output export-loss :loss withheld :withheld}
+        {output :output export-loss :loss withheld :withheld written :written}
         (export-records to records {:with-proposals? with-proposals? :require-provenance? require-provenance?
                                     :base-iri base-iri})
         found           (filter #(= identity-check/code (:code %)) export-loss)
         unsourced       (filter #(= unsourced-code (:code %)) export-loss)]
     (cond->
      {:output  output
-      :records (count records)
+      :records written
      ;; an OAI response's deleted records: a synchroniser
      ;; must remove them, so they are part of the result, not dropped
       :deleted (vec deleted)
@@ -696,8 +727,13 @@
                  (seq unsourced) (assoc :unsourced-facts {:records (count unsourced)
                                                           :facts   (reduce + (map (comp :count :detail) unsourced))}))}
       guard? (assoc :quarantine quarantine)
+      ;; records the target cannot write (ADR 0131)
+      (< written (count records)) (assoc :refused (- (count records) written))
       ;; records that state no identifier: not converted, in any mode (ADR 0122)
-      (seq none) (assoc :unidentified none))))
+      (seq none) (assoc :unidentified none)
+      ;; different records of one identifier: none written; a repeat, once (ADR 0127)
+      (seq cs) (assoc :collisions cs)
+      (seq rs) (assoc :repeats rs))))
 
 (defn convert-report
   "Convenience: `convert` plus the human-readable loss report appended, for CLI /
@@ -705,6 +741,19 @@
   [request]
   (let [{:keys [loss] :as result} (convert request)]
     (assoc result :report (lr/format-conversion-report loss))))
+
+(defn identity-census
+  "A first reading of a stream's `records` (`stream-source`), for
+   `convert-stream`'s `:census` (ADR 0127): the digests of the ids that
+   different records share, as a set. A record that states no identifier
+   is not counted."
+  [records]
+  (let [seen (java.util.HashMap.) many (java.util.HashSet.)]
+    (doseq [r records :when (not (unidentified? r))]
+      (let [d (digest-set/digest (:id r)) c (content-digest r)
+            was (.putIfAbsent seen d c)]
+        (when (and was (not= was c)) (.add many d))))
+    many))
 
 (defn convert-stream
   "Streaming conversion (WP-7 / DoD #6): convert a reducible/seq `records` source —
@@ -746,20 +795,29 @@
    written; one the audit does not vouch for is not written but handed to
    `(quarantine held)` (`guard-record`'s map, the record's 1-based place
    as `:at`), and `:quarantined` counts them. `:records` counts the
-   records written.
+   records written, and `:refused` those the target renders to nothing
+   (ADR 0131).
 
    A record that states no identifier is not written (`:unidentified`, its
-   place and reason), and one whose id an earlier record of the stream has
-   is not valid, as in batch (ADR 0122). The ids seen are kept as 64-bit
-   digests (`digest-set`)."
-  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256 guard? quarantine]} emit]
+   place and reason, ADR 0122). Records of one id are sorted as in batch
+   (ADR 0127): with `:census` (`identity-census`, a first reading of the
+   same document), the different records of one id are none of them
+   written (`:collisions`); without it, the stream cannot withhold a
+   record it has written, and a record that differs from an earlier one
+   of its id refuses the conversion. A record that repeats an earlier one
+   is written once (`:repeats`). Each id is kept as a 64-bit digest, with
+   the digest of its record's content and its place."
+  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256 guard? quarantine census]} emit]
   (when-not (contains? spokes/plugins from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
     (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
   (let [to-pivot (pivot-of from)
         compiled (compiled-mappings from)
-        seen     (digest-set/create)
+        ;; id digest -> [content digest, first place]
+        seen     (java.util.HashMap.)
+        clashes  (volatile! (sorted-map))
+        repeats  (volatile! [])
         result   (reduce
                   (fn [{:keys [n pos acc withheld invalid errors] [ur uf] :unsourced held-n :held :as state} raw0]
                     (if (unidentified? raw0)
@@ -769,47 +827,68 @@
                     ;; invalid record stops the stream before it is written
                     ;; when asked to; else it is counted
                       (let [at   (inc pos)
-                            raw  (cond-> raw0 (digest-set/seen! seen (:id raw0)) duplicate)
-                            norm (:record (runtime/run-phase (with-digest (in-nfc raw) source-sha256) compiled :normalize))
-                            bad  (invalid-records [norm])
-                            _    (when fail-on-invalid? (refuse-invalid! bad at))
-                            wemi (withhold-corrupt (to-pivot norm))
-                            _    (refuse-unchecked-identity! wemi at)
+                            d    (digest-set/digest (:id raw0))
+                            c    (content-digest raw0)
+                            [c0 at0] (.get seen d)
+                            fate (cond (and census (.contains ^java.util.Set census d)) :collision
+                                       (nil? c0) (do (.put seen d [c at]) :first)
+                                       (= c0 c)  :repeat
+                                       :else     (throw (ex-info (str "record " at " of the document has the same identifier "
+                                                                      (pr-str (:id raw0)) " as record " at0 " but states otherwise:"
+                                                                      " the two would merge into one resource, and record " at0
+                                                                      " is written; the streamed conversion is refused (read it from a file)")
+                                                                 {:at at :of at0 :id (:id raw0)})))]
+                        (if (not= :first fate)
+                          (do (if (= :collision fate)
+                                (vswap! clashes update (:id raw0) (fnil conj []) at)
+                                (vswap! repeats conj {:id (:id raw0) :at at :of at0}))
+                              (assoc state :pos at))
+                          (let [raw  raw0
+                                norm (:record (runtime/run-phase (with-digest (in-nfc raw) source-sha256) compiled :normalize))
+                                bad  (invalid-records [norm])
+                                _    (when fail-on-invalid? (refuse-invalid! bad at))
+                                wemi (withhold-corrupt (to-pivot norm))
+                                _    (refuse-unchecked-identity! wemi at)
                           ;; guarded (ADR 0090): a record the audit does not
                           ;; vouch for is handed to `quarantine`, not written
-                            held (when guard? (guard-record from to {} wemi [] {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
-                            _    (when (and held quarantine) (quarantine (assoc held :at at)))
-                            {doc :output loss :loss w :withheld}
-                            (if held
-                              {:output "" :loss [] :withheld 0}
-                              (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
-                                                              :require-provenance? require-provenance?
-                                                              :base-iri base-iri})
-                                   (catch clojure.lang.ExceptionInfo e
-                                     (if (:unsourced (ex-data e))
-                                       (throw (ex-info (str "record " at ": " (ex-message e) "; the streamed conversion is refused there")
-                                                       (assoc (ex-data e) :at at)))
-                                       (throw e)))))
-                            found (filter #(= unsourced-code (:code %)) loss)]
-                        (when-not (str/blank? doc) (emit doc))
-                        {:n        (inc n)
-                         :pos      at
-                         :unidentified (:unidentified state)
-                         :held     (cond-> held-n held inc)
-                         :unsourced [(+ ur (count found)) (+ uf (reduce + (map (comp :count :detail) found)))]
-                         :invalid  (+ invalid (count bad))
-                         :errors   (into errors (take (max 0 (- 20 (count errors))))
-                                         (:errors (invalid-report bad)))
-                         :withheld (+ withheld w)
-                         :acc      (if held acc (lr/accumulate acc (concat (dx/collect wemi) loss)))})))
+                                held (when guard? (guard-record from to {} wemi [] {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
+                                _    (when (and held quarantine) (quarantine (assoc held :at at)))
+                                {doc :output loss :loss w :withheld}
+                                (if held
+                                  {:output "" :loss [] :withheld 0}
+                                  (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
+                                                                  :require-provenance? require-provenance?
+                                                                  :base-iri base-iri})
+                                       (catch clojure.lang.ExceptionInfo e
+                                         (if (:unsourced (ex-data e))
+                                           (throw (ex-info (str "record " at ": " (ex-message e) "; the streamed conversion is refused there")
+                                                           (assoc (ex-data e) :at at)))
+                                           (throw e)))))
+                                found (filter #(= unsourced-code (:code %)) loss)]
+                            (when-not (str/blank? doc) (emit doc))
+                            {:n        (inc n)
+                             :refused  (cond-> (:refused state 0) (and (not held) (str/blank? doc)) inc)
+                             :pos      at
+                             :unidentified (:unidentified state)
+                             :held     (cond-> held-n held inc)
+                             :unsourced [(+ ur (count found)) (+ uf (reduce + (map (comp :count :detail) found)))]
+                             :invalid  (+ invalid (count bad))
+                             :errors   (into errors (take (max 0 (- 20 (count errors))))
+                                             (:errors (invalid-report bad)))
+                             :withheld (+ withheld w)
+                             :acc      (if held acc (lr/accumulate acc (concat (dx/collect wemi) loss)))})))))
                   {:n 0 :pos 0 :unidentified [] :held 0 :acc lr/empty-acc :withheld 0 :invalid 0 :errors [] :unsourced [0 0]}
                   records)
         [ur uf]  (:unsourced result)
-        written  (- (:n result) (:held result))]
+        refused  (:refused result 0)
+        written  (- (:n result) (:held result) refused)]
     (cond-> {:records written
              :invalid {:records (:invalid result) :errors (:errors result)}
              :loss    (cond-> (assoc (lr/finalize (:acc result) {:records written})
                                      :withheld-proposals (:withheld result))
                         (pos? ur) (assoc :unsourced-facts {:records ur :facts uf}))}
       guard? (assoc :quarantined (:held result))
-      (seq (:unidentified result)) (assoc :unidentified (:unidentified result)))))
+      (pos? refused) (assoc :refused refused)
+      (seq (:unidentified result)) (assoc :unidentified (:unidentified result))
+      (seq @clashes) (assoc :collisions (vec (for [[id ats] @clashes] {:id id :at ats})))
+      (seq @repeats) (assoc :repeats @repeats))))

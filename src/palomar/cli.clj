@@ -128,6 +128,8 @@
     "                each other record is quarantined, not written, and the report names it with its reasons (ADR 0090)"
     "                convert writes no record that states no identifier, and names it by its place; it exits 3,"
     "                publishing nothing, when it writes no record at all (ADR 0122)"
+    "                nor any of the different records that share one identifier (an error naming their places);"
+    "                a record repeated identically is written once (ADR 0127)"
     "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
     "                provenance; without it, the loss report counts such facts"
     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
@@ -223,6 +225,44 @@
    conversion writes (ADR 0122)."
   [none]
   (apply str (for [{m :message} none] (str "\n(" m ")"))))
+
+(defn- places
+  "`[1 2 5]` as \"1, 2 and 5\"."
+  [ats]
+  (let [xs (map str ats)]
+    (if (next xs) (str (str/join ", " (butlast xs)) " and " (last xs)) (first xs))))
+
+(defn- refused-note
+  "The report's line on the records the target cannot write (ADR 0131)."
+  [n]
+  (when (and n (pos? n))
+    (str "\n(" n " record" (when (not= 1 n) "s") " the target cannot write: not written, "
+         (if (= 1 n) "its" "their") " loss reported)")))
+
+(defn- identity-note
+  "The report's lines on the records of one identifier (ADR 0127):
+   different records, none written, an error; a record that repeats an
+   earlier one, written once."
+  [collisions repeats]
+  (str (apply str (for [{:keys [id at]} collisions]
+                    (str "\nerror: records " (places at) " of the document have one identifier (" (pr-str id)
+                         ") but state otherwise: they would merge into one resource, and none of them is written")))
+       (apply str (for [{:keys [at of]} repeats]
+                    (str "\n(record " at " of the document repeats record " of ": it is written once)")))))
+
+(defn- read-records
+  "The records `inspect`, `reconcile` and `curate` read, from `to-wemi`'s
+   result `res`, or an error when different records of one identifier
+   make the reading ambiguous: the command is refused, exit 2, as a
+   conversion writes none of them (ADR 0127). `:note` tells of the records
+   not read: those that state no identifier (ADR 0122), and repeats, read
+   once."
+  [{:keys [unidentified collisions repeats] :as res}]
+  (if (seq collisions)
+    {:error {:exit 2 :out "" :err (str (subs (identity-note collisions nil) 1) "
+error: nothing is read")}}
+    (assoc res :note (let [n (str (unidentified-note unidentified) (identity-note nil repeats))]
+                       (if (str/blank? n) "" (str (str/triml n) "\n"))))))
 
 (defn- manifest-edn
   "The run manifest of a `convert` (ADR 0030), as EDN. An input that is no
@@ -471,14 +511,17 @@
                                  (when (not= 1 (count (:deleted result))) "s")
                                  " deleted at the source: " (str/join " " (:deleted result)) ")"))
                           (invalid-note (:invalid result))
+                          (refused-note (:refused result))
                           (unidentified-note (:unidentified result))
+                          (identity-note (:collisions result) (:repeats result))
                           (quarantine-note (get flags "guard") (:quarantine result))
                           (when-let [w (perimeter/warning (keyword from) (keyword to) opts)] (str "\n" w)))]
           (cond
             ;; nothing written, and nothing deleted at the source: the
             ;; conversion fails, and publishes nothing (ADR 0122)
             (and (zero? (:records result)) (empty? (:deleted result)))
-            {:exit 3 :out "" :err (str report (nothing-written-note (+ (count (:quarantine result)) (count (:unidentified result)))
+            {:exit 3 :out "" :err (str report (nothing-written-note (+ (count (:quarantine result)) (count (:unidentified result)) (:refused result 0)
+                                                                       (reduce + (map (comp count :at) (:collisions result))))
                                                                     from input))}
             :else
             (if-let [err (publish! o out m mpath)]
@@ -637,6 +680,13 @@
                                 ;; document digest as batch;
                                 ;; a pipe can be read but once (I2 review)
                                 :source-sha256 sha
+                                ;; a file is read once more first, for the
+                                ;; ids that different records share, so that
+                                ;; none of them is written, as in batch (ADR
+                                ;; 0127); a pipe cannot be
+                                :census (when sha
+                                          (with-open [r2 (io/reader (io/file input))]
+                                            (convert/identity-census (convert/stream-source fromk opts r2))))
                                 :records (convert/stream-source fromk opts r)}
                                (fn [doc] (.write w doc) (.write w "\n")))]
                       (when close (.write w close) (.write w "\n"))
@@ -654,14 +704,18 @@
                                                    (get flags "guard") (assoc :guard? true))})))
           (let [report (str (lr/format-conversion-report (:loss res))
                             (invalid-note (:invalid res))
+                            (refused-note (:refused res))
                             (unidentified-note (:unidentified res))
+                            (identity-note (:collisions res) (:repeats res))
                             (quarantine-note (get flags "guard") @held)
                             (when-not sha "\nnote: the input is no regular file (a pipe): it is read once, so no record names its document by a digest\n")
                             (when-let [w (perimeter/warning fromk (keyword to) opts)] (str "\n" w)))]
             (if (zero? (:records res))
               ;; nothing written: the conversion fails, and the staged
               ;; output is not published (ADR 0122)
-              {:exit 3 :out "" :err (str report (nothing-written-note (+ (count @held) (count (:unidentified res))) from input))}
+              {:exit 3 :out "" :err (str report (nothing-written-note (+ (count @held) (count (:unidentified res)) (:refused res 0)
+                                                                         (reduce + (map (comp count :at) (:collisions res))))
+                                                                      from input))}
               (if-let [err (publish! @o out @m (get flags "manifest"))]
                 {:exit 2 :out "" :err err}
                 {:exit 0 :out ""
@@ -836,8 +890,8 @@
   (let [{:keys [err from source opts]} (read-source from input record-id "inspect")]
     (if err
       {:exit 2 :out "" :err err}
-      (guard #(let [{:keys [records ingest]} (convert/to-wemi from opts source)]
-                {:exit 0 :out (format-inspect records ingest) :err ""})))))
+      (guard #(let [{:keys [records ingest error note]} (read-records (convert/to-wemi from opts source))]
+                (or error {:exit 0 :out (format-inspect records ingest) :err note}))))))
 
 (def ^:private reconcile-subcommands #{"explain" "clusters"})
 
@@ -940,17 +994,18 @@
 
       :else
       (guard (fn [] (let [started (java.util.Date.)
-                          {:keys [records]} (convert/to-wemi from opts source)
+                          {:keys [records error note]} (read-records (convert/to-wemi from opts source))
                           pool   (when authorities (reconciliation/read-authorities authorities))
                           ropts  (cond-> {:engine (if engine (keyword engine) reconciliation/default-engine)}
                                    loaded (assoc :model loaded)
                                    lanes  (assoc :lanes (parse-lanes lanes)))
-                          result (case sub
-                                   nil        (reconciliation/reconcile records pool ropts)
-                                   "explain"  (reconciliation/explain records pool (edn/read-string mention) ropts)
-                                   "clusters" (reconciliation/clusters records pool ropts))
-                          out    (reconcile-output sub format result)
-                          m      (when manifest
+                          result (when-not error
+                                   (case sub
+                                     nil        (reconciliation/reconcile records pool ropts)
+                                     "explain"  (reconciliation/explain records pool (edn/read-string mention) ropts)
+                                     "clusters" (reconciliation/clusters records pool ropts)))
+                          out    (when-not error (reconcile-output sub format result))
+                          m      (when (and manifest (not error))
                                    (doto (staging manifest "palomar-manifest-")
                                      (#(spit (:tmp %)
                                              (manifest/->edn
@@ -964,9 +1019,11 @@
                                                                   :started-at  started
                                                                   :finished-at (java.util.Date.)}))))))]
                       (try
-                        (if-let [e (publish! nil nil m manifest)]
-                          {:exit 2 :out "" :err e}
-                          {:exit 0 :out out :err ""})
+                        (if error
+                          error
+                          (if-let [e (publish! nil nil m manifest)]
+                            {:exit 2 :out "" :err e}
+                            {:exit 0 :out out :err note}))
                         (finally (when-let [^java.io.File t (:tmp m)] (when (.exists t) (.delete t)))))))))))
 
 (defn- do-authorities
@@ -1021,13 +1078,14 @@
       (and to (not (contains? (convert/target-formats) (keyword to))))
       {:exit 2 :out "" :err (str "unknown --to " to "\n\n" usage)}
       :else
-      (guard #(let [{:keys [records]} (convert/to-wemi from opts source)
-                    result            (curate/curate records decide
-                                                     (cond-> {:at (java.util.Date.)} by (assoc :by by)))
-                    outcome           (curate/format-curation result policy-label)]
-                (if to
-                  {:exit 0 :out (:output (convert/export-records (keyword to) (:records result))) :err outcome}
-                  {:exit 0 :out outcome :err ""}))))))
+      (guard #(let [{:keys [records error note]} (read-records (convert/to-wemi from opts source))]
+                (or error
+                    (let [result  (curate/curate records decide
+                                                 (cond-> {:at (java.util.Date.)} by (assoc :by by)))
+                          outcome (curate/format-curation result policy-label)]
+                      (if to
+                        {:exit 0 :out (:output (convert/export-records (keyword to) (:records result))) :err (str note outcome)}
+                        {:exit 0 :out outcome :err note}))))))))
 
 (defn- profile-names []
   (str/join " " (sort (map name (keys conformance/profiles)))))

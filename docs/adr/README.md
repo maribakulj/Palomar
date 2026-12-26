@@ -162,3 +162,11 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0123](./0123-a-built-value-is-not-a-stated-one.md) | A built value is not a stated one, and a heading is typed whole | Accepted |
 | [0124](./0124-the-marc21-export-writes-the-indicators-a-source-states.md) | The MARC21 export writes the indicators a source states | Accepted |
 | [0125](./0125-a-subject-is-checked-by-the-kind-its-field-states.md) | A subject is checked by the kind its field states | Accepted |
+| [0126](./0126-an-authority-of-no-stated-type-is-no-person.md) | An authority of no stated type is no person | Accepted |
+| [0127](./0127-records-of-one-identifier-are-sorted-before-any-is-written.md) | Records of one identifier are sorted before any is written | Accepted |
+| [0128](./0128-a-date-of-no-stated-event-is-no-publication-date.md) | A date of no stated event is no publication date | Accepted |
+| [0129](./0129-a-unimarc-alternative-responsibility-is-a-contributor.md) | A UNIMARC alternative responsibility is a contributor | Accepted |
+| [0130](./0130-an-agent-of-no-stated-role-is-no-creator.md) | An agent of no stated role is no creator | Accepted |
+| [0131](./0131-a-record-the-target-cannot-write-is-counted-refused.md) | A record the target cannot write is counted refused | Accepted |
+| [0132](./0132-a-marc-21-indicator-is-never-guessed.md) | A MARC 21 indicator is never guessed | Accepted |
+| [0133](./0133-a-linked-art-actor-is-referenced-by-its-record-s-own-node.md) | A Linked Art actor is referenced by its record's own node | Accepted |

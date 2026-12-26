@@ -13,9 +13,9 @@
    |------------------------------------------|-------------------------|
    | `200 $a` (titre propre)                  | `:canon/title`          |
    | `500 $a` (titre uniforme)                | `:canon/uniform-title`  |
-   | `700/701 $a, $b`, `710/711 $a` (principale, alternative) | `:canon/agent`, `:canon/role :creator` |
-   | `702 $a, $b`, `712 $a` (secondaire)      | `:canon/agent`, `:canon/role :contributor` |
-   | `210 $d` (date de publication)           | `:canon/date`           |
+   | `700 $a, $b`, `710 $a` (principale)      | `:canon/agent`, `:canon/role :creator` |
+   | `701/702 $a, $b`, `711/712 $a` (alternative, secondaire) | `:canon/agent`, `:canon/role :contributor` |
+   | `210 $d` (date de publication; d'un événement non dit, indicateur 2 `1`) | `:canon/date` |
    | `001`, `003` (the BnF's ARK), `010 $a` ISBN, `011 $a` ISSN | `:canon/identifier` |
    | `856 $u`                                 | `:canon/digital-object` |
    | `300/327/330 $a` (notes / contents / abstract) | `:canon/note`     |
@@ -28,7 +28,12 @@
    (`mentions/heading`). A group's name is its `$a`, as there. Subjects (`6xx`), the coded fields
    (`1xx`), series (`4xx`) and physical description (`215`) have no floor home and
    are dropped — the MARC analogue of the other spokes' report-at-ingest loss,
-   surfaced by the round-trip exporters."
+   surfaced by the round-trip exporters.
+
+   An alternative responsibility (`701`, `711`) is a contributor: the BnF
+   derives it from the added entry of its INTERMARC record (`700`, `710`),
+   which the INTERMARC spoke reads as a contributor, and its own Dublin
+   Core of the same records writes it either way (ADR 0129)."
   (:require [clojure.java.io :as io]
             [palomar.plugins.marcxml :as marcxml]))
 
@@ -83,7 +88,7 @@
    {:mapping/id :map/unimarc-author-701
     :mapping/from [:unimarc/f701_a :unimarc/f701_b] :mapping/combine ", " :mapping/combine-within :field
     :mapping/to :canon/agent :mapping/transform [:trim]
-    :mapping/qualifier {:value :creator :as :canon/role}}
+    :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-author-702
     :mapping/from [:unimarc/f702_a :unimarc/f702_b] :mapping/combine ", " :mapping/combine-within :field
     :mapping/to :canon/agent :mapping/transform [:trim]
@@ -95,13 +100,19 @@
    {:mapping/id :map/unimarc-corporate-711 :mapping/from [:unimarc/f711_a :unimarc/f711_b] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
-    :mapping/qualifier {:value :creator :as :canon/role}}
+    :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-712 :mapping/from [:unimarc/f712_a :unimarc/f712_b] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-date-210 :mapping/from :unimarc/f210_d :mapping/to :canon/date
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 [:not #{"1"}]}}
+   {:mapping/id :map/unimarc-unpublished-date-210 :mapping/from :unimarc/f210_d :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 #{"1"}}
+    :mapping/qualifier {:value :unspecified :as :canon/role}
+    :mapping/doc "A 210 of second indicator 1 describes a resource not published: its $d dates no publication, and its event is not stated (ADR 0128)."}
    {:mapping/id :map/unimarc-control :mapping/from :unimarc/f001 :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-ark :mapping/from :unimarc/f003 :mapping/to :canon/identifier

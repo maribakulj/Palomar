@@ -152,8 +152,13 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"0" "2" "3" "4"}]}
+    :mapping/where {:ind2 #{"1"}}
     :mapping/doc "264 of second indicator 1 is a publication statement: its $c is the date of publication. Of 4, a copyright notice, it is no date of the resource (ADR 0086); of 0, 2 and 3, the date of another event (ADR 0120)."}
+   {:mapping/id :map/marc21-unspecified-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 [:not #{"0" "1" "2" "3" "4"}]}
+    :mapping/qualifier {:value :unspecified :as :canon/role}
+    :mapping/doc "264 of a blank, absent or invalid second indicator states no event: its $c is a date of no stated event, no publication (ADR 0128)."}
    {:mapping/id :map/marc21-production-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
     :mapping/transform [:trim]
     :mapping/where {:ind2 #{"0"}}

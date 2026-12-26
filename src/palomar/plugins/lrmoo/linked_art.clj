@@ -158,16 +158,13 @@
   "`{name [local-agent ..]}`: the local agents of `record`'s occurrences
    (`palomar.mentions`) of the text's creators (`text-creators`), by name,
    in document order: its translators', else its authors', by the
-   relators they attest, or, when no occurrence says, those with no
-   responsibility."
+   responsibility and the relators they attest. An occurrence of no stated
+   responsibility is no creator's (ADR 0130)."
   [record]
   (let [ms     (map #(assoc % ::relators (mentions/attested-relators %))
                     (filter #(= :agent (:type %)) (mentions/mentions record)))
         trans  (filter #(agents/translator? (::relators %)) ms)
-        said?  (some #(or (= :creator (:responsibility %)) (seq (::relators %))) ms)
-        cs     (cond (seq trans) trans
-                     said?       (filter #(agents/author? (:responsibility %) (::relators %)) ms)
-                     :else       (filter #(nil? (:responsibility %)) ms))]
+        cs     (if (seq trans) trans (filter #(agents/author? (:responsibility %) (::relators %)) ms))]
     (reduce (fn [m {:keys [local] :as o}] (if local (update m (mentions/full-name record o) (fnil conj []) local) m)) {} cs)))
 
 (defn- persons
@@ -176,8 +173,9 @@
    source identifies by that name (`agents/identified`, `:via :source`), or
    the node of its local agent when an accepted identity claim identifies
    it (`:via :claim`, the actor is the local agent, and the
-   authority, when the export rule allows it, its `equivalent`), else a
-   bare label; two identified creators keep two ids. A
+   authority, when the export rule allows it, its `equivalent`), else
+   the node of its occurrence's local agent, which is the record's own and
+   names no one beyond it (ADR 0133); two identified creators keep two ids. A
    name given by two creator occurrences or more is one Person per
    occurrence, each its own local agent's node: one name is no
    identity."
@@ -213,10 +211,13 @@
                        ;; the creator's own local agent, when a claim identifies
                        ;; it; with no occurrence read (a record with no native
                        ;; fields), the one local agent of that name a claim identifies
+                       ;; else the occurrence's own local agent: a node of
+                       ;; the record's, no identity beyond it (ADR 0133)
                        (let [own (if (seq ls)
                                    (some claim-of ls)
-                                   (let [cs (distinct (map :id (by-name nm)))] (when (= 1 (count cs)) (first cs))))]
-                         [(person-obj nm (or (iris nm) (some-> own export/entity-iri)) (type-of nm (or (src-ids nm) own)))]))))
+                                   (let [cs (distinct (map :id (by-name nm)))] (when (= 1 (count cs)) (first cs))))
+                             node (or own (first ls))]
+                         [(person-obj nm (or (iris nm) (some-> node export/entity-iri)) (type-of nm (or (src-ids nm) node)))]))))
                  names))))
 
 (defn- publisher-parts

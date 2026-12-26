@@ -40,14 +40,11 @@
         (seq is) (assoc :ids (vec (distinct is)))))))
 
 (defn creators
-  "The names of `record`'s creators: agents with role `:creator`, or, when there
-   are none, agents with no role (the source did not say). A contributor or a
-   publisher is never a creator."
+  "The names of `record`'s creators: agents with role `:creator`. A
+   contributor or a publisher is never a creator, nor an agent whose role the
+   source does not state (a MODS name of another role term, ADR 0130)."
   [record]
-  (let [occs     (occurrences record)
-        stated   (filter #(= :creator (:role %)) occs)
-        unstated (filter #(nil? (:role %)) occs)]
-    (vec (distinct (map :name (if (seq stated) stated unstated))))))
+  (vec (distinct (keep #(when (= :creator (:role %)) (:name %)) (occurrences record)))))
 
 (def author-relators
   "The MARC21 relator codes that say an agent created the Work
@@ -139,14 +136,10 @@
   (boolean (some #{"trl"} relators)))
 
 (defn authors
-  "The names of `record`'s authors (`author?`), or, when no agent is a
-   creator nor attests a relator (the source did not say), its role-less
-   agents, as `creators` reads them."
+  "The names of `record`'s authors (`author?`). An agent whose role the
+   source does not state is none (ADR 0130)."
   [record]
-  (let [occs   (occurrences record)
-        stated (filter #(author? (:role %) (:relators %)) occs)
-        said?  (some #(or (= :creator (:role %)) (seq (:relators %))) occs)]
-    (vec (distinct (map :name (if said? stated (filter #(nil? (:role %)) occs)))))))
+  (vec (distinct (keep #(when (author? (:role %) (:relators %)) (:name %)) (occurrences record)))))
 
 (defn presumed-authors
   "The names of `record`'s presumed authors (`presumed-author?`)."

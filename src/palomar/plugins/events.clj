@@ -39,11 +39,13 @@
 
 (def field-events
   "Native namespace → field tag → how the field states an event: `:kind`, a
-   keyword or a map from the second indicator to one; and the subfield codes
+   keyword or a map from the second indicator to one (`:else`, any other
+   indicator's; `field-kind`); and the subfield codes
    of the `:place`, `:agent` and `:date`."
   {"marc21"    {"260" {:kind :publication :place "a" :agent "b" :date "c"}
                 "264" {:kind {"0" :production "1" :publication} :place "a" :agent "b" :date "c"}}
-   "unimarc"   {"210" {:kind :publication :place "a" :agent "c" :date "d"}
+   ;; a 210 of second indicator 1 describes a resource not published (ADR 0128)
+   "unimarc"   {"210" {:kind {"1" nil :else :publication} :place "a" :agent "c" :date "d"}
                 "214" {:kind {"0" :production "1" :publication} :place "a" :agent "c" :date "d"}}
    "intermarc" {"260" {:kind :publication :place "a" :agent "c" :date "d"}}})
 
@@ -118,8 +120,15 @@
        :subfields (reduce (fn [m {:keys [code value ev]}] (update m code (fnil conj []) [value ev]))
                           {} hs)})))
 
+(defn field-kind
+  "The event kind field spec `spec` (`field-events`) states for second
+   indicator `ind2`: its `:kind`, or, a map, its entry for `ind2`, else its
+   `:else`."
+  [spec ind2]
+  (let [k (:kind spec)] (if (map? k) (get k ind2 (:else k)) k)))
+
 (defn- kind-of [{:keys [spec locator]}]
-  (let [k (:kind spec)] (if (map? k) (get k (:ind2 locator)) k)))
+  (field-kind spec (:ind2 locator)))
 
 (defn- event-productions
   "The productions of one field occurrence `occ` about Manifestation `manif`:

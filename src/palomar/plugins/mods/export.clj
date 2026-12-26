@@ -139,12 +139,16 @@
   "`[open close value]` for each of `record`'s dates: the date of a
    production, distribution or manufacture an `originInfo` of that
    `eventType` with its `dateOther`, as the LoC writes a MARC 264 of second
-   indicator 0, 2 or 3; any other the `dateIssued` (`open`/`close`)."
+   indicator 0, 2 or 3; the date of the creation a `dateCreated`, and a
+   date of no stated event a `dateOther` of no type (ADR 0128); a
+   publication's the `dateIssued` (`open`/`close`)."
   [record open close]
   (for [{v :value e :coord} (qualified/values record :canon/date :canon/role)]
-    (if (date-events e)
-      [(str "<originInfo eventType=\"" (name e) "\"><dateOther type=\"" (name e) "\">") "</dateOther></originInfo>" v]
-      [open close v])))
+    (cond
+      (date-events e)      [(str "<originInfo eventType=\"" (name e) "\"><dateOther type=\"" (name e) "\">") "</dateOther></originInfo>" v]
+      (= :creation e)      ["<originInfo><dateCreated>" "</dateCreated></originInfo>" v]
+      (= :unspecified e)   ["<originInfo><dateOther>" "</dateOther></originInfo>" v]
+      :else                [open close v])))
 
 (defn- agent-elements
   "`[open close value]` for each of `record`'s agents, by the role MODS

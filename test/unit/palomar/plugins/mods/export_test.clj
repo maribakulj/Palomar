@@ -67,7 +67,7 @@
       (testing "the surviving floor values are unchanged (sets preserved)"
         (is (= #{"Sound and fury"} (floor-literals c2 :canon/title)))
         (is (= #{"Alterman, Eric" "Cornell University Press"} (floor-literals c2 :canon/agent)))
-        (is (= #{"c1999" "1999"} (floor-literals c2 :canon/date)))
+        (is (= #{"c1999"} (floor-literals c2 :canon/date)) "the coded form is another form of the date (ADR 0128)")
         (is (contains? (floor-literals c2 :canon/identifier) "99042030"))
         (is (= 2 (count (floor-literals c2 :canon/note))))))))
 

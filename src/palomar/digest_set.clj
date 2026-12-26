@@ -14,7 +14,7 @@
   []
   (volatile! {:table (long-array 1024) :n 0}))
 
-(defn- digest
+(defn digest
   "The first 64 bits of the SHA-256 of `id`'s string, never 0 (the table's
    empty slot)."
   ^long [id]

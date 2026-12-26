@@ -294,16 +294,17 @@
                               " are " f " value of the canonical floor: " target " writes the name " f " time(s)")}))))
 
 (defn date-event-losses
-  "One `:under-specified` loss per date of an event other than a
-   publication (`:canon/role`, ADR 0120) `target` writes as a plain date,
-   having no event to say it of."
+  "One `:under-specified` loss per date of a stated event (`:canon/role`, ADR
+   0120; a publication, of no role; the creation, ADR 0128) `target` writes
+   as a plain date of no event (Dublin Core's `dc:date`), having no event to
+   say it of. A date of no stated event (`:unspecified`) loses nothing there."
   [record target]
   (for [{v :value e :coord} (distinct (qualified/values record :canon/date :canon/role))
-        :when (#{:production :distribution :manufacture} e)]
+        :when (not= :unspecified e)]
     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/date
               :value v :aspect :qualifier :cause :inexpressible
-              :message (str (pr-str v) " dates a " (name e) ", no publication: " target
-                            " has no event to say it of, and writes a plain date")})))
+              :message (str (pr-str v) " dates a " (if e (name e) "publication") ": " target
+                            " has no event to say it of, and writes a date of none")})))
 
 (defn role-losses
   "One `:under-specified` loss per name `target` writes in another role

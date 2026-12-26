@@ -599,6 +599,60 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A Linked Art creator the source does not identify is referenced by the IRI
+  of its occurrence's local agent, which is the record's own and claims no
+  identity, instead of a label with no `id` that the schema rejects. An
+  agent of no stated responsibility is no Linked Art creator (ADR 0133).
+- A conversion counted the records it handed the target, not those the
+  target wrote: a MODS file converted to MARC 21 said "1 record converted",
+  exited 0 and published an empty collection. `:records` now counts the
+  records written, `:refused` those the target cannot write, and a
+  conversion whose target refuses every record fails, exit 3 (ADR 0131).
+- The MARC 21 object profile wrote Leader/06 `r` for an object of no
+  stated type, a first indicator 1 or 2 for a name whose form LIDO does
+  not state, and 0 nonfiling characters for a title beginning with an
+  article. Such an object is no longer written, and those indicators are
+  blank. Both MARC 21 exporters write the nonfiling count only when it is
+  certain, and declare each indicator of a value MARC 21 does not define
+  (ADR 0132).
+- `inspect`, `reconcile` and `curate` dropped unsaid the records of an
+  identifier two different records share. Such a collision now refuses
+  them, exit 2, and a repeat is read once and said (ADR 0127).
+- The WEMI rules and the INTERMARC-NG importer read an agent of no stated
+  role as a creator. The rules no longer do, and the importer writes each
+  creator on a fragment of its own, with the role its "A pour créateur"
+  relation gives (ADR 0130).
+- An agent whose role the source does not state, such as a MODS name of
+  the role term "editor", was taken for a creator when no agent of the
+  record was one. Linked Art then named it the creator of the text, the
+  LRMoo Work was keyed by it, and the audit accepted it. It is no creator
+  now, in every target and in the audit (ADR 0130).
+- A date whose event the source does not state was written as a
+  publication date (MODS `dateIssued`, MARC 21 260 `$c`). The cases were a
+  `dc:date`, a MARC 21 264 of no valid second indicator and a UNIMARC 210
+  of a resource not published. It is now a date of no stated event. MODS
+  writes it as a `dateOther` and MARC 21 does not write it, reporting it
+  lost. `dcterms:created` and MODS `dateCreated` are creation dates. A
+  MODS machine-form date beside its transcription is no second date, a
+  machine-form range is one value, and a machine form the institution
+  qualifies as uncertain is not read as a firm date (ADR 0128).
+- A UNIMARC 701, 711 or 721 (an alternative responsibility) was read as
+  a creator. The BnF derives it from an INTERMARC added entry, which
+  Palomar reads as a contributor, and the BnF's own Dublin Core of five
+  such records writes a contributor. It is now read as a contributor
+  (ADR 0129).
+- A conversion wrote two different records of one identifier merged
+  into one resource; a guarded one wrote the first. Records of one
+  identifier are now compared before any is written. Different records
+  are a collision, and none of them is written, guarded or not, in
+  batch and in stream from a file (read twice), with an `error:` line
+  naming their places. A stream read once refuses the conversion. A
+  record repeated identically is written once (ADR 0127).
+- `reconcile/agent-kind` made every authority type other than a
+  corporate body or a family a person, an absent or undifferentiated
+  type included. It now gives an `E39_Actor` for any type that is not a
+  person's, a body's or a family's, as `mentions/node-class` does. No
+  path of the compiler called it (ADR 0126).
 - The audit flagged a Linked Art subject of the right type: a body that
   a 610 names, written as a `Group`, was compared with a publisher of
   the same name and no stated kind (1 record in 2 000 LoC MARC21

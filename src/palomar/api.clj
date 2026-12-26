@@ -57,7 +57,9 @@
   (convert/to-wemi from opts source))
 
 (defn export
-  "Write pivot `records` to target `to`: `{:output string :loss [loss…]}`.
+  "Write pivot `records` to target `to`: `{:output string :loss [loss…]
+   :written n :withheld n}`, `:written` the documents written: a record the
+   target renders to nothing is not (ADR 0131).
    `opts`: `:with-proposals? true` also states the proposed claims; by
    default a target that states facts gets facts only (ADR 0042).
    `:require-provenance? true` refuses (throws) when a stated fact carries no
@@ -71,14 +73,17 @@
 (defn convert
   "Read and write in one call. `request`: `{:from :to :source :opts
    :with-proposals? :fail-on-invalid? :require-provenance? :base-iri}`; the report's
-   `:unsourced-facts` counts the facts stated with no provenance. Returns `{:output string :records n :loss report :deleted [id…] :invalid {:records n :errors [...]}}`."
+   `:unsourced-facts` counts the facts stated with no provenance. Returns `{:output string :records n :loss report :deleted [id…] :invalid {:records n :errors [...]}}`,
+   `:records` the records written, and `:refused` those the target cannot
+   write, when there are any (ADR 0131)."
   [request]
   (convert/convert request))
 
 (defn convert-stream
   "Convert a stream of raw `records` of a streamable spoke, calling `(emit doc)`
    per document, in bounded memory. Each document is bare: write
-   `(collection to)` around the stream for an XML target. Returns `{:records n :loss report}`."
+   `(collection to)` around the stream for an XML target. Returns `{:records n :loss report}`,
+   and `:refused` as `convert` does."
   [request emit]
   (convert/convert-stream request emit))
 
