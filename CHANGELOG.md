@@ -599,6 +599,11 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The fidelity audit took a declared loss of a value's qualifier (the event
+  of a date, a role) as accounting for that value even when the output wrote
+  it outside its field, so a publication date moved from `dc:date` to
+  `dc:coverage` went unflagged. Such a loss now accounts only for a value
+  read back in its field (ADR 0135).
 - A IIIF manifest written from a IIIF source gave its Canvases ids made up
   in the source's namespace, and painted each image on the whole Canvas
   with no annotation `target`. A Canvas now keeps the source's id, and the

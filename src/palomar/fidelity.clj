@@ -157,6 +157,11 @@
    or provenance is lost (`diagnostics/loss-aspects`)."
   #{:qualifier :granularity :provenance})
 
+(def ^:private value-aspects
+  "Loss aspects of the value itself, a loss of none included: every aspect
+   but `written-aspects`."
+  (conj (apply disj dx/loss-aspects written-aspects) nil))
+
 (defn carried-import-losses
   "The import-edge losses `record` carries on its diagnostics: what the
    reading of its source left out, reported on the record so that a stream
@@ -868,7 +873,14 @@
                                                (coord-reported? losses subjects mine fact)
                                                (and (contains? got [f nil v]) (role-reported? losses subjects f)))
                                          :reported :unaccounted)
-                                       (fact-reported? losses subjects fact)                          :reported
+                                       ;; a loss of the value; one of only its qualifier
+                                       ;; (its role, the event of a date) says the value is
+                                       ;; written, so accounts for it only when it is read
+                                       ;; back in its field, or for a coord's own value (a
+                                       ;; subdivision a format does not split, ADR 0135)
+                                       (fact-reported? losses subjects fact value-aspects)           :reported
+                                       (and (or (contains? any-role [f v]) (contains? cov/coord-bases f))
+                                            (fact-reported? losses subjects fact written-aspects))   :reported
                                        (coord-reported? losses subjects mine fact)                    :reported
                                        (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported
                                        (and (not (contains? any-role [f v])) (elsewhere? f v)
