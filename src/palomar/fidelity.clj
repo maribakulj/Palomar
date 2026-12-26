@@ -1223,13 +1223,14 @@
    `_label` is the name of an actor or a mention of the record that is
    never of that kind (an E21 Person a `Person`, an E74 Group or a group
    or family mention a `Group`, a mention of no stated kind neither, ADR
-   0118). A
-   name the record does not state is the string audit's. Each is
-   `{:predicate :rdf/type :value type :expected [types] :name label
-   :reason :actor-class}`."
+   0118), nor the name of a subject of that kind (a person a `Person`, a
+   family, a body or a meeting a `Group`, ADR 0125). A name the record
+   does not state is the string audit's. Each is `{:predicate :rdf/type
+   :value type :expected [types] :name label :reason :actor-class}`."
   [record output]
   (let [la    {:crm/E21_Person #{"Person"} :crm/E74_Group #{"Group"} :crm/E39_Actor #{}
                :person #{"Person"} :group #{"Group"} :family #{"Group"}}
+        subject-la {:person #{"Person"} :family #{"Group"} :corporate #{"Group"} :meeting #{"Group"}}
         kinds (into {} (map (juxt :id :kind)) (:entities record))
         add   (fn [m n ts] (update m (actor-name n) (fnil into #{}) ts))
         want  (as-> {} m
@@ -1238,7 +1239,12 @@
                                     (add m (:value a) ts) m))
                         m (filter *stated?* (:assertions record)))
                 (reduce (fn [m x] (add m (mentions/full-name record x) (get la (:kind x) #{})))
-                        m (mentions/mentions record)))
+                        m (mentions/mentions record))
+                ;; a name the record indexes as a subject of a stated kind
+                ;; (a 610 body): its reference is of that kind
+                (reduce (fn [m s] (if-let [ts (and (empty? (:subdivisions s)) (subject-la (:kind s)))]
+                                    (add m (:heading s) ts) m))
+                        m (subjects/occurrences record)))
         docs  (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))]
     (distinct
      (for [d docs

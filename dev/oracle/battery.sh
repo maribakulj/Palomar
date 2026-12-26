@@ -10,10 +10,11 @@
 # source read from the oracle's own harvest (DNB MARC21, BnF MARCXChange,
 # the paired LoC MODS) is keyed as the oracle is. Downloaded data is
 # untrusted: the Python is run with -I, from the repository root, and no
-# script is written into a data directory.
+# script is written into a data directory. A failed step is named in
+# <out-dir>/failures.log, the others go on, and the battery exits 1.
 set -euo pipefail
 mode=${1:?corpora|control}; out=${2:?out-dir}
-mkdir -p "$out"
+mkdir -p "$out"; rm -f "$out/failures.log"
 case "$mode" in
   corpora) C=target/corpora; O=target/oracle
            LOC_SRC=$O/loc-src; LOCMODS=$O/locmods; LOCMODS_SRC=$O/locmods-src
@@ -39,7 +40,7 @@ EOF
   *) echo "mode: corpora or control" >&2; exit 2 ;;
 esac
 
-facts() { clojure -J-Xmx3g -M:sandbox:dev dev/oracle/facts.clj "$1" "$out/$2.jsonl" > "$out/$2.facts.log" 2>&1; }
+facts() { clojure -J-Xmx3g -M:sandbox:dev dev/oracle/facts.clj "$1" "$out/$2.jsonl" > "$out/$2.facts.log" 2>&1 || echo "facts $2 failed" >> "$out/failures.log"; }
 cmp() { python3 -I dev/oracle/compare.py "$1" "$out/$2.jsonl" "$3" "$out/$4.json" ${5:+"$5"} > "$out/$4.log" 2>&1 || echo "compare $4 failed" >> "$out/failures.log"; }
 
 facts "${V:-$O}/dnb-src" dnb
@@ -65,5 +66,8 @@ cmp ycba-dc ycba "$YCBA" ycba-dc "$C/ycba-lido"
 if [ "$mode" = corpora ]; then
   facts "$C/iiif-manifests" iiif
   cmp iiif iiif "$C/iiif-manifests" iiif
+fi
+if [ -s "$out/failures.log" ]; then
+  echo "battery $mode FAILED: $(tr '\n' ';' < "$out/failures.log")"; exit 1
 fi
 echo "battery $mode done: $out"

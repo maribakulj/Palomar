@@ -599,6 +599,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The audit flagged a Linked Art subject of the right type: a body that
+  a 610 names, written as a `Group`, was compared with a publisher of
+  the same name and no stated kind (1 record in 2 000 LoC MARC21
+  records). The audit now also expects the type that a subject's field
+  states. A subject written with the wrong type is flagged, which it was
+  not when no actor had its name (ADR 0125).
 - Linked Art wrote an identifier that no source states: the data.bnf.fr
   IRI that Palomar builds from an INTERMARC record's ARK, as a
   System-Assigned Number. That IRI is now only the node's `id`. The ARK
