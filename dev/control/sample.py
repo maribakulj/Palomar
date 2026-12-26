@@ -1,4 +1,4 @@
-"""Draw the V9 control sample: records taken at random from each institution's
+"""Draw a control sample (V9, then V10): records taken at random from each institution's
 catalogue, frozen before any correction, read only by the final campaign.
 
     python3 -I dev/control/sample.py <source> <n> <seed> <out-dir>
@@ -43,6 +43,8 @@ import urllib.parse
 import urllib.request
 
 UA = "schema-fetch/1.0"
+# the sample's name in its manifest (CONTROL_LABEL; the V9 sample had none)
+LABEL = os.environ.get("CONTROL_LABEL", "V9 control sample")
 PAUSE = 1.0
 
 
@@ -123,7 +125,7 @@ def sample_sru(key, n, seed, out):
     c = SRU[key]
     rng = random.Random(seed)
     w = Writer(out, c["name"], c["fmt"], c["licence"],
-               "V9 control sample: year weighted by its count, then a random position", seed)
+               LABEL + ": year weighted by its count, then a random position", seed)
     counts = year_counts(c, os.path.join(out, "year-counts.json"))
     years = [y for y in YEARS if counts[y] > 0]
     weights = [counts[y] for y in years]
@@ -162,7 +164,7 @@ def get_record(base, prefix, ident):
 def sample_hal(n, seed, out):
     rng = random.Random(seed)
     w = Writer(out, "hal-dc", "oai", "Etalab Licence Ouverte (HAL metadata)",
-               "V9 control sample: a random deposit number, then its record", seed)
+               LABEL + ": a random deposit number, then its record", seed)
     base = "https://api.archives-ouvertes.fr/oai/hal/"
     while len(w.meta["pages"]) < n:
         docid = rng.randint(1, 6000000)
@@ -212,7 +214,7 @@ def all_ids(base, prefix, cache):
 
 def sample_from_list(name, base, prefix, fmt, licence, n, seed, out):
     rng = random.Random(seed)
-    w = Writer(out, name, fmt, licence, "V9 control sample: random identifiers from the whole list", seed)
+    w = Writer(out, name, fmt, licence, LABEL + ": random identifiers from the whole list", seed)
     ids = all_ids(base, prefix, os.path.join(out, "identifiers.json"))
     w.meta["listed"] = len(ids)
     for ident in rng.sample(ids, min(len(ids), 3 * n)):
@@ -250,7 +252,7 @@ def sample_by_rank(name, bases, prefix, fmt, licence, n, seed, out):
     instances' lists: a rank at random over their total size, then the
     record at that rank of its instance's list."""
     rng = random.Random(seed)
-    w = Writer(out, name, fmt, licence, "V9 control sample: a random rank in the instances' lists, then its record", seed)
+    w = Writer(out, name, fmt, licence, LABEL + ": a random rank in the instances' lists, then its record", seed)
     sizes = {b: list_size(b, prefix) for b in bases}
     w.meta["listed"] = sizes
     total = sum(sizes.values())

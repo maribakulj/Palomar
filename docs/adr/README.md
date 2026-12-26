@@ -176,3 +176,6 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0137](./0137-a-manuscript-is-not-published.md) | A manuscript is not published, and a publication stays one | Accepted |
 | [0138](./0138-a-creator-by-its-relator-code-is-referenced.md) | A creator that only its relator code makes one is referenced | Accepted |
 | [0139](./0139-an-origin-info-value-not-read-is-reported.md) | An originInfo value the MODS reader does not read is reported | Accepted |
+| [0140](./0140-a-rejected-attribution-names-no-maker.md) | A rejected attribution names no maker | Accepted |
+| [0141](./0141-a-month-is-a-time-span-and-a-bound-not-written-is-lost.md) | A month is a time-span, and a bound not written is reported | Accepted |
+| [0142](./0142-the-audit-checks-a-design-and-no-role-loss-excuses-more.md) | The audit checks a design's creator, and a lost role excuses no more | Accepted |

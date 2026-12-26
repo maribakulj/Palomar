@@ -3,7 +3,8 @@
 # conversion, every comparison in one run.
 #
 #   dev/oracle/battery.sh corpora <out-dir>   # the campaign corpora (target/corpora, target/oracle)
-#   dev/oracle/battery.sh control <out-dir>   # the V9 control sample (target/control, target/control-oracle)
+#   dev/oracle/battery.sh control <out-dir>   # a control sample: CONTROL, CONTROL_ORACLE
+#                                             # (default the V9 one: target/control, target/control-oracle)
 #
 # Each comparison of Palomar's reading has a twin, <name>-out, of its
 # output: the DC or MODS Palomar writes, read back (facts.clj <target>).
@@ -23,7 +24,7 @@ case "$mode" in
            LOC_SRC=$O/loc-src; LOCMODS=$O/locmods; LOCMODS_SRC=$O/locmods-src
            STAEDEL=$O/staedel; YCBA=$O/ycba
            BNFI=$O/bnf/intermarcxchange; BNFU=$O/bnf/unimarcxchange ;;
-  control) C=target/control; O=target/control-oracle
+  control) C=${CONTROL:-target/control}; O=${CONTROL_ORACLE:-target/control-oracle}
            # views of the frozen sample, in <out-dir>: nothing is written in it
            V=$(cd "$out" && pwd)/views; mkdir -p "$V"
            # the LoC MARC records the sample holds, where the explainer
@@ -42,7 +43,7 @@ o, v = sys.argv[1], sys.argv[2]
 for d, fmt, src in [("dnb-src", "marc21", "dnb/MARC21-xml"), ("loc-mods-src", "mods", "loc/mods"),
                     ("bnfi-src", "intermarc", "bnf/intermarcxchange"), ("bnfu-src", "unimarc", "bnf/unimarcxchange")]:
     pages = [{"file": os.path.relpath(p, os.path.join(v, d))} for p in sorted(glob.glob(os.path.join(o, src, "*.xml")))]
-    json.dump({"format": fmt, "source": "V9 control: " + src + ", harvested with the oracle", "pages": pages},
+    json.dump({"format": fmt, "source": "control sample: " + src + ", harvested with the oracle", "pages": pages},
               open(os.path.join(v, d, "manifest.json"), "w"), indent=1)
 EOF
            ;;
