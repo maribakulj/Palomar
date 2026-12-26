@@ -59,8 +59,10 @@
    import-edge `:loss/dropped` (ADR 0015) — report-at-ingest, like Dublin Core.
    An `accessCondition` of another type (a restriction on access) is no rights
    statement and is reported too.
-   Within handled containers only the core leaves are lifted; finer sub-element
-   loss (originInfo/place) is a documented V1 limitation.
+   Within handled containers only the core leaves are lifted. An `originInfo`
+   child not read (place, agent, edition, issuance, a copyright date, a
+   date's machine form beside its transcription) is reported lost with its
+   value (ADR 0139).
 
    ## Scope (V1)
 
@@ -483,13 +485,59 @@
               :value        value
               :message      (str "the " what " of name " (pr-str nm) " is not read: the name is read with no role")})))
 
+(defn- deep-text
+  "The text of element `e` and of its descendants, space-joined and trimmed."
+  [e]
+  (let [ss (->> (tree-seq map? child-elems e) (mapcat :content) (filter string?) (map str/trim) (remove str/blank?))]
+    (when (seq ss) (str/join " " ss))))
+
+(defn- read-origin-child?
+  "Whether the reader reads child `c` of an `originInfo` of event `ev`: its
+   publisher, a transcribed date issued or created, or one in a machine form
+   with no transcription beside it (`origin-dates`), a `dateOther` of the
+   event or of none (ADR 0120, 0128)."
+  [ev oi c]
+  (let [nm (local-name c)]
+    (case nm
+      "publisher" true
+      ("dateIssued" "dateCreated") (or (nil? (get-in c [:attrs :encoding]))
+                                       (not-any? #(nil? (get-in % [:attrs :encoding])) (children-named oi nm)))
+      "dateOther" (if (contains? event-types ev)
+                    (contains? #{nil ev} (get-in c [:attrs :type]))
+                    (and (nil? ev) (nil? (get-in c [:attrs :type]))))
+      false)))
+
+(defn- origin-losses
+  "One import-edge `:loss/dropped` per distinct value of an `originInfo`
+   child the reader does not read (`read-origin-child?`): a place, an
+   agent (MODS 3.8's publisher), an edition, an issuance, a frequency, a
+   copyright or capture date, a date's machine form beside its
+   transcription (ADR 0139). Its value is reported, so that no source value
+   is dropped silently."
+  [rid mods]
+  (distinct
+   (for [oi (children-named mods "originInfo")
+         :let [ev (get-in oi [:attrs :eventType])]
+         c (child-elems oi)
+         :when (not (read-origin-child? ev oi c))
+         :let [v (deep-text c) nm (local-name c)]
+         :when v]
+     (dx/loss {:category     :dropped
+               :subject      rid
+               :edge         :import
+               :source-field (keyword "mods" (str "originInfo-" nm))
+               :value        v
+               :message      (str "originInfo/" nm " " (pr-str v) " is not read: not carried")}))))
+
 (defn- ingest-losses
   "One import-edge `:loss/dropped` per distinct unmodelled top-level MODS
-   element, and per name role not read (`name-losses`)."
+   element, per name role not read (`name-losses`), and per `originInfo`
+   value not read (`origin-losses`)."
   [rid mods]
   (concat
    (name-losses rid mods)
    (date-losses rid mods)
+   (origin-losses rid mods)
    (for [nm (distinct (map local-name (child-elems mods)))
          :when (not (contains? handled-elements nm))]
      (dx/loss {:category     :dropped

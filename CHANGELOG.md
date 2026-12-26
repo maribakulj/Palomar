@@ -599,6 +599,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The MODS reader dropped silently what an `originInfo` holds and it does
+  not read: MODS 3.8's `agent` (the LoC's publisher), `place`, `edition`,
+  `issuance`, a copyright date, a date's machine form beside its
+  transcription. Each value is now reported lost at import (ADR 0139).
+- A Linked Art Creation's actor that only its MODS relator code made an
+  author had no `id` and failed the Linked Art schema (8 LoC MODS
+  records). It now has its occurrence's local node (ADR 0138).
+- A UNIMARC manuscript (record label position 6 `b`, `d`, `f`) with a
+  210 of blank second indicator was stated published, its 210 `$d` a
+  publication date. That date now has no stated event. The MARC 21 export
+  writes the publication of a record written as unpublished in a 264 _1,
+  not in the 260, which dates a creation (ADR 0137).
 - The 260 of a MARC 21 record of an unpublished type (Leader/06 `d`, `f`,
   `p`, `t`: a manuscript, an archival collection) was read as a
   publication, its `$c` a publication date and its `$b` a publisher. Its

@@ -53,3 +53,15 @@
           as  (mapcat actors (map json/read-str (remove str/blank? (str/split-lines (:output (convert/convert {:from :marc21 :to :linked-art :source xml}))))))]
       (is (seq as))
       (is (every? #(get % "id") as)))))
+
+(deftest an-author-by-relator-code-only-has-an-id
+  (testing "a MODS name that only its relator code makes an author is referenced by its node"
+    (let [xml (str "<mods xmlns=\"http://www.loc.gov/mods/v3\"><recordInfo><recordIdentifier>t1</recordIdentifier></recordInfo>"
+                   "<titleInfo><title>Early India</title></titleInfo>"
+                   "<name type=\"personal\" usage=\"primary\" valueURI=\"http://id.loc.gov/authorities/names/n50007613\"><namePart>Thapar, Romila</namePart>"
+                   "<role><roleTerm type=\"text\">author</roleTerm></role><role><roleTerm authority=\"marcrelator\" type=\"code\">aut</roleTerm></role>"
+                   "<role><roleTerm authority=\"marcrelator\" type=\"code\">http://id.loc.gov/vocabulary/relators/aut</roleTerm></role>"
+                   "<nameIdentifier>http://id.loc.gov/rwo/agents/n50007613</nameIdentifier></name></mods>")
+          a   (actor xml "Thapar, Romila")]
+      (is (= "Person" (get a "type")))
+      (is (string? (get a "id")) (pr-str a)))))

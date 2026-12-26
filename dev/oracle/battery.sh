@@ -21,20 +21,26 @@ mkdir -p "$out"; rm -f "$out/failures.log"
 case "$mode" in
   corpora) C=target/corpora; O=target/oracle
            LOC_SRC=$O/loc-src; LOCMODS=$O/locmods; LOCMODS_SRC=$O/locmods-src
-           STAEDEL=$O/staedel; YCBA=$O/ycba ;;
+           STAEDEL=$O/staedel; YCBA=$O/ycba
+           BNFI=$O/bnf/intermarcxchange; BNFU=$O/bnf/unimarcxchange ;;
   control) C=target/control; O=target/control-oracle
            # views of the frozen sample, in <out-dir>: nothing is written in it
            V=$(cd "$out" && pwd)/views; mkdir -p "$V"
-           LOC_SRC=$C/loc-marc21; LOCMODS=$O/loc; LOCMODS_SRC=$V/loc-mods-src
+           # the LoC MARC records the sample holds, where the explainer
+           # reads a source (its marcxml/)
+           mkdir -p "$V/loc-src"; ln -sfn "$(pwd)/$C/loc-marc21" "$V/loc-src/marcxml"
+           LOC_SRC=$V/loc-src; LOCMODS=$O/loc; LOCMODS_SRC=$V/loc-mods-src
            # the museums' oai_dc was harvested flat: the reader looks under oai_dc/
            STAEDEL=$V/staedel-dc; YCBA=$V/ycba-dc
            for m in staedel ycba; do mkdir -p "$V/$m-dc"; ln -sfn "$(pwd)/$O/$m" "$V/$m-dc/oai_dc"; done
            # the paired sources, as the oracle's harvest gives them
-           mkdir -p "$V/dnb-src" "$V/loc-mods-src"
+           mkdir -p "$V/dnb-src" "$V/loc-mods-src" "$V/bnfi-src" "$V/bnfu-src"
+           BNFI=$V/bnfi-src; BNFU=$V/bnfu-src
            python3 -I - "$(pwd)/$O" "$V" <<'EOF'
 import glob, json, os, sys
 o, v = sys.argv[1], sys.argv[2]
-for d, fmt, src in [("dnb-src", "marc21", "dnb/MARC21-xml"), ("loc-mods-src", "mods", "loc/mods")]:
+for d, fmt, src in [("dnb-src", "marc21", "dnb/MARC21-xml"), ("loc-mods-src", "mods", "loc/mods"),
+                    ("bnfi-src", "intermarc", "bnf/intermarcxchange"), ("bnfu-src", "unimarc", "bnf/unimarcxchange")]:
     pages = [{"file": os.path.relpath(p, os.path.join(v, d))} for p in sorted(glob.glob(os.path.join(o, src, "*.xml")))]
     json.dump({"format": fmt, "source": "V9 control: " + src + ", harvested with the oracle", "pages": pages},
               open(os.path.join(v, d, "manifest.json"), "w"), indent=1)
@@ -56,9 +62,9 @@ facts "$LOCMODS_SRC" locmods
 cmp loc-marc-of-mods locmods "$LOCMODS" loc-marc-of-mods "$LOCMODS"
 facts "$C/hal-dc" hal
 cmp hal hal "$O/hal" hal "$C/hal-dc"
-facts "$O/bnf/intermarcxchange" bnfi
+facts "$BNFI" bnfi
 cmp bnf-dc-intermarc bnfi "$O/bnf" bnf-dc-intermarc "$O/bnf"
-facts "$O/bnf/unimarcxchange" bnfu
+facts "$BNFU" bnfu
 cmp bnf-dc-unimarc bnfu "$O/bnf" bnf-dc-unimarc "$O/bnf"
 facts "$C/museum-digital-lido" md
 cmp md md "$O/md" md "$C/museum-digital-lido"
@@ -78,9 +84,9 @@ facts "${V:-$O}/dnb-src" dnb-out-dc dc
 cmp dnb-dc dnb-out-dc "$O/dnb" dnb-dc-out "$O/dnb"
 facts "$C/loc-marc21" locmarc-out-mods mods
 cmp loc-mods-of-marc locmarc-out-mods "$O/loc" loc-mods-of-marc-out "$LOC_SRC"
-facts "$O/bnf/intermarcxchange" bnfi-out-dc dc
+facts "$BNFI" bnfi-out-dc dc
 cmp bnf-dc-intermarc bnfi-out-dc "$O/bnf" bnf-dc-intermarc-out "$O/bnf"
-facts "$O/bnf/unimarcxchange" bnfu-out-dc dc
+facts "$BNFU" bnfu-out-dc dc
 cmp bnf-dc-unimarc bnfu-out-dc "$O/bnf" bnf-dc-unimarc-out "$O/bnf"
 # each institution's record once, however many comparisons read it
 python3 -I dev/oracle/aggregate.py "$out" > "$out/aggregate.log" 2>&1 || echo "aggregate failed" >> "$out/failures.log"
