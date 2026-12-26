@@ -871,8 +871,15 @@
             mine-fv  (into #{} (map (fn [[f _ v]] [f v])) mine)
             ;; the value is in the output because the record also states it
             ;; in another field, which the re-import reads back there: this
-            ;; fact was not written at all, which a loss on its field reports
-            elsewhere? (fn [f v] (some (fn [[g w]] (and (= w v) (not= g f) (contains? mine-fv [g w]))) any-role))
+            ;; fact was not written at all, which a loss on its field reports.
+            ;; The other field may be one the export writes in a form a
+            ;; reading does not place (a form as `dc:type`), as it says (ADR 0143)
+            elsewhere? (fn [f v] (or (some (fn [[g w]] (and (= w v) (not= g f) (contains? mine-fv [g w]))) any-role)
+                                     (some #(and (= :under-specified (dx/loss-category %))
+                                                 (contains? subjects (:subject %))
+                                                 (let [g (dx/loss-source-field %) w (get-in % [:detail :loss/value])]
+                                                   (and (string? w) (= v (norm w)) (not= g f) (contains? mine-fv [g v]))))
+                                           losses)))
             other-role? (fn [f v] (some (fn [[g r w :as x]] (and (= g f) (= w v) (some? r) (not (contains? mine x)))) got))
             ;; read back in its field in no role the record gives that value
             ;; elsewhere: what a loss of its role leaves written. The value
