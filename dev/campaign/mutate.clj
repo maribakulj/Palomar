@@ -74,7 +74,12 @@
     :drop-one-creator #(str/replace-first % #"<dc:creator>[^<]*</dc:creator>" "")}
    :marc21
    {:main-entry-to-added #(str/replace % "tag=\"100\"" "tag=\"700\"")
-    :added-entry-to-main #(swap % "tag=\"100\"" "tag=\"700\"")
+    ;; an author whose every added entry is themself (a name-title entry of
+    ;; another of their works): exchanging the fields changes no agent's
+    ;; role, so the operator does not apply
+    :added-entry-to-main #(let [a   (fn [tag] (map second (re-seq (re-pattern (str "<datafield tag=\"" tag "\"[^>]*>(?:\\s*<subfield code=\"[^a]\">[^<]*</subfield>)*\\s*<subfield code=\"a\">([^<]*)<")) %)))
+                                main (first (a "100")) added (a "700")]
+                            (if (and main (seq added) (every? #{main} added)) % (swap % "tag=\"100\"" "tag=\"700\"")))
     :author-also-subject #(if-let [f (grab #"(<datafield tag=\"100\".*?</datafield>)" %)]
                             (insert-before % "</record>" (str/replace f "tag=\"100\"" "tag=\"600\"")) %)
     :title-to-variant #(str/replace % "tag=\"245\"" "tag=\"246\"")
@@ -144,9 +149,11 @@
     ;; value and kind (V9, R1): a Group written as a Person, and the reverse
     :group-to-person #(str/replace % "\"type\":\"Group\"" "\"type\":\"Person\"")
     :person-to-group #(str/replace % "\"type\":\"Person\"" "\"type\":\"Group\"")
-    ;; every occurrence of the first type: an output may list one twice
+    ;; every occurrence of the first type, by its id: an output may list one
+    ;; twice, under two labels (a work type and a classification)
     :drop-one-type (partial on-json-lines (fn [d] (if-let [t (first (get d "classified_as"))]
-                                                    (update d "classified_as" #(vec (remove #{t} %)))
+                                                    (let [same? (if-let [i (get t "id")] #(= i (get % "id")) #{t})]
+                                                      (update d "classified_as" #(vec (remove same? %))))
                                                     d)))}
    :iiif
    {:label-summary-swapped #(swap % "\"label\"" "\"summary\"")

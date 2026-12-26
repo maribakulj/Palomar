@@ -599,6 +599,21 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A LIDO attribution the source rejects ("nach schriftlicher Mitteilung UND
+  abgelehnt", "by written note and declined") named the actor as the
+  maker in every target. It is now a former attribution. "nach
+  Passepartoutnotiz" (an attribution by a note on the mount) is no longer
+  an influence, "alternativ" is an uncertain attribution and "succession"
+  a related hand (ADR 0140).
+- The Linked Art object profile wrote no bound for a LIDO date to the
+  month ("1890-06") and wrote "1890-02-30" as a date. A month is now a
+  time-span of that month. A bound that is no day of the calendar is
+  reported lost (ADR 0141).
+- The fidelity audit flagged the creator of a design as misattributed.
+  It let through a contributor written as a creator, a name dropped that
+  was still the publisher's, and a subdivision written as a heading. It
+  checked no acquisition's time-span and compared time-spans by year
+  only. Each is corrected (ADR 0141, 0142).
 - The MODS reader dropped silently what an `originInfo` holds and it does
   not read: MODS 3.8's `agent` (the LoC's publisher), `place`, `edition`,
   `issuance`, a copyright date, a date's machine form beside its

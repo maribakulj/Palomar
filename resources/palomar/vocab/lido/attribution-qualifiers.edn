@@ -3,30 +3,34 @@
 ;; review): the qualifiers of the Getty's Categories for the Description of
 ;; Works of Art (CDWA) and their German and French counterparts, and those of
 ;; the corpora Palomar reads. Patterns are Java regexes found in the lowercased
-;; qualifier. When a qualifier names several, the first of these wins: former,
-;; related hand, influence, uncertain, a later making, then a role. A
-;; qualifier none names leaves the actor's roles to decide.
+;; qualifier. When a qualifier names several, the first of these wins: former
+;; or rejected, related hand, influence, uncertain, a later making, then a
+;; role. A qualifier none names leaves the actor's roles to decide. A
+;; qualifier that says where an attribution comes from ("nach schriftlicher
+;; Mitteilung", "by note on mount") names none of them (ADR 0140).
 {:id     :lido/attribution-qualifiers
  :source "CDWA attribution qualifiers (Getty Research Institute); the qualifiers of the Yale Center for British Art and the Städel Museum; for a later making (lot M7, review), the Getty AAT's terms for posthumous casts, restrikes, replicas, reproductions, versions and forgeries, and their German counterparts (Nachguss, Reproduktion, Fälschung)"
  :concepts
  {:attribution/former
-  {:doc      "A former attribution: no longer held to be the maker."
+  {:doc      "A former or rejected attribution: not, or no longer, held to be the maker (ADR 0140)."
    :patterns ["(?<!\\p{L})(?:formerly|früher|ehemals|vormals|anciennement|autrefois)(?!\\p{L})"
-              "(?<!\\p{L})(?:previously|once) (?:attributed|ascribed|given|thought)(?!\\p{L})"]}
+              "(?<!\\p{L})(?:previously|once) (?:attributed|ascribed|given|thought)(?!\\p{L})"
+              ;; an attribution the source states only to reject it
+              "(?<!\\p{L})(?:rejected|declined|abgelehnt|verworfen|rejeté|rejetée|écarté|écartée)(?!\\p{L})"]}
   :attribution/related
   {:doc      "Another, unnamed hand related to the actor: a follower, a circle, a workshop, a school, an assistant."
    :patterns ["(?<!\\p{L})(?:followers?|circle|workshop|studio|atelier|school|manner|style|imitator|pupil|student|assistant|associate|office|entourage)(?!\\p{L})"
-              "(?<!\\p{L})(?:umkreis|umfeld|werkstatt\\p{L}*|schule|nachfolger\\p{L}*|nachfolge|nachahmer\\p{L}*|schüler\\p{L}*|kreis (?:um|des|der)|richtung (?:des|der)|art (?:des|der))(?!\\p{L})"
+              "(?<!\\p{L})(?:umkreis|umfeld|werkstatt\\p{L}*|schule|nachfolger\\p{L}*|nachfolge|succession|nachahmer\\p{L}*|schüler\\p{L}*|kreis (?:um|des|der)|richtung (?:des|der)|art (?:des|der))(?!\\p{L})"
               "(?<!\\p{L})(?:suiveur|cercle|école|manière|élève|disciple) de(?!\\p{L})"]}
   :attribution/influence
   {:doc      "Made after the actor's work, or a copy of it: the actor influenced it and did not make it."
    :patterns ["(?<!\\p{L})(?:after|copy|copies|copied|copyist)(?!\\p{L})"
               "(?<!\\p{L})(?:kopie|kopist\\p{L}*|nachbildung)(?!\\p{L})"
-              "(?<!\\p{L})nach(?!\\p{L})(?! (?:schriftlich|mündlich|angabe|auskunft|mitteilung|literatur|quelle|information))"
+              "(?<!\\p{L})nach(?!\\p{L})(?! (?:schriftlich|mündlich|angabe|auskunft|mitteilung|literatur|quelle|information|passepartout|notiz|vermerk|aufschrift|beschriftung|inschrift|signatur))"
               "(?<!\\p{L})(?:d['’]après|copie)(?!\\p{L})"]}
   :attribution/uncertain
   {:doc      "An attribution held uncertain: the actor may be the maker."
-   :patterns ["(?<!\\p{L})(?:attributed|possibly|probably|doubtful|questionable|uncertain|zugeschrieben|vermutlich|wohl|fraglich|unsicher|zweifelhaft|attribué|attribuée|peut-être|douteux|incertain)(?!\\p{L})"
+   :patterns ["(?<!\\p{L})(?:attributed|possibly|probably|doubtful|questionable|uncertain|zugeschrieben|vermutlich|wohl|fraglich|unsicher|zweifelhaft|alternativ\\p{L}*|attribué|attribuée|peut-être|douteux|incertain)(?!\\p{L})"
               "^\\?$"]}
   :attribution/later-making
   {:doc      "A making that is not the actor's own act, though it names the actor: a posthumous cast or impression, a restrike, a replica, a reproduction, a version, a forgery (lot M7, review). The actor did not carry it out."
