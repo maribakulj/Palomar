@@ -48,7 +48,7 @@
   {"marc21"    {"260" {:kind :publication :unpublished :production :place "a" :agent "b" :date "c"}
                 "264" {:kind {"0" :production "1" :publication} :place "a" :agent "b" :date "c"}}
    ;; a 210 of second indicator 1 describes a resource not published (ADR 0128)
-   "unimarc"   {"210" {:kind {"1" nil :else :publication} :place "a" :agent "c" :date "d"}
+   "unimarc"   {"210" {:kind {"1" nil :else :publication} :unpublished nil :place "a" :agent "c" :date "d"}
                 "214" {:kind {"0" :production "1" :publication} :place "a" :agent "c" :date "d"}}
    "intermarc" {"260" {:kind :publication :place "a" :agent "c" :date "d"}}})
 

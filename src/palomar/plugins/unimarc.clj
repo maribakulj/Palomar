@@ -15,7 +15,7 @@
    | `500 $a` (titre uniforme)                | `:canon/uniform-title`  |
    | `700 $a, $b`, `710 $a` (principale)      | `:canon/agent`, `:canon/role :creator` |
    | `701/702 $a, $b`, `711/712 $a` (alternative, secondaire) | `:canon/agent`, `:canon/role :contributor` |
-   | `210 $d` (date de publication; d'un événement non dit, indicateur 2 `1`) | `:canon/date` |
+   | `210 $d` (date de publication; d'un événement non dit, indicateur 2 `1` ou notice d'un manuscrit, ADR 0137) | `:canon/date` |
    | `001`, `003` (the BnF's ARK), `010 $a` ISBN, `011 $a` ISSN | `:canon/identifier` |
    | `856 $u`                                 | `:canon/digital-object` |
    | `300/327/330 $a` (notes / contents / abstract) | `:canon/note`     |
@@ -37,11 +37,21 @@
   (:require [clojure.java.io :as io]
             [palomar.plugins.marcxml :as marcxml]))
 
+(def manuscript-types
+  "UNIMARC record label position 6 types of a manuscript: language material
+   (`b`), music (`d`) and cartographic material (`f`). A manuscript is not
+   published: its 210 states no publication (ADR 0137)."
+  #{"b" "d" "f"})
+
 (defn- policies
   "The MARCXChange family policies for the UNIMARC spoke (shared by `ingest`/`stream`);
-   UNIMARC and INTERMARC differ only in the `ns`."
+   UNIMARC and INTERMARC differ only in the `ns`, and a UNIMARC record of a
+   manuscript type marks its fields `:unpublished` (ADR 0137)."
   [opts]
-  (marcxml/mxc-policies "unimarc" opts))
+  (assoc (marcxml/mxc-policies "unimarc" opts)
+         :record-locate (fn [e] (let [l (marcxml/leader-of e)]
+                                  (when (and l (> (count l) 6) (manuscript-types (subs l 6 7)))
+                                    {:unpublished "unpublished"})))))
 
 (defn ingest
   "Parse a UNIMARC MARCXChange `xml-string` into a vector of Records with native
@@ -107,12 +117,17 @@
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-date-210 :mapping/from :unimarc/f210_d :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"1"}]}}
+    :mapping/where {:ind2 [:not #{"1"}] :unpublished :absent}}
    {:mapping/id :map/unimarc-unpublished-date-210 :mapping/from :unimarc/f210_d :mapping/to :canon/date
     :mapping/transform [:trim]
     :mapping/where {:ind2 #{"1"}}
     :mapping/qualifier {:value :unspecified :as :canon/role}
     :mapping/doc "A 210 of second indicator 1 describes a resource not published: its $d dates no publication, and its event is not stated (ADR 0128)."}
+   {:mapping/id :map/unimarc-manuscript-date-210 :mapping/from :unimarc/f210_d :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 [:not #{"1"}] :unpublished #{"unpublished"}}
+    :mapping/qualifier {:value :unspecified :as :canon/role}
+    :mapping/doc "The 210 of a manuscript (record label position 6 b, d, f) describes no publication: its $d dates no stated event, as of a 210 of second indicator 1 (ADR 0137)."}
    {:mapping/id :map/unimarc-control :mapping/from :unimarc/f001 :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-ark :mapping/from :unimarc/f003 :mapping/to :canon/identifier

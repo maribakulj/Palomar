@@ -145,6 +145,8 @@
       (:person :person-or-family) {:tag (if main? "100" "700") :ind1 ind1 :a nm}
       {:tag "720" :ind1 " " :a nm})))
 
+(declare publication-field)
+
 (defn- agent-fields
   "`[tag code value pre post inds]` for each of `record`'s agents, by role:
    the first creator (`agents/creators`; an agent of no stated role is
@@ -158,6 +160,7 @@
    two fields say which is which."
   [record]
   (let [occs  (agents/occurrences record)
+        pub   (publication-field record)
         main  (first (agents/creators record))
         main? (fn [{nm :name role :role}] (and (= nm main) (= :creator role)))
         frags (into {} (map (juxt :id :locator)) (:fragments record))
@@ -176,7 +179,7 @@
       (for [{nm :name role :role :as o} occs
             :when (and (not= :provider role) (or (= :publisher role) (not (main? o))))]
         (cond
-          (= :publisher role) ["260" "b" nm]
+          (= :publisher role) (into [(first pub) "b" nm nil nil] (rest pub))
           (= nm main)         (field false o (repeat-relators record nm role o))
           :else               (field false o (relator-subfields o))))))))
 
@@ -231,6 +234,14 @@
   [record]
   (boolean (some-> (record-type record) second marc21/unpublished-types)))
 
+(defn- publication-field
+  "`[tag]` or `[tag inds]` of the field a publication is written in: the 260
+   imprint, but of a record written as unpublished, whose 260 dates its
+   creation (`creation-in-imprint?`), a 264 of second indicator 1, which
+   states a publication whatever the type of record (ADR 0137)."
+  [record]
+  (if (creation-in-imprint? record) ["264" [" " "1"]] ["260"]))
+
 (def ^:private event->ind2
   "The second indicator of the 264 a date of an event other than a
    publication (`:canon/role`) is written in (ADR 0120)."
@@ -245,13 +256,15 @@
    of another event, or of none stated (`:creation`, `:unspecified`, ADR
    0128), has no field: it is not written (`unwritten-dates`)."
   [record]
-  (let [own? (creation-in-imprint? record)]
+  (let [own? (creation-in-imprint? record)
+        pub  (publication-field record)]
     (for [{:keys [value coord]} (qualified/values record :canon/date :canon/role)
           :let [i2 (event->ind2 coord)]
           :when (or i2 (nil? coord) (and own? (= :creation coord)))]
-      (if i2
-        ["264" "c" value nil nil [" " i2]]
-        ["260" "c" value]))))
+      (cond
+        i2           ["264" "c" value nil nil [" " i2]]
+        (nil? coord) (into [(first pub) "c" value nil nil] (rest pub))
+        :else        ["260" "c" value]))))
 
 (defn- unwritten-dates
   "One `:export :dropped` loss per date `date-fields` does not write: of no
@@ -427,11 +440,13 @@
                          :canon/rights (rights-fields record)
                          (for [v (canon-literals record p)] [tag code v]))]
                  f)
-        imprint (->> fields (filter #(= "260" (first %))) (sort-by second) (mapv (fn [[_ c v]] [c v])))]
+        imprint? (fn [[tag _ _ _ _ inds]] (or (= "260" tag) (and (= "264" tag) (= [" " "1"] inds))))
+        imprint (fn [tag] (->> fields (filter #(and (imprint? %) (= tag (first %)))) (sort-by second) (mapv (fn [[_ c v]] [c v]))))]
     (sort-by first
-             (cond-> (vec (for [[tag code v pre post inds] fields :when (not= "260" tag)]
+             (cond-> (vec (for [[tag code v pre post inds :as f] fields :when (not (imprint? f))]
                             (cond-> [tag (into (conj (vec pre) [code v]) post)] inds (conj inds))))
-               (seq imprint) (conj ["260" imprint])
+               (seq (imprint "260")) (conj ["260" (imprint "260")])
+               (seq (imprint "264")) (conj ["264" (imprint "264") [" " "1"]])
                :always (into (map #(subject-field % {:fmt fmt :loc (slocs (:fragment %))}) (subjects/occurrences record)))))))
 
 (def ^:private marc21-types

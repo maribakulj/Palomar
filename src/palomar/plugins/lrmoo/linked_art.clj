@@ -159,13 +159,19 @@
    (`palomar.mentions`) of the text's creators (`text-creators`), by name,
    in document order: its translators', else its authors', by the
    responsibility and the relators they attest. An occurrence of no stated
-   responsibility is no creator's (ADR 0130)."
+   responsibility is no creator's (ADR 0130). A creator whose occurrences
+   attest none of this (a MODS name an author by the relator code the
+   floor holds, which no occurrence's MARC relators give) has the local
+   agents of its name's occurrences, so that its actor is referenced
+   (ADR 0138)."
   [record]
   (let [ms     (map #(assoc % ::relators (mentions/attested-relators %))
                     (filter #(= :agent (:type %)) (mentions/mentions record)))
         trans  (filter #(agents/translator? (::relators %)) ms)
-        cs     (if (seq trans) trans (filter #(agents/author? (:responsibility %) (::relators %)) ms))]
-    (reduce (fn [m {:keys [local] :as o}] (if local (update m (mentions/full-name record o) (fnil conj []) local) m)) {} cs)))
+        cs     (if (seq trans) trans (filter #(agents/author? (:responsibility %) (::relators %)) ms))
+        by     (fn [os] (reduce (fn [m {:keys [local] :as o}] (if local (update m (mentions/full-name record o) (fnil conj []) local) m)) {} os))
+        names  (set (text-creators record))]
+    (merge (by (filter #(names (mentions/full-name record %)) ms)) (by cs))))
 
 (defn- persons
   "Linked Art Person objects for the record's `names`. A name given by one
