@@ -208,7 +208,11 @@
           (let [subs (into #{} (mapcat subjects-of) (:records imp))
                 ls   (import-losses (:ingest imp))]
             (swap! pages conj {:page file :records (count (:records imp)) :ingest-lost (count ls)
-                               :unattributed (count (remove #(contains? subs (:subject %)) ls))})))
+                               :unattributed (count (remove #(contains? subs (:subject %)) ls))
+                               ;; records not converted, and repeats written once (ADR 0122, 0127)
+                               :unidentified (count (:unidentified imp))
+                               :collisions (reduce + (map (comp count :at) (:collisions imp)))
+                               :repeats (count (:repeats imp))})))
         (when (and imp (empty? (:records imp)))
           (swap! errs conj {:page file :import-error "no record"}))
         ;; the records of a page are run in parallel and their rows written

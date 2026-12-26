@@ -5,6 +5,9 @@
 #   dev/oracle/battery.sh corpora <out-dir>   # the campaign corpora (target/corpora, target/oracle)
 #   dev/oracle/battery.sh control <out-dir>   # the V9 control sample (target/control, target/control-oracle)
 #
+# Each comparison of Palomar's reading has a twin, <name>-out, of its
+# output: the DC or MODS Palomar writes, read back (facts.clj <target>).
+#
 # Each comparison writes <out-dir>/<name>.json and its summary to
 # <out-dir>/<name>.log; <out-dir>/<name>.jsonl holds Palomar's facts. A
 # source read from the oracle's own harvest (DNB MARC21, BnF MARCXChange,
@@ -40,7 +43,7 @@ EOF
   *) echo "mode: corpora or control" >&2; exit 2 ;;
 esac
 
-facts() { clojure -J-Xmx3g -M:sandbox:dev dev/oracle/facts.clj "$1" "$out/$2.jsonl" > "$out/$2.facts.log" 2>&1 || echo "facts $2 failed" >> "$out/failures.log"; }
+facts() { clojure -J-Xmx3g -M:sandbox:dev dev/oracle/facts.clj "$1" "$out/$2.jsonl" ${3:+"$3"} > "$out/$2.facts.log" 2>&1 || echo "facts $2 failed" >> "$out/failures.log"; }
 cmp() { python3 -I dev/oracle/compare.py "$1" "$out/$2.jsonl" "$3" "$out/$4.json" ${5:+"$5"} > "$out/$4.log" 2>&1 || echo "compare $4 failed" >> "$out/failures.log"; }
 
 facts "${V:-$O}/dnb-src" dnb
@@ -67,6 +70,20 @@ if [ "$mode" = corpora ]; then
   facts "$C/iiif-manifests" iiif
   cmp iiif iiif "$C/iiif-manifests" iiif
 fi
+# What Palomar publishes, apart from what it reads: its DC and MODS outputs,
+# read back, against the institution's own conversion to the same format
+facts "${V:-$O}/dnb-src" dnb-out-mods mods
+cmp dnb-mods dnb-out-mods "$O/dnb" dnb-mods-out "$O/dnb"
+facts "${V:-$O}/dnb-src" dnb-out-dc dc
+cmp dnb-dc dnb-out-dc "$O/dnb" dnb-dc-out "$O/dnb"
+facts "$C/loc-marc21" locmarc-out-mods mods
+cmp loc-mods-of-marc locmarc-out-mods "$O/loc" loc-mods-of-marc-out "$LOC_SRC"
+facts "$O/bnf/intermarcxchange" bnfi-out-dc dc
+cmp bnf-dc-intermarc bnfi-out-dc "$O/bnf" bnf-dc-intermarc-out "$O/bnf"
+facts "$O/bnf/unimarcxchange" bnfu-out-dc dc
+cmp bnf-dc-unimarc bnfu-out-dc "$O/bnf" bnf-dc-unimarc-out "$O/bnf"
+# each institution's record once, however many comparisons read it
+python3 -I dev/oracle/aggregate.py "$out" > "$out/aggregate.log" 2>&1 || echo "aggregate failed" >> "$out/failures.log"
 if [ -s "$out/failures.log" ]; then
   echo "battery $mode FAILED: $(tr '\n' ';' < "$out/failures.log")"; exit 1
 fi

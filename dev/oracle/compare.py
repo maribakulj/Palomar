@@ -14,30 +14,42 @@ edges).
 For each record both sides hold, each value of a field the oracle covers
 is:
 
-- agree        : both state it in that field (its role compared apart);
+- agree        : both state it in that field, in the same roles;
+- agree-but-punctuation : both state it, but for its ISBD punctuation;
 - role         : both state it in that field, and Palomar states a role
                  the oracle does not (the roles of a value are compared as
-                 sets: a name may be a creator's and a publisher's; a name
-                 the oracle gives with no stated role, `UNSTATED`, agrees
-                 with any);
+                 sets: a name may be a creator's and a publisher's);
 - role-weaker  : Palomar writes a contributor, the oracle the same name a
                  creator or a publisher (the BnF writes an added entry by
                  the function it codes; the LoC's MODS writes a main entry
                  primary whose coded function denies it created, ADR 0119):
-                 contributor says less and nothing contrary, counted apart
-                 and not a disagreement;
+                 contributor says less and nothing contrary;
+- role-unconfirmed : Palomar states a role, and the oracle gives the value
+                 with no role it says (`UNSTATED`: a LoC MODS name with no
+                 `usage`, a `dc:date`, a MARC 008 date): the role is not
+                 contrary to the institution's, nor confirmed by it;
 - role-missed  : both state it in that field, and the oracle a role
                  Palomar does not (a loss, as oracle-only is);
 - elsewhere    : both state it, in different fields;
 - palomar-only : Palomar states it and the oracle nowhere;
 - oracle-only  : the oracle states it and Palomar nowhere.
 
-A record with a palomar-only, role, elsewhere or in-source-other-field
-value is a record to explain (`DISAGREEMENTS`); the bound, 3 / shared at
-95 %, is given only when there is none.
+The readers say the role of each value as the institution's form states
+it, and assume none: a date is a publication's only where the form says so
+(a MARC 260 or 264 of second indicator 1, a MODS `dateIssued`,
+`dcterms:issued`, HAL's `publicationDate_s`, ADR 0128).
+
+Each outcome is of one of four classes (`CLASSES`, `outcome_class`):
+`exact` (agree, agree-but-punctuation), `less-precise` (role-weaker,
+role-unconfirmed), `loss` (oracle-only…, role-missed) and `error`
+(`DISAGREEMENTS`: palomar-only, role, elsewhere, in-source-other-field);
+an outcome the source's explainer gives (`as-in-source`,
+`composed-from-one-field`…) is counted as `explained`. A record with an
+error is a record to explain; the bound, 3 / shared at 95 %, is given only
+when there is none and the records in common are at least `MIN_SHARED`.
 
 A field the oracle does not cover is not compared: `coverage` counts, per
-Palomar field, how many of its values the oracle confirms. Writes the
+Palomar field, how many of its values the oracle confirms exactly, in value and roles (`exact`). Writes the
 tallies and up to 20 examples of each (field, outcome) to `<out.json>`
 and a summary to stdout.
 """
@@ -110,6 +122,10 @@ def agent_name(e):
 
 DNB_BY_ID = {}
 
+DNB_ROLE_BY_ID = {}
+"""Per record, the (GND id, role) of each creator or contributor the
+DNB's RDF names by its GND URI only."""
+
 
 def dnb_rdf(d):
     """The DNB's RDF of each record (SRU `RDFxml`): key = the IDN of
@@ -129,9 +145,15 @@ def dnb_rdf(d):
                         # the DNB marks the first sorting word with "@"
                         facts.append(("canon/title", None, [text_of(el), text_of(el).replace("@", "")]))
                     elif tag == q("dcterms", "creator") or tag == q("dcterms", "contributor"):
+                        # the DNB writes a creator (its 100) and a contributor
+                        # (its 700) apart
                         n = agent_name(el)
+                        role = "creator" if tag == q("dcterms", "creator") else "contributor"
                         if n:
-                            facts.append(("canon/agent", None, n))
+                            facts.append(("canon/agent", role, n))
+                        elif el.get(RDF + "resource"):
+                            DNB_ROLE_BY_ID.setdefault(m.group(1), set()).add(
+                                (el.get(RDF + "resource").rsplit("/", 1)[1].lower(), role))
                     elif tag.startswith("{%s}" % NS["marcRole"]):
                         code = tag.split("}")[1]
                         n = agent_name(el)
@@ -146,7 +168,7 @@ def dnb_rdf(d):
                     elif tag == q("dc", "publisher"):
                         facts.append(("canon/agent", "publisher", text_of(el)))
                     elif tag == q("dcterms", "issued"):
-                        facts.append(("canon/date", None, text_of(el)))
+                        facts.append(("canon/date", "publication", text_of(el)))
                     elif tag in (q("bibo", "isbn13"), q("bibo", "isbn10"), q("bibo", "issn"), q("dc", "identifier")):
                         facts.append(("canon/identifier", None, text_of(el)))
                     elif tag == q("dcterms", "subject"):
@@ -219,7 +241,9 @@ def dnb_dc(d):
                 elif local == "publisher":
                     facts.append(("canon/agent", "publisher", v))
                 elif local == "date":
-                    facts.append(("canon/date", None, v))
+                    # dc:date states no event (DCMI: "associated with an
+                    # event in the lifecycle of the resource")
+                    facts.append(("canon/date", UNSTATED, v))
                 elif local == "subject":
                     facts.append(("canon/subject", None, v))
             if key:
@@ -291,7 +315,8 @@ def hal_json(d):
             facts.append(("canon/agent", "publisher", "CCSD"))
             for k in ("producedDate_s", "publicationDate_s", "defenseDate_s", "conferenceStartDate_s"):
                 for v in as_list(doc.get(k)):
-                    facts.append(("canon/date", None, [v, v[:4]]))
+                    # HAL names the event of a publication date only
+                    facts.append(("canon/date", "publication" if k == "publicationDate_s" else UNSTATED, [v, v[:4]]))
             hid = doc["halId_s"]
             facts.append(("canon/identifier", None, hid))
             uri = re.sub(r"v\d+$", "", doc.get("uri_s") or "")
@@ -426,6 +451,13 @@ class Explainer:
         self.by = by
         self.fields = fields
 
+    def roles_by_id(self, k, v):
+        """The roles the oracle states of the agent named `v`, by the GND
+        ids the source gives that name, where the oracle names it by id
+        only."""
+        ids = set(self.by.get(k, {}).get("gnd:" + v, ()))
+        return {r for g, r in DNB_ROLE_BY_ID.get(k, ()) if g in ids}
+
     def palomar(self, k, f, v):
         src = self.by.get(k, {})
         if f in ("canon/agent", "canon/relator") and k in DNB_BY_ID:
@@ -484,7 +516,9 @@ def marc_facts(rec):
     facts = []
     c8 = rec.find(MARC + "controlfield[@tag='008']")
     if c8 is not None and c8.text and len(c8.text) >= 15:
-        facts += [("canon/date", None, d) for d in (c8.text[7:11], c8.text[11:15]) if d.strip() and d.strip() != "9999"]
+        # their nature is coded in 008/06 (a single date, a range, a
+        # reprint's…), not read here: no event is assumed
+        facts += [("canon/date", UNSTATED, d) for d in (c8.text[7:11], c8.text[11:15]) if d.strip() and d.strip() != "9999"]
     for df in rec.findall(MARC + "datafield"):
         tag = df.get("tag")
         subs = [(sf.get("code"), CTRL.sub("", sf.text or "")) for sf in df.findall(MARC + "subfield")]
@@ -519,10 +553,13 @@ def marc_facts(rec):
         elif tag in ("260", "264"):
             if tag == "264" and df.get("ind2") == "4":
                 continue  # a copyright notice: no date of the resource (ADR 0086)
-            facts += [("canon/agent", "publisher", v) for c, v in subs if c == "b"]
-            # a 264 of second indicator 0, 2 or 3 dates a production, a
-            # distribution or a manufacture (ADR 0120)
-            ev = EVENT_OF_264.get(df.get("ind2")) if tag == "264" else None
+            # the event the field states: a 260 is the imprint, a
+            # publication; a 264 says it by its second indicator, 1 a
+            # publication, 0, 2 and 3 a production, a distribution and a
+            # manufacture (ADR 0120); a 264 of another or no indicator
+            # states no event, and its name no role
+            ev = "publication" if tag == "260" else EVENT_OF_264.get(df.get("ind2"), "publication" if df.get("ind2") == "1" else UNSTATED)
+            facts += [("canon/agent", AGENT_OF_EVENT.get(ev, UNSTATED), v) for c, v in subs if c == "b"]
             facts += [("canon/date", ev, v) for c, v in subs if c == "c"]
         elif tag in ("010", "015", "016", "017", "020", "022", "024", "025", "027", "028", "030", "032", "035", "037"):
             facts += [("canon/identifier", None, v) for v in a]
@@ -620,13 +657,27 @@ def mods_facts(m):
             names = [e.text for e in ag.findall(MODS + "namePart") if e.text]
             if names and (not terms or "publisher" in terms):
                 facts.append(("canon/agent", "publisher", " ".join(names)))
-        # the date of issue is a publication's; a `dateOther` of an event
-        # (`eventType`) is that event's (ADR 0120); a `dateCreated`, or a
-        # `dateOther` of no event, says no event of the record's
+        # the date of issue is of the originInfo's event, a publication's
+        # when it names none; a `dateOther` of an event (`eventType`) is
+        # that event's (ADR 0120); a `dateCreated` the creation's; a
+        # `dateOther` of no event says none. MODS's `@encoding` marks a
+        # machine form: beside a transcription, it is another form of that
+        # date; alone, it is the date, a range (`@point`) one
         ev = oi.get("eventType")
-        facts += [("canon/date", None if ev in (None, "publication") else UNSTATED, e.text)
-                  for e in oi.findall(MODS + "dateIssued") if e.text]
-        facts += [("canon/date", UNSTATED, e.text) for e in oi.findall(MODS + "dateCreated") if e.text]
+        role = "publication" if ev in (None, "publication") else (ev if ev in EVENT_OF_264.values() else UNSTATED)
+        for el, r in (("dateIssued", role), ("dateCreated", "creation")):
+            ds = [e for e in oi.findall(MODS + el) if e.text and e.text.strip()]
+            plain = [e.text.strip() for e in ds if not e.get("encoding")]
+            enc = [e for e in ds if e.get("encoding")]
+            if plain:
+                facts += [("canon/date", r, [p] + [e.text.strip() for e in enc]) for p in plain]
+            else:
+                pt = {e.get("point"): e.text.strip() for e in enc if e.get("point")}
+                if "start" in pt:
+                    end = pt.get("end", "9999")
+                    facts.append(("canon/date", r, [pt["start"] + "-" + ("" if end in ("9999", "uuuu") else end), pt["start"]]))
+                facts += [("canon/date", r, e.text.strip()) for e in enc
+                          if not e.get("point") and e.text.strip() not in ("9999", "uuuu")]
         facts += [("canon/date", ev if ev in EVENT_OF_264.values() else UNSTATED, e.text)
                   for e in oi.findall(MODS + "dateOther") if e.text]
     for g in m.findall(MODS + "genre"):
@@ -701,7 +752,7 @@ def md_json(d):
                     facts.append(("canon/agent", "creator", names))
             t = e.get("time") or {}
             if isinstance(t, dict) and t.get("time_name"):
-                facts.append(("canon/date", None, [t["time_name"]] + [t[n] for n in ("time_start", "time_end") if t.get(n)]))
+                facts.append(("canon/date", UNSTATED, [t["time_name"]] + [t[n] for n in ("time_start", "time_end") if t.get(n)]))
         out[key] = [x for x in facts if x[2]]
     return out
 
@@ -787,7 +838,7 @@ def museum_oai_dc(d):
                     continue
                 tag = el.tag.split("}")[-1]
                 fld = {"title": ("canon/title", None), "creator": ("canon/agent", "creator"),
-                       "contributor": ("canon/agent", "contributor"), "date": ("canon/date", None),
+                       "contributor": ("canon/agent", "contributor"), "date": ("canon/date", UNSTATED),
                        "subject": ("canon/subject", None), "rights": ("canon/rights", None),
                        "identifier": ("canon/identifier", None), "description": ("canon/note", None)}.get(tag)
                 if fld:
@@ -826,7 +877,9 @@ def bnf_dc(d):
                 elif local == "publisher":
                     facts.append(("canon/agent", "publisher", [re.sub(r"\s*\([^)]*\)\s*$", "", v), v]))
                 elif local == "date":
-                    facts.append(("canon/date", None, v))
+                    # dc:date states no event (DCMI: "associated with an
+                    # event in the lifecycle of the resource")
+                    facts.append(("canon/date", UNSTATED, v))
                 elif local == "subject":
                     facts.append(("canon/subject", None, v))
                 elif local == "description":
@@ -1133,12 +1186,20 @@ def compare(oracle, pal, out, source=None, known=None):
         # the roles each side states of a value: a name may be a creator's
         # and a publisher's at once, which one role per value would hide
         p_roles = collections.defaultdict(set)
-        # a date of no stated event is a publication's, on both sides (ADR 0120)
-        def role_of(f, r):
-            return r if isinstance(r, str) else ("publication" if f == "canon/date" else None)
+        # Palomar writes a date of no event (`:canon/role`) as a
+        # publication's (ADR 0120), and one it reads with no event stated
+        # (`unspecified`, ADR 0128) as of none
+        def p_role_of(f, r):
+            if f == "canon/date":
+                return UNSTATED if r == "unspecified" else (r if isinstance(r, str) else "publication")
+            return r if isinstance(r, str) else None
         for f, r, v in pal[k]:
-            if v and norm(v) and role_of(f, r):
-                p_roles[(f, norm(v))].add(role_of(f, r))
+            if v and norm(v) and p_role_of(f, r):
+                p_roles[(f, norm(v))].add(p_role_of(f, r))
+        # the oracle's readers say the event of each date the institution
+        # states; none is assumed (a date of none is `UNSTATED`)
+        def o_role_of(f, r):
+            return r if isinstance(r, str) else (UNSTATED if f == "canon/date" else None)
         # An oracle value may be a list of the forms the institution's
         # conversion is known to give the same fact (HAL writes a name with
         # or without its middle initial): any of them agrees.
@@ -1147,8 +1208,8 @@ def compare(oracle, pal, out, source=None, known=None):
         o_roles = collections.defaultdict(set)
         for f, r, alts in ofacts:
             for a in alts:
-                if a and role_of(f, r):
-                    o_roles[(f, norm(a))].add(role_of(f, r))
+                if a and o_role_of(f, r):
+                    o_roles[(f, norm(a))].add(o_role_of(f, r))
         p_by_v = collections.defaultdict(set)
         for f, v in p:
             p_by_v[v].add(f)
@@ -1162,13 +1223,16 @@ def compare(oracle, pal, out, source=None, known=None):
                 continue
             cov[f][1] += 1
             if (f, v) in o:
-                cov[f][0] += 1
+                # confirmed: an exact agreement only, value and roles
                 prs, ors = p_roles[(f, v)], o_roles[(f, v)]
-                # a role Palomar states that the oracle does not, unless the
-                # oracle also gives the value with no role it says (`UNSTATED`)
-                extra = prs - ors if UNSTATED not in ors else set()
+                if f == "canon/agent" and hasattr(source, "roles_by_id"):
+                    ors = ors | source.roles_by_id(k, v)
+                # a role Palomar states that the oracle does not; where the
+                # oracle gives the value with no role it says (`UNSTATED`),
+                # the role is not contrary, and not confirmed either
+                extra = prs - ors - {UNSTATED}
                 missed = ors - {UNSTATED} - prs
-                if prs and ors and extra and f != "canon/relator":
+                if prs and ors and extra and UNSTATED not in ors and f != "canon/relator":
                     # a name Palomar writes a contributor that the institution
                     # writes a creator or a publisher (the BnF, by the
                     # function it codes; the LoC, a main entry whose function
@@ -1180,7 +1244,12 @@ def compare(oracle, pal, out, source=None, known=None):
                     # a role the oracle states and Palomar does not (a BnF
                     # publisher, which Palomar keeps native): a loss
                     note(f, "role-missed", k, v, sorted(prs), sorted(ors))
+                elif prs and ors and extra and f != "canon/relator":
+                    # the oracle also gives the value with no role: Palomar's
+                    # role is not contrary to it, nor confirmed by it
+                    note(f, "role-unconfirmed", k, v, sorted(prs), sorted(ors))
                 else:
+                    cov[f][0] += 1
                     note(f, "agree", k, v)
             elif (f, bare(v)) in o_bare and bare(v):
                 cov[f][0] += 1
@@ -1206,13 +1275,22 @@ def compare(oracle, pal, out, source=None, known=None):
                         c += "-held" if held(kn, ns) else "-parts-held" if parts_held(kn, ns) else "-silent"
                 note(f, c, k, ns[0])
     wrong = set().union(*disagree.values()) if disagree else set()
+    classes = collections.Counter()
+    for (f, outcome), n in tally.items():
+        classes[outcome_class(outcome)] += n
     res = {
         "palomar-records": len(pal), "oracle-records": len(oracle), "shared": len(shared),
         # the records with a fact to explain, by outcome, and all of them;
         # the bound (rule of three, 95 %) holds only when there is none
         "disagreeing-records": {o: len(ks) for o, ks in sorted(disagree.items())},
         "records-to-explain": len(wrong),
-        "bound-95": (3.0 / len(shared)) if shared and not wrong else None,
+        # and only on enough records: below MIN_SHARED it is not given
+        "bound-95": (3.0 / len(shared)) if len(shared) >= MIN_SHARED and not wrong else None,
+        "classes": dict(sorted(classes.items())),
+        # the records themselves, so that several comparisons of one
+        # record count it once (aggregate.py)
+        "shared-keys": sorted(map(str, shared)),
+        "wrong-keys": sorted(map(str, wrong)),
         "tally": {"%s|%s" % key: n for key, n in sorted(tally.items())},
         "coverage": {f: {"confirmed": c, "values": t} for f, (c, t) in sorted(cov.items())},
         "examples": {"%s|%s" % key: xs for key, xs in sorted(ex.items())},
@@ -1239,15 +1317,51 @@ role Palomar states agrees with it."""
 
 DISAGREEMENTS = {"palomar-only", "role", "elsewhere", "in-source-other-field"}
 
+AGENT_OF_EVENT = {"publication": "publisher", "production": "producer",
+                  "distribution": "distributor", "manufacture": "manufacturer"}
+"""The role of the name a MARC 264 `$b` gives, by the event of its field."""
+
+MIN_SHARED = 100
+"""The fewest records in common for which a bound is given: on fewer, the
+rule of three says too little to be published."""
+
+CLASSES = {
+    "exact": {"agree", "agree-but-punctuation"},
+    # less precise, nothing contrary: a contributor for a creator, a role
+    # the institution does not state (neither confirmed nor contradicted)
+    "less-precise": {"role-weaker", "role-unconfirmed"},
+    "error": DISAGREEMENTS,
+}
+"""The four classes of an outcome: an exact agreement, a statement less
+precise than the institution's but not contrary to it, a loss (what the
+institution states and Palomar does not), a semantic error (what Palomar
+states and the institution does not, or states otherwise). An outcome of
+the source's explainer that is none of these (`composed-from-one-field`…)
+is counted apart, as `explained`."""
+
+
+def outcome_class(outcome):
+    for c, os_ in CLASSES.items():
+        if outcome in os_:
+            return c
+    if outcome.startswith(("oracle-only", "missed")) or outcome == "role-missed":
+        return "loss"
+    return "explained"
+
 
 def main():
     name, pal_path, d, out = sys.argv[1:5]
     corpus = sys.argv[5] if len(sys.argv) > 5 else None
     pal = {}
     known = None
+    refused = 0
     with open(pal_path, encoding="utf-8") as fh:
         for line in fh:
             r = json.loads(line)
+            if r.get("refused"):
+                # an output the target does not write: not compared
+                refused += 1
+                continue
             if "known" in r:
                 known = known if known is not None else collections.defaultdict(set)
             key = KEYS.get(name, lambda k: k)(r["key"])
@@ -1263,10 +1377,16 @@ def main():
         pal = {k: SCOPES[name](v) for k, v in pal.items()}
     source = SOURCES[name](corpus) if corpus and name in SOURCES else None
     res = compare(oracle, pal, out, source, known)
-    print("%s: palomar %d, oracle %d, shared %d" % (name, res["palomar-records"], res["oracle-records"], res["shared"]))
+    if refused:
+        res["refused-outputs"] = refused
+        with open(out, "w", encoding="utf-8") as w:
+            json.dump(res, w, ensure_ascii=False, indent=1)
+    print("%s: palomar %d, oracle %d, shared %d%s" % (name, res["palomar-records"], res["oracle-records"], res["shared"],
+                                                    ", refused outputs %d" % refused if refused else ""))
     print("  records to explain %d %s; bound (95 %%) %s" % (
         res["records-to-explain"], json.dumps(res["disagreeing-records"]),
         "%.3f %%" % (100 * res["bound-95"]) if res["bound-95"] is not None else "none"))
+    print("  classes %s" % json.dumps(res["classes"]))
     for key, n in sorted(res["tally"].items(), key=lambda kv: (kv[0].split("|")[0], -kv[1])):
         print("  %-22s %-13s %6d" % tuple(key.split("|") + [n]))
     for f, c in res["coverage"].items():

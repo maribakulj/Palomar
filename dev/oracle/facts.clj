@@ -1,7 +1,14 @@
 ;; Palomar's reading of a corpus, record by record, as the facts V5 compares
 ;; with an institution's own conversion of the same records.
 ;;
-;;   clojure -J-Xmx3g -M:sandbox:dev dev/oracle/facts.clj <corpus-dir> <out.jsonl>
+;;   clojure -J-Xmx3g -M:sandbox:dev dev/oracle/facts.clj <corpus-dir> <out.jsonl> [<target>]
+;;
+;; With a <target> (dc, mods or marc21), the facts are those of Palomar's
+;; output, not of its reading: each record is written to the target as
+;; `convert` writes it, and the output is read back with Palomar's reader
+;; of that format. The comparison then judges what Palomar publishes,
+;; apart from what it reads (review of 2026-12-26, point 6). A record the
+;; target cannot write has no facts, and "refused" true.
 ;;
 ;; One JSON line per record: {"key": the record's key in the source (the
 ;; MARC 001, the OAI identifier, the LIDO record id), "facts": [[field role
@@ -52,7 +59,20 @@
 
 (defn- s [x] (cond (keyword? x) (subs (str x) 1) (nil? x) nil (vector? x) (mapv s x) :else (str x)))
 
-(let [[dir out] *command-line-args*
+(def ^:private reread-opts {:dc {:record-id :oracle/output} :mods {} :marc21 {}})
+
+(defn- output-facts
+  "The facts of record `r` as target `via` writes it and Palomar reads it
+   back, or nil when the target writes nothing of it."
+  [via r]
+  (let [{:keys [output written]} (convert/export-records via [r])]
+    (when (pos? written)
+      (when-let [back (first (:records (convert/to-wemi via (reread-opts via) output)))]
+        (facts back)))))
+
+(let [[dir out via] *command-line-args*
+      via (some-> via keyword)
+      _   (when (and via (not (reread-opts via))) (throw (ex-info (str "no reader for " via) {:via via})))
       man (json/read-str (slurp (io/file dir "manifest.json")) :key-fn keyword)
       [from opts] (spoke (:format man))]
   (with-open [w (io/writer out)]
@@ -62,9 +82,11 @@
                   ;; the import losses: the batch's and each record's own
                   lost (group-by :subject (filter #(some? (get-in % [:detail :loss/value]))
                                                   (concat (:ingest res) (mapcat :diagnostics (:records res)))))]
-            r (:records res)]
+            r (:records res)
+            :let [fs (if via (output-facts via r) (facts r))]]
       (.write w (json/write-str {:key (key-of r) :id (s (:id r))
-                                 :facts (sort-by str (for [[f ro v] (facts r)] [(s f) (s ro) (s v)]))
+                                 :refused (boolean (and via (nil? fs)))
+                                 :facts (sort-by str (for [[f ro v] fs] [(s f) (s ro) (s v)]))
                                  :known (sort (distinct (concat (keep #(when (and (string? (:value %)) (not= "canon" (namespace (:predicate %))))
                                                                          (:value %))
                                                                       (:assertions r))
