@@ -607,17 +607,37 @@
   (cond-> {"id" uri "type" kind} label (assoc "_label" label)))
 
 (defn- instant
-  "A LIDO year or date as an `xsd:dateTime`, the start (`end?` false) or the end
-   of the period it names, or nil when it is neither. A year has at least four
-   digits in `xsd:dateTime`: 800 is `0800`, 50 BCE `-0050`."
+  "A LIDO year, month or date as an `xsd:dateTime`, the start (`end?` false)
+   or the end of the period it names, or nil when it is none of them or names
+   no day of the calendar (\"1890-02-30\", \"1890-13\"): such a bound is
+   declared lost (`unwritable-bounds`, ADR 0141). A year has at least four
+   digits in `xsd:dateTime`: 800 is `0800`, 50 BCE `-0050`; a month ends on
+   its last day."
   [s end?]
   (when s
-    (let [t (str/trim s)]
-      (if-let [[_ sign y] (re-matches #"(-?)(\d{1,4})" t)]
-        (format (if end? "%s%04d-12-31T23:59:59Z" "%s%04d-01-01T00:00:00Z") sign (parse-long y))
-        ;; a date, before the common era too (\"-0270-01-01\", G6)
-        (when (re-matches #"-?\d{4}-\d{2}-\d{2}" t)
-          (str t (if end? "T23:59:59Z" "T00:00:00Z")))))))
+    (when-let [[_ sign y m d] (re-matches #"(-?)(\d{1,4})(?:-(\d{2})(?:-(\d{2}))?)?" (str/trim s))]
+      (let [year  (cond-> (parse-long y) (= "-" sign) -)
+            month (if m (parse-long m) (if end? 12 1))]
+        (when (<= 1 month 12)
+          (let [last-day (.lengthOfMonth (java.time.YearMonth/of (int year) (int month)))
+                day      (if d (parse-long d) (if end? last-day 1))]
+            (when (<= 1 day last-day)
+              (format "%s%04d-%02d-%02dT%s" sign (parse-long y) month day (if end? "23:59:59Z" "00:00:00Z")))))))))
+
+(defn- unwritable-bounds
+  "The losses of the bounds of `record`'s dated events (its productions and
+   acquisitions, the events this profile gives a time-span) that are no year,
+   month or day of the calendar: not written as a time-span's begin or end
+   (ADR 0141)."
+  [record]
+  (for [ev (native-fields record :lido/event)
+        :when (#{"production" "acquisition"} (:kind ev))
+        [k end?] [[:earliest false] [:latest true]]
+        :let [v (get ev k)]
+        :when (and (string? v) (not (str/blank? v)) (nil? (instant v end?)))]
+    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/event :value ev :fields [k]
+              :message (str "the " (name k) " date " (pr-str v) " of the " (:kind ev) " event is no year, month or day of the"
+                            " calendar: not written as a bound of its Linked Art time-span")})))
 
 (defn- dimension-obj
   "The Linked Art `Dimension` of a LIDO measurement, or nil when its value is
@@ -1187,6 +1207,7 @@
         (for [a (native-fields record :lido/actor) :when (and (= "creator" (:responsibility a)) (contains? (lido/design-keys evs) (:event a)))]
           (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/agent :value (:name a)
                     :message (str "the designer " (pr-str (:name a)) ", a creator, is written nowhere: LIDO does not say which production used the design, and Linked Art has no place for it but a production")}))
+        (unwritable-bounds record)
         (for [ev evs :when (and (not (#{"production" "acquisition"} (:kind ev)))
                                 (some ev [:date :earliest :latest]))]
           (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/event :value ev :fields [:date :earliest :latest]

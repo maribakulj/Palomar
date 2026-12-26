@@ -781,6 +781,20 @@
 
 (declare actor-name)
 
+(def ^:private role-rank
+  "The agent roles ranked by how much they say: a creator made the content,
+   a contributor took part. Other roles (a publisher) are not ranked."
+  {:creator 2 :contributor 1})
+
+(defn- stronger-role?
+  "True when agent role `r`, as an output writes it, says more than every
+   role of `rs` the record gives that agent: a contributor written as a
+   creator. A loss of the role's precision accounts for a weaker role, never
+   for a stronger one (ADR 0142)."
+  [r rs]
+  (boolean (when-let [k (role-rank r)]
+             (every? #(< (get role-rank % 0) k) rs))))
+
 (defn- mention-kinds
   "`{name #{kind}}`: the kinds (`:person`, `:group`, `:family`) the mentions
    of `record` state, by full name (`mentions/full-name`, as `actor-name`
@@ -860,6 +874,13 @@
             ;; fact was not written at all, which a loss on its field reports
             elsewhere? (fn [f v] (some (fn [[g w]] (and (= w v) (not= g f) (contains? mine-fv [g w]))) any-role))
             other-role? (fn [f v] (some (fn [[g r w :as x]] (and (= g f) (= w v) (some? r) (not (contains? mine x)))) got))
+            ;; read back in its field in no role the record gives that value
+            ;; elsewhere: what a loss of its role leaves written. The value
+            ;; read back only as another of its occurrences (a contributor's
+            ;; name, dropped, still the publisher's) is not written (ADR 0142)
+            role-free? (fn [f v] (some (fn [[g q w :as x]] (and (= g f) (= w v) (or (nil? q) (= q (unstated-role to)) (not (contains? mine x))))) got))
+            ;; written in a role that says more than the record's
+            stronger?   (fn [f r v] (some (fn [[g q w :as x]] (and (= g f) (= w v) (not (contains? mine x)) (stronger-role? q [r]))) got))
             klass    (group-by (fn [[f r v :as fact]]
                                  (cond (contains? got fact)                                           :present
                                        ;; a role the source never stated is no role: written
@@ -869,9 +890,10 @@
                                        ;; give that value: a loss of the value says it is not
                                        ;; written, so only one of its role accounts for it (ADR 0087)
                                        (other-role? f v)
-                                       (if (or (fact-reported? losses subjects fact #{:qualifier})
-                                               (coord-reported? losses subjects mine fact)
-                                               (and (contains? got [f nil v]) (role-reported? losses subjects f)))
+                                       (if (and (not (stronger? f r v))
+                                                (or (fact-reported? losses subjects fact #{:qualifier})
+                                                    (coord-reported? losses subjects mine fact)
+                                                    (and (contains? got [f nil v]) (role-reported? losses subjects f))))
                                          :reported :unaccounted)
                                        ;; a loss of the value; one of only its qualifier
                                        ;; (its role, the event of a date) says the value is
@@ -879,7 +901,7 @@
                                        ;; back in its field, or for a coord's own value (a
                                        ;; subdivision a format does not split, ADR 0135)
                                        (fact-reported? losses subjects fact value-aspects)           :reported
-                                       (and (or (contains? any-role [f v]) (contains? cov/coord-bases f))
+                                       (and (or (role-free? f v) (contains? cov/coord-bases f))
                                             (fact-reported? losses subjects fact written-aspects))   :reported
                                        (coord-reported? losses subjects mine fact)                    :reported
                                        (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported
@@ -912,8 +934,13 @@
                              (and (nil? r) (contains? by-fv [f v]))
                              ;; the record stated no role: the target's reading of none
                              (and (= r (unstated-role to)) (contains? mine [f nil v]))
-                             ;; a role the export says it does not carry
-                             (fact-reported? losses subjects fact #{:qualifier})))
+                             ;; a role the export says it does not carry, of a
+                             ;; value the record states in that field: never a
+                             ;; stronger role, nor a value of another field (a
+                             ;; subdivision written as a heading, ADR 0142)
+                             (and (contains? by-fv [f v])
+                                  (not (stronger-role? r (map second (by-fv [f v]))))
+                                  (fact-reported? losses subjects fact #{:qualifier}))))
             ;; a value the reader had to drop, which the export says it wrote
             ;; in a form a reading does not place (a form as `dc:type`)
             under?     (fn [[_ _ v]] (and (string? v)
@@ -939,12 +966,23 @@
   [x]
   (keep #(when (map? %) (get % "_label")) (if (map? x) [x] x)))
 
-(defn- date-key
-  "The year a date value starts with (`\"1668\"`, `\"1668-01-01T00:00:00Z\"`,
-   `\"-0500\"`), leading zeros dropped, so a time-span's ends compare by year."
-  [v]
-  (when-let [[_ sign digits] (re-find #"^\s*(-?)0*(\d{1,4})(?!\d)" (str v))]
-    (str sign digits)))
+(defn- day-key
+  "The day a date value begins on (`end?` false) or ends on, as
+   `\"YYYY-MM-DD\"` (a year of four digits at least, its sign kept), or nil:
+   a year, a month, a day of the calendar, or an `xsd:dateTime`'s date
+   (`\"1668\"`, `\"1890-06\"`, `\"-0096-12-31\"`,
+   `\"1668-12-31T23:59:59Z\"`). A time-span's ends compare by day, so two
+   ends exchanged within one year, or within a span the source writes
+   reversed, are seen (ADR 0141)."
+  [v end?]
+  (when-let [[_ sign y m d] (re-matches #"\s*(-?)(\d{1,4})(?:-(\d{2})(?:-(\d{2}))?)?(?:T[0-9:.]+Z?)?\s*" (str v))]
+    (let [year  (cond-> (parse-long y) (= "-" sign) -)
+          month (if m (parse-long m) (if end? 12 1))]
+      (when (<= 1 month 12)
+        (let [last-day (.lengthOfMonth (java.time.YearMonth/of (int year) (int month)))
+              dd       (if d (parse-long d) (if end? last-day 1))]
+          (when (<= 1 dd last-day)
+            (format "%s%04d-%02d-%02d" sign (parse-long y) month dd)))))))
 
 (defn- instant
   "An ISO 8601 instant (`\"1807-12-31T23:59:59Z\"`) as a `java.time.Instant`,
@@ -954,12 +992,13 @@
 
 (defn- reversed-spans
   "The time-spans of a Linked Art `output`'s productions (their parts' too)
-   that begin after they end, each as `\"begin > end\"`."
+   and acquisitions that begin after they end, each as `\"begin > end\"`
+   (ADR 0141)."
   [output]
   (let [docs (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))]
     (vec (for [d docs :when (= "HumanMadeObject" (get d "type"))
                :let [pb (get d "produced_by")]
-               p (when pb (cons pb (get pb "part")))
+               p (concat (when pb (cons pb (get pb "part"))) (get d "changed_ownership_through"))
                :let [{b "begin_of_the_begin" e "end_of_the_end"} (get p "timespan")
                      bi (instant b) ei (instant e)]
                :when (and bi ei (.isAfter ^java.time.Instant bi ei))]
@@ -985,6 +1024,12 @@
                                          (and x y (pos? (compare x y)))))
                            (for [b b-as e (get es span)] [b e])))
                    bs))))
+
+(def ^:private date-roles
+  "Each time-span end a museum object's audit compares by day -> whether it
+   is an end (`day-key`): the production's and the acquisitions' begin and
+   end (ADR 0141)."
+  {:begin false :end true :acquired-begin false :acquired-end true})
 
 (defn- linked-art-roles
   "What a Linked Art `output` (one JSON document per line) says of its museum
@@ -1012,13 +1057,16 @@
                ;; the object's names, and what is said of it
                :name           (keep #(when (= "Name" (get % "type")) (get % "content")) (get hmo "identified_by"))
                :statement      (keep #(get % "content") (get hmo "referred_to_by"))
-               ;; the production's time-span, its two ends apart
+               ;; the production's time-span, its two ends apart, and the
+               ;; acquisitions' (ADR 0141)
                :begin          (keep #(get-in % ["timespan" "begin_of_the_begin"]) prods)
-               :end            (keep #(get-in % ["timespan" "end_of_the_end"]) prods)}]
+               :end            (keep #(get-in % ["timespan" "end_of_the_end"]) prods)
+               :acquired-begin (keep #(get-in % ["timespan" "begin_of_the_begin"]) (get hmo "changed_ownership_through"))
+               :acquired-end   (keep #(get-in % ["timespan" "end_of_the_end"]) (get hmo "changed_ownership_through"))}]
     (if hmo
-      (-> (update-vals roles #(into #{} (map norm) %))
-          (update :begin #(into #{} (keep date-key) %))
-          (update :end #(into #{} (keep date-key) %)))
+      (reduce (fn [m [role end?]] (update m role #(into #{} (keep (fn [v] (day-key v end?))) %)))
+              (update-vals roles #(into #{} (map norm) %))
+              date-roles)
       {})))
 
 (defn- linked-art-text-roles
@@ -1056,8 +1104,9 @@
 (defn- record-roles
   "The labels `record` gives its museum object, role by role (`la-role-paths`),
    from its in-force and pending assertions: `{role #{label …}}`, with its
-   names (`:name`), what is said of it (`:statement`) and the years its
-   production begins and ends (`:begin`, `:end`). The object is the subject a
+   names (`:name`), what is said of it (`:statement`) and the days its
+   production and its acquisitions begin and end (`:begin`, `:end`,
+   `:acquired-begin`, `:acquired-end`, `day-key`). The object is the subject a
    production or a material is stated of, or an entity of a physical
    object's class: an object stated of nothing else still has its names
    (ADR 0098)."
@@ -1075,11 +1124,14 @@
                       as)
         strings (fn [s p] (keep #(when (string? (:value %)) (:value %)) (out [s p])))
         reach   (fn [path] (reduce (fn [nodes p] (mapcat #(targets % p) nodes)) objects path))
-        spans   (reach [:crm/P108i_was_produced_by :crm/P4_has_time-span])]
+        spans   (reach [:crm/P108i_was_produced_by :crm/P4_has_time-span])
+        acqs    (reach [:crm/P24i_changed_ownership_through :crm/P4_has_time-span])]
     (into {:name      (into #{} (comp (mapcat label)) objects)
            :statement (into #{} (comp (mapcat #(strings % :crm/P3_has_note)) (map norm)) objects)
-           :begin     (into #{} (comp (mapcat #(strings % :crm/P82a_begin_of_the_begin)) (keep date-key)) spans)
-           :end       (into #{} (comp (mapcat #(strings % :crm/P82b_end_of_the_end)) (keep date-key)) spans)}
+           :begin     (into #{} (comp (mapcat #(strings % :crm/P82a_begin_of_the_begin)) (keep #(day-key % false))) spans)
+           :end       (into #{} (comp (mapcat #(strings % :crm/P82b_end_of_the_end)) (keep #(day-key % true))) spans)
+           :acquired-begin (into #{} (comp (mapcat #(strings % :crm/P82a_begin_of_the_begin)) (keep #(day-key % false))) acqs)
+           :acquired-end   (into #{} (comp (mapcat #(strings % :crm/P82b_end_of_the_end)) (keep #(day-key % true))) acqs)}
           (for [[role path] la-role-paths]
             [role (into #{} (mapcat label) (reach path))]))))
 
@@ -1120,9 +1172,13 @@
         want     (if object? (record-roles record) (record-text-roles record))
         stated   (into #{} (keep #(when (string? (:value %)) (norm (:value %)))) (:assertions record))
         subjects (into #{(:id record)} (map :subject) (:assertions record))
-        dated?   (or (seq (:begin got)) (seq (:end got)))
+        ;; a time-span's ends are checked when the output dates that event
+        ;; at all: one it does not date is the string audit's
+        prod?    (boolean (or (seq (:begin got)) (seq (:end got))))
+        acq?     (boolean (or (seq (:acquired-begin got)) (seq (:acquired-end got))))
+        dated?   {:begin prod? :end prod? :acquired-begin acq? :acquired-end acq?}
         checked  (for [[role vs] (sort want) v (sort vs)
-                       :when (if (#{:begin :end} role) dated? (contains? seen v))]
+                       :when (if (contains? dated? role) (dated? role) (contains? seen v))]
                    [role v])
         klass    (group-by (fn [[role v]]
                              (cond (contains? (get got role) v)                                     :present
@@ -1140,8 +1196,8 @@
      ;; written, never that it is written elsewhere (ADR 0082)
      :invented (vec (concat
                      ;; a time-span that begins after it ends, which the record
-                     ;; does not state so: its ends are compared by year
-                     ;; above, a reversal within one year is seen here
+                     ;; does not state so: its ends are compared by day
+                     ;; above, a reversal is also said as one here
                      (when-not (reversed-in-record? record)
                        (map #(as-map [:time-span %]) (reversed-spans output)))
                      (for [[role vs] (sort got) v (sort vs)
@@ -1191,11 +1247,13 @@
 
 (defn- creation-actors
   "The actors (`bare` names) of the creations an RDF output states, from its
-   triples `facts`, by what was created: `{:work #{…} :expression #{…}}`. An
-   F27 is a Work's creation, an F28 an Expression's; in a pure-CRM view, an
-   E65 Creation that is no E12 Production is an F27 (the F28 is an E12, as a
-   publication is: the two are not told apart, and neither is checked). An
-   actor's name is on an appellation, not on an E42 Identifier."
+   triples `facts`, by what was created: `{:work #{…} :expression #{…}
+   :design #{…}}`. An F27 is a Work's creation, an F28 an Expression's; in a
+   pure-CRM view, an E65 Creation that is no E12 Production is an F27 (the
+   F28 is an E12, as a publication is: the two are not told apart, and
+   neither is checked), unless it created (P94) an E29 Design or Procedure:
+   then it is a design's (ADR 0142). An actor's name is on an appellation,
+   not on an E42 Identifier."
   [facts]
   (let [p14   (str crm/crm-base "P14_carried_out_by")
         ids   (identifier-nodes facts)
@@ -1204,10 +1262,13 @@
         f28   (export/term-iri :lrmoo/F28_Expression_Creation)
         e65   (str crm/crm-base "E65_Creation")
         e12   (str crm/crm-base "E12_Production")
-        kind  (fn [ts] (cond (ts f27) :work
-                             (ts f28) :expression
-                             (and (ts e65) (not (ts e12))) :work))
-        acts  (keep (fn [[s p [k o]]] (when-let [c (and (= p14 p) (= :iri k) (kind (get types s #{})))] [c o])) facts)
+        e29   (str crm/crm-base "E29_Design_or_Procedure")
+        p94   (str crm/crm-base "P94_has_created")
+        designs (into #{} (keep (fn [[s p [k o]]] (when (and (= p94 p) (= :iri k) (contains? (get types o) e29)) s))) facts)
+        kind  (fn [s ts] (cond (ts f27) :work
+                               (ts f28) :expression
+                               (and (ts e65) (not (ts e12))) (if (designs s) :design :work)))
+        acts  (keep (fn [[s p [k o]]] (when-let [c (and (= p14 p) (= :iri k) (kind s (get types s #{})))] [c o])) facts)
         apps  (reduce (fn [m [s p [k o]]] (if (and (= export/identified-by p) (= :iri k) (not (ids o))) (update m s (fnil conj []) o) m)) {} facts)
         names (reduce (fn [m [s p [k o]]] (if (and (= export/symbolic-content p) (= :lit k)) (update m s (fnil conj []) (bare o)) m)) {} facts)]
     (reduce (fn [m [c a]] (update m c (fnil into #{}) (mapcat names (get apps a)))) {} acts)))
@@ -1324,6 +1385,22 @@
            :when e]
        e))))
 
+(defn- design-actors
+  "The names (`bare`) of the actors `record` states carried out a designing
+   event: of a LIDO design event, in a role that is not passive, with no
+   attribution qualifier saying that the design is another's (a former or
+   related hand, an influence, a later making) or that the actor only took
+   part (ADR 0142)."
+  [record]
+  (let [fields (fn [p] (keep #(when (and (= p (:predicate %)) (model/structured-value? (:value %))) (:value/fields (:value %)))
+                             (:assertions record)))
+        ks     (lido/design-keys (fields :lido/event))]
+    (into #{} (for [a (fields :lido/actor)
+                    :when (and (contains? ks (:event a)) (string? (:name a))
+                               (not (and (:role a) (lido/passive? (:role a))))
+                               (not (#{"former" "related" "influence" "later-making" "other-role"} (:attribution a))))]
+                (bare (:name a))))))
+
 (defn- misattributed
   "The creations an output states that the responsibility `record` attests
    does not justify (ADR 0071, decision 6): `[{:predicate
@@ -1331,8 +1408,10 @@
    `actors` (`{:work names :expression names}`) that is no author
    (`agents/authors`, or a presumed one, ADR 0072) of a Work's creation, nor, of an Expression's, a
    translator (`agents/translators`) or, when the record names none, an
-   author. A name compares as `heads?` does: the floor may hold a heading's
-   entry element only. An agent the floor does not hold (an INTERMARC added
+   author; of a design's, an actor of a designing event of the source in a
+   role that is not passive, with no qualifier saying that another made it
+   or that it only took part (`design-actors`, ADR 0142). A name compares as
+   `heads?` does: the floor may hold a heading's entry element only. An agent the floor does not hold (an INTERMARC added
    entry, which its mapping does not lift) is read from the source's
    occurrence, as the creation reads it (`mentions/attested-relators`)."
   [record actors]
@@ -1344,7 +1423,7 @@
                       (for [[n role rs] unheld :when (or (agents/author? role rs) (agents/presumed-author? role rs))] n))
         trans   (into (into #{} (map bare) (agents/translators record))
                       (for [[n _ rs] unheld :when (agents/translator? rs)] n))
-        allowed {:work authors :expression (if (seq trans) trans authors)}
+        allowed {:work authors :expression (if (seq trans) trans authors) :design (design-actors record)}
         fits?   (fn [n ok] (some #(heads? #{n} %) ok))]
     (vec (for [[k names] (sort-by key actors) n (sort names)
                :when (not (fits? n (allowed k)))]
