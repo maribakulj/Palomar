@@ -52,8 +52,11 @@
           ls (dx/losses ingest)]
       (is (every? #(= :loss/dropped (:code %)) ls))
       (is (every? #(= :import (get-in % [:detail :loss/edge])) ls))
+      ;; an originInfo's place, issuance and a date's machine form beside
+      ;; its transcription are reported too (ADR 0139)
       (is (= #{:mods/typeOfResource :mods/language
-               :mods/physicalDescription :mods/classification}
+               :mods/physicalDescription :mods/classification
+               :mods/originInfo-place :mods/originInfo-issuance :mods/originInfo-dateIssued}
              (set (map #(get-in % [:detail :loss/source-field]) ls)))))))
 
 (deftest the-host-relateditem-is-not-read-as-the-records-own-title

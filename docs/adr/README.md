@@ -175,3 +175,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0136](./0136-the-imprint-of-an-unpublished-resource-dates-its-creation.md) | The imprint of an unpublished resource dates its creation | Accepted |
 | [0137](./0137-a-manuscript-is-not-published.md) | A manuscript is not published, and a publication stays one | Accepted |
 | [0138](./0138-a-creator-by-its-relator-code-is-referenced.md) | A creator that only its relator code makes one is referenced | Accepted |
+| [0139](./0139-an-origin-info-value-not-read-is-reported.md) | An originInfo value the MODS reader does not read is reported | Accepted |

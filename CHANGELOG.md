@@ -599,6 +599,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The MODS reader dropped silently what an `originInfo` holds and it does
+  not read: MODS 3.8's `agent` (the LoC's publisher), `place`, `edition`,
+  `issuance`, a copyright date, a date's machine form beside its
+  transcription. Each value is now reported lost at import (ADR 0139).
 - A Linked Art Creation's actor that only its MODS relator code made an
   author had no `id` and failed the Linked Art schema (8 LoC MODS
   records). It now has its occurrence's local node (ADR 0138).
