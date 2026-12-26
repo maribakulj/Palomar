@@ -56,3 +56,19 @@
     (is (= :faithful (verdict xml :dc identity)))
     (testing "the creator also written as a subject, the subject's place subdivision aside"
       (is (= :flagged (verdict xml :dc #(str/replace % "</metadata>" "<dc:subject>Switzerland.</dc:subject></metadata>")))))))
+
+(deftest a-value-stated-twice-in-its-field-and-written-twice
+  (let [xml (-> (marc ["650" "a" "Religionspädagogik" "2" "gnd"] ["653" "a" "Religionspädagogik"])
+                (str/replace "<datafield tag=\"650\" ind1=\"1\" ind2=\"0\">" "<datafield tag=\"650\" ind1=\" \" ind2=\"7\">")
+                (str/replace "<datafield tag=\"653\" ind1=\"1\" ind2=\"0\">" "<datafield tag=\"653\" ind1=\" \" ind2=\" \">"))
+        drop-one #(str/replace-first % #"(?s)<(dc:subject|subject)>(?:(?!</\1>).)*Religionspädagogik.*?</\1>" "")]
+    (testing "a heading and a keyword of one string: each is written, the heading's kind lost"
+      (is (= :faithful (verdict xml :dc identity)))
+      (is (= :faithful (verdict xml :mods identity))))
+    (testing "one of the two dropped: the other does not write it"
+      (is (= :flagged (verdict xml :dc drop-one)))
+      (is (= :flagged (verdict xml :mods drop-one)))))
+  (testing "the DNB's record 134440457X, as harvested"
+    (let [dnb (slurp "test/fixtures/campaign/dnb-134440457X.xml")]
+      (is (= :faithful (verdict dnb :dc identity)))
+      (is (= :faithful (verdict dnb :mods identity))))))
