@@ -1,0 +1,122 @@
+"""Check that a control sample shares no record with the development data.
+
+    python3 -I dev/control/overlap.py <control-dir> <out.json> [--move <excluded-dir>] <dev-dir>...
+
+<control-dir> holds one directory per drawn corpus (dev/control/sample.py),
+each page one record. Every <dev-dir> is walked whole: the development
+corpora, the institutions' conversions of them, and any earlier control
+sample that has since been consulted (it is development data then). The
+identifiers of each control page are matched against every identifier
+found in the development files: MARC 001, MODS recordIdentifier, LIDO
+lidoRecID, OAI header identifiers, BnF ARKs, DNB URIs, HAL identifiers and
+museum-digital object URLs. Only identifiers are extracted; no record is
+otherwise read.
+
+A page whose identifier is in the development data is no independent
+observation. With --move, it is moved unread to <excluded-dir>/<corpus>/,
+and its corpus manifest.json lists it under "excluded" and counts the
+records left. <out.json> records, per corpus, the pages checked and the
+pages found in development, with their SHA-256.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+
+PATTERNS = {
+    "marc-001": r'<(?:\w+:)?controlfield tag="001">\s*([^<]+?)\s*<',
+    "mods-recordIdentifier": r"<(?:\w+:)?recordIdentifier[^>]*>\s*([^<]+?)\s*<",
+    "lido-lidoRecID": r"<(?:\w+:)?lidoRecID[^>]*>\s*([^<]+?)\s*<",
+    "oai-identifier": r"<(?:\w+:)?header[^>]*>\s*<(?:\w+:)?identifier>\s*([^<]+?)\s*<",
+    "bnf-ark": r"ark:/12148/(cb[0-9a-z]+)",
+    "dnb-uri": r"d-nb\.info/([0-9]{8,}[0-9X])\b",
+    "hal-id": r"\b((?:hal|tel|halshs|inria|cea|in2p3|insu|ird|pastel|dumas|mem|medihal|sic|edutice|ijn|hceres|lirmm|emse|ineris|anses|inserm|pasteur|hal-[a-z0-9]+)-[0-9]{8})\b",
+    "museum-digital-object": r"([\w-]+)\.museum-digital\.(?:de|org)/object/([0-9]+)",
+}
+TEXT = (".xml", ".json", ".jsonl", ".nt", ".rdf", ".txt")
+
+
+def ids_of(text):
+    out = set()
+    for kind, pat in PATTERNS.items():
+        for m in re.finditer(pat, text):
+            v = "/".join(g.strip() for g in m.groups())
+            if v:
+                out.add((kind, v))
+    return out
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def dev_ids(roots):
+    seen = {}
+    for root in roots:
+        for dirpath, _, names in os.walk(root):
+            for n in names:
+                if not n.endswith(TEXT):
+                    continue
+                p = os.path.join(dirpath, n)
+                try:
+                    text = open(p, encoding="utf-8", errors="replace").read()
+                except OSError:
+                    continue
+                for i in ids_of(text):
+                    seen.setdefault(i, p)
+    return seen
+
+
+def main():
+    args = sys.argv[1:]
+    control, out = args[0], args[1]
+    rest = args[2:]
+    excluded_dir = None
+    if rest[:1] == ["--move"]:
+        excluded_dir, rest = rest[1], rest[2:]
+    seen = dev_ids(rest)
+    report = {"control": control, "development": rest, "identifiers-in-development": len(seen), "corpora": {}}
+    for corpus in sorted(os.listdir(control)):
+        base = os.path.join(control, corpus)
+        man = os.path.join(base, "manifest.json")
+        if not os.path.isfile(man):
+            continue
+        pages = sorted(n for n in os.listdir(base) if n.startswith("page-"))
+        found = []
+        for n in pages:
+            p = os.path.join(base, n)
+            ids = ids_of(open(p, encoding="utf-8", errors="replace").read())
+            hits = sorted(i for i in ids if i in seen)
+            if hits:
+                found.append({"file": n, "sha256": digest(p),
+                              "identifiers": ["%s %s" % h for h in hits],
+                              "in": sorted({seen[h] for h in hits})[:3]})
+        report["corpora"][corpus] = {"records": len(pages), "in-development": len(found), "excluded": found}
+        if excluded_dir and found:
+            dest = os.path.join(excluded_dir, corpus)
+            os.makedirs(dest, exist_ok=True)
+            m = json.load(open(man, encoding="utf-8"))
+            gone = {f["file"] for f in found}
+            for f in found:
+                shutil.move(os.path.join(base, f["file"]), os.path.join(dest, f["file"]))
+            kept = [pg for pg in m.get("pages", []) if pg.get("file") not in gone]
+            m.setdefault("excluded", [])
+            for pg in m.get("pages", []):
+                if pg.get("file") in gone:
+                    m["excluded"].append(dict(pg, reason="also a development record; moved unread to " + dest))
+            m["pages"] = kept
+            m["records"] = sum(pg.get("records", 1) for pg in kept)
+            json.dump(m, open(man, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(report, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    for c, r in report["corpora"].items():
+        print(c, r["records"], "pages,", r["in-development"], "in development")
+
+
+if __name__ == "__main__":
+    main()
