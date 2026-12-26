@@ -8,8 +8,10 @@ corpora, the institutions' conversions of them, and any earlier control
 sample that has since been consulted (it is development data then). The
 identifiers of each control page are matched against every identifier
 found in the development files: MARC 001, MODS recordIdentifier, LIDO
-lidoRecID, OAI header identifiers, BnF ARKs, DNB URIs, HAL identifiers and
-museum-digital object URLs. Only identifiers are extracted; no record is
+lidoRecID, OAI header identifiers, the ARK a BnF record carries as its id,
+and the object URL a museum-digital record gives as its own link. These
+identify the record itself; an identifier a record cites (an authority, a
+related deposit) is not one. Only identifiers are extracted; no record is
 otherwise read.
 
 A page whose identifier is in the development data is no independent
@@ -26,14 +28,14 @@ import shutil
 import sys
 
 PATTERNS = {
+    # identifiers of the record itself, never of what it cites: a LIDO
+    # record cites BnF and GND authorities, a HAL deposit other deposits
     "marc-001": r'<(?:\w+:)?controlfield tag="001">\s*([^<]+?)\s*<',
     "mods-recordIdentifier": r"<(?:\w+:)?recordIdentifier[^>]*>\s*([^<]+?)\s*<",
     "lido-lidoRecID": r"<(?:\w+:)?lidoRecID[^>]*>\s*([^<]+?)\s*<",
     "oai-identifier": r"<(?:\w+:)?header[^>]*>\s*<(?:\w+:)?identifier>\s*([^<]+?)\s*<",
-    "bnf-ark": r"ark:/12148/(cb[0-9a-z]+)",
-    "dnb-uri": r"d-nb\.info/([0-9]{8,}[0-9X])\b",
-    "hal-id": r"\b((?:hal|tel|halshs|inria|cea|in2p3|insu|ird|pastel|dumas|mem|medihal|sic|edutice|ijn|hceres|lirmm|emse|ineris|anses|inserm|pasteur|hal-[a-z0-9]+)-[0-9]{8})\b",
-    "museum-digital-object": r"([\w-]+)\.museum-digital\.(?:de|org)/object/([0-9]+)",
+    "bnf-record-ark": r'<(?:\w+:)?record\b[^>]*\bid="ark:/12148/(cb[0-9a-z]+)"',
+    "museum-digital-record": r"<(?:\w+:)?recordInfoLink[^>]*>\s*https?://([\w-]+)\.museum-digital\.(?:de|org)/object/([0-9]+)\s*<",
 }
 TEXT = (".xml", ".json", ".jsonl", ".nt", ".rdf", ".txt")
 
