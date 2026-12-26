@@ -40,9 +40,12 @@
 (def field-events
   "Native namespace → field tag → how the field states an event: `:kind`, a
    keyword or a map from the second indicator to one (`:else`, any other
-   indicator's; `field-kind`); and the subfield codes
+   indicator's; `field-kind`); `:unpublished`, the kind of the field of a
+   record that types its resource as unpublished; and the subfield codes
    of the `:place`, `:agent` and `:date`."
-  {"marc21"    {"260" {:kind :publication :place "a" :agent "b" :date "c"}
+  ;; the imprint of a resource MARC 21 types as unpublished records its
+  ;; production (`:unpublished`, ADR 0136)
+  {"marc21"    {"260" {:kind :publication :unpublished :production :place "a" :agent "b" :date "c"}
                 "264" {:kind {"0" :production "1" :publication} :place "a" :agent "b" :date "c"}}
    ;; a 210 of second indicator 1 describes a resource not published (ADR 0128)
    "unimarc"   {"210" {:kind {"1" nil :else :publication} :place "a" :agent "c" :date "d"}
@@ -128,7 +131,9 @@
   (let [k (:kind spec)] (if (map? k) (get k ind2 (:else k)) k)))
 
 (defn- kind-of [{:keys [spec locator]}]
-  (field-kind spec (:ind2 locator)))
+  (if (and (:unpublished locator) (contains? spec :unpublished))
+    (:unpublished spec)
+    (field-kind spec (:ind2 locator))))
 
 (defn- event-productions
   "The productions of one field occurrence `occ` about Manifestation `manif`:

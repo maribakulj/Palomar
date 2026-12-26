@@ -599,6 +599,11 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The 260 of a MARC 21 record of an unpublished type (Leader/06 `d`, `f`,
+  `p`, `t`: a manuscript, an archival collection) was read as a
+  publication, its `$c` a publication date and its `$b` a publisher. Its
+  `$c` is now the date of creation, the field a production, and its `$b`
+  is no publisher (ADR 0136).
 - The fidelity audit took a declared loss of a value's qualifier (the event
   of a date, a role) as accounting for that value even when the output wrote
   it outside its field, so a publication date moved from `dc:date` to

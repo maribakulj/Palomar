@@ -52,9 +52,11 @@ role that Dublin Core and MODS write (`agents/written-role`).
 
 A date's role is the event the institution's form states (ADR 0120,
 0128). The oracle assumes none, and in particular never a publication:
-- a MARC 260, or a 264 of second indicator 1, dates a publication; a 264
-  of 0, 2 or 3 dates the event of that indicator; a 264 of another
-  indicator, or a 008 date, states none;
+- a MARC 260, or a 264 of second indicator 1, dates a publication; a 260
+  of a record Leader/06 types as unpublished (`d`, `f`, `p`, `t`) dates the
+  creation, as MARC 21 defines it (ADR 0136); a 264 of 0, 2 or 3 dates the
+  event of that indicator; a 264 of another indicator, or a 008 date,
+  states none;
 - a MODS `dateIssued` dates its `originInfo`'s event, a publication when
   it names none; a `dateOther` dates its `originInfo`'s `eventType`; a
   `dateCreated` dates the creation. A machine form (`@encoding`) beside a

@@ -514,6 +514,11 @@ def marc_facts(rec):
     c1 = rec.find(MARC + "controlfield[@tag='001']")
     key = c1.text.strip() if c1 is not None else None
     facts = []
+    # Leader/06 types an unpublished resource (manuscript music,
+    # cartographic or language material, mixed materials): its 260 records
+    # its production, and $c the date of its creation (MARC 21 260)
+    ldr = rec.find(MARC + "leader")
+    unpublished = ldr is not None and ldr.text and len(ldr.text) > 6 and ldr.text[6] in "dfpt"
     c8 = rec.find(MARC + "controlfield[@tag='008']")
     if c8 is not None and c8.text and len(c8.text) >= 15:
         # their nature is coded in 008/06 (a single date, a range, a
@@ -558,9 +563,10 @@ def marc_facts(rec):
             # publication, 0, 2 and 3 a production, a distribution and a
             # manufacture (ADR 0120); a 264 of another or no indicator
             # states no event, and its name no role
-            ev = "publication" if tag == "260" else EVENT_OF_264.get(df.get("ind2"), "publication" if df.get("ind2") == "1" else UNSTATED)
+            ev = ("production" if unpublished else "publication") if tag == "260" else \
+                EVENT_OF_264.get(df.get("ind2"), "publication" if df.get("ind2") == "1" else UNSTATED)
             facts += [("canon/agent", AGENT_OF_EVENT.get(ev, UNSTATED), v) for c, v in subs if c == "b"]
-            facts += [("canon/date", ev, v) for c, v in subs if c == "c"]
+            facts += [("canon/date", "creation" if (tag == "260" and unpublished) else ev, v) for c, v in subs if c == "c"]
         elif tag in ("010", "015", "016", "017", "020", "022", "024", "025", "027", "028", "030", "032", "035", "037"):
             facts += [("canon/identifier", None, v) for v in a]
             if tag == "028":

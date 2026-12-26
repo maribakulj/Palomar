@@ -172,3 +172,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0133](./0133-a-linked-art-actor-is-referenced-by-its-record-s-own-node.md) | A Linked Art actor is referenced by its record's own node | Accepted |
 | [0134](./0134-an-output-states-no-identifier-or-event-kind-its-source-does-not.md) | An output states no identifier or event kind its source does not | Accepted |
 | [0135](./0135-a-qualifier-loss-accounts-only-for-a-value-read-back-in-its-field.md) | A qualifier loss accounts only for a value read back in its field | Accepted |
+| [0136](./0136-the-imprint-of-an-unpublished-resource-dates-its-creation.md) | The imprint of an unpublished resource dates its creation | Accepted |

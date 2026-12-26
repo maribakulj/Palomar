@@ -24,8 +24,8 @@
    |-----------------------------------------|----------------------|
    | `245 $a`                                | `:canon/title`       |
    | `240 $a`                                | `:canon/uniform-title` |
-   | `100/110/111 $a`, `700/710/711/720 $a`, `260 $b` | `:canon/agent` |
-   | `260 $c`, `264 $c` but of a copyright notice (of a production, distribution or manufacture, its event as `:canon/role`) | `:canon/date` |
+   | `100/110/111 $a`, `700/710/711/720 $a`, `260 $b` (but of an unpublished resource) | `:canon/agent` |
+   | `260 $c`, `264 $c` but of a copyright notice (of a production, distribution or manufacture, its event as `:canon/role`; the 260 `$c` of a resource Leader/06 types as unpublished, `:creation`, ADR 0136) | `:canon/date` |
    | `010/015-017/020/022/024/025/028/030/032/035/037 $a` | `:canon/identifier` |
    | `856 $u` but of a related resource, or of a part (`$3`) | `:canon/digital-object` |
 
@@ -142,14 +142,23 @@
     :mapping/doc "An uncontrolled name added entry contributed to the resource, as a 700 does; it states no kind of agent its first indicator does not (a person, or other), so it makes no mention (ADR 0106)."}
    {:mapping/id :map/marc21-publisher-260 :mapping/from :marc21/f260_b :mapping/to :canon/agent
     :mapping/transform [:trim]
-    :mapping/qualifier {:value :publisher :as :canon/role}}
+    :mapping/where {:unpublished :absent}
+    :mapping/qualifier {:value :publisher :as :canon/role}
+    :mapping/doc "The imprint's $b is the publisher, unless the record types the resource as unpublished: it then names who produced it, as a 264 of second indicator 0 (ADR 0136)."}
    {:mapping/id :map/marc21-publisher-264 :mapping/from :marc21/f264_b :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/where {:ind2 #{"1"}}
     :mapping/qualifier {:value :publisher :as :canon/role}
     :mapping/doc "264 with second indicator 1 is a publication statement: its $b is the publisher."}
    {:mapping/id :map/marc21-date-260 :mapping/from :marc21/f260_c :mapping/to :canon/date
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:unpublished :absent}
+    :mapping/doc "The imprint's $c is the date of publication of a resource MARC 21 does not type as unpublished."}
+   {:mapping/id :map/marc21-creation-date-260 :mapping/from :marc21/f260_c :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:unpublished #{"unpublished"}}
+    :mapping/qualifier {:value :creation :as :canon/role}
+    :mapping/doc "Of a resource MARC 21 types as unpublished (Leader/06 d, f, p, t), the 260 $c is the date of its creation: no publication (ADR 0136)."}
    {:mapping/id :map/marc21-date-264 :mapping/from :marc21/f264_c :mapping/to :canon/date
     :mapping/transform [:trim]
     :mapping/where {:ind2 #{"1"}}
@@ -254,6 +263,16 @@
     :else (throw (ex-info "MARC21 importer expects a string or tagged source"
                           {:source source}))))
 
+(def unpublished-types
+  "MARC 21 Leader/06 types of an unpublished resource: manuscript music
+   (`d`), manuscript cartographic material (`f`), mixed materials (`p`, an
+   archival collection) and manuscript language material (`t`). Of such a
+   resource, the 260 records its production, and its `$c` the date of its
+   creation, not of a publication (ADR 0136)."
+  #{"d" "f" "p" "t"})
+
+(defn- subs-at [s i] (when (< i (count s)) (subs s i (inc i))))
+
 (defn- policies
   "The MARCXML family policies for the MARC21 spoke (shared by `ingest`/`stream`)."
   [opts]
@@ -269,7 +288,10 @@
    :container? (fn [e] (contains? #{"collection" "searchRetrieveResponse" "OAI-PMH"} (marcxml/local-name e)))
    :label     "MARC21"
    :kind      (fn [_] (or (:kind opts) :marc21/bibliographic))
-   :source    (fn [e] (marcxml/control-value e "001"))})
+   :source    (fn [e] (marcxml/control-value e "001"))
+   ;; a resource MARC 21 types as unpublished: its imprint dates its
+   ;; creation (ADR 0136)
+   :record-locate (fn [e] (when (unpublished-types (some-> (marcxml/leader-of e) (subs-at 6))) {:unpublished "unpublished"}))})
 
 (defn ingest
   "Parse a MARC21slim `xml-string` (a `<collection>` of `<record>`s, or a bare

@@ -222,6 +222,15 @@
         :let [tag (get note-kind->tag coord "500")]]
     [tag "a" value nil nil (note-indicators tag)]))
 
+(declare record-type)
+
+(defn- creation-in-imprint?
+  "True when the record written is of a type MARC 21 says unpublished
+   (`marc21/unpublished-types`, Leader/06 d, f, p, t): its 260 `$c` dates
+   its creation (ADR 0136)."
+  [record]
+  (boolean (some-> (record-type record) second marc21/unpublished-types)))
+
 (def ^:private event->ind2
   "The second indicator of the 264 a date of an event other than a
    publication (`:canon/role`) is written in (ADR 0120)."
@@ -231,25 +240,29 @@
   "`[tag code value pre post inds]` for each of `record`'s dates: a date of
    a production, distribution or manufacture the `$c` of a 264 of that
    second indicator, a publication's (no `:canon/role`) the 260 `$c` of the
-   imprint. A date of another event, or of none stated (`:creation`,
-   `:unspecified`, ADR 0128), has no field: it is not written
-   (`unwritten-dates`)."
+   imprint; the date of the creation of a resource the record types as
+   unpublished (`creation-in-imprint?`) the 260 `$c` too (ADR 0136). A date
+   of another event, or of none stated (`:creation`, `:unspecified`, ADR
+   0128), has no field: it is not written (`unwritten-dates`)."
   [record]
-  (for [{:keys [value coord]} (qualified/values record :canon/date :canon/role)
-        :let [i2 (event->ind2 coord)]
-        :when (or i2 (nil? coord))]
-    (if i2
-      ["264" "c" value nil nil [" " i2]]
-      ["260" "c" value])))
+  (let [own? (creation-in-imprint? record)]
+    (for [{:keys [value coord]} (qualified/values record :canon/date :canon/role)
+          :let [i2 (event->ind2 coord)]
+          :when (or i2 (nil? coord) (and own? (= :creation coord)))]
+      (if i2
+        ["264" "c" value nil nil [" " i2]]
+        ["260" "c" value]))))
 
 (defn- unwritten-dates
   "One `:export :dropped` loss per date `date-fields` does not write: of no
-   stated event, or of the creation (ADR 0128). MARC 21 says a 260 or 264
-   `$c` of a publication or another event of the resource, and no field
-   holds such a date without saying which."
+   stated event, or of the creation (ADR 0128) of a resource not typed as
+   unpublished. MARC 21 says a 260 or 264 `$c` of a publication or another
+   event of the resource, and no field holds such a date without saying
+   which."
   [record]
   (for [{:keys [value coord]} (distinct (qualified/values record :canon/date :canon/role))
-        :when (and coord (not (event->ind2 coord)))]
+        :when (and coord (not (event->ind2 coord))
+                   (not (and (= :creation coord) (creation-in-imprint? record))))]
     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/date
               :value value :cause :inexpressible
               :message (str (pr-str value) (if (= :creation coord) " dates the creation of the content" " dates no stated event")
