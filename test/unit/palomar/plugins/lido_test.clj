@@ -134,6 +134,8 @@
   "A LIDO record whose production has actors `[name role-en]` (nil role: none)."
   [& actors]
   (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>R-1</lido:lidoRecID><lido:descriptiveMetadata>"
+       ;; a type MARC 21 has a code for: an object of none is not written (ADR 0132)
+       "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>sculpture</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
        "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>Bronze</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
        "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:conceptID>http://terminology.lido-schema.org/lido00007</lido:conceptID></lido:eventType>"
        (apply str (for [[nm role] actors]
@@ -186,6 +188,7 @@
 
 (deftest every-role-of-an-actor-is-read
   (let [xml (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>R-3</lido:lidoRecID><lido:descriptiveMetadata>"
+                 "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
                  "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
                  "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:conceptID>http://terminology.lido-schema.org/lido00007</lido:conceptID></lido:eventType>"
                  "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Pub C</lido:appellationValue></lido:nameActorSet></lido:actor>"
@@ -259,7 +262,7 @@
 (deftest a-record-keeps-its-id-as-written
   (testing "the source identifier (a MARC 001) is the lidoRecID as written, not the scoped key (F6 review)"
     (let [xml (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID lido:source=\"DE-Mb112\">obj-42</lido:lidoRecID>"
-                   "<lido:descriptiveMetadata><lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue>"
+                   "<lido:descriptiveMetadata><lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap><lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue>"
                    "</lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap></lido:descriptiveMetadata></lido:lido>")]
       (is (str/includes? (:output (convert/convert {:from :lido :to :marc21-object :source xml}))
                          "<controlfield tag=\"001\">obj-42</controlfield>")))))
@@ -351,6 +354,7 @@
   "A bronze, restored with a solvent: the bronze is what it is made of, the
    solvent only what its restoration employed."
   (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>R-9</lido:lidoRecID><lido:descriptiveMetadata xml:lang=\"en\">"
+       "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>sculpture</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
        "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>Bust</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
        "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:conceptID>http://terminology.lido-schema.org/lido00007</lido:conceptID><lido:term>production</lido:term></lido:eventType>"
        "<lido:eventMaterialsTech><lido:displayMaterialsTech>bronze, cast</lido:displayMaterialsTech><lido:materialsTech><lido:termMaterialsTech lido:type=\"http://terminology.lido-schema.org/lido00132\">"
@@ -554,10 +558,12 @@
                             "</lido:descriptiveMetadata></lido:lido>"))
           wrap (str "<lido:lidoWrap xmlns:lido=\"http://www.lido-schema.org\">" (rec "A") (rec "B") (str/replace (rec "C") ">42<" ">43<") "</lido:lidoWrap>")
           dup? (fn [r] (some #(= :lido/duplicate-id (:code %)) (:diagnostics r)))
-          batch (:records (convert/to-wemi :lido {:validate? false} wrap))
+          batch (convert/to-wemi :lido {:validate? false} wrap)
           strm  (with-open [rd (java.io.StringReader. wrap)] (doall (convert/stream-source :lido {:validate? false} rd)))]
-      (doseq [rs [batch strm]]
-        (is (= [false true false] (mapv (comp boolean dup?) rs)))))))
+      (is (= [false true false] (mapv (comp boolean dup?) strm)))
+      (testing "and they state otherwise: neither is converted (ADR 0127)"
+        (is (= [[1 2]] (mapv :at (:collisions batch))))
+        (is (= 1 (count (:records batch))))))))
 
 (defn- events-record
   "A record with `events`, each `[type-code-or-term actor role date]`, and work type `wt`."

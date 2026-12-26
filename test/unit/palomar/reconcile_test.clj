@@ -19,7 +19,9 @@
                 iri (conj (model/entity {:id (model/mint-entity-id :crm/E21_Person iri)
                                          :kind :crm/E21_Person :iri iri})))
     :assertions (cond-> []
-                  label (conj (model/assertion {:subject rid :predicate :canon/agent :value label})))}))
+                  ;; the creator, as an INTERMARC main entry states it (ADR 0130)
+                  label (into [(model/assertion {:subject rid :predicate :canon/agent :value label})
+                               (model/assertion {:subject rid :predicate :canon/role :value :creator})]))}))
 
 (def ^:private hugo  "https://isni.org/isni/0000000121200174")
 (def ^:private flau  "https://isni.org/isni/0000000122762442")
@@ -214,7 +216,9 @@
 
 (defn- record-with-agents [rid & names]
   (model/record {:id rid :kind :book
-                 :assertions (mapv #(model/assertion {:subject rid :predicate :canon/agent :value %}) names)}))
+                 ;; creators the source states (ADR 0130)
+                 :assertions (conj (mapv #(model/assertion {:subject rid :predicate :canon/agent :value %}) names)
+                                   (model/assertion {:subject rid :predicate :canon/role :value :creator}))}))
 
 (defn- link
   ([nm iri rid] {:name nm :authority-id iri :certifiable? true :status :accepted :records #{rid}})

@@ -126,7 +126,7 @@
 (def ^:private mods-hugo
   (str "<mods xmlns=\"http://www.loc.gov/mods/v3\">"
        "<titleInfo><title>Les Misérables</title></titleInfo>"
-       "<name type=\"personal\"><namePart>Victor Hugo</namePart></name>"
+       "<name type=\"personal\"><namePart>Victor Hugo</namePart><role><roleTerm type=\"text\">creator</roleTerm></role></name>"
        "<identifier>hugo-lm-mods</identifier>"
        "</mods>"))
 

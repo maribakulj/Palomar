@@ -58,7 +58,9 @@
   (let [base {:id :rec/c :kind :test
               :entities [(model/entity {:id :m/a :kind :lrmoo/F3_Manifestation})]
               :assertions [(model/assertion {:subject :m/a :predicate :lrmoo/R33_has_string :value "T"})
-                           (model/assertion {:subject :rec/c :predicate :canon/agent :value "Someone"})]}]
+                           (model/assertion {:subject :rec/c :predicate :canon/agent :value "Someone"})
+                           ;; a creator the source states (ADR 0130)
+                           (model/assertion {:subject :rec/c :predicate :canon/role :value :creator})]}]
     (testing "a bare-label creator (no E21_Person iri) warns"
       (is (contains? (codes (conf/check-record conf/linked-art-profile (model/record base)))
                      "creator-identified")))

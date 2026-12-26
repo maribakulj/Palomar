@@ -38,13 +38,17 @@
    URIs stay readable), re-importable through `palomar.plugins.iiif`; the manifest
    `id` is the first HTTP(S) URI among `:source` (the original manifest URI) and
    the identifiers, so the trip is id-stable.
-   Synthesised canvas/annotation ids are derived from that base and are ignored by
-   the importer (which reads only the `Image` body ids), so the trip is idempotent.
+   A Canvas keeps the id of the one the source painted the image on, and its
+   painting annotation targets it, with the region painted (ADR 0134); the
+   AnnotationPage and Annotation ids are derived from the Canvas's, and are
+   ignored by the importer (which reads only the `Image` body ids), so the
+   trip is idempotent.
    Kept out of the plugin `:exporter` slot to avoid a require cycle — wired by
    `palomar.convert`."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.qualified :as qualified]))
 
@@ -94,29 +98,56 @@
 
 (defn- http-uri? [s] (and (string? s) (boolean (re-matches #"(?i)https?://\S+" s))))
 
+(defn- painted-on
+  "`{subject {:canvas uri :region xywh}}`: where the source painted each image
+   of `record` (ADR 0031), from the evidence its fragment's values carry: the
+   Canvas's id, and the region when only part of it is painted."
+  [record]
+  (into {} (for [a (:assertions record)
+                 ev (get-in a [:provenance :evidence])
+                 :let [uri (get-in ev [:source :uri])]
+                 :when (http-uri? uri)]
+             [(:subject a) {:canvas uri :region (when (= :fragment (get-in ev [:selector :type])) (get-in ev [:selector :value]))}])))
+
+(defn- digital-objects
+  "The `:canon/digital-object` occurrences of `record`, each with where the
+   source painted it (`painted-on`) under `::canvas` and `::region`."
+  [record]
+  (let [on   (painted-on record)
+        live (remove model/out-of-force? (:assertions record))
+        subj (map :subject (filter #(and (= :canon/digital-object (:predicate %)) (string? (:value %))) live))]
+    (map (fn [o s] (let [{:keys [canvas region]} (get on s)] (cond-> o canvas (assoc ::canvas canvas) region (assoc ::region region))))
+         (occurrences record :canon/digital-object) subj)))
+
 (defn- canvas
   "A Canvas painting one image: the Canvas's `rights` (`:canon/canvas-rights`)
-   on the Canvas, the Image's own (`:canon/image-rights`) on its body."
+   on the Canvas, the Image's own (`:canon/image-rights`) on its body. The
+   Canvas has the id of the one the source painted the image on, and the
+   annotation targets it, with the region painted; an id is made from
+   `base` only for an image whose source gave none (ADR 0134)."
   [base i {image-id :value width :canon/width height :canon/height
-           rights :canon/image-rights canvas-rights :canon/canvas-rights}]
-  (cond->
-   (array-map
-    "id"     (str base "/canvas/" i)
-    "type"   "Canvas"
-    "height" height
-    "width"  width)
-    (http-uri? canvas-rights) (assoc "rights" canvas-rights)
-    :always
-    (assoc
-     "items"  [(array-map
-                "id"    (str base "/canvas/" i "/page")
-                "type"  "AnnotationPage"
-                "items" [(array-map
-                          "id"         (str base "/canvas/" i "/annotation")
-                          "type"       "Annotation"
-                          "motivation" "painting"
-                          "body"       (cond-> (array-map "id" image-id "type" "Image")
-                                         (http-uri? rights) (assoc "rights" rights)))])])))
+           rights :canon/image-rights canvas-rights :canon/canvas-rights
+           cid ::canvas region ::region}]
+  (let [cid (or cid (str base "/canvas/" i))]
+    (cond->
+     (array-map
+      "id"     cid
+      "type"   "Canvas"
+      "height" height
+      "width"  width)
+      (http-uri? canvas-rights) (assoc "rights" canvas-rights)
+      :always
+      (assoc
+       "items"  [(array-map
+                  "id"    (str cid "/page")
+                  "type"  "AnnotationPage"
+                  "items" [(array-map
+                            "id"         (str cid "/annotation")
+                            "type"       "Annotation"
+                            "motivation" "painting"
+                            "body"       (cond-> (array-map "id" image-id "type" "Image")
+                                           (http-uri? rights) (assoc "rights" rights))
+                            "target"     (cond-> cid region (str "#" region)))])]))))
 
 (defn- manifest-id
   "The manifest `id`: the first HTTP(S) URI among `:source` (the original
@@ -178,7 +209,7 @@
   (when (empty? (missing-required record))
     (let [id     (manifest-id record)
           titles (occurrences record :canon/title)
-          images (filter placeable? (occurrences record :canon/digital-object))
+          images (filter placeable? (digital-objects record))
           attrib (attribution record)
           notes  (remove #(= attrib %) (occurrences record :canon/note))
           rts    (rights record)

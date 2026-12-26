@@ -115,8 +115,9 @@
    - one LRMoo entity per OEMI entity-record (Œuvre/Expression/Manifestation/Item),
      with its `7xx $3` fundamental relations as `:lrmoo/*` assertions;
    - one `:crm/E21_Person` per Person entity-record (ISNI `:iri` from `100 $1`), and
-     each `700 A pour créateur $3` as a record-level `:canon/agent` (the controlled
-     name) — so the Linked Art export carries the *identified* creator;
+     each `700 A pour créateur $3` as a `:canon/agent` (the controlled name)
+     on a fragment of its own, of role `:creator`, which the relation states —
+     so the Linked Art export carries the *identified* creator;
    - a floor projection of the Manifestation (`:canon/title`, `:canon/identifier`),
      so the entity graph also converts to the floor targets (DC/MARC21/…).
 
@@ -160,11 +161,20 @@
                     :let [[s o] (if flip? [tgt (:id c)] [(:id c) tgt])]]
                 (model/assertion {:subject s :predicate pred :value (model/reference o)
                                   :status :asserted :provenance prov}))
-        creators (for [c wemi
-                       f (datafields (:elem c) "700")
-                       :let [p (person-by-ark (subfield f "3"))] :when (and p (:name p))]
-                   (model/assertion {:subject rid :predicate :canon/agent
-                                     :value (:name p) :status :asserted :provenance prov}))
+        ;; each creator on a fragment of its own, with the role the
+        ;; relation states (ADR 0130)
+        named    (distinct (for [c wemi
+                                 f (datafields (:elem c) "700")
+                                 :let [p (person-by-ark (subfield f "3"))] :when (and p (:name p))]
+                             (:name p)))
+        frags    (map-indexed (fn [i _] (model/fragment {:id (keyword "frag" (str (name rid) ".creator." i)) :source [:intermarc-ng "700" i]}))
+                              named)
+        creators (mapcat (fn [nm {fid :id}]
+                           [(model/assertion {:subject rid :predicate :canon/agent :value (model/reference fid)
+                                              :status :asserted :provenance prov})
+                            (model/assertion {:subject fid :predicate :canon/agent :value nm :status :asserted :provenance prov})
+                            (model/assertion {:subject fid :predicate :canon/role :value :creator :status :asserted :provenance prov})])
+                         named frags)
         subject-labels (for [s subjects
                              :let [lbl (first-sub (:elem s) (subject-label-tag (:kind s)) "a")] :when lbl]
                          (model/assertion {:subject (:id s) :predicate :crm/P190_has_symbolic_content
@@ -184,6 +194,7 @@
     [(model/record {:id         rid
                     :kind       :intermarc-ng/graph
                     :entities   (vec entities)
+                    :fragments  (vec frags)
                     :assertions (vec (concat labels links creators subject-labels subject-links floor))})]))
 
 (defn importer

@@ -11,8 +11,8 @@
    - the Work, only when there is a creator, is keyed by the creator and that
      form, carries the string and is realised in the Expression.
 
-   A creator is an agent whose role is `:creator`, or, when no agent has that
-   role, an agent with no role: the second rule says so with `(not …)`.
+   A creator is an agent whose role is `:creator`; an agent whose role the
+   source does not state is none (ADR 0130).
 
    `project` stays the production path. Three of its choices are not
    expressible in a triple-pattern language without an order-dependent
@@ -42,9 +42,6 @@
   ['[?r :canon/title ?t] '(string? ?t)
    '(optional [?r :canon/uniform-title ?ut] (string? ?ut))])
 
-(def ^:private stated-creator
-  '(not [?r :canon/agent (ref ?g)] [?g :canon/role :creator]))
-
 (def rules
   "The WEMI chain as `:infer` rules (see the ns doc)."
   [{:id      :rule.lrmoo.wemi/manifestation
@@ -66,12 +63,6 @@
     :doc     "A Work keyed by the agent whose role is :creator, realised in the record's Expression."
     :match   (into ['[?r :meta/id ?r]] (concat titled ['[?r :canon/agent (ref ?f)] '[?f :canon/role :creator]
                                                        '[?f :canon/agent ?agent] '(string? ?agent)]))
-    :produce {:construct chain}}
-
-   {:id      :rule.lrmoo.wemi/unstated-creator
-    :phase   :infer
-    :doc     "With no agent of role :creator, an agent of no stated role keys the Work."
-    :match   (into ['[?r :meta/id ?r]] (concat titled ['[?r :canon/agent ?agent] '(string? ?agent) stated-creator]))
     :produce {:construct chain}}])
 
 (def compiled

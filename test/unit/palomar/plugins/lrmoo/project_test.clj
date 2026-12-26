@@ -12,11 +12,21 @@
             [palomar.plugins.lrmoo.view :as view]))
 
 (defn- canon
-  "A canonical record `id` carrying flat literal `:canon/*` pairs."
+  "A canonical record `id` carrying flat literal `:canon/*` pairs; an agent
+   is a creator the source states (ADR 0130), on a fragment of its own, as
+   a spoke writes it."
   [id & pairs]
-  (model/record {:id id :kind :document
-                 :assertions (vec (for [[p v] (partition 2 pairs)]
-                                    (model/assertion {:subject id :predicate p :value v})))}))
+  (let [pairs (map-indexed (fn [i [p v]] [i p v]) (partition 2 pairs))
+        fid   #(keyword "frag" (str (name id) ".agent." %))]
+    (model/record {:id id :kind :document
+                   :fragments (vec (for [[i p] pairs :when (= :canon/agent p)] (model/fragment {:id (fid i) :source [:test]})))
+                   :assertions (vec (mapcat (fn [[i p v]]
+                                              (if (= :canon/agent p)
+                                                [(model/assertion {:subject id :predicate p :value (model/reference (fid i))})
+                                                 (model/assertion {:subject (fid i) :predicate p :value v})
+                                                 (model/assertion {:subject (fid i) :predicate :canon/role :value :creator})]
+                                                [(model/assertion {:subject id :predicate p :value v})]))
+                                            pairs))})))
 
 (deftest agent-and-title-yield-a-full-wemi-chain
   (let [r (project/project (canon :record/a :canon/agent "Victor Hugo"
@@ -158,7 +168,9 @@
                            (model/assertion {:subject :frag/q.title :predicate :canon/title
                                              :value "Notre-Dame de Paris"})
                            (model/assertion {:subject :record/q :predicate :canon/agent
-                                             :value "Victor Hugo"})]})
+                                             :value "Victor Hugo"})
+                           ;; a creator the source states (ADR 0130)
+                           (model/assertion {:subject :record/q :predicate :canon/role :value :creator})]})
           p (project/project r)
           w (first (view/works p))]
       (is (some? w))
@@ -183,7 +195,8 @@
       (let [c (project/coverage (canon :record/l :canon/agent "Hugo" :canon/title "X"
                                        :canon/date "1862" :canon/note "a note"))]
         (is (= 2 (:mapped c)))
-        (is (= 4 (:total c)))))))
+        ;; the creator's role selects the agent, and is not itself represented
+        (is (= 5 (:total c)))))))
 
 (defn- multilingual
   "A canonical record with `langs` parallel-language titles on fragments."

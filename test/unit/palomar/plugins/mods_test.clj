@@ -41,7 +41,8 @@
       (is (= #{"Sound and fury"} (literals canon :canon/title)))
       (is (= #{"Alterman, Eric" "Cornell University Press"}        ; name + publisher
              (literals canon :canon/agent)))
-      (is (= #{"c1999" "1999"} (literals canon :canon/date)))      ; two dateIssued
+      ;; two dateIssued: a transcription and its machine form, one date (ADR 0128)
+      (is (= #{"c1999"} (literals canon :canon/date)))
       (is (contains? (literals canon :canon/identifier) "99042030"))   ; lccn
       (is (= 2 (count (literals canon :canon/note)))))))               ; two notes
 
@@ -85,7 +86,7 @@
 (deftest the-plugin-conforms-and-composes-with-the-other-spokes
   (testing "MODS is a well-formed plugin; its mapping ids don't collide with DC/MARC21"
     (is (= :palomar/mods (:id mods/plugin)))
-    (is (= 20 (count (:mapping mods/plugin))))              ; +uniform-title, +contents, +performers, +accessCondition (2), +name-relator (ADR 0109), +name-authority, +name-identifier (ADR 0110), +dateOther of three events (ADR 0120)
+    (is (= 22 (count (:mapping mods/plugin))))              ; +uniform-title, +contents, +performers, +accessCondition (2), +name-relator (ADR 0109), +name-authority, +name-identifier (ADR 0110), +dateOther of three events (ADR 0120)
     (let [reg (reduce plug/register plug/empty-registry [mods/plugin dc/plugin marc21/plugin])]
       (is (some? (mapping/compile-mappings (plug/all-mappings reg)
                                            (plug/effective-transforms reg)))))))

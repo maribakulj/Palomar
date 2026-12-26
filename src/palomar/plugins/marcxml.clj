@@ -208,6 +208,11 @@
            [[] {}]
            (:content elem))))
 
+(defn leader-of
+  "The text of record element `elem`'s leader, or nil."
+  [elem]
+  (some #(when (= "leader" (local-name %)) (text-of %)) (:content elem)))
+
 (defn- leader-assertion [ns record-id elem]
   (when-let [l (some #(when (= "leader" (local-name %)) (text-of %)) (:content elem))]
     [(model/assertion {:subject    record-id
@@ -218,12 +223,16 @@
 (defn- build-record
   "Construct one IR Record from a record `elem`, the `n`th of its document,
    per the family `policies` (`:ns :record-id :kind :source :no-id`, and
-   `:locate`, a datafield locator's own keys): the flat assertions (leader
-   and subfields) and one fragment per field occurrence. A record whose
-   `:record-id` is nil is `unidentified`, `:no-id` saying what it lacks."
-  [{:keys [ns record-id kind source locate no-id]} n elem]
+   `:locate`, a datafield locator's own keys, and `:record-locate`, the
+   keys a record gives every one of its datafields' locators, a fn of the
+   record element): the flat assertions (leader and subfields) and one
+   fragment per field occurrence. A record whose `:record-id` is nil is
+   `unidentified`, `:no-id` saying what it lacks."
+  [{:keys [ns record-id kind source locate record-locate no-id]} n elem]
   (let [own        (record-id elem)
-        [rid none] (if own [own nil] (record-id/unidentified ns n (or no-id "no identifier")))]
+        [rid none] (if own [own nil] (record-id/unidentified ns n (or no-id "no identifier")))
+        rl         (when record-locate (not-empty (record-locate elem)))
+        locate     (if rl (fn [loc] (cond-> (merge loc rl) locate locate)) locate)]
     (model/record
      {:id         rid
       :kind       (kind elem)

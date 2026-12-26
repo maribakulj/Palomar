@@ -41,7 +41,8 @@
    for a MARC field, DC or MODS, the first occurrence of a
    name keeps the record and the name (ADR 0041), a later one its
    occurrence id (`local-key`), of the class the mention's kind states,
-   else the authority's entity type, else a Person; for a LIDO actor, the
+   else the authority's entity type, else an Actor of no kind (ADR 0118,
+   `node-class`); for a LIDO actor, the
    rules' and Linked Art's node (`lido-rules/agent-node`); for EAC-CPF, the
    projection's agent (`eac/agent-node`). A mention's `:local` is computed
    with no authority: where it states no kind (DC, MODS, a LIDO actor of no
@@ -70,8 +71,8 @@
      under `:name-parts`), groups 110, 710 (`$e`) and meetings 111, 711
      (`$j`);
    - UNIMARC: persons 700–702 (`$a, $b`, `$f`, `$4`), groups 710–712,
-     families 720–722; 7X0/7X1 the primary and alternative responsibility,
-     7X2 the secondary;
+     families 720–722; 7X0 the primary responsibility, a creator, 7X1 the
+     alternative and 7X2 the secondary, contributors (ADR 0129);
    - LIDO: each `actorInRole` of each event (its name, its type as kind,
      its role terms, the role's concept IRI as relator, its vital dates,
      its authority ids, the one event it is named in, typed, ADR 0056 §3);
@@ -319,9 +320,11 @@
                  "111" (m21-meet :creator) "711" (m21-meet :contributor)
                  "600" (m21-pers nil :type :subject) "610" (m21-group nil :type :subject)
                  "611" (m21-meet nil :type :subject)}
-     :unimarc   {"700" (um-person :creator) "701" (um-person :creator) "702" (um-person :contributor)
-                 "710" (um-group :creator) "711" (um-group :creator) "712" (um-group :contributor)
-                 "720" (um-family :creator) "721" (um-family :creator) "722" (um-family :contributor)
+     ;; an alternative responsibility (7X1) is the BnF's added entry, a
+     ;; contributor, as its INTERMARC 700 or 710 is (ADR 0129)
+     :unimarc   {"700" (um-person :creator) "701" (um-person :contributor) "702" (um-person :contributor)
+                 "710" (um-group :creator) "711" (um-group :contributor) "712" (um-group :contributor)
+                 "720" (um-family :creator) "721" (um-family :contributor) "722" (um-family :contributor)
                  ;; provenance or possession, a copy's (the BnF's 2022 notes)
                  "703" (um-person nil :type :provenance) "713" (um-group nil :type :provenance)
                  "723" (um-family nil :type :provenance)

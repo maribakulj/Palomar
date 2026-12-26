@@ -50,9 +50,10 @@
 
 (defn agent-kind
   "The CRM class for an authority's `entity-type` (EAC-CPF `entityType`, the
-   MADS name class): a Group for a corporate body or a family, else a Person."
+   MADS name class): a Group for a corporate body or a family, a Person for
+   a person, else an Actor of no kind (`mentions/node-class`, ADR 0126)."
   [entity-type]
-  (if (contains? #{"corporateBody" "family"} entity-type) :crm/E74_Group :crm/E21_Person))
+  (mentions/node-class nil entity-type))
 
 (defn- entity-type-of [kind] (when (= :crm/E74_Group kind) "corporateBody"))
 
@@ -560,8 +561,8 @@
    identified: the node `palomar.mentions/local-agent` names (one rule
    for both) — scoped to the record (two records' homonyms are not the same
    person by name alone, ADR 0041), of the class the proposal's mention
-   states (`:mention :kind`), else the authority's `entity-type`, else a
-   Person; a LIDO actor's the rules' node. Nil when the record cannot tell
+   states (`:mention :kind`), else the authority's `entity-type`, else an
+   Actor of no kind (ADR 0118); a LIDO actor's the rules' node. Nil when the record cannot tell
    which actor of that name it is."
   [r nm p]
   (when-let [{:keys [id kind key]} (mentions/local-agent r nm {:kind        (get-in p [:mention :kind])

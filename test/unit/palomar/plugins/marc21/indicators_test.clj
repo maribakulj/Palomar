@@ -1,0 +1,86 @@
+(ns palomar.plugins.marc21.indicators-test
+  "The MARC 21 indicators the exporters write and do not take from a MARC 21
+   source (ADR 0132): no guessed value. The count of nonfiling characters is
+   written when certain, the form of a name LIDO does not state is blank,
+   and every value MARC 21 does not define is declared as a loss. An object
+   no work type tells is not written."
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [palomar.convert :as convert]
+            [palomar.plugins.marc21.indicators :as ind]))
+
+(deftest the-nonfiling-count-is-written-only-when-certain
+  (testing "a first word that is no article in any language: 0"
+    (is (= "0" (ind/nonfiling "Madame Bovary")))
+    (is (= "0" (ind/nonfiling "[Sans titre]")) "a leading mark before a word that is no article is not counted")
+    (is (= "0" (ind/nonfiling "1984")))
+    (is (= "0" (ind/nonfiling "Война и мир"))))
+  (testing "an article, an elision, a prefix, a joined article: not certain"
+    (doseq [t ["Les misérables" "The waste land" "L'Étranger" "Der Rhein" "A la recherche du temps perdu"
+               "'s Gravenhage" "al-Qur'an" "dell'arte" "Η Ιλιάδα" "الكتاب" "" nil]]
+      (is (nil? (ind/nonfiling t)) (pr-str t)))))
+
+(deftest an-undefined-indicator-is-found
+  (is (= [["245" 2 " "] ["100" 1 " "]]
+         (ind/undefined (str "<datafield tag=\"245\" ind1=\"1\" ind2=\" \"></datafield>"
+                             "<datafield tag=\"100\" ind1=\" \" ind2=\" \"></datafield>"
+                             "<datafield tag=\"500\" ind1=\" \" ind2=\" \"></datafield>"
+                             "<datafield tag=\"650\" ind1=\" \" ind2=\"0\"></datafield>")))))
+
+(def ^:private sources
+  [[:unimarc "test/fixtures/documentary/unimarc/sru/bnf-sru-verne-unimarc.xml" :marc21]
+   [:unimarc "test/fixtures/documentary/unimarc/sru/bnf-sru-flaubert-unimarc.xml" :marc21]
+   [:intermarc "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-flaubert-madame-bovary-start1-max30.xml" :marc21]
+   [:marc21 "test/fixtures/documentary/marc21/marcxml/loc_collection.xml" :marc21]
+   [:oai "test/fixtures/documentary/lido/museum-digital-hessen-lido.xml" :marc21-object]
+   [:lido "test/fixtures/documentary/lido/staedel-lido-wrap.xml" :marc21-object]])
+
+(def ^:private stated-elsewhere
+  "The indicators no rule gives when the source is not MARC 21: the form of
+   a name and the count of nonfiling characters."
+  #{["100" 1] ["110" 1] ["111" 1] ["700" 1] ["710" 1] ["711" 1] ["600" 1] ["610" 1] ["611" 1]
+    ["245" 2] ["240" 2]})
+
+(deftest every-undefined-indicator-is-of-a-kind-no-rule-gives-and-is-declared
+  (doseq [[from path to] sources
+          :let [{:keys [records]} (convert/to-wemi from (if (= :oai from) {:metadata-prefix "lido"} {}) (slurp path))
+                {:keys [render losses]} (get @#'convert/exporters to)]
+          r records
+          :let [xml (render r)]
+          :when xml]
+    (let [bad      (ind/undefined xml)
+          declared (set (keep #(when (= :marc21/indicators (get-in % [:detail :loss/source-field]))
+                                 (get-in % [:detail :loss/value]))
+                              (losses r)))]
+      (testing (str from " " (:id r))
+        (is (every? #(stated-elsewhere (vec (take 2 %))) bad) (pr-str bad))
+        (is (every? #(declared (str (first %) "/" (second %))) bad) (pr-str bad declared))
+        (when (= :marc21 from)
+          (is (empty? bad) "a MARC 21 source states its own"))))))
+
+(defn- lido [work-type actor-type]
+  (str "<lido:lidoWrap xmlns:lido=\"http://www.lido-schema.org\"><lido:lido>"
+       "<lido:lidoRecID lido:source=\"X\" lido:type=\"local\">1</lido:lidoRecID><lido:descriptiveMetadata xml:lang=\"en\">"
+       (when work-type
+         (str "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>" work-type
+              "</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"))
+       "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>Die Nachtwache"
+       "</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
+       "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:term>production</lido:term></lido:eventType>"
+       "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"" actor-type "\"><lido:nameActorSet><lido:appellationValue>Rembrandt</lido:appellationValue></lido:nameActorSet></lido:actor>"
+       "</lido:actorInRole></lido:eventActor></lido:event></lido:eventSet></lido:eventWrap>"
+       "</lido:descriptiveMetadata></lido:lido></lido:lidoWrap>"))
+
+(deftest a-museum-object-gets-no-guessed-value
+  (testing "the form of the creator's name and the nonfiling characters LIDO does not state: blank, declared"
+    (let [{:keys [output loss records]} (convert/convert {:from :lido :to :marc21-object :source (lido "painting" "person")})]
+      (is (= 1 records))
+      (is (str/includes? output "<datafield tag=\"100\" ind1=\" \" ind2=\" \">"))
+      (is (str/includes? output "<datafield tag=\"245\" ind1=\"1\" ind2=\" \">"))
+      (is (contains? (get-in loss [:by-edge :export :by-source-field]) :marc21/indicators))))
+  (testing "an object no work type tells is not written: no leader says what it is not known to be"
+    (let [{:keys [output records refused loss]} (convert/convert {:from :lido :to :marc21-object :source (lido nil "person")})]
+      (is (= 0 records))
+      (is (= 1 refused))
+      (is (not (str/includes? output "<leader>")))
+      (is (contains? (get-in loss [:by-edge :export :by-source-field]) :lido/object)))))

@@ -33,9 +33,9 @@
      260 $b with its ISBD comma (\"Atlantic,\"), Path B from `originInfo/publisher`
      (\"Atlantic\"); Path B also folds the date `namePart` into the name (\"Charles,
      Ray 1930-\") where Path A keeps the 700 $a name. Two defensible flattenings.
-   - **date.** Path B also carries the MARC-*coded* normalised form (\"1957\";
-     \"1994\"/\"9999\") that the LoC stylesheet emits as a second `dateIssued`; Path A
-     has only the transcribed 260 $c.
+   - **date.** The LoC stylesheet emits the MARC-*coded* normalised form
+     (\"1957\"; \"1994\"/\"9999\") as a second `dateIssued`: another form of the
+     transcribed date, which Path B does not read as a second date (ADR 0128).
    - **identifier.** Path B adds the 028 issue number (\"1259 Atlantic\", MODS
      `type=\"issue number\"`) and the 856 URLs (MODS `type=\"uri\"`); Path A keys on the
      control numbers (035) and routes 856 $u to a digital object, not an identifier.
@@ -118,8 +118,8 @@
     (is (contains? (a 0 :canon/agent) "Atlantic,"))           ; 260 $b, with its comma
     (is (contains? (b 0 :canon/agent) "Charles, Ray 1930-"))  ; date namePart joined in
     (is (contains? (a 0 :canon/agent) "Charles, Ray,")))      ; MARC 700 $a, with its comma
-  (testing "date: MODS also carries the MARC-coded normalised form that the direct route omits"
-    (is (contains? (b 0 :canon/date) "1957"))
+  (testing "date: the MARC-coded normalised form beside the transcription is another form of that date, not another date (ADR 0128)"
+    (is (= #{"[1957?]"} (b 0 :canon/date)))
     (is (not (contains? (a 0 :canon/date) "1957"))))
   (testing "identifier: MODS adds the 028 issue number; the direct route does not treat 028 as an identifier"
     (is (contains? (b 0 :canon/identifier) "1259 Atlantic"))

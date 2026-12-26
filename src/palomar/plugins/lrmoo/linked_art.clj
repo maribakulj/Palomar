@@ -158,16 +158,13 @@
   "`{name [local-agent ..]}`: the local agents of `record`'s occurrences
    (`palomar.mentions`) of the text's creators (`text-creators`), by name,
    in document order: its translators', else its authors', by the
-   relators they attest, or, when no occurrence says, those with no
-   responsibility."
+   responsibility and the relators they attest. An occurrence of no stated
+   responsibility is no creator's (ADR 0130)."
   [record]
   (let [ms     (map #(assoc % ::relators (mentions/attested-relators %))
                     (filter #(= :agent (:type %)) (mentions/mentions record)))
         trans  (filter #(agents/translator? (::relators %)) ms)
-        said?  (some #(or (= :creator (:responsibility %)) (seq (::relators %))) ms)
-        cs     (cond (seq trans) trans
-                     said?       (filter #(agents/author? (:responsibility %) (::relators %)) ms)
-                     :else       (filter #(nil? (:responsibility %)) ms))]
+        cs     (if (seq trans) trans (filter #(agents/author? (:responsibility %) (::relators %)) ms))]
     (reduce (fn [m {:keys [local] :as o}] (if local (update m (mentions/full-name record o) (fnil conj []) local) m)) {} cs)))
 
 (defn- persons
@@ -176,8 +173,9 @@
    source identifies by that name (`agents/identified`, `:via :source`), or
    the node of its local agent when an accepted identity claim identifies
    it (`:via :claim`, the actor is the local agent, and the
-   authority, when the export rule allows it, its `equivalent`), else a
-   bare label; two identified creators keep two ids. A
+   authority, when the export rule allows it, its `equivalent`), else
+   the node of its occurrence's local agent, which is the record's own and
+   names no one beyond it (ADR 0133); two identified creators keep two ids. A
    name given by two creator occurrences or more is one Person per
    occurrence, each its own local agent's node: one name is no
    identity."
@@ -213,10 +211,13 @@
                        ;; the creator's own local agent, when a claim identifies
                        ;; it; with no occurrence read (a record with no native
                        ;; fields), the one local agent of that name a claim identifies
+                       ;; else the occurrence's own local agent: a node of
+                       ;; the record's, no identity beyond it (ADR 0133)
                        (let [own (if (seq ls)
                                    (some claim-of ls)
-                                   (let [cs (distinct (map :id (by-name nm)))] (when (= 1 (count cs)) (first cs))))]
-                         [(person-obj nm (or (iris nm) (some-> own export/entity-iri)) (type-of nm (or (src-ids nm) own)))]))))
+                                   (let [cs (distinct (map :id (by-name nm)))] (when (= 1 (count cs)) (first cs))))
+                             node (or own (first ls))]
+                         [(person-obj nm (or (iris nm) (some-> node export/entity-iri)) (type-of nm (or (src-ids nm) node)))]))))
                  names))))
 
 (defn- publisher-parts
@@ -248,17 +249,20 @@
 
 (defn- event-activity
   "A publication or production event (ADR 0036) as a Linked Art `Activity`,
-   classified Publishing or, for a production, Production (ADR 0120): who
+   classified Publishing or, for a production, Production (ADR 0120), and
+   unclassified when no field states its kind (ADR 0134): who
    carried it out (an E74 Group a `Group`, an E21 Person a `Person`, an
    actor of no stated kind a statement, `publisher-parts`), where, and its
    time-span named by the date as transcribed (the source gives no ISO date
    to bound it)."
   [{:keys [agents places dates kind]}]
-  (cond-> (merge {"type"          "Activity"
-                  ;; a production states no publication (ADR 0120)
-                  "classified_as" [(if (= :production kind)
-                                     (type-obj aat-production "Production")
-                                     (type-obj aat-publishing "Publishing"))]}
+  (cond-> (merge {"type" "Activity"}
+                 ;; a production states no publication (ADR 0120), and an
+                 ;; event of no stated kind neither (ADR 0134)
+                 (case kind
+                   :production  {"classified_as" [(type-obj aat-production "Production")]}
+                   :publication {"classified_as" [(type-obj aat-publishing "Publishing")]}
+                   {})
                  (publisher-parts (for [[id n k] agents]
                                     [n (case k :crm/E74_Group "Group" :crm/E21_Person "Person" nil) (export/entity-iri id)])))
     (seq places) (assoc "took_place_at" (mapv (fn [[id n]] {"id" (export/entity-iri id) "type" "Place" "_label" n}) places))
@@ -367,7 +371,8 @@
                                        :when n]
                                    [id n (ks id)])))]]
     {:id     ev
-     :kind   (get (events/kinds record) ev :publication)
+     ;; a kind no field states is none (ADR 0134)
+     :kind   (get (events/kinds record) ev)
      :agents (nm ac)
      :places (nm pl)
      :dates  (vec (distinct (mapcat #(filter string? (objects record % :crm/P82_at_some_time_within)) ts)))

@@ -29,15 +29,40 @@ Roles are compared as sets, by field and value (ADR 0119):
 - `role` is a role Palomar states and the institution does not, and it
   is a disagreement;
 - `role-weaker` is a contributor where the institution writes a creator
-  or a publisher, and it is not a disagreement;
+  or a publisher. It says less and nothing contrary: it is neither a
+  disagreement nor an exact agreement;
+- `role-unconfirmed` is a role Palomar states where the institution gives
+  the value with no role. It is not contrary, and it is not confirmed;
 - `role-missed` is a role the institution states and Palomar does not,
   and it is a loss.
+
+Each outcome falls in one of four classes, which each comparison reports
+(`classes`):
+- `exact`: `agree`, `agree-but-punctuation`;
+- `less-precise`: `role-weaker`, `role-unconfirmed`;
+- `loss`: `oracle-only…`, `role-missed`;
+- `error`: `palomar-only`, `role`, `elsewhere`, `in-source-other-field`.
+
+What the source's explainer accounts for (`as-in-source`…) is counted
+as `explained`. A bound is given only when no error remains, and only for
+at least 100 records in common.
 
 A LoC MODS name without `usage` states no role. `facts.clj` dumps the
 role that Dublin Core and MODS write (`agents/written-role`).
 
-A date's role is the event it dates (ADR 0120):
-- a date of no stated event is a publication's;
-- a MARC 264 dates the event of its second indicator;
-- a MODS `dateOther` dates its `originInfo`'s `eventType`;
-- a `dateCreated` states none.
+A date's role is the event the institution's form states (ADR 0120,
+0128). The oracle assumes none, and in particular never a publication:
+- a MARC 260, or a 264 of second indicator 1, dates a publication; a 260
+  of a record Leader/06 types as unpublished (`d`, `f`, `p`, `t`) dates the
+  creation, as MARC 21 defines it (ADR 0136); a 264 of 0, 2 or 3 dates the
+  event of that indicator; a 264 of another indicator, or a 008 date,
+  states none;
+- a MODS `dateIssued` dates its `originInfo`'s event, a publication when
+  it names none; a `dateOther` dates its `originInfo`'s `eventType`; a
+  `dateCreated` dates the creation. A machine form (`@encoding`) beside a
+  transcription is another form of that date;
+- `dcterms:issued` and HAL's `publicationDate_s` date a publication;
+  `dc:date`, the other HAL dates and a museum's event time state none.
+
+On Palomar's side, a date of no `:canon/role` is a publication's, which is
+how the exporters write it, and `:unspecified` states none.

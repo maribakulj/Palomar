@@ -5,11 +5,11 @@
 
    | LIDO                                   | MARC21                                     |
    |----------------------------------------|--------------------------------------------|
-   | the object                             | Leader/06 `k` (a painting, a drawing, a print, a photograph: a two-dimensional graphic), `r` (a three-dimensional artefact), `a` or `t` (a printed book, a manuscript; `c`/`d` music, `e`/`f` a map), /07 `m` |
+   | the object                             | Leader/06 `k` (a painting, a drawing, a print, a photograph: a two-dimensional graphic), `r` (a three-dimensional artefact), `a` or `t` (a printed book, a manuscript; `c`/`d` music, `e`/`f` a map), /07 `m`; an object no work type tells is not written (ADR 0132) |
    | its stable id                          | `001`, and `003` the ISIL of its source    |
    | the inventory number                   | `099 $a` local call number                 |
-   | the production's actors                | `100` 1# / `110` 2# (then `700`/`710`) `$a`, `$d` life dates, `$e` role, `$0` authority URI |
-   | the first title, the others            | `245` 10 `$a`, `246` 1# `$a`               |
+   | the production's actors                | `100` / `110` (then `700`/`710`) `$a`, `$d` life dates, `$e` role, `$0` authority URI; the form of the name, which LIDO does not state, blank and declared (ADR 0132) |
+   | the first title, the others            | `245` `$a`, its first indicator 1 when a main entry is written, its second the nonfiling characters when certain (`indicators/nonfiling`), `246` 1# `$a` |
    | the production's place and date        | `264` #0 `$a`, `$c` (a production, not a publication); #3 for a printed book, music or map (its manufacture) |
    | the measurements as displayed          | `300 $c`                                   |
    | the materials as displayed             | `340 $a`                                   |
@@ -26,6 +26,7 @@
    Anything else of the object is reported."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.plugins.marc21.indicators :as ind]
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lido :as lido]
@@ -99,9 +100,11 @@
           (any? printed-book)       (cond (any? music) "c" (any? cartographic) "e" :else "a")
           (any? three-dimensional)  "r")))
 
-(defn- leader [record]
-  ;; a type it cannot tell is r, and that is reported (`export-losses`)
-  (str "00000n" (or (graphic record) "r") "m a2200000   4500"))
+(defn- leader
+  "The leader of `record`, of a type `graphic` tells; nil when it tells none."
+  [record]
+  (when-let [g (graphic record)]
+    (str "00000n" g "m a2200000   4500")))
 
 (defn- source
   "The MARC second indicator and source code (`$2`) of a concept URI, by its
@@ -152,8 +155,18 @@
     :lido/subject-concept :lido/subject-person :lido/subject-place :lido/work-type-concept :lido/classification-concept :lido/repository
     :lido/resource-url :lido/record-link :lido/title-name})
 
+(declare ->marcxml*)
+
 (defn ->marcxml
-  "`record`, a LIDO object, as a MARC21slim `<record>` describing it."
+  "`record`, a LIDO object, as a MARC21slim `<record>` describing it, or nil
+   when no work type tells its type of record: Leader/06 has no code for an
+   object of unknown type, and a guessed one would say what the object is
+   (ADR 0132)."
+  [record]
+  (when (graphic record)
+    (->marcxml* record)))
+
+(defn- ->marcxml*
   [record]
   (let [events  (sort-by (comp lido/event-order :index) (fields record :lido/event))
         prod    (first (filter #(= "production" (:kind %)) events))
@@ -178,7 +191,10 @@
                                         (for [r (when role (str/split role #"; "))] ["e" r]))]
                     (if kindless?
                       (datafield tag " " " " (concat [["a" name]] roles))
-                      (datafield tag (if group? "2" "1") " "
+                      ;; the form of the name (inverted, direct, under a
+                      ;; jurisdiction) LIDO does not state: blank, and
+                      ;; declared (ADR 0132)
+                      (datafield tag " " " "
                                  (concat [["a" name] ["d" (when (or birth death) (str birth "-" death))]]
                                          ;; what its attribution says first ("after",
                                          ;; "formerly"), then each role its own $e (K2)
@@ -190,11 +206,16 @@
         concept (fn [tag {:keys [uri label]}]
                   (let [[ind2 code] (source uri)]
                     (datafield tag " " ind2 [["a" label] ["0" uri] ["2" code]])))
+        ;; a main entry is written for the first creator of a stated kind
+        main?   (boolean (some-> (first creators) :type (as-> t (or (lido/group-types t) (lido/person-type? t)))))
         fields* (concat
                  (for [v (strings record :lido/inventory-number)] (datafield "099" " " "9" [["a" v]]))
                  (map-indexed (fn [i a] (name-f (zero? i) a)) creators)
                  (map #(name-f false %) others)
-                 (when (seq titles) [(datafield "245" (if (seq creators) "1" "0") "0" [["a" (first titles)]])])
+                 ;; the first indicator says whether a main entry is
+                 ;; written; the second, the nonfiling characters, is
+                 ;; written when certain (ADR 0132)
+                 (when (seq titles) [(datafield "245" (if main? "1" "0") (or (ind/nonfiling (first titles)) " ") [["a" (first titles)]])])
                  (for [t (rest titles)] (datafield "246" "1" " " [["a" t]]))
                  (when prod
                    (let [places (distinct (event-strings record :lido/event-place (:index prod)))]
@@ -255,9 +276,22 @@
          (str/join "\n" (sort-by #(re-find #"tag=\"\d+\"" %) fields*))
          "\n</record>")))
 
+(declare export-losses*)
+
 (defn export-losses
   "Every LIDO native this profile does not write, and the places of events
-   other than the production, which have no field of their own."
+   other than the production, which have no field of their own; for an
+   object it does not write (`->marcxml`), every native, with the refusal."
+  [record]
+  (if-not (graphic record)
+    ;; not written: every value is lost with it (ADR 0132)
+    (cons (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/object :aspect :class :cause :inexpressible
+                    :message (str "no MARC 21 record written: no work type says whether the object is a two-dimensional graphic"
+                                  " or a three-dimensional artefact, and Leader/06 has no code for an object of unknown type")})
+          (map #(assoc-in % [:detail :loss/cause] :inexpressible) (cov/unexpressed record #{} "MARC21 object")))
+    (export-losses* record)))
+
+(defn- export-losses*
   [record]
   (let [prod (first (filter #(= "production" (:kind %)) (fields record :lido/event)))
         srcs (strings record :lido/rec-id-source)]
@@ -274,9 +308,7 @@
                  :message (if c
                             (str "the lidoRecID's source " (pr-str s) " is written as its ISIL, " c ", in 003")
                             (str "the lidoRecID's source " (pr-str s) " is no MARC organization code: no 003 says whose the 001 is, and another institution's record with the same id has the same 001"))}))
-     (when-not (graphic record)
-       [(dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :lido/object :aspect :class
-                  :message "no work type says whether the object is a two-dimensional graphic or a three-dimensional artefact: Leader/06 r is assumed"})])
+     (ind/undefined-losses (:id record) (->marcxml record))
      (when (empty? srcs)
        [(dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :lido/rec-id-source
                   :message "the record names no source of its lidoRecID: no 003 says whose the 001 is"})])

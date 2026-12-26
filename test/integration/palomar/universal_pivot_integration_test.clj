@@ -32,7 +32,9 @@
 (def ^:private xml-mapping
   [{:mapping/id :map/title-xml :mapping/from :dc/title :mapping/to :canon/title
     :mapping/qualifier {:from :xml/lang :as :canon/lang}}
-   {:mapping/id :map/creator-xml :mapping/from :dc/creator :mapping/to :canon/agent}
+   {:mapping/id :map/creator-xml :mapping/from :dc/creator :mapping/to :canon/agent
+    ;; a creator the source states: one of no stated role is none (ADR 0130)
+    :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/date-xml :mapping/from :dc/date :mapping/to :canon/date}])
 
 (defn- xml-plugin

@@ -1,0 +1,49 @@
+{
+  "note": "Pages of the V9 control sample left out of its evaluation: the record is also in a development corpus, so it is no independent observation (review of 2026-12-26, point 6). Found by comparing record identifiers only; the page was not read.",
+  "excluded": [
+    {
+      "corpus": "staedel-lido",
+      "file": "page-0079.xml",
+      "sha256": "c28a17be800ef5d1551d9f84f7fc0ae45f9aeaca0e0c79b86ade0ef65ca8032b",
+      "reason": "its lidoRecID is also in target/corpora/staedel-lido (development)"
+    }
+  ],
+  "checked": {
+    "loc-marc21": {
+      "records": 300,
+      "in-development": 0
+    },
+    "dnb-marc21": {
+      "records": 300,
+      "in-development": 0
+    },
+    "bnf-intermarc-bib": {
+      "records": 300,
+      "in-development": 0
+    },
+    "hal-dc": {
+      "records": 300,
+      "in-development": 0
+    },
+    "museum-digital-lido": {
+      "records": 100,
+      "in-development": 0
+    },
+    "staedel-lido": {
+      "records": 100,
+      "in-development": 1
+    },
+    "ycba-lido": {
+      "records": 100,
+      "in-development": 0
+    }
+  },
+  "checked-against": "every development representation of each institution's records: MARC 001, MODS recordIdentifier, LIDO lidoRecID, OAI header identifiers, DNB and BnF URIs, HAL docids, in target/corpora and target/oracle",
+  "after-exclusion": {
+    "staedel-lido": {
+      "records": 99,
+      "in-development": 0
+    },
+    "others": "0 in development"
+  }
+}

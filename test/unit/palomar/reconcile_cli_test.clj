@@ -145,14 +145,26 @@
     (let [{:keys [exit err]} (cli/run ["reconcile" bib "--from" "bogus"])]
       (is (= 2 exit))
       (is (str/includes? err "unknown format"))))
-  (testing "a batch that names a mention twice"
+  (testing "a record given twice is read once, and said (ADR 0127)"
     (let [f (tmp ".xml")
           x (slurp bib)
           r (re-find #"(?s)<srw:record>.*?</srw:record>" x)]
       (spit f (str/replace-first x r (str r r)))
       (let [{:keys [exit err]} (cli/run ["reconcile" (str f) "--from" "intermarc" "--authorities" persons "--engine" "probabilistic"])]
-        (is (= 2 exit))
-        (is (str/includes? err "twice"))))))
+        (is (= 0 exit) err)
+        (is (str/includes? err "repeats record 1")))))
+  (testing "two different records of one identifier refuse the reconciliation (ADR 0127)"
+    (let [f (tmp ".xml")
+          x (slurp bib)
+          r (re-find #"(?s)<srw:record>.*?</srw:record>" x)
+          r2 (str/replace-first r #"(<mxc:datafield tag=\"245\"[^>]*>\s*<mxc:subfield code=\"a\">)" "$1Autre ")]
+      (is (not= r r2) "the second record states otherwise")
+      (spit f (str/replace-first x r (str r r2)))
+      (doseq [args [["reconcile" (str f) "--from" "intermarc" "--authorities" persons "--engine" "probabilistic"]
+                    ["inspect" (str f) "--from" "intermarc"]]]
+        (let [{:keys [exit err]} (cli/run args)]
+          (is (= 2 exit) (str (first args) ": " err))
+          (is (str/includes? err "none of them") err))))))
 
 (deftest a-model-file-is-refused-when-it-cannot-be-trusted
   (let [params (edn/read-string (slurp (io/resource "palomar/models/agent-match.edn")))

@@ -18,7 +18,7 @@
    |------------------------------------|------------------|
    | `dc:title`        (xml:lang)       | `:canon/title`   |
    | `dc:creator` / `contributor` / `publisher` | `:canon/agent`   |
-   | `dc:date`                          | `:canon/date`    |
+   | `dc:date`                          | `:canon/date`, of no stated event (`:canon/role :unspecified`, ADR 0128) |
    | `dc:identifier`                    | `:canon/identifier` |
    | `dc:relation` / `source`           | `:canon/relation` |
    | `dc:description`  (xml:lang)       | `:canon/note`    |
@@ -98,7 +98,9 @@
     :mapping/transform [:trim]
     :mapping/qualifier {:value :publisher :as :canon/role}}
    {:mapping/id :map/dc-date :mapping/from :dc/date :mapping/to :canon/date
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :unspecified :as :canon/role}
+    :mapping/doc "A dc:date is \"associated with an event in the lifecycle of the resource\" (DCMI), which it does not name: a date of no stated event, no publication (ADR 0128)."}
    {:mapping/id :map/dc-identifier :mapping/from :dc/identifier :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/dc-relation :mapping/from :dc/relation :mapping/to :canon/relation
@@ -113,7 +115,8 @@
 (def dcterms-mapping
   "DCMI Terms (ADR 0037): the `dcterms:` properties that restate a DCMES element
    map as it does; of their refinements, those the floor has a home for —
-   `created`/`issued` (a date), `isPartOf`/`hasPart`/`isVersionOf`/`hasVersion`
+   `created`/`issued` (a date, of the creation or the publication; a
+   `dcterms:date` of no stated event, ADR 0128), `isPartOf`/`hasPart`/`isVersionOf`/`hasVersion`
    (a relation), `abstract` and `tableOfContents` (a note, of that kind),
    `rights` and `license` (a rights statement, its text or its
    `rdf:resource` URI). Any other `dcterms:` property
@@ -135,8 +138,13 @@
     (for [[el role] [["creator" :creator] ["contributor" :contributor] ["publisher" :publisher]]]
       {:mapping/id (keyword "map" (str "dcterms-" el)) :mapping/from (keyword "dcterms" el) :mapping/to :canon/agent
        :mapping/transform [:trim] :mapping/qualifier {:value role :as :canon/role}})
-    (for [[el to] [["date" :canon/date] ["created" :canon/date] ["issued" :canon/date]
-                   ["identifier" :canon/identifier]
+    ;; the event of a date: none stated for `date`, the creation of the
+    ;; resource for `created`, its publication for `issued` (ADR 0128)
+    (for [[el role] [["date" :unspecified] ["created" :creation] ["issued" nil]]]
+      (cond-> {:mapping/id (keyword "map" (str "dcterms-" el)) :mapping/from (keyword "dcterms" el) :mapping/to :canon/date
+               :mapping/transform [:trim]}
+        role (assoc :mapping/qualifier {:value role :as :canon/role})))
+    (for [[el to] [["identifier" :canon/identifier]
                    ["relation" :canon/relation] ["source" :canon/relation] ["isPartOf" :canon/relation]
                    ["hasPart" :canon/relation] ["isVersionOf" :canon/relation] ["hasVersion" :canon/relation]]]
       {:mapping/id (keyword "map" (str "dcterms-" el)) :mapping/from (keyword "dcterms" el) :mapping/to to

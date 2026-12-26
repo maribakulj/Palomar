@@ -69,8 +69,8 @@
               :assertions [{:subject :rec/one :predicate :canon/title :value "Les Misérables"}]}
         run  #(graph (:record (runtime/run-phase % wemi-rules/compiled :infer)))
         with (fn [& agents] (update base :assertions into agents))]
-    (testing "an agent of no role keys the Work when no agent is the creator"
-      (is (= 1 (count (filter #(= :lrmoo/F1_Work (second %)) (:entities (run (with {:subject :rec/one :predicate :canon/agent :value "Hugo"})))))))
+    (testing "an agent of no stated role keys no Work (ADR 0130)"
+      (is (= 0 (count (filter #(= :lrmoo/F1_Work (second %)) (:entities (run (with {:subject :rec/one :predicate :canon/agent :value "Hugo"})))))))
       (is (= (graph (project/project (with {:subject :rec/one :predicate :canon/agent :value "Hugo"})))
              (run (with {:subject :rec/one :predicate :canon/agent :value "Hugo"})))))
     (testing "a publisher alone keys no Work"

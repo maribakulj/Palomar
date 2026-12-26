@@ -352,3 +352,15 @@
           (is (not (str/includes? output "creativecommons.org/licenses/by/4.0")))
           (is (some #{:canon/rights} (:source-fields loss)) "they are reported")
           (is (= [] (text-errors (first (str/split-lines output))))))))))
+
+(deftest an-unidentified-creator-is-a-valid-actor-reference
+  (testing "a creator the source does not identify is referenced by its record's own node: no schema error under created_by (ADR 0133)"
+    (let [d (:output (convert/convert
+                      {:from :mods :to :linked-art
+                       :source (str "<mods xmlns=\"http://www.loc.gov/mods/v3\"><recordInfo><recordIdentifier>1</recordIdentifier></recordInfo>"
+                                    "<titleInfo><title>T</title></titleInfo>"
+                                    "<name type=\"personal\"><namePart>Dupont, Jean</namePart><role><roleTerm type=\"text\">creator</roleTerm></role></name>"
+                                    "<name type=\"corporate\"><namePart>Société X</namePart><role><roleTerm type=\"text\">creator</roleTerm></role></name>"
+                                    "</mods>")}))]
+      (is (str/includes? d "\"created_by\""))
+      (is (empty? (filter #(str/starts-with? (:at %) "/created_by") (text-errors (first (str/split-lines d)))))))))

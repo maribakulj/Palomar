@@ -42,6 +42,7 @@
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.marc21 :as marc21]
+            [palomar.plugins.marc21.indicators :as ind]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.record-id :as record-id]
             [palomar.plugins.subjects :as subjects]))
@@ -146,8 +147,8 @@
 
 (defn- agent-fields
   "`[tag code value pre post inds]` for each of `record`'s agents, by role:
-   the first creator (stated, else role-less, see `agents/creators`) is the
-   main entry; a publisher is 260 $b; every other agent is an added entry,
+   the first creator (`agents/creators`; an agent of no stated role is
+   none, ADR 0130) is the main entry; a publisher is 260 $b; every other agent is an added entry,
    each in the field of its kind (`heading`). A 1XX or 7XX carries the `$4`
    of each MARC21 relator its occurrence attests (`:canon/relator`, ADR
    0071). One field per tag, name and relators: a creator who is also the
@@ -158,8 +159,7 @@
   [record]
   (let [occs  (agents/occurrences record)
         main  (first (agents/creators record))
-        main? (fn [{nm :name role :role}]
-                (and (= nm main) (if (some #(= :creator (:role %)) occs) (= :creator role) (nil? role))))
+        main? (fn [{nm :name role :role}] (and (= nm main) (= :creator role)))
         frags (into {} (map (juxt :id :locator)) (:fragments record))
         of    (mentions/mention-finder record)
         field (fn [main? o post]
@@ -209,11 +209,27 @@
   "MARC field for a note of a known `:canon/note-kind`; a general note is 500."
   {:abstract "520" :contents "505" :credits "511"})
 
+(def ^:private note-indicators
+  "The first indicator of a 505 and a 511: no display constant (8, 0), which
+   says nothing of the contents' completeness nor of a cast (ADR 0132)."
+  {"505" ["8" nil] "511" ["0" nil]})
+
 (defn- note-fields
-  "`[tag code value]` for each of `record`'s notes, by `:canon/note-kind`."
+  "`[tag code value pre post inds]` for each of `record`'s notes, by
+   `:canon/note-kind`."
   [record]
-  (for [{:keys [value coord]} (qualified/values record :canon/note :canon/note-kind)]
-    [(get note-kind->tag coord "500") "a" value]))
+  (for [{:keys [value coord]} (qualified/values record :canon/note :canon/note-kind)
+        :let [tag (get note-kind->tag coord "500")]]
+    [tag "a" value nil nil (note-indicators tag)]))
+
+(declare record-type)
+
+(defn- creation-in-imprint?
+  "True when the record written is of a type MARC 21 says unpublished
+   (`marc21/unpublished-types`, Leader/06 d, f, p, t): its 260 `$c` dates
+   its creation (ADR 0136)."
+  [record]
+  (boolean (some-> (record-type record) second marc21/unpublished-types)))
 
 (def ^:private event->ind2
   "The second indicator of the 264 a date of an event other than a
@@ -223,12 +239,34 @@
 (defn- date-fields
   "`[tag code value pre post inds]` for each of `record`'s dates: a date of
    a production, distribution or manufacture the `$c` of a 264 of that
-   second indicator, any other the 260 `$c` of the imprint."
+   second indicator, a publication's (no `:canon/role`) the 260 `$c` of the
+   imprint; the date of the creation of a resource the record types as
+   unpublished (`creation-in-imprint?`) the 260 `$c` too (ADR 0136). A date
+   of another event, or of none stated (`:creation`, `:unspecified`, ADR
+   0128), has no field: it is not written (`unwritten-dates`)."
   [record]
-  (for [{:keys [value coord]} (qualified/values record :canon/date :canon/role)]
-    (if-let [i2 (event->ind2 coord)]
-      ["264" "c" value nil nil [" " i2]]
-      ["260" "c" value])))
+  (let [own? (creation-in-imprint? record)]
+    (for [{:keys [value coord]} (qualified/values record :canon/date :canon/role)
+          :let [i2 (event->ind2 coord)]
+          :when (or i2 (nil? coord) (and own? (= :creation coord)))]
+      (if i2
+        ["264" "c" value nil nil [" " i2]]
+        ["260" "c" value]))))
+
+(defn- unwritten-dates
+  "One `:export :dropped` loss per date `date-fields` does not write: of no
+   stated event, or of the creation (ADR 0128) of a resource not typed as
+   unpublished. MARC 21 says a 260 or 264 `$c` of a publication or another
+   event of the resource, and no field holds such a date without saying
+   which."
+  [record]
+  (for [{:keys [value coord]} (distinct (qualified/values record :canon/date :canon/role))
+        :when (and coord (not (event->ind2 coord))
+                   (not (and (= :creation coord) (creation-in-imprint? record))))]
+    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/date
+              :value value :cause :inexpressible
+              :message (str (pr-str value) (if (= :creation coord) " dates the creation of the content" " dates no stated event")
+                            ": MARC 21 has no field that holds it without making it a publication's, and it is not written")})))
 
 (defn- rights-fields
   "`[tag code value pre]` for each of `record`'s rights statements: 540, the
@@ -309,8 +347,9 @@
   "`[tag code value pre post inds]`, a 245, for each of `record`'s titles.
    A MARC21 source's 245 gives its own indicators. Else the first says
    whether a main entry is written (`main?`): 1, an added entry for the
-   title, or 0; the second, the count of nonfiling characters, is blank,
-   as no other source states it (ADR 0124)."
+   title, or 0; the second, the count of nonfiling characters, is written
+   only when certain (`indicators/nonfiling`), else blank, and declared
+   (ADR 0124, 0132)."
   [record main?]
   (let [marc21? (= "marc21" (source-format record))
         locs    (native-locators record :canon/title :value)]
@@ -318,7 +357,20 @@
           :let [loc (locs v)]]
       ["245" "a" v nil nil (if (and marc21? (= "245" (:tag loc)))
                              [(:ind1 loc) (:ind2 loc)]
-                             [(if main? "1" "0") " "])])))
+                             [(if main? "1" "0") (ind/nonfiling v)])])))
+
+(defn- uniform-title-fields
+  "`[tag code value pre post inds]`, a 240, for each of `record`'s uniform
+   titles. A MARC21 source's 240 gives its own indicators. Else printed or
+   displayed (1), and its nonfiling characters when certain (ADR 0132)."
+  [record]
+  (let [marc21? (= "marc21" (source-format record))
+        locs    (native-locators record :canon/uniform-title :value)]
+    (for [v (canon-literals record :canon/uniform-title)
+          :let [loc (locs v)]]
+      ["240" "a" v nil nil (if (and marc21? (= "240" (:tag loc)))
+                             [(:ind1 loc) (:ind2 loc)]
+                             ["1" (ind/nonfiling v)])])))
 
 (defn- subject-read-back
   "Subject `s` as a MARC21 re-import reads its field back (`subject-field`):
@@ -368,6 +420,7 @@
         fields (for [[p tag code] canon->marc
                      f (case p
                          :canon/title (title-fields record main?)
+                         :canon/uniform-title (uniform-title-fields record)
                          :canon/agent agents
                          :canon/note  (note-fields record)
                          :canon/date  (date-fields record)
@@ -566,6 +619,9 @@
      (unplaced-note-kinds record)
      (unwritten-relators record)
      (unwritten-ids record)
+     (unwritten-dates record)
+     ;; an indicator the source does not state and no rule gives (ADR 0132)
+     (ind/undefined-losses (:id record) (->marcxml record))
      (subjects/unwritten-coords record "MARC21" subject-read-back)
      (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
                  (:fragments record))

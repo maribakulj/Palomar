@@ -62,7 +62,7 @@
 
 (def ^:private mods-miserables
   (str "<mods xmlns=\"http://www.loc.gov/mods/v3\"><titleInfo><title>Les Misérables</title></titleInfo>"
-       "<name type=\"personal\"><namePart>Victor Hugo</namePart></name><identifier>mods-lm</identifier></mods>"))
+       "<name type=\"personal\"><namePart>Victor Hugo</namePart><role><roleTerm type=\"text\">creator</roleTerm></role></name><identifier>mods-lm</identifier></mods>"))
 
 ;; A flat UNIMARC of *the same work as the NG fixture* (Les Fleurs du mal / Baudelaire),
 ;; so the floor rung and the entity rung can be compared on one item.

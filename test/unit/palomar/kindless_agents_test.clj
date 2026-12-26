@@ -10,7 +10,8 @@
             [palomar.convert :as convert]
             [palomar.fidelity :as fid]
             [palomar.mentions :as mentions]
-            [palomar.plugins.agents :as agents]))
+            [palomar.plugins.agents :as agents]
+            [palomar.reconcile :as reconcile]))
 
 (def ^:private dc
   (str "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
@@ -88,3 +89,37 @@
     (is (re-find #"tag=\"720\"[^\n]*Untyped" x) x)
     (doseq [to [:marc21 :mods :linked-art :ntriples :dc]]
       (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to)))))
+
+(def ^:private subject-body
+  ;; the publisher a 260 names, of no stated kind, is the body a 610 names as
+  ;; the subject (LoC 7455606)
+  (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+       "<leader>00000cam a2200000 a 4500</leader><controlfield tag=\"001\">s1</controlfield>"
+       "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\"><subfield code=\"a\">Poetry for holidays.</subfield></datafield>"
+       "<datafield tag=\"260\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Los Angeles,</subfield>"
+       "<subfield code=\"b\">National Poetry Association</subfield><subfield code=\"c\">[1953]</subfield></datafield>"
+       "<datafield tag=\"610\" ind1=\"2\" ind2=\"0\"><subfield code=\"a\">National Poetry Association.</subfield></datafield>"
+       "</record></collection>"))
+
+(deftest a-body-named-as-the-subject-is-a-group
+  (let [r   (rec :marc21 {} subject-body)
+        out (:output (convert/export-records :linked-art [r] {}))]
+    (is (= ["Group"] (map #(get % "type") (get (json/read-str out) "about"))))
+    (is (= :faithful (fid/verdict (fid/audit-record :linked-art r [] {:with-proposals? false}))))))
+
+(deftest a-subject-of-the-wrong-kind-is-flagged
+  ;; no publisher of that name: the subject's own kind is what is checked
+  (let [r (rec :marc21 {} (str/replace subject-body #"<subfield code=\"b\">[^<]*</subfield>" ""))]
+    (is (= :faithful (fid/verdict (fid/audit-record :linked-art r [] {:with-proposals? false}))))
+    (with-redefs [palomar.convert/exporters
+                  (update-in (var-get #'palomar.convert/exporters) [:linked-art :render]
+                             (fn [f] (comp #(str/replace % #"\"type\":\"Group\"" "\"type\":\"Person\"") f)))]
+      (is (= :flagged (fid/verdict (fid/audit-record :linked-art r [] {:with-proposals? false})))))))
+
+(deftest an-authority-of-no-stated-type-is-no-person
+  ;; an authority's type unknown or absent says no kind (ADR 0126)
+  (is (= :crm/E39_Actor (reconcile/agent-kind nil)))
+  (is (= :crm/E39_Actor (reconcile/agent-kind "undifferentiated")))
+  (is (= :crm/E21_Person (reconcile/agent-kind "person")))
+  (is (= :crm/E74_Group (reconcile/agent-kind "corporateBody")))
+  (is (= :crm/E74_Group (reconcile/agent-kind "family"))))

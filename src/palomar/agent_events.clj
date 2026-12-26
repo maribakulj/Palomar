@@ -248,8 +248,7 @@
                           [_ tag code] (when (keyword? p) (re-matches #"f(\d{3})_(.)" (name p)))
                           spec (get-in events/field-events [(namespace p) tag])
                           ev   (model/evidence-of a)
-                          k    (:kind spec)
-                          kind (if (map? k) (get k (:ind2 (frag (some :fragment ev)))) k)]
+                          kind (when spec (events/field-kind spec (:ind2 (frag (some :fragment ev)))))]
                     :when (and spec (= code (:date spec)) (string? (:value a)) (events/event-kinds kind))]
                 (event kind tag (str/trim (:value a)) (edition-date (:value a)) ev))
         f008  (for [a live
