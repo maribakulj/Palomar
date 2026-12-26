@@ -638,6 +638,18 @@
                      (norm value)])))
           as)))
 
+(defn- occurrences
+  "`[field value]` -> how many subjects of assertions `as` state that string
+   value in that `:canon/*` field: a heading and a keyword of one string are
+   two occurrences of it, an agent named twice two."
+  [as]
+  (frequencies (into [] (comp (keep (fn [{:keys [subject predicate value]}]
+                                      (when (and (keyword? predicate) (= "canon" (namespace predicate)) (string? value))
+                                        [subject predicate (norm value)])))
+                              (distinct)
+                              (map (fn [[_ p v]] [p v])))
+                     as)))
+
 (defn- fact-reported?
   "True when a loss in `losses`, about one of `subjects`, names canonical
    `fact`'s field, or a coord of it (a subject's kind lost names its
@@ -884,8 +896,13 @@
             ;; read back in its field in no role the record gives that value
             ;; elsewhere: what a loss of its role leaves written. The value
             ;; read back only as another of its occurrences (a contributor's
-            ;; name, dropped, still the publisher's) is not written (ADR 0142)
-            role-free? (fn [f v] (some (fn [[g q w :as x]] (and (= g f) (= w v) (or (nil? q) (= q (unstated-role to)) (not (contains? mine x))))) got))
+            ;; name, dropped, still the publisher's) is not written (ADR 0142),
+            ;; unless the output writes as many occurrences of it in its field
+            ;; as the record states (a heading and a keyword of one string, ADR 0144)
+            n-mine     (occurrences (filter *stated?* (:assertions record)))
+            n-got      (occurrences (mapcat :assertions (:records back)))
+            role-free? (fn [f v] (or (some (fn [[g q w :as x]] (and (= g f) (= w v) (or (nil? q) (= q (unstated-role to)) (not (contains? mine x))))) got)
+                                     (>= (get n-got [f v] 0) (get n-mine [f v] 0) 2)))
             ;; written in a role that says more than the record's
             stronger?   (fn [f r v] (some (fn [[g q w :as x]] (and (= g f) (= w v) (not (contains? mine x)) (stronger-role? q [r]))) got))
             klass    (group-by (fn [[f r v :as fact]]

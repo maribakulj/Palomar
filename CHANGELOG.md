@@ -618,6 +618,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   write, and whose loss is declared, when the genre of the same string
   ("Songs.") was written as `dc:type`. It now counts the value as reported
   (ADR 0143).
+- The fidelity audit, as ADR 0142 left it, flagged a DNB record whose
+  subject field states one string twice, as a GND heading and a keyword,
+  though Dublin Core and MODS write it twice. A value written as often as
+  it is stated is now accounted for by the loss of its role (ADR 0144).
 - The MODS reader dropped silently what an `originInfo` holds and it does
   not read: MODS 3.8's `agent` (the LoC's publisher), `place`, `edition`,
   `issuance`, a copyright date, a date's machine form beside its
