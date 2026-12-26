@@ -179,3 +179,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0140](./0140-a-rejected-attribution-names-no-maker.md) | A rejected attribution names no maker | Accepted |
 | [0141](./0141-a-month-is-a-time-span-and-a-bound-not-written-is-lost.md) | A month is a time-span, and a bound not written is reported | Accepted |
 | [0142](./0142-the-audit-checks-a-design-and-no-role-loss-excuses-more.md) | The audit checks a design's creator, and a lost role excuses no more | Accepted |
+| [0143](./0143-a-field-lost-beside-a-form-of-the-same-string-is-reported.md) | A field lost beside a form of the same string is reported | Accepted |

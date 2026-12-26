@@ -614,6 +614,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   was still the publisher's, and a subdivision written as a heading. It
   checked no acquisition's time-span and compared time-spans by year
   only. Each is corrected (ADR 0141, 0142).
+- The fidelity audit flagged a uniform title that Dublin Core does not
+  write, and whose loss is declared, when the genre of the same string
+  ("Songs.") was written as `dc:type`. It now counts the value as reported
+  (ADR 0143).
 - The MODS reader dropped silently what an `originInfo` holds and it does
   not read: MODS 3.8's `agent` (the LoC's publisher), `place`, `edition`,
   `issuance`, a copyright date, a date's machine form beside its
