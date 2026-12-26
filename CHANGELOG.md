@@ -599,6 +599,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A IIIF manifest written from a IIIF source gave its Canvases ids made up
+  in the source's namespace, and painted each image on the whole Canvas
+  with no annotation `target`. A Canvas now keeps the source's id, and the
+  annotation targets it with the region the source painted. A Linked Art
+  event whose kind no field states is no longer classified a publishing
+  (ADR 0134).
 - A Linked Art creator the source does not identify is referenced by the IRI
   of its occurrence's local agent, which is the record's own and claims no
   identity, instead of a label with no `id` that the schema rejects. An

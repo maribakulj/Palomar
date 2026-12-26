@@ -230,3 +230,14 @@
         (is (= 1 (count (filter #(= :canon/agent (get-in % [:detail :loss/source-field])) ls))))
         (is (every? #(= :loss/dropped (:code %))
                     (filter #(#{:canon/agent :canon/note} (get-in % [:detail :loss/source-field])) ls)))))))
+
+(deftest an-event-of-no-stated-kind-is-no-publishing
+  (testing "a Manifestation Creation whose kind no field of the record states is an Activity, not said a publishing (ADR 0134)"
+    (let [r   (-> rec
+                  (update :entities conj (model/entity {:id :ent/ev :kind :lrmoo/F30_Manifestation_Creation}))
+                  (update :assertions conj (model/assertion {:subject :ent/ev :predicate :lrmoo/R24_created
+                                                             :value (model/reference :ent/manif)})))
+          doc (json/read-str (la/->jsonld r))
+          act (first (get doc "used_for"))]
+      (is (= "Activity" (get act "type")))
+      (is (nil? (get act "classified_as"))))))

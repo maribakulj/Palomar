@@ -170,3 +170,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0131](./0131-a-record-the-target-cannot-write-is-counted-refused.md) | A record the target cannot write is counted refused | Accepted |
 | [0132](./0132-a-marc-21-indicator-is-never-guessed.md) | A MARC 21 indicator is never guessed | Accepted |
 | [0133](./0133-a-linked-art-actor-is-referenced-by-its-record-s-own-node.md) | A Linked Art actor is referenced by its record's own node | Accepted |
+| [0134](./0134-an-output-states-no-identifier-or-event-kind-its-source-does-not.md) | An output states no identifier or event kind its source does not | Accepted |

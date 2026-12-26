@@ -249,17 +249,20 @@
 
 (defn- event-activity
   "A publication or production event (ADR 0036) as a Linked Art `Activity`,
-   classified Publishing or, for a production, Production (ADR 0120): who
+   classified Publishing or, for a production, Production (ADR 0120), and
+   unclassified when no field states its kind (ADR 0134): who
    carried it out (an E74 Group a `Group`, an E21 Person a `Person`, an
    actor of no stated kind a statement, `publisher-parts`), where, and its
    time-span named by the date as transcribed (the source gives no ISO date
    to bound it)."
   [{:keys [agents places dates kind]}]
-  (cond-> (merge {"type"          "Activity"
-                  ;; a production states no publication (ADR 0120)
-                  "classified_as" [(if (= :production kind)
-                                     (type-obj aat-production "Production")
-                                     (type-obj aat-publishing "Publishing"))]}
+  (cond-> (merge {"type" "Activity"}
+                 ;; a production states no publication (ADR 0120), and an
+                 ;; event of no stated kind neither (ADR 0134)
+                 (case kind
+                   :production  {"classified_as" [(type-obj aat-production "Production")]}
+                   :publication {"classified_as" [(type-obj aat-publishing "Publishing")]}
+                   {})
                  (publisher-parts (for [[id n k] agents]
                                     [n (case k :crm/E74_Group "Group" :crm/E21_Person "Person" nil) (export/entity-iri id)])))
     (seq places) (assoc "took_place_at" (mapv (fn [[id n]] {"id" (export/entity-iri id) "type" "Place" "_label" n}) places))
@@ -368,7 +371,8 @@
                                        :when n]
                                    [id n (ks id)])))]]
     {:id     ev
-     :kind   (get (events/kinds record) ev :publication)
+     ;; a kind no field states is none (ADR 0134)
+     :kind   (get (events/kinds record) ev)
      :agents (nm ac)
      :places (nm pl)
      :dates  (vec (distinct (mapcat #(filter string? (objects record % :crm/P82_at_some_time_within)) ts)))
