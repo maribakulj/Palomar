@@ -26,7 +26,10 @@ case "$mode" in
   control) C=target/control; O=target/control-oracle
            # views of the frozen sample, in <out-dir>: nothing is written in it
            V=$(cd "$out" && pwd)/views; mkdir -p "$V"
-           LOC_SRC=$C/loc-marc21; LOCMODS=$O/loc; LOCMODS_SRC=$V/loc-mods-src
+           # the LoC MARC records the sample holds, where the explainer
+           # reads a source (its marcxml/)
+           mkdir -p "$V/loc-src"; ln -sfn "$(pwd)/$C/loc-marc21" "$V/loc-src/marcxml"
+           LOC_SRC=$V/loc-src; LOCMODS=$O/loc; LOCMODS_SRC=$V/loc-mods-src
            # the museums' oai_dc was harvested flat: the reader looks under oai_dc/
            STAEDEL=$V/staedel-dc; YCBA=$V/ycba-dc
            for m in staedel ycba; do mkdir -p "$V/$m-dc"; ln -sfn "$(pwd)/$O/$m" "$V/$m-dc/oai_dc"; done

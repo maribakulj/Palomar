@@ -1382,6 +1382,10 @@ def main():
     if name in SCOPES:
         pal = {k: SCOPES[name](v) for k, v in pal.items()}
     source = SOURCES[name](corpus) if corpus and name in SOURCES else None
+    if source is not None and not source.by:
+        # a source that gives no record would explain nothing: every fact
+        # the oracle does not confirm would pass for palomar-only
+        sys.exit("%s: the source %s gives no record" % (name, corpus))
     res = compare(oracle, pal, out, source, known)
     if refused:
         res["refused-outputs"] = refused
