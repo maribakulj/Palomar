@@ -1,0 +1,7 @@
+<modsCollection xmlns="http://www.loc.gov/mods/v3">
+<mods version="3.7">
+  <titleInfo><title>A book</title></titleInfo>
+  <location><url displayLabel="Table of contents only" usage="primary display">http://catdir.loc.gov/catdir/toc/x.html</url></location>
+  <recordInfo><recordIdentifier>mods-2</recordIdentifier></recordInfo>
+</mods>
+</modsCollection>

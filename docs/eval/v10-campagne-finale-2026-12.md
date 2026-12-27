@@ -1,5 +1,16 @@
 # Campagne finale de la V1 (27/12/2026)
 
+> **Contredit par la revue indépendante du 27/12** (`docs/eval/revue-independante-v1-finale-2026-12.md`).
+> Les chiffres de ce rapport sont exacts, la revue les retrouve à l'unité ;
+> leur lecture ne l'est pas. La revue a reproduit six familles de sorties
+> fausses jugées fidèles par l'audit, dont trois dans le lot V12 : un nom de
+> personne réduit à son élément d'entrée (« Louis » pour « Louis XV, roi de
+> France », BnF cb33843532q), un sujet nom/titre écrit `Person` ou `Group`
+> en Linked Art (LoC 1071381, 3364671). Les phrases « aucune sortie fausse »
+> des sections 5 et 8 sont donc fausses, et la borne est une règle de trois
+> (3/n), non une borne binomiale exacte. Le rapport est gardé tel qu'écrit,
+> comme trace de ce que la mesure a vu et de ce qu'elle n'a pas vu.
+
 Ce rapport refait la campagne V8 sur le code qui suit les arbitrages de la
 seconde revue (R7 et lot V10 du plan `docs/cleanup/v1-2026-12-22.md`). Il
 remplace `docs/eval/v8-campagne-finale-2026-12.md`, dont les chiffres

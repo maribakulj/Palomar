@@ -1,5 +1,17 @@
 # Palomar V1 — note de version (brouillon)
 
+> **Suspendue le 27/12 : à ne pas publier en l'état.** La revue
+> indépendante finale (`docs/eval/revue-independante-v1-finale-2026-12.md`)
+> a reproduit des valeurs fausses dans des cibles garanties, que ni l'audit
+> ni l'oracle ne voient : noms de personne réduits à leur élément d'entrée,
+> sujets nom/titre typés personne ou collectivité, liens MODS vers une table
+> des matières écrits comme objet numérique, identifiants MODS invalides,
+> dates MODS qualifiées écrites fermes, formules « sans date » écrites comme
+> intervalles. Elle montre aussi que plusieurs phrases ci-dessous promettent
+> plus que ce qui est mesuré (lecture comparée et non sortie pour HAL et les
+> musées, règle de trois et non borne exacte, audit confronté à la lecture
+> de Palomar et non à la notice). La note sera réécrite après correction.
+
 Brouillon, à publier avec la V1 si l'utilisateur la valide. Aucune version
 n'est encore étiquetée. Les chiffres viennent de la campagne finale du
 27/12/2026 (`docs/eval/v10-campagne-finale-2026-12.md`), faite sur `main`

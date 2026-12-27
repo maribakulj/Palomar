@@ -1,0 +1,12 @@
+<collection xmlns="http://www.loc.gov/MARC21/slim">
+<record><leader>00000cam a2200000 i 4500</leader>
+<controlfield tag="001">s1</controlfield><controlfield tag="003">T</controlfield>
+<datafield tag="245" ind1="0" ind2="0"><subfield code="a">Studies on Hamlet /</subfield></datafield>
+<datafield tag="600" ind1="1" ind2="0"><subfield code="a">Shakespeare, William,</subfield><subfield code="d">1564-1616.</subfield><subfield code="t">Hamlet.</subfield></datafield>
+<datafield tag="610" ind1="1" ind2="0"><subfield code="a">United States.</subfield><subfield code="t">Constitution.</subfield><subfield code="p">1st Amendment.</subfield></datafield>
+<datafield tag="630" ind1="0" ind2="0"><subfield code="a">Bible.</subfield><subfield code="p">Genesis.</subfield></datafield>
+<datafield tag="651" ind1=" " ind2="0"><subfield code="a">Paris (France)</subfield></datafield>
+<datafield tag="650" ind1=" " ind2="0"><subfield code="a">Paris, Treaty of (1783)</subfield></datafield>
+<datafield tag="600" ind1="0" ind2="0"><subfield code="a">Jesus Christ</subfield><subfield code="v">Art.</subfield></datafield>
+</record>
+</collection>
