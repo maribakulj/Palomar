@@ -1,0 +1,22 @@
+<modsCollection xmlns="http://www.loc.gov/mods/v3">
+<mods version="3.7">
+  <titleInfo><nonSort>The </nonSort><title>history of things</title><subTitle>a study</subTitle></titleInfo>
+  <titleInfo type="translated" lang="fre"><title>Histoire des choses</title></titleInfo>
+  <name type="personal" usage="primary"><namePart type="family">Smith</namePart><namePart type="given">John</namePart><namePart type="date">1900-1980</namePart><role><roleTerm type="text">editor</roleTerm></role></name>
+  <name type="personal"><namePart>Louis</namePart><namePart type="termsOfAddress">XIV, King of France</namePart><role><roleTerm type="code" authority="marcrelator">aut</roleTerm></role></name>
+  <name type="corporate"><namePart>United States.</namePart><namePart>Congress.</namePart><namePart>House.</namePart></name>
+  <originInfo>
+    <place><placeTerm type="text">Boston</placeTerm></place>
+    <publisher>Little, Brown</publisher>
+    <dateIssued qualifier="questionable">1850</dateIssued>
+    <dateCreated point="start" qualifier="approximate">1840</dateCreated>
+    <dateCreated point="end">1845</dateCreated>
+    <copyrightDate>1849</copyrightDate>
+  </originInfo>
+  <language><languageTerm type="code" authority="iso639-2b">eng</languageTerm></language>
+  <identifier type="isbn" invalid="yes">0316000000</identifier>
+  <identifier type="lccn">50012345</identifier>
+  <location><url access="preview">http://example.org/thumb.jpg</url><url usage="primary display" access="object in context">http://example.org/item</url></location>
+  <recordInfo><recordIdentifier>mods-1</recordIdentifier></recordInfo>
+</mods>
+</modsCollection>
