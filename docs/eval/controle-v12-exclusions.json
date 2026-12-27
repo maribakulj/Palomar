@@ -1,0 +1,254 @@
+{
+ "note": "Pages of the V12 control sample left out of its evaluation: the record is also in a development corpus, its oracle, or the V9, V10 or V11 control lot (all now development data), so it is no independent observation (review of 2026-12-26, point 6). Found by comparing the identifiers of the record itself only (dev/control/overlap.py); the page was not read.",
+ "development": [
+  "target/corpora",
+  "target/oracle",
+  "target/control",
+  "target/control-oracle",
+  "target/control-excluded",
+  "target/control-v10",
+  "target/control-v10-oracle",
+  "target/control-v10-excluded",
+  "target/control-v10-check6",
+  "target/control-v10-check7",
+  "target/control-v10-oracle-check6",
+  "target/control-v11",
+  "target/control-v11-oracle",
+  "target/control-v11-excluded"
+ ],
+ "excluded": [
+  {
+   "corpus": "loc-marc21",
+   "file": "page-0023.xml",
+   "sha256": "ac1588088a2a2a4eb591ee1f7f9aef5346fef3a78b4c43ef768abdb64c495b3d",
+   "identifiers": [
+    "marc-001 20130524"
+   ],
+   "in": [
+    "target/control-v11/loc-marc21/page-0142.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0018.xml",
+   "sha256": "1cde88881344fa7af5380891b61b39db9ed73684bd2c281d1935c2d0712fa0de",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/sg544",
+    "oai-identifier oai:DE-MUS-048017:sg544"
+   ],
+   "in": [
+    "target/control-v10/staedel-lido/page-0186.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0021.xml",
+   "sha256": "20efce6f8bf61538567982425ce0f3596579fda7dfa6e410a9774a32ba34718a",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/9322z",
+    "oai-identifier oai:DE-MUS-048017:9322z"
+   ],
+   "in": [
+    "target/control-v10/staedel-lido/page-0044.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0072.xml",
+   "sha256": "1c1cd5de0bc62ecb2f01d449c0712429fe5063217fc76d6aa4150d3867f7ad74",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/sg1192",
+    "oai-identifier oai:DE-MUS-048017:sg1192"
+   ],
+   "in": [
+    "target/corpora/staedel-lido/page-0001.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0104.xml",
+   "sha256": "c67b20037b31b1c4a883cf6b524879551b9d84e4a15a07d2b31259ea4b993222",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/4776z",
+    "oai-identifier oai:DE-MUS-048017:4776z"
+   ],
+   "in": [
+    "target/control-v11/staedel-lido/page-0006.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0115.xml",
+   "sha256": "f35e97a7d1307ed581a493e9c35c07c2e8400065a5d16fee18b89dd11860ee9b",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/11426z",
+    "oai-identifier oai:DE-MUS-048017:11426z"
+   ],
+   "in": [
+    "target/control-v11/staedel-lido/page-0116.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0118.xml",
+   "sha256": "56ef94580c983166386c63518d9ca2dd076d1aff3128011254eb80cadb216219",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/16565vz",
+    "oai-identifier oai:DE-MUS-048017:16565vz"
+   ],
+   "in": [
+    "target/control-v11/staedel-lido/page-0082.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0206.xml",
+   "sha256": "0dc584554c7af683d0514b290747ab07bc92a2c4a30ca19864c790824ed863c5",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/bib2472iv64a",
+    "oai-identifier oai:DE-MUS-048017:bib2472iv64a"
+   ],
+   "in": [
+    "target/control-v11/staedel-lido/page-0216.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0207.xml",
+   "sha256": "382008ae8132b894d8f0d07d4d53e00a7b1266d376f9f5417095b2bfe34a6060",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/1157",
+    "oai-identifier oai:DE-MUS-048017:1157"
+   ],
+   "in": [
+    "target/corpora/staedel-lido/page-0002.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0233.xml",
+   "sha256": "cb05ec4eaf36ed0b2a53adea810da7ac53b9926b6a0f9eb784aa7c3961b14d49",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/sg511",
+    "oai-identifier oai:DE-MUS-048017:sg511"
+   ],
+   "in": [
+    "target/corpora/staedel-lido/page-0008.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0234.xml",
+   "sha256": "786fdeb72c4966a126fe4c9e8b7537afc1299faf7b2dab4d845afa2de622547b",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/14832z",
+    "oai-identifier oai:DE-MUS-048017:14832z"
+   ],
+   "in": [
+    "target/control-v11/staedel-lido/page-0161.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0236.xml",
+   "sha256": "a38b2d702757496260e4269ab9398df4ec0192b78d41b3891512cf60e9baf4e5",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/77",
+    "oai-identifier oai:DE-MUS-048017:77"
+   ],
+   "in": [
+    "target/corpora/staedel-lido/page-0001.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0239.xml",
+   "sha256": "6d748b4d8ca9dd50b7bcf3d35b93cb4db534cee11f8f57a864363b614416b1c5",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/sg1137",
+    "oai-identifier oai:DE-MUS-048017:sg1137"
+   ],
+   "in": [
+    "target/corpora/staedel-lido/page-0004.xml"
+   ]
+  },
+  {
+   "corpus": "staedel-lido",
+   "file": "page-0278.xml",
+   "sha256": "31c2e41be78dcab068f6d9e2f154f4004953cc505e4018e22bc047a338e40a8c",
+   "identifiers": [
+    "lido-lidoRecID DE-MUS-048017/lido/8568z",
+    "oai-identifier oai:DE-MUS-048017:8568z"
+   ],
+   "in": [
+    "target/control-v11/staedel-lido/page-0230.xml"
+   ]
+  },
+  {
+   "corpus": "ycba-lido",
+   "file": "page-0113.xml",
+   "sha256": "577b05f1f4e2383c0af072c86526c791664b0610a8756cf2ab1dcf8a9629ff3a",
+   "identifiers": [
+    "lido-lidoRecID YCBA/lido-TMS-24169",
+    "oai-identifier oai:tms.ycba.yale.edu:24169"
+   ],
+   "in": [
+    "target/corpora/ycba-lido/page-0003.xml"
+   ]
+  },
+  {
+   "corpus": "ycba-lido",
+   "file": "page-0223.xml",
+   "sha256": "9c46be6e3ecc8bd963939bc8c3bb74ce51257715971e435ec9988ea768c6dad4",
+   "identifiers": [
+    "lido-lidoRecID YCBA/lido-TMS-38400",
+    "oai-identifier oai:tms.ycba.yale.edu:38400"
+   ],
+   "in": [
+    "target/corpora/ycba-lido/page-0003.xml"
+   ]
+  },
+  {
+   "corpus": "ycba-lido",
+   "file": "page-0273.xml",
+   "sha256": "b73a1b3f17a1b5e117177a729b6098850fdcfcd0ce287b872b8a1732cf7d0427",
+   "identifiers": [
+    "lido-lidoRecID YCBA/lido-TMS-40583",
+    "oai-identifier oai:tms.ycba.yale.edu:40583"
+   ],
+   "in": [
+    "target/corpora/ycba-lido/page-0001.xml"
+   ]
+  }
+ ],
+ "checked": {
+  "bnf-intermarc-bib": {
+   "records": 300,
+   "in-development": 0
+  },
+  "dnb-marc21": {
+   "records": 300,
+   "in-development": 0
+  },
+  "hal-dc": {
+   "records": 300,
+   "in-development": 0
+  },
+  "loc-marc21": {
+   "records": 300,
+   "in-development": 1
+  },
+  "museum-digital-lido": {
+   "records": 300,
+   "in-development": 0
+  },
+  "staedel-lido": {
+   "records": 300,
+   "in-development": 13
+  },
+  "ycba-lido": {
+   "records": 300,
+   "in-development": 3
+  }
+ }
+}

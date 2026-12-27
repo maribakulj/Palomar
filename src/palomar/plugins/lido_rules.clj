@@ -79,10 +79,20 @@
   "No attribution qualifier of a making says what the actor did: its roles do."
   (list 'not making '(field ?a :attribution ?att) (list 'in? '?att (mapv second attributed))))
 
+(def ^:private named-otherwise
+  "The same authority's actor is named in the event otherwise than as a
+   former attribution: a test, which binds nothing. A former attribution of
+   the actor who is still said to have made the work (\"Formerly attributed
+   to\" beside the maker, at the YCBA and the Städel) is no claim that
+   takes that statement out of force (ADR 0146)."
+  '(not (not (field ?a :uri ?fu) [?r :lido/actor ?b] (field ?b :event ?n) (field ?b :uri ?fu)
+             (not (field ?b :attribution "former")))))
+
 (def ^:private activity-doings
   "What an actor of an activity did: `[label match [[predicate status]…]]`."
   (concat
-   (for [[label at claims] attributed] [label [making (list 'field '?a :attribution at)] claims])
+   (for [[label at claims] attributed]
+     [label (cond-> [making (list 'field '?a :attribution at)] (= "former" at) (conj (list 'not named-otherwise))) claims])
    ;; in an acquisition, giving up or receiving the title outweighs being
    ;; passive: a donor took part and gave it up, proposed (K5 review)
    [["passive" [unqualified role passive (list 'not in-acq role (list 'any [gives] [gets]))] [[:crm/P11_had_participant :asserted]]]

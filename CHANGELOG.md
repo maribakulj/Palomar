@@ -628,6 +628,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   Succession d'Autriche, prise de Gand (1745)"). The 653 `$a` now holds the
   heading whole. The audit now reads a publisher an event writes without
   the parentheses that wrap it in the source as written (ADR 0145).
+- A LIDO production that names its maker and also records a former
+  attribution to the same authority's actor ("Formerly attributed to"
+  beside the maker, at the YCBA and the Städel) lost its maker in every
+  target: the former attribution's superseded claim took the stated one
+  out of force, and Linked Art reported the maker as one who only took
+  part. The maker is now written, and the former attribution's occurrence
+  is no part of the production (ADR 0146).
 - The MODS reader dropped silently what an `originInfo` holds and it does
   not read: MODS 3.8's `agent` (the LoC's publisher), `place`, `edition`,
   `issuance`, a copyright date, a date's machine form beside its

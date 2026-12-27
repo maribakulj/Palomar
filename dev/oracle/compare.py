@@ -439,6 +439,14 @@ def dnb_marc_source(d):
                     by["canon/agent"] += [norm(v) for c, v in subs if c == "b"]
                 if tag in ("260", "264"):
                     by["canon/date"] += [norm(v) for c, v in subs if c == "c"]
+                if tag == "264":
+                    # the event the 264 dates, by its second indicator, as
+                    # MARC 21 defines it (4, a copyright date, no event)
+                    ev = EVENT_OF_264.get(df.get("ind2"), "publication" if df.get("ind2") == "1" else None)
+                    if ev:
+                        for c, v in subs:
+                            if c == "c":
+                                by["role:canon/date:" + norm(v)].append(ev)
                 if tag in ("010", "015", "016", "017", "020", "022", "024", "025", "027", "028", "030", "032", "035", "037"):
                     by["canon/identifier"] += [norm(v) for c, v in subs if c == "a"]
                 if tag == "016":
@@ -478,6 +486,14 @@ class Explainer:
         if bare(v) and bare(v) in {bare(x) for x in src.get(f, ())}:
             return "as-in-source-but-punctuation"
         return None
+
+    def role(self, k, f, v, prs):
+        """True when the source itself codes value `v` in each of the roles
+        Palomar gives it (`prs`): a date a MARC 264 of second indicator 0
+        dates a production, whatever the institution's conversion makes of
+        it. The source is read by the standard, not by Palomar."""
+        coded = set(self.by.get(k, {}).get("role:%s:%s" % (f, v), ()))
+        return bool(prs) and prs <= coded
 
     def oracle(self, k, f, ns):
         if self.fields is not None and f not in self.fields:
@@ -1245,7 +1261,12 @@ def compare(oracle, pal, out, source=None, known=None):
                 # the role is not contrary, and not confirmed either
                 extra = prs - ors - {UNSTATED}
                 missed = ors - {UNSTATED} - prs
-                if prs and ors and extra and UNSTATED not in ors and f != "canon/relator":
+                if extra and hasattr(source, "role") and source.role(k, f, v, prs):
+                    # the role the source codes, where the institution's
+                    # conversion gives another (the DNB's RDF, dcterms:issued
+                    # for a manuscript's date of production)
+                    note(f, "role-as-in-source", k, v, sorted(prs), sorted(ors))
+                elif prs and ors and extra and UNSTATED not in ors and f != "canon/relator":
                     # a name Palomar writes a contributor that the institution
                     # writes a creator or a publisher (the BnF, by the
                     # function it codes; the LoC, a main entry whose function
