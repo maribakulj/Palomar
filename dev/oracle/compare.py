@@ -424,6 +424,13 @@ def dnb_marc_source(d):
                             n = norm(re.sub("[\u0098\u009c]", "", v))
                             by["canon/agent"].append(n)
                             by["canon/relator"] += ["%s|%s" % (n, v4.strip()) for c4, v4 in subs if c4 == "4"]
+                            # a relator term of the Library of Congress's list
+                            # (loc_relators.json, its labels), as for the LoC:
+                            # "$4 oth $e Interviewer" names an interviewer; a
+                            # meeting's term is its $j ($e a subordinate unit)
+                            term = "j" if tag in ("111", "711") else "e"
+                            by["canon/relator"] += ["%s|%s" % (n, LOC_RELATORS[t]) for ce, e in subs if ce == term
+                                                    for t in [re.sub(r"[\s.,;:]+$", "", e.strip().lower())] if t in LOC_RELATORS]
                             for c0, v0 in subs:
                                 mm = re.match(r"\(DE-588\)(\S+)", v0) if c0 == "0" else None
                                 if mm:

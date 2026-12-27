@@ -1,0 +1,234 @@
+{
+ "DNB": {
+  "reading": {
+   "comparisons": [
+    "dnb-mods",
+    "dnb-rdf",
+    "dnb-dc"
+   ],
+   "records": 300,
+   "in-error": 1,
+   "bound-95": null
+  },
+  "output": {
+   "comparisons": [
+    "dnb-mods-out",
+    "dnb-dc-out"
+   ],
+   "records": 300,
+   "in-error": 0,
+   "bound-95": 0.01
+  },
+  "all": {
+   "comparisons": [
+    "dnb-mods",
+    "dnb-rdf",
+    "dnb-dc",
+    "dnb-mods-out",
+    "dnb-dc-out"
+   ],
+   "records": 300,
+   "in-error": 1,
+   "bound-95": null
+  }
+ },
+ "LoC": {
+  "reading": {
+   "comparisons": [
+    "loc-mods-of-marc",
+    "loc-marc-of-mods"
+   ],
+   "records": 300,
+   "in-error": 0,
+   "bound-95": 0.01
+  },
+  "output": {
+   "comparisons": [
+    "loc-mods-of-marc-out"
+   ],
+   "records": 300,
+   "in-error": 0,
+   "bound-95": 0.01
+  },
+  "all": {
+   "comparisons": [
+    "loc-mods-of-marc",
+    "loc-marc-of-mods",
+    "loc-mods-of-marc-out"
+   ],
+   "records": 300,
+   "in-error": 0,
+   "bound-95": 0.01
+  }
+ },
+ "BnF INTERMARC": {
+  "reading": {
+   "comparisons": [
+    "bnf-dc-intermarc"
+   ],
+   "records": 299,
+   "in-error": 2,
+   "bound-95": null
+  },
+  "output": {
+   "comparisons": [
+    "bnf-dc-intermarc-out"
+   ],
+   "records": 299,
+   "in-error": 2,
+   "bound-95": null
+  },
+  "all": {
+   "comparisons": [
+    "bnf-dc-intermarc",
+    "bnf-dc-intermarc-out"
+   ],
+   "records": 299,
+   "in-error": 2,
+   "bound-95": null
+  }
+ },
+ "BnF UNIMARC": {
+  "reading": {
+   "comparisons": [
+    "bnf-dc-unimarc"
+   ],
+   "records": 298,
+   "in-error": 2,
+   "bound-95": null
+  },
+  "output": {
+   "comparisons": [
+    "bnf-dc-unimarc-out"
+   ],
+   "records": 298,
+   "in-error": 2,
+   "bound-95": null
+  },
+  "all": {
+   "comparisons": [
+    "bnf-dc-unimarc",
+    "bnf-dc-unimarc-out"
+   ],
+   "records": 298,
+   "in-error": 2,
+   "bound-95": null
+  }
+ },
+ "HAL": {
+  "reading": {
+   "comparisons": [
+    "hal"
+   ],
+   "records": 298,
+   "in-error": 0,
+   "bound-95": 0.010067114093959731
+  },
+  "output": {
+   "comparisons": [],
+   "records": 0,
+   "in-error": 0,
+   "bound-95": null
+  },
+  "all": {
+   "comparisons": [
+    "hal"
+   ],
+   "records": 298,
+   "in-error": 0,
+   "bound-95": 0.010067114093959731
+  }
+ },
+ "museum-digital": {
+  "reading": {
+   "comparisons": [
+    "md"
+   ],
+   "records": 299,
+   "in-error": 0,
+   "bound-95": 0.010033444816053512
+  },
+  "output": {
+   "comparisons": [],
+   "records": 0,
+   "in-error": 0,
+   "bound-95": null
+  },
+  "all": {
+   "comparisons": [
+    "md"
+   ],
+   "records": 299,
+   "in-error": 0,
+   "bound-95": 0.010033444816053512
+  }
+ },
+ "Städel": {
+  "reading": {
+   "comparisons": [
+    "staedel-dc"
+   ],
+   "records": 294,
+   "in-error": 0,
+   "bound-95": 0.01020408163265306
+  },
+  "output": {
+   "comparisons": [],
+   "records": 0,
+   "in-error": 0,
+   "bound-95": null
+  },
+  "all": {
+   "comparisons": [
+    "staedel-dc"
+   ],
+   "records": 294,
+   "in-error": 0,
+   "bound-95": 0.01020408163265306
+  }
+ },
+ "YCBA": {
+  "reading": {
+   "comparisons": [
+    "ycba-dc"
+   ],
+   "records": 298,
+   "in-error": 0,
+   "bound-95": 0.010067114093959731
+  },
+  "output": {
+   "comparisons": [],
+   "records": 0,
+   "in-error": 0,
+   "bound-95": null
+  },
+  "all": {
+   "comparisons": [
+    "ycba-dc"
+   ],
+   "records": 298,
+   "in-error": 0,
+   "bound-95": 0.010067114093959731
+  }
+ },
+ "IIIF": {
+  "reading": {
+   "comparisons": [],
+   "records": 0,
+   "in-error": 0,
+   "bound-95": null
+  },
+  "output": {
+   "comparisons": [],
+   "records": 0,
+   "in-error": 0,
+   "bound-95": null
+  },
+  "all": {
+   "comparisons": [],
+   "records": 0,
+   "in-error": 0,
+   "bound-95": null
+  }
+ }
+}

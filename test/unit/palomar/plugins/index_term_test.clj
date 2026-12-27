@@ -86,3 +86,23 @@
       (let [out (:output (convert/convert {:from :unimarc :to :linked-art :source src}))]
         (is (not (str/includes? out "Portraits")) out))
       (is (= :flagged (fid/verdict (fid/audit {:from :unimarc :to :linked-art :source src})))))))
+
+(def ^:private subdivided
+  "An INTERMARC 619 with a subdivision, as the BnF writes its royal acts:
+   the term is the heading whole, \"Gand (Belgique) -- prise (1745)\"."
+  (mxc "INTERMARC" ["619" " " " " "a" "Gand (Belgique)" "x" "prise (1745)" "z" "Actes royaux"]))
+
+(deftest a-subdivided-term-is-written-whole
+  (testing "MARC 21 writes the heading whole in the 653 $a, never its main part alone (ADR 0145)"
+    (let [{:keys [output loss]} (convert/export-records :marc21 (:records (convert/to-wemi :intermarc {} subdivided)) {})]
+      (is (str/includes? output "<datafield tag=\"653\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Gand (Belgique) -- prise (1745)</subfield></datafield>") output)
+      (is (not (str/includes? output "<subfield code=\"a\">Gand (Belgique)</subfield>")))
+      (is (some #(re-find #"subject-subdivision of subject \"Gand \(Belgique\) -- prise \(1745\)\"" (str (:message %))) loss))))
+  (testing "the audit finds it faithful, and flags its main part written alone"
+    (let [{:keys [records ingest]} (convert/to-wemi :intermarc {} subdivided)
+          r    (first records)
+          real @#'convert/exporters
+          main-only #(str/replace % "Gand (Belgique) -- prise (1745)" "Gand (Belgique)")]
+      (is (= :faithful (fid/verdict (fid/audit-record :marc21 r ingest))))
+      (with-redefs [convert/exporters (update-in real [:marc21 :render] (fn [f] (comp main-only f)))]
+        (is (= :flagged (fid/verdict (fid/audit-record :marc21 r ingest))))))))

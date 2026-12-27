@@ -181,3 +181,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0142](./0142-the-audit-checks-a-design-and-no-role-loss-excuses-more.md) | The audit checks a design's creator, and a lost role excuses no more | Accepted |
 | [0143](./0143-a-field-lost-beside-a-form-of-the-same-string-is-reported.md) | A field lost beside a form of the same string is reported | Accepted |
 | [0144](./0144-a-value-written-as-often-as-stated-is-written.md) | A value written as often as it is stated is written | Accepted |
+| [0145](./0145-what-the-v10-control-lot-showed.md) | What the V10 control lot showed | Accepted |

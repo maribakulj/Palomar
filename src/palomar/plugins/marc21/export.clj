@@ -310,8 +310,9 @@
    3, the scheme in the second indicator or `$2` (none: 4, not specified),
    the main part in `$a`, each subdivision by its kind, its id in `$0`, its
    indexing source in `$5`. A term of no stated type is a 653 of blank
-   indicators, its main part in `$a` and nothing else: a 653 has no
-   subdivision, scheme, id or source (ADR 0084)."
+   indicators, its heading whole in `$a` and nothing else: a 653 has no
+   subdivision, scheme, id or source (ADR 0084), and its main part alone
+   is a term the source does not state (ADR 0145)."
   ([s] (subject-field s nil))
   ([{:keys [kind relation scheme id source subdivisions] :as s} {:keys [fmt loc]}]
    (let [ind2 (cond (nil? scheme) "4" (scheme->ind2 scheme) (scheme->ind2 scheme) :else "7")
@@ -329,7 +330,7 @@
                              nil))
                 nil)]
      (if (and (= :term kind) (not= :form relation))
-       ["653" [["a" (subjects/main-part s)]] [" " " "]]
+       ["653" [["a" (:heading s)]] [" " " "]]
        [tag
         (cond-> [["a" (subjects/main-part s)]]
           :always (into (for [{k :kind t :text} subdivisions] [(subdivision-code k "x") t]))
