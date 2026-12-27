@@ -773,9 +773,13 @@
                 ;; influenced it (P15); who only took part (a commissioner, a
                 ;; publisher) or is only proposed or superseded is reported
                 did  #(get stated [(production-node (:id record) n) (lido-rules/agent-node (:id record) %)])
-                cs (filter #(and (= "creator" (:responsibility %)) (contains? (did %) :crm/P14_carried_out_by)) as)
+                ;; an occurrence a former or uncertain attribution names is
+                ;; no doing, though the actor it names did carry the
+                ;; production out by another (ADR 0146)
+                held (remove #(#{"former" "uncertain"} (:attribution %)) as)
+                cs (filter #(and (= "creator" (:responsibility %)) (contains? (did %) :crm/P14_carried_out_by)) held)
                 infl (filter #(contains? (did %) :crm/P15_was_influenced_by) as)
-                os (filter #(and (not= "creator" (:responsibility %)) (contains? (did %) :crm/P14_carried_out_by)) as)
+                os (filter #(and (not= "creator" (:responsibility %)) (contains? (did %) :crm/P14_carried_out_by)) held)
                 ts (timespan ev)
                 ps (place-ids ev)
                 tq (filter #(and (:uri %) (= "technique" (:role %))) (in-event n mats))]

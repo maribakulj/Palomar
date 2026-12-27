@@ -58,3 +58,36 @@
 (deftest a-succession-is-a-related-hand
   (is (= :related (lido/attribution "succession")))
   (is (= :related (lido/attribution "Nachfolge"))))
+
+(defn- record-twice
+  "A drawing whose production names one authority's actor twice: with
+   attribution qualifier `q1` (none when nil), then with `q2`."
+  [q1 q2]
+  (let [air (fn [q] (str "<lido:actorInRole><lido:actor lido:type=\"person\">"
+                         "<lido:actorID lido:type=\"uri\">http://vocab.getty.edu/ulan/500015886</lido:actorID>"
+                         "<lido:nameActorSet><lido:appellationValue>Francis Harwood</lido:appellationValue></lido:nameActorSet></lido:actor>"
+                         "<lido:roleActor><lido:term>sculptor</lido:term></lido:roleActor>"
+                         (when q (str "<lido:attributionQualifierActor>" q "</lido:attributionQualifierActor>"))
+                         "</lido:actorInRole>"))]
+    (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>R-2</lido:lidoRecID>"
+         "<lido:descriptiveMetadata xml:lang=\"en\">"
+         "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>sculpture</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
+         "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>Bust</lido:appellationValue></lido:titleSet></lido:titleWrap></lido:objectIdentificationWrap>"
+         "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:term>Production</lido:term></lido:eventType>"
+         "<lido:eventActor>" (air q1) "</lido:eventActor><lido:eventActor>" (air q2) "</lido:eventActor>"
+         "</lido:event></lido:eventSet></lido:eventWrap>"
+         "</lido:descriptiveMetadata></lido:lido>")))
+
+(deftest a-maker-formerly-attributed-too-is-still-the-maker
+  (testing "a record that names its maker, and also records that the work was formerly attributed to that maker (YCBA, the Städel): the former attribution takes the stated one out of force in no target (ADR 0146)"
+    (let [xml (record-twice nil "Formerly attributed to")]
+      (is (re-find #"P14_carried_out_by" (out :ntriples xml)))
+      (is (str/includes? (out :linked-art xml) "carried_out_by"))
+      (is (str/includes? (out :dc xml) "<dc:creator>Francis Harwood"))
+      (is (not (str/includes? (out :linked-art xml) "\"part\"")) "the former attribution is no part of the production"))
+    (let [xml (record-twice "Formerly attributed to" nil)]
+      (is (re-find #"P14_carried_out_by" (out :ntriples xml)) "in either order")))
+  (testing "a former attribution alone still names no maker"
+    (let [xml (record-twice "Formerly attributed to" "Formerly attributed to Studio of")]
+      (is (not (re-find #"P14_carried_out_by" (out :ntriples xml))))
+      (is (not (str/includes? (out :linked-art xml) "carried_out_by"))))))
