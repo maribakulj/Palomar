@@ -1,0 +1,9 @@
+DNB             reading:   301 rec.   0 in error, bound 0.997 % | output:   301 rec.   0 in error, bound 0.997 % | all:   301 rec.   0 in error, bound 0.997 %
+LoC             reading:   299 rec.   1 in error, bound none | output:   299 rec.   1 in error, bound none | all:   299 rec.   1 in error, bound none
+BnF INTERMARC   reading:   300 rec.   1 in error, bound none | output:   300 rec.   1 in error, bound none | all:   300 rec.   1 in error, bound none
+BnF UNIMARC     reading:   299 rec.   1 in error, bound none | output:   299 rec.   1 in error, bound none | all:   299 rec.   1 in error, bound none
+HAL             reading:   300 rec.   0 in error, bound 1.000 % | output:     0 rec.   0 in error, bound none | all:   300 rec.   0 in error, bound 1.000 %
+museum-digital  reading:   300 rec.   0 in error, bound 1.000 % | output:     0 rec.   0 in error, bound none | all:   300 rec.   0 in error, bound 1.000 %
+Städel          reading:   287 rec.   0 in error, bound 1.045 % | output:     0 rec.   0 in error, bound none | all:   287 rec.   0 in error, bound 1.045 %
+YCBA            reading:   297 rec.   0 in error, bound 1.010 % | output:     0 rec.   0 in error, bound none | all:   297 rec.   0 in error, bound 1.010 %
+IIIF            reading:     0 rec.   0 in error, bound none | output:     0 rec.   0 in error, bound none | all:     0 rec.   0 in error, bound none
