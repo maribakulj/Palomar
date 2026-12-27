@@ -80,8 +80,12 @@
     :added-entry-to-main #(let [a   (fn [tag] (map second (re-seq (re-pattern (str "<datafield tag=\"" tag "\"[^>]*>(?:\\s*<subfield code=\"[^a]\">[^<]*</subfield>)*\\s*<subfield code=\"a\">([^<]*)<")) %)))
                                 main (first (a "100")) added (a "700")]
                             (if (and main (seq added) (every? #{main} added)) % (swap % "tag=\"100\"" "tag=\"700\"")))
-    :author-also-subject #(if-let [f (grab #"(<datafield tag=\"100\".*?</datafield>)" %)]
-                            (insert-before % "</record>" (str/replace f "tag=\"100\"" "tag=\"600\"")) %)
+    ;; not when the record already indexes its author as a subject: a
+    ;; second 600 of that name says nothing new
+    :author-also-subject #(let [a (fn [tag] (map second (re-seq (re-pattern (str "<datafield tag=\"" tag "\"[^>]*>(?:\\s*<subfield code=\"[^a]\">[^<]*</subfield>)*\\s*<subfield code=\"a\">([^<]*)<")) %)))
+                                f (grab #"(<datafield tag=\"100\".*?</datafield>)" %)]
+                            (if (and f (not (some (set (a "600")) (a "100"))))
+                              (insert-before % "</record>" (str/replace f "tag=\"100\"" "tag=\"600\"")) %))
     :title-to-variant #(str/replace % "tag=\"245\"" "tag=\"246\"")
     :date-to-note #(str/replace % #"<subfield code=\"c\">([^<]*)</subfield>" "<subfield code=\"z\">$1</subfield>")
     :drop-one-added-entry #(str/replace-first % #"<datafield tag=\"700\"[^\n]*?</datafield>" "")
@@ -94,7 +98,8 @@
    ;; an author's name: a top-level <name>, never a subject's
    {:author-also-subject #(if-let [n (grab #"(?m)^  <name>.*?<namePart>([^<]+)</namePart>" %)]
                             (insert-before % "</mods>" (str "<subject><name><namePart>" n "</namePart></name></subject>")) %)
-    :title-to-alternative #(str/replace-first % "<titleInfo>" "<titleInfo type=\"alternative\">")
+    ;; the record's own title: a top-level <titleInfo>, never a subject's
+    :title-to-alternative #(str/replace-first % #"(?m)^  <titleInfo>" "  <titleInfo type=\"alternative\">")
     :name-to-subject #(str/replace-first % #"<name>(.*?)</name>" "<subject><name>$1</name></subject>")
     :date-issued-to-captured #(str/replace % "dateIssued>" "dateCaptured>")
     :drop-one-name #(str/replace-first % #"<name>.*?</name>" "")

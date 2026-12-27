@@ -245,6 +245,15 @@
                       (range 1 (inc n)))]
     (peek reach)))
 
+(defn- cleaned-seen?
+  "True when fact `a`, an agent's or a place's name, is among the decoded
+   strings `seen` as the events rule cleans it (`events/clean`): a
+   publisher transcribed in parentheses, \"(Gesellschaft …)\", is the
+   name an event writes without them (ADR 0114, 0145)."
+  [seen {:keys [predicate value]}]
+  (and (contains? #{:canon/agent :canon/place} predicate) (string? value)
+       (when-let [c (events/clean value)] (contains? seen (norm c)))))
+
 (defn- present?
   "True when `value` of `predicate` is among the decoded strings `seen`. A
    combined native is written only as a part of the joined value, so for one any
@@ -1643,7 +1652,10 @@
           klass   (group-by #(cond (if (paired? %) (contains? pairs (attribs (:subject %)))
                                        (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %)) (or (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
-                                                                                                        (contains? seen (bare (:value %))))))) :present
+                                                                                                        (contains? seen (bare (:value %)))
+                                                                                          ;; a name or place an event writes as the events
+                                                                                          ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
+                                                                                                        (cleaned-seen? seen %))))) :present
                                    (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                    (reported? all (:id record) %)                               :reported
                                    :else                                                        :unaccounted)

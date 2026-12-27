@@ -622,6 +622,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   subject field states one string twice, as a GND heading and a keyword,
   though Dublin Core and MODS write it twice. A value written as often as
   it is stated is now accounted for by the loss of its role (ADR 0144).
+- MARC 21 wrote an index term of no stated type with subdivisions (an
+  INTERMARC 619 with a `$x`) as its main part alone, a term the source does
+  not give ("Guerres étrangères" for "Guerres étrangères -- Guerre de la
+  Succession d'Autriche, prise de Gand (1745)"). The 653 `$a` now holds the
+  heading whole. The audit now reads a publisher an event writes without
+  the parentheses that wrap it in the source as written (ADR 0145).
 - The MODS reader dropped silently what an `originInfo` holds and it does
   not read: MODS 3.8's `agent` (the LoC's publisher), `place`, `edition`,
   `issuance`, a copyright date, a date's machine form beside its
