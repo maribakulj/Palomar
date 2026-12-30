@@ -224,5 +224,26 @@ class ReadingMutations(unittest.TestCase):
         self.assertEqual(1, res["tally"].get("canon/title|palomar-only"))
         self.assertIn("error", res["classes"])
 
+
+class DnbOfOtherRepresentations(unittest.TestCase):
+    """The V13 lot's DNB MODS and Dublin Core are compared with the DNB's
+    MARC 21 of the same record: the keys meet, and the Dublin Core
+    record's own reading is keyed by its IDN."""
+
+    def test_the_keys_are_the_idn(self):
+        self.assertEqual("1140967452", compare.KEYS["dnb-marc-of-dc"]("oai_3Adnb_2Ede_2Fdnb_2F1140967452"))
+        self.assertEqual("210204877", compare.KEYS["dnb-marc-of-mods"]("r210204877"))
+
+    def test_the_dublin_core_is_read_by_its_idn(self):
+        rec = ('<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><GetRecord><record><header>'
+               '<identifier>oai:dnb.de/dnb/1140967452</identifier></header><metadata>'
+               '<dc xmlns="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+               '<dc:title>Ein Titel</dc:title></dc></metadata></record></GetRecord></OAI-PMH>')
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "page-0001.xml"), "w", encoding="utf-8").write(rec)
+            got = compare.oai_dc_source(d, r"oai:dnb\.de/dnb/(\w+)$")
+        self.assertEqual(["ein titel"], got["1140967452"]["canon/title"])
+
+
 if __name__ == "__main__":
     unittest.main()

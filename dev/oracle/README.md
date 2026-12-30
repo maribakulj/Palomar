@@ -17,8 +17,12 @@ scripts are run with `python3 -I`.
    `python3 -I dev/oracle/compare.py <oracle> <palomar.jsonl> <oracle-dir> <out.json> [<source-dir>]`,
    `<oracle>` one of `dnb-mods`, `dnb-rdf`, `dnb-dc`, `hal`,
    `loc-mods-of-marc`, `loc-marc-of-mods`, `bnf-dc-intermarc`, `bnf-dc-unimarc`, `iiif`,
-   `ycba-dc`, `staedel-dc`, `md`. With `<source-dir>`, each
+   `ycba-dc`, `staedel-dc`, `md`, `dnb-marc-of-mods`, `dnb-marc-of-dc`. With `<source-dir>`, each
    disagreement is sorted by an independent reading of the source.
+   `dnb-marc-of-mods` and `dnb-marc-of-dc` (the V13 lot) compare Palomar's
+   reading of the DNB's MODS (SRU) and of its Dublin Core (OAI-PMH) with
+   the DNB's MARC 21 of the same record, read by the MARC 21 field
+   definitions; `dnb_harvest.py` fetches it for every DNB corpus given.
 4. `md_alias.py` checks that each museum-digital maker the JSON names and
    Palomar does not is another appellation of the same LIDO actor.
 

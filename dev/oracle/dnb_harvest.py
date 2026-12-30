@@ -1,10 +1,20 @@
-"""Fetch, for every record of the DNB MARC21 corpus, the DNB's own MODS, DC
-and RDF of the same record (SRU, by IDN), 40 records a request."""
+"""Fetch, for every record of the DNB corpora (MARC21, and for the V13 lot
+MODS and oai_dc), the DNB's own MARC 21, MODS, DC and RDF of the same record
+(SRU, by IDN), 40 records a request.
+
+    python3 -I dev/oracle/dnb_harvest.py <corpus> <out> [<corpus> ...]"""
 import glob, os, re, sys, time, urllib.parse, urllib.request
 corpus, out = sys.argv[1], sys.argv[2]
 ids = []
-for f in sorted(glob.glob(os.path.join(corpus, "page-*.xml"))):
-    ids += re.findall(r'<(?:marc:)?controlfield tag="001">([^<]+)<', open(f, encoding="utf-8").read())
+# the IDN of each record: a MARC 21 record's 001, a MODS record's DNB
+# recordIdentifier, an oai_dc record's OAI identifier; further corpora
+# may follow the output directory
+for c in [corpus] + sys.argv[3:]:
+    for f in sorted(glob.glob(os.path.join(c, "page-*.xml"))):
+        body = open(f, encoding="utf-8").read()
+        ids += re.findall(r'<(?:marc:)?controlfield tag="001">([^<]+)<', body)
+        ids += re.findall(r'<(?:mods:)?recordIdentifier source="dnb">(\w+)<', body)
+        ids += re.findall(r'<identifier>oai:dnb\.de/dnb/(\w+)</identifier>', body)
 ids = list(dict.fromkeys(i.strip() for i in ids))
 print(len(ids), "ids", flush=True)
 for schema in ["MARC21-xml", "RDFxml", "mods-xml", "oai_dc"]:

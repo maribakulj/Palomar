@@ -77,6 +77,25 @@ if [ "$mode" = corpora ]; then
   facts "$C/iiif-manifests" iiif
   cmp iiif iiif "$C/iiif-manifests" iiif
 fi
+# The V13 lot's further sources, where the lot holds them: the DNB's MODS
+# and its Dublin Core (OAI-PMH), each against the DNB's MARC 21 of the same
+# record (dnb_harvest.py over the three DNB corpora), and IIIF manifests
+# read by the manifest reading
+if [ -d "$C/dnb-mods" ]; then
+  facts "$C/dnb-mods" dnbmods
+  cmp dnb-marc-of-mods dnbmods "$O/dnb" dnb-marc-of-mods "$C/dnb-mods"
+  facts "$C/dnb-mods" dnbmods-out-mods mods
+  cmp dnb-marc-of-mods dnbmods-out-mods "$O/dnb" dnb-marc-of-mods-out "$C/dnb-mods"
+fi
+if [ -d "$C/dnb-dc" ]; then
+  facts "$C/dnb-dc" dnbdc
+  cmp dnb-marc-of-dc dnbdc "$O/dnb" dnb-marc-of-dc "$C/dnb-dc"
+fi
+for d in "$C"/iiif-*/; do
+  [ "$mode" = control ] && [ -f "$d/manifest.json" ] || continue
+  facts "$d" iiif
+  cmp iiif iiif "$d" iiif
+done
 # What Palomar publishes, apart from what it reads: its DC and MODS outputs,
 # read back, against the institution's own conversion to the same format
 facts "${V:-$O}/dnb-src" dnb-out-mods mods

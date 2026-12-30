@@ -9,7 +9,9 @@ sample that has since been consulted (it is development data then). The
 identifiers of each control page are matched against every identifier
 found in the development files: MARC 001, MODS recordIdentifier, LIDO
 lidoRecID, OAI header identifiers, the ARK a BnF record carries as its id,
-and the object URL a museum-digital record gives as its own link. These
+the object URL a museum-digital record gives as its own link, and a IIIF
+manifest's own id. A record number (MARC 001, MODS recordIdentifier, the
+DNB's IDN in its OAI identifier) is matched whatever the representation. These
 identify the record itself; an identifier a record cites (an authority, a
 related deposit) is not one. Only identifiers are extracted; no record is
 otherwise read.
@@ -36,7 +38,20 @@ PATTERNS = {
     "oai-identifier": r"<(?:\w+:)?header[^>]*>\s*<(?:\w+:)?identifier>\s*([^<]+?)\s*<",
     "bnf-record-ark": r'<(?:\w+:)?record\b[^>]*\bid="ark:/12148/(cb[0-9a-z]+)"',
     "museum-digital-record": r"<(?:\w+:)?recordInfoLink[^>]*>\s*https?://([\w-]+)\.museum-digital\.(?:de|org)/object/([0-9]+)\s*<",
+    # the DNB's IDN as its OAI-PMH header gives it (the same number is the
+    # 001 of its MARC 21 and the recordIdentifier of its MODS)
+    "dnb-idn": r"<(?:\w+:)?identifier>\s*oai:dnb\.de/dnb/(\w+)\s*<",
+    # a IIIF manifest's own id: the first id of the top-level object,
+    # before any nested one
+    "iiif-manifest": r'\A\s*\{[^{]*?"(?:@id|id)"\s*:\s*"([^"]+)"',
 }
+# Kinds that name one record whatever its representation: a catalogue's
+# record number is the 001 of its MARC, the recordIdentifier of its MODS,
+# and (DNB) the end of its OAI identifier. They are matched by value, so a
+# record drawn in MODS or Dublin Core is found among the development MARC
+# of the same record. A number two catalogues share by chance would
+# exclude a record wrongly: the error is on the side of exclusion.
+RECORD_NUMBER = {"marc-001", "mods-recordIdentifier", "dnb-idn"}
 TEXT = (".xml", ".json", ".jsonl", ".nt", ".rdf", ".txt")
 
 
@@ -45,8 +60,11 @@ def ids_of(text):
     for kind, pat in PATTERNS.items():
         for m in re.finditer(pat, text):
             v = "/".join(g.strip() for g in m.groups())
+            if kind == "iiif-manifest":
+                # the Wellcome serves one manifest under /v2/ and /v3/
+                v = re.sub(r"/presentation/v[23]/", "/presentation/", v)
             if v:
-                out.add((kind, v))
+                out.add(("record-number" if kind in RECORD_NUMBER else kind, v))
     return out
 
 

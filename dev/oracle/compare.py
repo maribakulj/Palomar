@@ -382,16 +382,17 @@ DC_FIELDS = {"title": "canon/title", "creator": "canon/agent", "contributor": "c
              "relation": "canon/relation", "language": "canon/lang", "rights": "canon/rights"}
 
 
-def oai_dc_source(corpus):
+def oai_dc_source(corpus, key=r"([a-z][a-z0-9_]*-\d{8})"):
     """An independent reading of the source records themselves: for each
     OAI record, the text of each DC element, under the field the element
-    names. Used to sort a disagreement, never to agree."""
+    names, keyed by the part of its OAI identifier `key` matches (a HAL
+    id; the DNB's IDN). Used to sort a disagreement, never to agree."""
     out = {}
     for f in sorted(glob.glob(os.path.join(corpus, "page-*.xml"))):
         root = ET.parse(f).getroot()
         for rec in root.iter("{http://www.openarchives.org/OAI/2.0/}record"):
             hid = rec.find(".//{http://www.openarchives.org/OAI/2.0/}identifier")
-            m = re.search(r"([a-z][a-z0-9_]*-\d{8})", hid.text if hid is not None else "")
+            m = re.search(key, hid.text if hid is not None else "")
             if not m:
                 continue
             by = collections.defaultdict(list)
@@ -1304,13 +1305,20 @@ SOURCES = {"hal": lambda c: Explainer(oai_dc_source(c)), "dnb-rdf": lambda c: Ex
            "staedel-dc": lambda c: Explainer(oai_lido_source(c)),
            "bnf-dc-intermarc": lambda c: MarcxExplainer(marcx_source(os.path.join(c, "intermarcxchange"), "intermarc")),
            "bnf-dc-unimarc": lambda c: MarcxExplainer(marcx_source(os.path.join(c, "unimarcxchange"), "unimarc")),
-           "dnb-dc": lambda c: FactsExplainer(sru_read(os.path.join(c, "MARC21-xml"), marc_facts, MARC + "record"))}
+           "dnb-dc": lambda c: FactsExplainer(sru_read(os.path.join(c, "MARC21-xml"), marc_facts, MARC + "record")),
+           # the V13 lot: Palomar reading the DNB's MODS, and its Dublin
+           # Core, against the DNB's MARC 21 of the same record; the source
+           # explainer reads the lot's own records
+           "dnb-marc-of-mods": lambda c: FactsExplainer(sru_read(c, mods_facts, MODS + "mods")),
+           "dnb-marc-of-dc": lambda c: Explainer(oai_dc_source(c, r"oai:dnb\.de/dnb/(\w+)$"))}
 
 ORACLES = {"ycba-dc": museum_oai_dc, "staedel-dc": museum_oai_dc, "iiif": iiif_json, "dnb-rdf": dnb_rdf, "dnb-mods": dnb_mods, "dnb-dc": dnb_dc, "hal": hal_json,
            # LoC: its MODS of a MARC record, and its MARC of a MODS record
            "loc-mods-of-marc": lambda d: sru_read(os.path.join(d, "mods"), mods_facts, MODS + "mods"),
            "loc-marc-of-mods": lambda d: sru_read(os.path.join(d, "marcxml"), marc_facts, MARC + "record"),
-           "md": md_json, "bnf-dc-intermarc": bnf_dc, "bnf-dc-unimarc": bnf_dc}
+           "md": md_json, "bnf-dc-intermarc": bnf_dc, "bnf-dc-unimarc": bnf_dc,
+           "dnb-marc-of-mods": lambda d: sru_read(os.path.join(d, "MARC21-xml"), marc_facts, MARC + "record"),
+           "dnb-marc-of-dc": lambda d: sru_read(os.path.join(d, "MARC21-xml"), marc_facts, MARC + "record")}
 
 # How Palomar's key of a record reads as the oracle's.
 KEYS = {"ycba-dc": lambda k: re.search(r"TMS-(\d+)$", k).group(1),
@@ -1318,6 +1326,8 @@ KEYS = {"ycba-dc": lambda k: re.search(r"TMS-(\d+)$", k).group(1),
         "bnf-dc-intermarc": lambda k: (re.search(r"FRBNF(\d{8})", k) or re.search(r"cb(\d{8})", k) or re.search(r"(.*)", k)).group(1),
         "bnf-dc-unimarc": lambda k: (re.search(r"FRBNF(\d{8})", k) or re.search(r"cb(\d{8})", k) or re.search(r"(.*)", k)).group(1),
         "loc-marc-of-mods": lambda k: re.sub(r"^r", "", k), "loc-mods-of-marc": lambda k: re.sub(r"^r", "", k),
+        "dnb-marc-of-mods": lambda k: re.sub(r"^r", "", k),
+        "dnb-marc-of-dc": lambda k: re.sub(r"^.*_2F", "", k),
         "hal": lambda k: (re.search(r"([a-z][a-z0-9_]*-\d{8})", k) or re.search(r"(.*)", k)).group(1)}
 
 # What of Palomar's facts each oracle is expected to state (default: all

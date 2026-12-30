@@ -5,7 +5,8 @@ catalogue, frozen before any correction, read only by the final campaign.
 
 Sources: loc (MARC 21, Library of Congress), dnb (MARC 21, DNB), bnf
 (INTERMARC, BnF), hal (oai_dc, HAL), staedel, md (museum-digital), ycba
-(LIDO).
+(LIDO); for the V13 lot, bnfu (UNIMARC, BnF), dnbmods (MODS, DNB), dnbdc
+(oai_dc, DNB) and iiif (IIIF Presentation 3 manifests, Wellcome Collection).
 
 How a record is drawn:
 
@@ -69,8 +70,8 @@ class Writer:
         self.meta = {"source": source, "format": fmt, "licence": licence, "note": note,
                      "control": True, "seed": seed, "pages": []}
 
-    def page(self, url, body, draw):
-        fn = "page-%04d.xml" % (len(self.meta["pages"]) + 1)
+    def page(self, url, body, draw, ext="xml"):
+        fn = "page-%04d.%s" % (len(self.meta["pages"]) + 1, ext)
         with open(os.path.join(self.dir, fn), "wb") as f:
             f.write(body)
         self.meta["pages"].append({"file": fn, "url": url, "records": 1, "draw": draw,
@@ -99,6 +100,15 @@ SRU = {
             "year": 'bib.date all "%d"', "count": rb"numberOfRecords>(\d+)", "record": rb"<srw:record>",
             "cap": 5000, "fmt": "intermarc", "licence": "Licence Ouverte / Open Licence 2.0 (BnF)",
             "name": "bnf-intermarc-bib"},
+    # the V13 lot: the BnF's UNIMARC, and the DNB's MODS, drawn as above
+    "bnfu": {"base": "https://catalogue.bnf.fr/api/SRU", "version": "1.2", "schema": "unimarcxchange",
+             "year": 'bib.date all "%d"', "count": rb"numberOfRecords>(\d+)", "record": rb"<srw:record>",
+             "cap": 5000, "fmt": "unimarc", "licence": "Licence Ouverte / Open Licence 2.0 (BnF)",
+             "name": "bnf-unimarc-bib"},
+    "dnbmods": {"base": "https://services.dnb.de/sru/dnb", "version": "1.1", "schema": "mods-xml",
+                "year": "jhr=%d", "count": rb"<numberOfRecords>(\d+)", "record": rb"<record><recordSchema>",
+                "cap": 5000, "fmt": "mods", "licence": "CC0 1.0 (Deutsche Nationalbibliothek)",
+                "name": "dnb-mods"},
 }
 YEARS = range(1600, 2026)
 
@@ -275,6 +285,87 @@ def sample_by_rank(name, bases, prefix, fmt, licence, n, seed, out):
         time.sleep(PAUSE)
 
 
+def sample_dnb_dc(n, seed, out):
+    """The DNB's Dublin Core over OAI-PMH (V13 lot): a day at random,
+    uniform over 2005-2025, then one record at random among those its
+    ListRecords serves first for that day (one page). Days are not
+    weighted by their size, and only a day's first page is drawn from:
+    both biases are the draw's, stated in its manifest."""
+    rng = random.Random(seed)
+    base = "https://services.dnb.de/oai/repository"
+    w = Writer(out, "dnb-dc", "oai", "CC0 1.0 (Deutsche Nationalbibliothek)",
+               LABEL + ": a day at random (2005-2025, unweighted), then a record at random of its first ListRecords page", seed)
+    start = datetime.date(2005, 1, 1).toordinal()
+    end = datetime.date(2025, 12, 31).toordinal()
+    while len(w.meta["pages"]) < n:
+        day = datetime.date.fromordinal(rng.randint(start, end)).isoformat()
+        try:
+            body = fetch("%s?verb=ListIdentifiers&metadataPrefix=oai_dc&set=dnb&from=%s&until=%s" % (base, day, day))
+            ids = [i.decode() for i in re.findall(rb"<header(?![^>]*deleted)[^>]*>\s*<identifier>([^<]+)</identifier>", body)]
+            time.sleep(PAUSE / 2)
+            if not ids:
+                continue
+            k = rng.randrange(len(ids))
+            url, rec = get_record(base, "oai_dc", ids[k])
+        except Exception as e:
+            print("  skip", day, e, file=sys.stderr)
+            continue
+        if rec:
+            w.page(url, rec, {"day": day, "listed": len(ids), "index": k, "identifier": ids[k]})
+            print("  dnb-dc %d/%d" % (len(w.meta["pages"]), n), file=sys.stderr)
+        time.sleep(PAUSE)
+
+
+WELLCOME = "https://api.wellcomecollection.org/catalogue/v2/works?items.locations.locationType=iiif-presentation"
+
+
+def sample_iiif(n, seed, out):
+    """IIIF Presentation 3 manifests (V13 lot), the Wellcome Collection's,
+    drawn as the SRU catalogues are: a year of production weighted by the
+    number of works with a manifest the catalogue API gives for it
+    (1500-2025, counted first), then a position at random among the first
+    10,000 of that year (the API serves no deeper), and that work's
+    manifest, in Presentation 3. A work of no production date is never
+    drawn: the draw's bias, stated in its manifest."""
+    rng = random.Random(seed)
+    w = Writer(out, "iiif-wellcome", "iiif", "CC0 1.0 (Wellcome Collection metadata)",
+               LABEL + ": a year of production weighted by its count of works with a manifest, then a random position; works of no date never drawn", seed)
+    q = lambda y: "%s&production.dates.from=%d-01-01&production.dates.to=%d-12-31" % (WELLCOME, y, y)
+    cache = os.path.join(out, "year-counts.json")
+    if os.path.exists(cache):
+        counts = {int(k): v for k, v in json.load(open(cache)).items()}
+    else:
+        counts = {}
+        for y in range(1500, 2026):
+            counts[y] = json.loads(fetch(q(y) + "&pageSize=1")).get("totalResults", 0)
+            time.sleep(PAUSE / 2)
+        json.dump(counts, open(cache, "w"))
+    years = [y for y in sorted(counts) if counts[y] > 0]
+    seen = set()
+    while len(w.meta["pages"]) < n:
+        y = rng.choices(years, [counts[y] for y in years])[0]
+        pos = rng.randint(1, min(counts[y], 10000))
+        try:
+            d = json.loads(fetch(q(y) + "&include=items&pageSize=1&page=%d" % pos))
+            urls = [l.get("url") for r in d.get("results", []) for it in r.get("items", [])
+                    for l in it.get("locations", []) if (l.get("locationType") or {}).get("id") == "iiif-presentation"]
+            if not urls or urls[0] in seen:
+                continue
+            url = re.sub(r"/presentation/v2/", "/presentation/v3/", urls[0])
+            body = fetch(url)
+            m = json.loads(body)
+        except Exception as e:
+            print("  skip", y, pos, e, file=sys.stderr)
+            continue
+        if "presentation/3" not in json.dumps(m.get("@context")) or m.get("type") != "Manifest":
+            print("  not a Presentation 3 manifest", url, file=sys.stderr)
+            continue
+        seen.add(urls[0])
+        w.page(url, body, {"year": y, "position": pos}, "json")
+        print("  iiif %d/%d" % (len(w.meta["pages"]), n), file=sys.stderr)
+        time.sleep(PAUSE)
+
+
 MD = ["https://hessen.museum-digital.de/oai", "https://westfalen.museum-digital.de/oai",
       "https://global.museum-digital.org/oai"]
 YCBA = "https://harvester-bl.britishart.yale.edu/oaicatmuseum/OAIHandler"
@@ -286,6 +377,10 @@ def main():
         sample_sru(source, n, seed, out)
     elif source == "hal":
         sample_hal(n, seed, out)
+    elif source == "dnbdc":
+        sample_dnb_dc(n, seed, out)
+    elif source == "iiif":
+        sample_iiif(n, seed, out)
     elif source == "staedel":
         sample_from_list("staedel-lido", "https://sammlung.staedelmuseum.de/api/oai", "lido", "oai-lido",
                          "CC0 1.0 (Städel Museum)", n, seed, out)
