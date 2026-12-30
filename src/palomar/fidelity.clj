@@ -1271,12 +1271,12 @@
     (into #{} (keep (fn [[s p [k o]]] (when (and (apps s) (= export/symbolic-content p) (= :lit k)) (bare o)))) facts)))
 
 (defn- heads?
-  "True when `v` is one of `names`, or the entry element of one (`Verne` of
-   `Verne, Jules`): a floor that keeps a heading's `$a` only holds the entry
-   element of the name the occurrence gives (ADR 0069)."
+  "True when `v` is one of `names`. A floor that keeps a heading's `$a` only
+   held the entry element of the name the occurrence gives (ADR 0069), and
+   this once accepted it; the floor now holds a person's whole heading, and
+   an entry element alone names another person, or none (ADR 0147)."
   [names v]
-  (boolean (or (contains? names v)
-               (some #(or (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) names))))
+  (contains? names v))
 
 (defn- creation-actors
   "The actors (`bare` names) of the creations an RDF output states, from its
@@ -1444,14 +1444,15 @@
    author; of a design's, an actor of a designing event of the source in a
    role that is not passive, with no qualifier saying that another made it
    or that it only took part (`design-actors`, ADR 0142). A name compares as
-   `heads?` does: the floor may hold a heading's entry element only. An agent the floor does not hold (an INTERMARC added
+   `heads?` does, whole (ADR 0147). An agent the floor does not hold (an INTERMARC added
    entry, which its mapping does not lift) is read from the source's
    occurrence, as the creation reads it (`mentions/attested-relators`)."
   [record actors]
   (let [held    (into #{} (map (comp bare :name)) (agents/occurrences record))
         unheld  (for [m (mentions/mentions record)
-                      :when (and (= :agent (:type m)) (not (held (bare (:name m)))))]
-                  [(bare (:name m)) (:responsibility m) (mentions/attested-relators m)])
+                      :let [n (bare (mentions/full-name record m))]
+                      :when (and (= :agent (:type m)) (not (held n)))]
+                  [n (:responsibility m) (mentions/attested-relators m)])
         authors (into (into #{} (map bare) (concat (agents/authors record) (agents/presumed-authors record)))
                       (for [[n role rs] unheld :when (or (agents/author? role rs) (agents/presumed-author? role rs))] n))
         trans   (into (into #{} (map bare) (agents/translators record))

@@ -148,7 +148,7 @@
   (let [key    #(str/lower-case (str/replace (str %) #"[\s:;,/=.]+$" ""))
         held   (into #{} (map (comp key :name)) (agents/occurrences record))
         unheld (for [m (mentions/mentions record)
-                     :when (and (= :agent (:type m)) (not (held (key (:name m))))
+                     :when (and (= :agent (:type m)) (not (held (key (mentions/full-name record m))))
                                 (agents/translator? (mentions/attested-relators m)))]
                  (mentions/full-name record m))
         ts     (distinct (concat (agents/translators record) unheld))]

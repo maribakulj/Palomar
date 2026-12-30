@@ -599,6 +599,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A person was named by the entry element of its heading alone: `Louis
+  $b XIV, $c King of France` was written "Louis", `John $b XXIII, $c
+  Pope` "John", in every target, and the audit accepted it. A person is
+  now named by its name, numeration and titles in MARC 21, INTERMARC and
+  UNIMARC; MARC 21 writes them in `$a`, `$b` and `$c`; the audit flags an
+  entry element written for the name (ADR 0147).
 - A LIDO attribution the source rejects ("nach schriftlicher Mitteilung UND
   abgelehnt", "by written note and declined") named the actor as the
   maker in every target. It is now a former attribution. "nach

@@ -95,8 +95,10 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-uniform-240 :mapping/from :marc21/f240_a :mapping/to :canon/uniform-title
     :mapping/transform [:trim]}
-   {:mapping/id :map/marc21-author-100 :mapping/from :marc21/f100_a :mapping/to :canon/agent
+   {:mapping/id :map/marc21-author-100 :mapping/from [:marc21/f100_a :marc21/f100_b :marc21/f100_c] :mapping/to :canon/agent
+    :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f100_c}
     :mapping/transform [:trim]
+    :mapping/doc "A person's heading: its name, numeration and titles (`$a $b $c`), as the source punctuates them; its dates and fuller form are not part of the name (ADR 0147)."
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-corporate-110 :mapping/from [:marc21/f110_a :marc21/f110_b] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
@@ -105,11 +107,13 @@
    {:mapping/id :map/marc21-meeting-111 :mapping/from :marc21/f111_a :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
-   {:mapping/id :map/marc21-added-700 :mapping/from :marc21/f700_a :mapping/to :canon/agent
+   {:mapping/id :map/marc21-added-700 :mapping/from [:marc21/f700_a :marc21/f700_b :marc21/f700_c] :mapping/to :canon/agent
+    :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f700_c}
     :mapping/transform [:trim]
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}}
-   {:mapping/id :map/marc21-analytic-700 :mapping/from :marc21/f700_a :mapping/to :canon/agent
+   {:mapping/id :map/marc21-analytic-700 :mapping/from [:marc21/f700_a :marc21/f700_b :marc21/f700_c] :mapping/to :canon/agent
+    :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f700_c}
     :mapping/transform [:trim]
     :mapping/where {:titled #{"t"} :ind2 #{"2"}}
     :mapping/qualifier {:value :contributor :as :canon/role}

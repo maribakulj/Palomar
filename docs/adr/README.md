@@ -183,3 +183,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0144](./0144-a-value-written-as-often-as-stated-is-written.md) | A value written as often as it is stated is written | Accepted |
 | [0145](./0145-what-the-v10-control-lot-showed.md) | What the V10 control lot showed | Accepted |
 | [0146](./0146-what-the-v11-control-lot-showed.md) | What the V11 control lot showed | Accepted |
+| [0147](./0147-a-person-is-named-by-the-whole-heading.md) | A person is named by the whole heading | Accepted |

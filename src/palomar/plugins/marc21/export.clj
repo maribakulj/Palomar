@@ -107,6 +107,25 @@
    its entry element (`$a`): its subordinate units."
   {:marc21 {"110" "b" "710" "b" "111" "e"} :intermarc "b" :unimarc "b"})
 
+(def ^:private person-parts
+  "Per source format, how a person's heading is written in MARC 21: the
+   subfields joined in its `$a` (the entry element and, for INTERMARC and
+   UNIMARC, the forename), and the subfields written as its numeration
+   (`$b`) and titles (`$c`), by their source codes (ADR 0147)."
+  {:marc21    {:a ["a"] "b" "b" "c" "c"}
+   :intermarc {:a ["a" "m"] "h" "b" "e" "c"}
+   :unimarc   {:a ["a" "b"] "d" "b" "c" "c"}})
+
+(defn- person-heading
+  "The `[$a parts]` of a person's heading from its source subfields `sfs`
+   (`person-parts`), when the name `nm` the floor holds begins with that `$a`;
+   nil otherwise, and the name is written whole in `$a`."
+  [fmt sfs nm]
+  (when-let [{a-codes :a :as spec} (get person-parts fmt)]
+    (let [a (mentions/heading sfs a-codes)]
+      (when (and a (str/starts-with? (str nm) a))
+        [a (for [[c v] sfs :let [to (get spec c)] :when (and to (not (str/blank? v)))] [to (str/trim v)])]))))
+
 (defn- heading
   "How agent `o` is written, by the occurrence it was read from
    (`m`, `palomar.mentions`), as `{:tag :ind1 :a :parts}` for the main entry
@@ -142,7 +161,10 @@
                    :parts (for [[c v] sfs :when (= part c)] [(if meeting? "e" "b") v])}
                   {:tag tag :ind1 ind1 :a nm}))
       :family {:tag (if main? "100" "700") :ind1 "3" :a nm}
-      (:person :person-or-family) {:tag (if main? "100" "700") :ind1 ind1 :a nm}
+      ;; a person's numeration and titles in their own subfields (ADR 0147)
+      (:person :person-or-family) (if-let [[a parts] (person-heading fmt sfs nm)]
+                                    {:tag (if main? "100" "700") :ind1 ind1 :a a :parts parts}
+                                    {:tag (if main? "100" "700") :ind1 ind1 :a nm})
       {:tag "720" :ind1 " " :a nm})))
 
 (declare publication-field)
@@ -569,7 +591,8 @@
    subject fields' subfields the subject step lifts (ADR 0075), and a
    heading's identifiers (ADR 0110)."
   (into (set (filter #(= "marc21" (namespace %)) (concat (keys subjects/native-targets) (keys agent-ids/native-targets))))
-        (map :mapping/from) marc21/mapping))
+        ;; a combine lifts each of its fields
+        (mapcat #(let [f (:mapping/from %)] (if (vector? f) f [f]))) marc21/mapping))
 
 (def ^:private otherwise-reconstructed
   "Native MARC fields the exporter rebuilds other than from the canonical floor —

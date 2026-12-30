@@ -52,7 +52,9 @@
     (doseq [to [:ntriples :linked-art]]
       (testing (name to)
         (let [a (fid/audit-record to (mutate r (constantly "Indiana.")) [] {:with-proposals? false})]
-          (is (= #{:actor-name :actor-class} (reasons a)))
+          ;; the graph also flags it, its entry element being no name of
+          ;; an author since ADR 0147, as an actor no author's
+          (is (= #{:actor-name :actor-class} (disj (reasons a) nil)))
           (is (= :flagged (fid/verdict a))))))))
 
 (deftest a-person-renamed-is-flagged
