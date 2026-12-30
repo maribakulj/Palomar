@@ -45,8 +45,10 @@ role-unconfirmed), `loss` (oracle-only…, role-missed) and `error`
 (`DISAGREEMENTS`: palomar-only, role, elsewhere, in-source-other-field);
 an outcome the source's explainer gives (`as-in-source`,
 `composed-from-one-field`…) is counted as `explained`. A record with an
-error is a record to explain; the bound, 3 / shared at 95 %, is given only
-when there is none and the records in common are at least `MIN_SHARED`.
+error is a record to explain; the bound, the exact one-sided 95 % upper
+bound of a binomial proportion with no record in error among the n in
+common, 1 - 0.05^(1/n) (`bound_95`), is given only when there is none and
+the records in common are at least `MIN_SHARED`.
 
 A field the oracle does not cover is not compared: `coverage` counts, per
 Palomar field, how many of its values the oracle confirms exactly, in value and roles (`exact`). Writes the
@@ -1335,6 +1337,14 @@ KEYS = {"ycba-dc": lambda k: re.search(r"TMS-(\d+)$", k).group(1),
 SCOPES = {"dnb-mods": creators_only}
 
 
+def bound_95(n):
+    """The exact one-sided 95 % upper bound of a binomial proportion when
+    none of `n` trials failed (Clopper-Pearson): the p at which 0 failures
+    in n has probability 0.05, 1 - 0.05^(1/n); 0.994 % for 300, a little
+    under the rule of three's 3/n."""
+    return 1 - 0.05 ** (1.0 / n)
+
+
 def held(known, ns):
     """Whether Palomar holds one of the forms `ns` of a fact among the
     `known` values of its record (`facts.clj`): equal, equal but for
@@ -1517,11 +1527,11 @@ def compare(oracle, pal, out, source=None, known=None):
     res = {
         "palomar-records": len(pal), "oracle-records": len(oracle), "shared": len(shared),
         # the records with a fact to explain, by outcome, and all of them;
-        # the bound (rule of three, 95 %) holds only when there is none
+        # the bound (exact, 95 %, of 0 in n) holds only when there is none
         "disagreeing-records": {o: len(ks) for o, ks in sorted(disagree.items())},
         "records-to-explain": len(wrong),
         # and only on enough records: below MIN_SHARED it is not given
-        "bound-95": (3.0 / len(shared)) if len(shared) >= MIN_SHARED and not wrong else None,
+        "bound-95": bound_95(len(shared)) if len(shared) >= MIN_SHARED and not wrong else None,
         "classes": dict(sorted(classes.items())),
         # the records themselves, so that several comparisons of one
         # record count it once (aggregate.py)
@@ -1595,7 +1605,7 @@ AGENT_OF_EVENT = {"publication": "publisher", "production": "producer",
 
 MIN_SHARED = 100
 """The fewest records in common for which a bound is given: on fewer, the
-rule of three says too little to be published."""
+bound (3 % and more) says too little to be published."""
 
 CLASSES = {
     "exact": {"agree", "agree-but-punctuation"},

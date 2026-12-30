@@ -225,6 +225,14 @@ class ReadingMutations(unittest.TestCase):
         self.assertIn("error", res["classes"])
 
 
+class Bound(unittest.TestCase):
+    """The bound is the exact one, not the rule of three (final review, D3)."""
+
+    def test_the_exact_bound_of_none_in_300(self):
+        self.assertAlmostEqual(0.00994, compare.bound_95(300), places=5)
+        self.assertLess(compare.bound_95(300), 3.0 / 300)
+
+
 class DnbOfOtherRepresentations(unittest.TestCase):
     """The V13 lot's DNB MODS and Dublin Core are compared with the DNB's
     MARC 21 of the same record: the keys meet, and the Dublin Core
