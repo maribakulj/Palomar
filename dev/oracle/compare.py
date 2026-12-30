@@ -232,14 +232,25 @@ def dnb_dc(d):
                     if m or el.get(XSI + "type") == "dnb:IDN":
                         key = m.group(1) if m else v.strip()
                         continue
-                    facts.append(("canon/identifier", None, re.sub(r"^\w+:\s*", "", v)))
+                    # an identifier the DNB writes as the address that
+                    # resolves it (d-nb.info/<IDN>, nbn-resolving.de/<URN>,
+                    # doi.org/<DOI>) is that identifier too
+                    m = re.match(r"^(?:https?://)?(?:d-nb\.info/(\w+)(?:/\d+)?|nbn-resolving\.(?:de|org)/(urn:\S+)|(?:dx\.)?doi\.org/(10\.\S+))$", v.strip())
+                    plain = re.sub(r"^\w+:\s*", "", v)
+                    facts.append(("canon/identifier", None, [plain] + ([next(g for g in m.groups() if g)] if m else [])))
                 elif local == "title":
-                    facts.append(("canon/title", None, v))
+                    # ISBD: the title proper ends at the other title
+                    # information (" : ") or the statement of responsibility
+                    # (" / ")
+                    facts.append(("canon/title", None, [v, re.split(r"\s+/\s+", v)[0], re.split(r"\s+[:/]\s+", v)[0]]))
                 elif local in ("creator", "contributor"):
-                    # "Rekel, Gerhard J. [Verfasser]": the name, its role in brackets
-                    facts.append(("canon/agent", None, [re.sub(r"\s*\[[^\]]*\]\s*$", "", v), v]))
+                    # "Rekel, Gerhard J. [Verfasser]": the name, its role in
+                    # brackets, the bracket sometimes unclosed
+                    # ("Braconi, Chiara [Sonstige")
+                    facts.append(("canon/agent", None, [re.sub(r"\s*\[[^\]]*\]?\s*$", "", v), v]))
                 elif local == "publisher":
-                    facts.append(("canon/agent", "publisher", v))
+                    # "München : Gloriella Music": its place, then its name
+                    facts.append(("canon/agent", "publisher", [v, re.split(r"\s+:\s+", v)[-1]]))
                 elif local == "date":
                     # dc:date states no event (DCMI: "associated with an
                     # event in the lifecycle of the resource")
@@ -420,6 +431,11 @@ def dnb_marc_source(d):
                             if tag in ("110", "710"):
                                 # a body with its subordinate units, ". " (ADR 0101)
                                 v = ". ".join([v] + [x for cb, x in subs if cb == "b"])
+                            elif tag in ("100", "700"):
+                                # a person's name with its numeration ($b) and
+                                # titles ($c): its entry element alone is not
+                                # the name (MARC 21 X00)
+                                v = " ".join(x for cb, x in subs if cb in "abc")
                             # the non-sorting marks (NSB/NSE) are no text
                             n = norm(re.sub("[\u0098\u009c]", "", v))
                             by["canon/agent"].append(n)
@@ -452,7 +468,11 @@ def dnb_marc_source(d):
                 if tag == "016":
                     by["canon/identifier"] += [norm("(%s)%s" % (dict(subs).get("2", ""), v)) for c, v in subs if c == "a"]
                 if tag == "245":
-                    by["canon/title"] += [norm(re.sub("[\u0098\u009c]", "", v)) for c, v in subs if c == "a"]
+                    # a part's title is the title proper and the part's
+                    # number and name ($n, $p), MARC 21 245
+                    tp = [v for c, v in subs if c == "a" or (c in "np" and any(cc in "np" for cc, _ in subs))]
+                    by["canon/title"] += [norm(re.sub("[\u0098\u009c]", "", " ".join(tp)))] if any(c in "np" for c, _ in subs) \
+                        else [norm(re.sub("[\u0098\u009c]", "", v)) for c, v in subs if c == "a"]
                     by["part-title"] += [norm(v) for c, v in subs if c == "p"]
             out[c1.text.strip()] = by
     return out
@@ -552,18 +572,28 @@ def marc_facts(rec):
         subs = [(sf.get("code"), CTRL.sub("", sf.text or "")) for sf in df.findall(MARC + "subfield")]
         a = [v for c, v in subs if c == "a"]
         if tag == "245":
-            facts += [("canon/title", None, v) for v in a]
+            # the title proper, and the number and name of its part ($n,
+            # $p): a part's title is all of them (MARC 21 245); $b, the
+            # remainder of the title, is a part of the title apart
+            if any(c in "np" for c, v in subs if v.strip()):
+                facts.append(("canon/title", None, " ".join(v for c, v in subs if c in "anp")))
+            else:
+                facts += [("canon/title", None, v) for v in a]
             facts += [("part", None, v) for c, v in subs if c in "bnp"]
         elif tag in ("130", "240"):
             facts += [("canon/uniform-title", None, v) for v in a]
         elif tag in ("100", "110", "111", "700", "710", "711", "720"):
             role = "creator" if tag[0] == "1" else "contributor"
-            others = [edge(v) for c, v in subs if c in "bcqd"]
             for v in a:
                 if tag in ("110", "710"):
                     # a body with its subordinate units ($b), in order
-                    v = " ".join([v] + [x for c, x in subs if c == "b"])
-                forms = [v, ", ".join([edge(v)] + others)] + [edge(v) + ", " + o for o in others]
+                    forms = [" ".join([v] + [x for c, x in subs if c == "b"])]
+                else:
+                    # a name with its numeration ($b), titles ($c) and fuller
+                    # form ($q), in order, with its dates ($d) or without:
+                    # the dates are no part of the name (ADR 0147); its
+                    # entry element alone is not the name
+                    forms = [" ".join(x for c, x in subs if c in "abcqd"), " ".join(x for c, x in subs if c in "abcq")]
                 facts.append(("canon/agent", role, forms))
                 # $4 a code or its id.loc.gov IRI; $e a term of the Library
                 # of Congress's relator list (loc_relators.json, its labels);
@@ -606,8 +636,10 @@ def marc_facts(rec):
             parts = [v for c, v in subs if c in "abcdgvxyztnp"]
             if parts:
                 h = ", ".join(head)
+                # the whole heading: its head alone, or one of its parts, is
+                # another subject
                 facts.append(("canon/subject", None, ["--".join([h] + subd), "--".join([" ".join(head)] + subd),
-                                                       "--".join(edge(p) for p in parts), h] + parts))
+                                                       "--".join(edge(p) for p in parts)]))
                 # its vocabulary: the second indicator, or $2 when it is 7
                 ind2 = df.get("ind2")
                 code = dict(subs).get("2") if ind2 == "7" else MARC_SCHEMES.get(ind2)
@@ -622,6 +654,26 @@ def marc_facts(rec):
 
 # the LoC stylesheet names two vocabularies of a 655 by their label
 SCHEME_LABELS = {"Library of Congress Subject Headings": "lcsh", "Medical Subject Headings": "mesh"}
+
+
+def mods_name_forms(nm):
+    """The forms of a MODS `name`, by the MODS definitions: its parts
+    other than its dates in document order, a term of address
+    (`termsOfAddress`) among them, joined by ", " or " " (a personal name)
+    or ". " or " " (a body's units); a family name before a given name too.
+    Its first part alone is not the name."""
+    ps = [(e.get("type"), e.text.strip()) for e in nm.findall(MODS + "namePart") if e.text and e.text.strip()]
+    parts = [v for ty, v in ps if ty != "date"]
+    if not parts:
+        return []
+    personal = nm.get("type") == "personal"
+    forms = [", ".join(parts), " ".join(parts)] if personal else [". ".join(parts), " ".join(parts)]
+    fam = [v for ty, v in ps if ty == "family"]
+    giv = [v for ty, v in ps if ty == "given"]
+    if fam and giv:
+        rest = [v for ty, v in ps if ty not in ("date", "family", "given")]
+        forms.append(", ".join([" ".join(fam), " ".join(giv)] + rest))
+    return forms
 
 
 def mods_facts(m):
@@ -642,11 +694,11 @@ def mods_facts(m):
         for part in ("subTitle", "partNumber", "partName"):
             facts += [("part", None, e.text) for e in ti.findall(MODS + part) if e.text]
     for nm in m.findall(MODS + "name"):
-        parts = [e.text for e in nm.findall(MODS + "namePart") if e.text and not e.get("type") in ("date", "termsOfAddress")]
-        allp = [e.text for e in nm.findall(MODS + "namePart") if e.text]
-        if not parts:
+        forms = mods_name_forms(nm)
+        if not forms:
             continue
-        n = ", ".join(parts) if nm.get("type") == "personal" and len(parts) > 1 else ". ".join(parts)
+        n = forms[0]
+        allp = [e.text for e in nm.findall(MODS + "namePart") if e.text]
         facts.append(("canon/agent", None, [", ".join(allp), " ".join(allp)]))
         # `usage="primary"` says the main entry, a creator. Its absence says
         # no role: the LoC's MODS gives it to a personal name only (none of
@@ -655,12 +707,12 @@ def mods_facts(m):
         # writes every name, main or added, a dc:creator. Any role agrees
         # with a name of no stated role (`UNSTATED`)
         role = "creator" if nm.get("usage") == "primary" else UNSTATED
-        facts.append(("canon/agent", role, [n, parts[0]]))
+        facts.append(("canon/agent", role, forms))
         for rt in nm.findall(".//" + MODS + "roleTerm"):
             if rt.text and rt.get("type") == "code":
                 facts.append(("canon/relator", n, rt.text.strip()))
         # the name's authority record (@valueURI), the agent's ids
-        forms = [n, parts[0], ", ".join(allp), " ".join(allp)]
+        forms = forms + [", ".join(allp), " ".join(allp)]
         if (nm.get("valueURI") or "").strip():
             facts.append(("canon/agent-authority", forms, nm.get("valueURI").strip()))
         facts += [("canon/agent-id", forms, e.text.strip()) for e in nm.findall(MODS + "nameIdentifier") if e.text and e.text.strip()]
@@ -671,10 +723,9 @@ def mods_facts(m):
         if ri.get("type") != "constituent":
             continue
         for nm in ri.findall(MODS + "name"):
-            parts = [e.text for e in nm.findall(MODS + "namePart") if e.text and not e.get("type") in ("date", "termsOfAddress")]
-            if parts:
-                n = ", ".join(parts) if nm.get("type") == "personal" and len(parts) > 1 else ". ".join(parts)
-                facts.append(("canon/agent", "contributor", [n, parts[0]]))
+            forms = mods_name_forms(nm)
+            if forms:
+                facts.append(("canon/agent", "contributor", forms))
     for oi in m.findall(MODS + "originInfo"):
         facts += [("canon/agent", "publisher", e.text) for e in oi.findall(MODS + "publisher") if e.text]
         # MODS 3.8 writes a 260 or 264 $b as an `agent` of the originInfo
@@ -715,8 +766,10 @@ def mods_facts(m):
             if g.get("authority"):
                 a = g.get("authority")
                 facts.append(("canon/subject-scheme", g.text, [SCHEME_LABELS.get(a, a), a]))
+    # an identifier the record says is invalid (`@invalid`) is not the
+    # resource's
     for e in m.findall(MODS + "identifier"):
-        if e.text:
+        if e.text and (e.get("invalid") or "").strip().lower() != "yes":
             facts.append(("canon/identifier", None, e.text))
     for t in ("note", "abstract", "tableOfContents"):
         facts += [("canon/note", None, e.text) for e in m.findall(MODS + t) if e.text]
@@ -730,7 +783,8 @@ def mods_facts(m):
             elif ch.text and ch.text.strip():
                 parts.append(ch.text)
         if parts:
-            facts.append(("canon/subject", None, ["--".join(parts), parts[0]] + parts))
+            # the whole heading: its first part alone is another subject
+            facts.append(("canon/subject", None, ["--".join(parts)]))
             # the vocabulary: the subject's own authority, else its first part's
             auth = sj.get("authority") or next((ch.get("authority") for ch in sj if ch.get("authority")), None)
             if auth:
@@ -898,17 +952,27 @@ def bnf_dc(d):
                         key = m.group(1)
                     facts.append(("canon/identifier", None, v))
                 elif local == "title":
-                    facts.append(("canon/title", None, [v, re.split(r"\s*/\s*", v)[0]]))
+                    # ISBD: the title proper ends at the other title
+                    # information (" : ") or the statement of responsibility
+                    # (" / ")
+                    facts.append(("canon/title", None, [v, re.split(r"\s*/\s*", v)[0], re.split(r"\s+[:/]\s+", v)[0]]))
                 elif local in ("creator", "contributor"):
+                    # "Name (dates ; qualifier). Role": the name, the name
+                    # with its qualifiers and no dates, the name with all
                     name = re.sub(r"\.\s+[^.]*$", "", v)
-                    bare_name = re.sub(r"\s*\([^)]*\)\s*$", "", name)
-                    facts.append(("canon/agent", "creator" if local == "creator" else "contributor", [name, bare_name, v]))
+                    m = re.match(r"^(.*?)\s*\(([^()]*)\)\s*$", name)
+                    bare_name = m.group(1) if m else name
+                    quals = [q.strip() for q in m.group(2).split(";") if q.strip() and not re.search(r"\d", q)] if m else []
+                    forms = [name, v] + ([", ".join([bare_name] + quals)] if quals else [bare_name])
+                    facts.append(("canon/agent", "creator" if local == "creator" else "contributor", forms))
                 elif local == "publisher":
                     facts.append(("canon/agent", "publisher", [re.sub(r"\s*\([^)]*\)\s*$", "", v), v]))
                 elif local == "date":
                     # dc:date states no event (DCMI: "associated with an
-                    # event in the lifecycle of the resource")
-                    facts.append(("canon/date", UNSTATED, v))
+                    # event in the lifecycle of the resource"); a range of
+                    # one year ("1976-1976") is that year
+                    m = re.match(r"^(\d{4})-(\d{4})$", v)
+                    facts.append(("canon/date", UNSTATED, [v, m.group(1)] if m and m.group(1) == m.group(2) else v))
                 elif local == "subject":
                     facts.append(("canon/subject", None, v))
                 elif local == "description":
@@ -938,13 +1002,58 @@ MARCX_FIELDS = {
 }
 
 
+DATE_CODE = {"intermarc": "d", "unimarc": "f"}
+"""The subfield of a BnF name heading that holds its dates (INTERMARC
+1XX/7XX `$d`, UNIMARC 7XX `$f`), which are no part of the name: the BnF's
+Dublin Core gives them in brackets after it."""
+
+PART_CODES = {"intermarc": "hi", "unimarc": "hi"}
+"""The subfields of a BnF title field that number and name a part (`$h`,
+`$i`): the part's title is the title proper and these (ISBD 1.1.5.3)."""
+
+
+def joins(vs):
+    """`vs` joined by each separator of `SEPS`, edges trimmed, normalised."""
+    part = [edge(x) for x in vs]
+    return {norm(sep.join(part)) for sep in SEPS} | {norm(" ".join(vs))}
+
+
+def documented(fmt, tag, f, subs, text):
+    """The values field `tag` (its subfields `subs`, its text `text`) gives
+    canonical field `f`, as the BnF's documentation of the format composes
+    them: the whole field's text; a name heading without its dates; a title
+    proper with the number and name of its part, or each title proper of a
+    field that names no part; a subject heading (`marcx_heading`); and,
+    for the fields of one value a subfield (an identifier, a note, a
+    publisher, a date, a URL), each subfield."""
+    out = joins(text) if text else set()
+    if f == "canon/agent" and tag[0] in "17":
+        dc = DATE_CODE[fmt]
+        out |= joins([v for c, v in subs if not c.isdigit() and c != dc and v])
+    elif f in ("canon/title", "canon/uniform-title"):
+        pc = PART_CODES[fmt]
+        a = [v for c, v in subs if c == "a" and v]
+        if any(c in pc for c, v in subs if v):
+            out |= joins([v for c, v in subs if (c == "a" or c in pc) and v])
+        else:
+            out |= {norm(edge(v)) for v in a}
+    elif f == "canon/subject":
+        out |= marcx_heading(subs, fmt)
+    else:
+        out |= {norm(edge(v)) for c, v in subs if not c.isdigit() and v}
+    out.discard("")
+    return out
+
+
 def marcx_source(d, fmt):
     """An independent reading of each BnF INTERMARC or UNIMARC record
-    (marcXchange), keyed as `bnf_dc`: for each field, every run of its
-    consecutive text subfields (the numeric ones are control subfields)
-    joined by any of `SEPS`, under each canonical field its tag may give
-    (`MARCX_FIELDS`), and under "any"; a control field's text and its
-    four-digit years under its own."""
+    (marcXchange), keyed as `bnf_dc`: for each field, the values its tag
+    may give each canonical field (`MARCX_FIELDS`) as the format's
+    documentation composes them (`documented`), and apart, under
+    "sub:<field>", every other run of its consecutive text subfields (the
+    numeric ones are control subfields), a strict part of the field, which
+    explains nothing (`TO_EXAMINE`); every run under "any"; a control
+    field's text and its four-digit years under its own."""
     by = {}
     fams = [(re.compile(r), f) for r, f in MARCX_FIELDS[fmt]]
     for path in sorted(glob.glob(os.path.join(d, "*.xml"))):
@@ -967,27 +1076,29 @@ def marcx_source(d, fmt):
                 runs = set()
                 for i in range(len(text)):
                     for j in range(i + 1, min(len(text), i + 8) + 1):
-                        part = [edge(x) for x in text[i:j]]
-                        for sep in SEPS:
-                            runs.add(norm(sep.join(part)))
-                        runs.add(norm(" ".join(text[i:j])))
+                        runs |= joins(text[i:j])
                 if tag.startswith("6"):
-                    runs |= marcx_heading(subs, fmt)
-                    # every word of the field's text, coded periods by their label
-                    words = set()
+                    # every word of the field's text in order, coded periods
+                    # by their label
+                    ws = []
                     for c, v in subs:
                         # INTERMARC's subject $7 is text (a free subdivision)
                         if (not c.isdigit() or (fmt == "intermarc" and c == "7")) and v:
                             lab = re.search(r"\+:([^:]+):|:([^:+]+):", v)
-                            words |= set(bare_words(lab.group(1) or lab.group(2) if lab else v))
-                    b["6xx-fields"].add(frozenset(words))
+                            ws += bare_words(lab.group(1) or lab.group(2) if lab else v)
+                    b["6xx-fields"].add(tuple(ws))
                 if tag[0] in "17" and len(tag) == 3:
-                    b["7xx-fields"].add(frozenset(w for c, v in subs if not c.isdigit() and v for w in bare_words(v)))
+                    dc = DATE_CODE[fmt]
+                    b["7xx-fields"].add(tuple(w for c, v in subs if not c.isdigit() and c != dc and v for w in bare_words(v)))
                 runs.discard("")
                 for rx, f in fams:
                     if rx.fullmatch(tag):
-                        b[f] |= runs
+                        doc = documented(fmt, tag, f, subs, text)
+                        b[f] |= doc
+                        b["sub:" + f] |= runs - doc
                 b["any"] |= runs
+            for f in [x for x in b if x.startswith("sub:")]:
+                b[f] -= b[f[4:]]
             by[m.group(1)] = b
     return by
 
@@ -1017,7 +1128,8 @@ def marcx_heading(subs, fmt):
     if not main:
         return set()
     h = "".join(main)
-    return {norm("--".join([h] + subd)), norm(" -- ".join([h] + subd)), norm(h)}
+    # the head alone is the heading only of a field with no subdivision
+    return {norm("--".join([h] + subd)), norm(" -- ".join([h] + subd))}
 
 
 def bare_words(v):
@@ -1025,10 +1137,13 @@ def bare_words(v):
 
 
 class MarcxExplainer(Explainer):
-    """As `Explainer`; a subject heading every word of which is a word of
-    one subject field of the source is "composed-from-one-field" (its
-    composition, ADR 0078, has no oracle: the BnF's DC omits these
-    fields); a Palomar value found in a field of another family is
+    """As `Explainer`; a subject heading or a name that has the words of
+    one subject or name field of the source, in their order, is
+    "composed-from-one-field" (its composition, ADR 0078, has no oracle:
+    the BnF's DC omits these fields); one that has only some of them, or a
+    value only a strict run of a field gives, is "sub-part-of-source", and
+    one that has them in another order "reordered-in-source": to examine
+    (`TO_EXAMINE`); a Palomar value found in a field of another family is
     "in-source-other-field": to be looked at."""
 
     def palomar(self, k, f, v):
@@ -1036,10 +1151,17 @@ class MarcxExplainer(Explainer):
         if r:
             return r
         src = self.by.get(k, {})
-        if f == "canon/subject" and any(set(bare_words(v)) <= fw for fw in src.get("6xx-fields", ())):
+        sub = src.get("sub:" + f, ())
+        if v in sub or (bare(v) and bare(v) in {bare(x) for x in sub}):
+            return "sub-part-of-source"
+        fields = src.get({"canon/subject": "6xx-fields", "canon/agent": "7xx-fields"}.get(f), ())
+        ws = bare_words(v)
+        if ws and any(ws == list(fw) for fw in fields):
             return "composed-from-one-field"
-        if f == "canon/agent" and any(set(bare_words(v)) <= fw for fw in src.get("7xx-fields", ())):
-            return "composed-from-one-field"
+        if ws and any(set(ws) < set(fw) or (len(ws) < len(fw) and set(ws) <= set(fw)) for fw in fields):
+            return "sub-part-of-source"
+        if ws and any(sorted(ws) == sorted(fw) for fw in fields):
+            return "reordered-in-source"
         if v in src.get("any", ()) or (bare(v) and bare(v) in {bare(x) for x in src.get("any", ())}):
             return "in-source-other-field"
         return None
@@ -1188,7 +1310,7 @@ def compare(oracle, pal, out, source=None, known=None):
 
     def note(field, outcome, key, *detail):
         tally[(field, outcome)] += 1
-        if outcome in DISAGREEMENTS:
+        if outcome in DISAGREEMENTS or outcome in TO_EXAMINE:
             disagree[outcome].add(key)
         if len(ex[(field, outcome)]) < 20:
             ex[(field, outcome)].append([key] + list(detail))
@@ -1245,8 +1367,10 @@ def compare(oracle, pal, out, source=None, known=None):
         o_bare = {(f, bare(v)) for f, v in o}
         p_bare = {(f, bare(v)) for f, v in p}
         o_by_v = collections.defaultdict(set)
+        o_of_f = collections.defaultdict(set)
         for f, v in o:
             o_by_v[v].add(f)
+            o_of_f[f].add(v)
         for (f, v), r in p.items():
             if f not in oracle_fields:
                 continue
@@ -1288,6 +1412,21 @@ def compare(oracle, pal, out, source=None, known=None):
             elif (f, bare(v)) in o_bare and bare(v):
                 cov[f][0] += 1
                 note(f, "agree-but-punctuation", k, v)
+            elif f == "canon/agent" and any(bare(v) == unqualified(ov) for ov in o_of_f.get(f, ())):
+                # the institution's name with its dates or a fuller form in
+                # brackets, which Palomar keeps out of the name and reports
+                # (ADR 0147): it says less, nothing contrary
+                note(f, "name-unqualified", k, v, sorted(ov for ov in o_of_f[f] if bare(v) == unqualified(ov)))
+            elif f not in PART_FIELDS_SKIPPED and any(strict_part(v, ov) for ov in o_of_f.get(f, ())):
+                # a strict part of the institution's value: never explained
+                note(f, "sub-part", k, v, sorted(ov for ov in o_of_f[f] if strict_part(v, ov)))
+            elif f not in PART_FIELDS_SKIPPED and any(strict_part(ov, v) for ov in o_of_f.get(f, ())):
+                # the institution's value is a strict part of Palomar's: where
+                # the source's field gives Palomar's whole (`as-in-source`),
+                # the institution writes less than its source, and Palomar
+                # what it says; otherwise to examine
+                whole = source is not None and source.palomar(k, f, v) in ("as-in-source", "as-in-source-but-punctuation")
+                note(f, "institution-part" if whole else "super-part", k, v, sorted(ov for ov in o_of_f[f] if strict_part(ov, v)))
             elif source is not None and source.palomar(k, f, v):
                 note(f, source.palomar(k, f, v), k, v)
             elif o_by_v.get(v):
@@ -1298,6 +1437,12 @@ def compare(oracle, pal, out, source=None, known=None):
             ns = [norm(a) for a in alts if a and norm(a)]
             if ns and not any((f, v) in p or p_by_v.get(v) or (f, bare(v)) in p_bare for v in ns):
                 c = "oracle-only" if source is None else source.oracle(k, f, ns)
+                if f not in PART_FIELDS_SKIPPED and any(strict_part(pv, v) or strict_part(v, pv)
+                                                        for v in ns for pf, pv in p if pf == f):
+                    # Palomar states a part of it, or it and more (`sub-part`,
+                    # `super-part`): what the institution states is not
+                    # explained away
+                    c = "oracle-only-part"
                 if known is not None and c in ("missed", "oracle-only"):
                     # held natively or reported unread by Palomar, each of
                     # its words held (a value composed from several
@@ -1351,6 +1496,42 @@ role Palomar states agrees with it."""
 
 DISAGREEMENTS = {"palomar-only", "role", "elsewhere", "in-source-other-field"}
 
+TO_EXAMINE = {"sub-part", "super-part", "sub-part-of-source", "reordered-in-source"}
+"""The outcomes of a value that is a strict part of the institution's
+(`sub-part`) or holds it and more (`super-part`), or that the source's
+reading finds only as a strict part of one field (`sub-part-of-source`) or
+with the words of one field in another order (`reordered-in-source`): a
+truncation, a value composed of more than its source says, a heading
+reduced to its head look like these. None is explained; each is a record to
+examine, and keeps the bound from being given (final review of
+2026-12-30, C1)."""
+
+PART_FIELDS_SKIPPED = {"canon/relator", "canon/agent-authority", "canon/agent-id", "canon/subject-scheme"}
+"""The fields whose value is a pair (a name and a code): no part of one is
+compared."""
+
+
+def unqualified(s):
+    """Name `s` without what qualifies it and is no part of it, in its bare
+    form: a group in brackets (a fuller form, "(Johann Christoph Andreas)";
+    a qualifier, "(poète)") and its dates at its end ("1747-1801", "ca.
+    1500-")."""
+    s = re.sub(r"\s*\([^()]*\)", "", norm(s))
+    s = re.sub(r"[,\s]+(?:(?:ca|fl|b|d|active|approximately)\.?\s*)?\d[\d\s?\-–.,]*$", "", s)
+    return bare(s)
+
+
+def words(s):
+    return re.findall(r"\w+", norm(s))
+
+
+def strict_part(a, b):
+    """Whether the words of `a` are a strict run of the words of `b`."""
+    wa, wb = words(a), words(b)
+    if not wa or len(wa) >= len(wb):
+        return False
+    return any(wb[i:i + len(wa)] == wa for i in range(len(wb) - len(wa) + 1))
+
 AGENT_OF_EVENT = {"publication": "publisher", "production": "producer",
                   "distribution": "distributor", "manufacture": "manufacturer"}
 """The role of the name a MARC 264 `$b` gives, by the event of its field."""
@@ -1363,14 +1544,17 @@ CLASSES = {
     "exact": {"agree", "agree-but-punctuation"},
     # less precise, nothing contrary: a contributor for a creator, a role
     # the institution does not state (neither confirmed nor contradicted)
-    "less-precise": {"role-weaker", "role-unconfirmed"},
+    "less-precise": {"role-weaker", "role-unconfirmed", "name-unqualified"},
     "error": DISAGREEMENTS,
+    "to-examine": TO_EXAMINE,
 }
 """The four classes of an outcome: an exact agreement, a statement less
 precise than the institution's but not contrary to it, a loss (what the
 institution states and Palomar does not), a semantic error (what Palomar
-states and the institution does not, or states otherwise). An outcome of
-the source's explainer that is none of these (`composed-from-one-field`…)
+states and the institution does not, or states otherwise), and, apart, a
+value to examine (`TO_EXAMINE`), a strict part of the other side's. An
+outcome of the source's explainer that is none of these (a value as the
+source's field gives it whole, or as its documented reading composes it)
 is counted apart, as `explained`."""
 
 

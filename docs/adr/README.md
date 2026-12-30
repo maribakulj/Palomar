@@ -184,3 +184,10 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0145](./0145-what-the-v10-control-lot-showed.md) | What the V10 control lot showed | Accepted |
 | [0146](./0146-what-the-v11-control-lot-showed.md) | What the V11 control lot showed | Accepted |
 | [0147](./0147-a-person-is-named-by-the-whole-heading.md) | A person is named by the whole heading | Accepted |
+| [0148](./0148-a-name-and-a-title-name-a-work.md) | A name and a title name a work | Accepted |
+| [0149](./0149-what-a-mods-record-says-of-a-value-is-read-with-it.md) | What a MODS record says of a value is read with it | Accepted |
+| [0150](./0150-a-formula-for-no-date-is-no-date.md) | A formula for no date is no date | Accepted |
+| [0151](./0151-a-title-with-a-part-is-the-part-s-title.md) | A title with a part is the part's title | Accepted |
+| [0152](./0152-an-identifier-is-of-the-kind-its-source-states.md) | An identifier is of the kind its source states | Accepted |
+| [0153](./0153-a-main-entry-that-is-no-author-is-a-contributor-in-every-target.md) | A main entry that is not an author is a contributor in every target | Accepted |
+| [0154](./0154-the-oracle-explains-no-strict-part.md) | The oracle explains no strict part | Accepted |

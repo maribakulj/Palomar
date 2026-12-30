@@ -599,6 +599,39 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The oracle (`dev/oracle/compare.py`) explained a value that was a strict
+  part of the institution's or of a source field (a name cut to its entry
+  element, a subject cut to its head) and some of its readings copied
+  Palomar's. Such a value is now to examine, never explained, and keeps the
+  bound from being given; the readers follow each format's documentation
+  (ADR 0154).
+- An illustrator's or an engraver's main entry (`100 $4 ill`) was a
+  creator in Dublin Core and MODS and no creator in Linked Art and the CRM
+  graph. A main entry whose coded functions make it no author is now a
+  contributor in every target that names creators (ADR 0153).
+- Linked Art classified every identifier of a text as a record identifier
+  (AAT 300435704), an ISBN included. An identifier is now classified by the
+  kind its source field states (ISBN, ISSN, record identifier), else not
+  classified (ADR 0152).
+- A title that names a part (`245 $a Annual report. $n Part 2, $p
+  Statistics`, UNIMARC 200 and INTERMARC 245 `$h $i`) was written as the
+  title of the whole publication. It is now the part's title in every
+  target; MARC 21 writes it in `$a $n $p` (ADR 0151).
+- A transcribed "s.d." or "[n.d.]" became a time-span in the RDF view
+  and in Linked Art. A formula for no date now makes none (ADR 0150).
+- MODS: a link labelled "Table of contents only" was written as the
+  resource's digital object, an identifier marked `invalid="yes"` as the
+  resource's identifier, a transcribed date `qualifier="questionable"` as
+  a firm date, a transcribed range as two dates, and typed name parts as
+  "Smith John 1900-1980". Each is now read with what the record says of
+  it, and what is not read is reported. Linked Art no longer classifies a
+  text's links as images (ADR 0149).
+- A subject that names a work by its author and title (`600 $a
+  Shakespeare, William. $t Hamlet.`) was a `Person` in Linked Art, and
+  MARC 21 wrote a subject's dates and title in its `$a`. It is now a work
+  (`PropositionalObject`); MARC 21 writes a MARC 21 source's subject with
+  its own subfields, and reports a heading it writes in one subfield
+  (ADR 0148).
 - A person was named by the entry element of its heading alone: `Louis
   $b XIV, $c King of France` was written "Louis", `John $b XXIII, $c
   Pope` "John", in every target, and the audit accepted it. A person is

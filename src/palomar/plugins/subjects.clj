@@ -42,6 +42,16 @@
    (ADR 0084)."
   {"0" :topic "1" :person "2" :corporate "3" :meeting "4" :period "5" :place "6" :genre})
 
+(defn- titled
+  "`kind`, or a field's kind of its locator, unless the field states a title
+   (`$t`): a name and a title name a work (a 600 `Shakespeare, William. $t
+   Hamlet`), not the person or the body that wrote it (ADR 0148)."
+  [kind]
+  (fn [{:keys [subfields] :as locator}]
+    (if (some (fn [[c v]] (and (= "t" c) (not (str/blank? v)))) subfields)
+      :work
+      (if (keyword? kind) kind (kind locator)))))
+
 (def fields
   "Format -> subject tag -> how to read the field: `:kind` (a keyword, or a
    function of the field's locator), `:relation`, the subdivision codes and
@@ -66,9 +76,9 @@
     {:marc21
      (into {}
            (map (fn [[tag m]] [tag (merge marc21 {:relation :about} m)]))
-           {"600" {:kind (fn [{:keys [ind1]}] (if (= "3" ind1) :family :person))}
-            "610" {:kind :corporate}
-            "611" {:kind :meeting}
+           {"600" {:kind (titled (fn [{:keys [ind1]}] (if (= "3" ind1) :family :person)))}
+            "610" {:kind (titled :corporate)}
+            "611" {:kind (titled :meeting)}
             "630" {:kind :work}
             "647" {:kind :event}
             "648" {:kind :period}
@@ -80,8 +90,8 @@
      :unimarc
      (into {}
            (map (fn [[tag m]] [tag (merge unimarc {:relation :about} m)]))
-           {"600" {:kind :person}
-            "601" {:kind (fn [{:keys [ind1]}] (if (= "1" ind1) :meeting :corporate))}
+           {"600" {:kind (titled :person)}
+            "601" {:kind (titled (fn [{:keys [ind1]}] (if (= "1" ind1) :meeting :corporate)))}
             "602" {:kind :family}
             "604" {:kind :work}
             "605" {:kind :work}
@@ -410,6 +420,25 @@
                           (map #(:value/fields (:value %)))
                           (sort-by :order)
                           vec)})))
+
+(defn name-title-losses
+  "A loss for each subject of `record` that names a work by a name and a
+   title (a 600, 610 or 611 with a `$t`, a UNIMARC 600 or 601 with one, ADR
+   0148) and that `target` writes as one title: what is the name and what
+   the title is not told apart."
+  [record target]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))
+        locs  (into {} (for [a (:assertions record)
+                             :when (= :canon/subject (:predicate a))
+                             :let [loc (some frags (keep :fragment (model/evidence-of a)))]
+                             :when loc]
+                         [(:subject a) loc]))]
+    (for [s (occurrences record)
+          :let [loc (locs (:fragment s))]
+          :when (and (= :work (:kind s)) (contains? #{"600" "601" "610" "611"} (:tag loc)))]
+      (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/subject
+                :value (:heading s) :aspect :qualifier :cause :unimplemented
+                :message (str "subject " (pr-str (:heading s)) ", a name and a title, is written by the " target " export as one title: its name and its title are not told apart")}))))
 
 (defn main-part
   "The main part of subject `s`: its heading less the subdivisions that end

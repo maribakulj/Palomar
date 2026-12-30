@@ -92,7 +92,8 @@
    the resource described (ADR 0119): an editor, a translator, a publishing
    director, a publisher, a printer, a distributor, a bookseller, an owner,
    a former owner, a donor. An illustrator, an engraver, a performer, an
-   arranger make some of it, and are not among them."
+   arranger make some of it, and are not among them; as no author, their
+   main entry is written a contributor all the same (ADR 0153)."
   #{"edt" "trl" "pbd" "pbl" "prt" "dst" "bsl" "own" "fmo" "dnr"})
 
 (def uncertain-creation-codes
@@ -111,19 +112,22 @@
 
 (defn creation-unasserted?
   "Whether an occurrence of responsibility `role` attesting `relators` is a
-   creator by its field (a main entry) whose every coded function says it
-   made none of the content (`non-creation-relators`) or that its part is
-   only presumed or alleged (`uncertain-creation-codes`), ADR 0119: a 100
-   of an editor, of a presumed author."
+   creator by its field (a main entry) that codes a function and is no
+   author: no function is an author's (`author?`) and it is no presumed
+   author (`presumed-author?`), ADR 0153, or every function says it made
+   none of the content (`non-creation-relators`) or that its part is only
+   presumed or alleged (`uncertain-creation-codes`), ADR 0119. A 100 of an
+   editor, an illustrator, an engraver, a presumed author of the BnF."
   [role relators]
   (boolean (and (= :creator role) (seq relators)
-                (every? #(or (non-creation-relators %) (uncertain-creation-codes %)) relators))))
+                (or (every? #(or (non-creation-relators %) (uncertain-creation-codes %)) relators)
+                    (not (or (author? role relators) (presumed-author? role relators)))))))
 
 (defn written-role
   "The role a target that says creator or contributor (Dublin Core, MODS)
-   writes occurrence `o` (`occurrences`) in (ADR 0119): its `:role`, but a
-   contributor for a creator whose coded functions do not assert it created
-   (`creation-unasserted?`). A contributor stays one, whatever its function: a
+   writes occurrence `o` (`occurrences`) in (ADR 0119, 0153): its `:role`,
+   but a contributor for a creator whose coded functions do not make it an
+   author (`creation-unasserted?`), as no target names it a creator. A contributor stays one, whatever its function: a
    contributor is no false statement of a co-author, and a creator would
    be of some (a librettist, a UNIMARC 702 author, for the BnF). The floor
    keeps the field's role (ADR 0071)."

@@ -79,7 +79,9 @@
         manif (model/mint-entity-id :lrmoo/F3_Manifestation mkey)
         miri  (ark-iri record)
         x3    (field record :intermarc/f145_3)
-        m245  (field record :intermarc/f245_a)]
+        ;; the title as the floor reads it: a part's title is the part's
+        ;; (ADR 0151)
+        m245  (or (field record :canon/title) (field record :intermarc/f245_a))]
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov miri)]
       m245 (conj (assert-prod manif :lrmoo/R33_has_string m245 prov :asserted))
       ;; no 145 link: the Manifestation still embodies an Expression, its own
@@ -118,7 +120,9 @@
   #{:intermarc/f145_3   ; -> F2_Expression id
     :intermarc/f145_a   ; -> Expression / Work title
     :intermarc/f100_3   ; -> F1_Work key (author authority)
-    :intermarc/f245_a}) ; -> Manifestation title
+    :intermarc/f245_a   ; -> Manifestation title
+    :intermarc/f245_h   ; -> its part's number (ADR 0151)
+    :intermarc/f245_i}) ; -> its part's title
 
 (defn- source-fields [record]
   (->> (:assertions record)

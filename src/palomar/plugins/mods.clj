@@ -88,16 +88,36 @@
 (defn- child-named [e nm] (first (children-named e nm)))
 (defn- elements [tree] (when (map? tree) (cons tree (mapcat elements (:content tree)))))
 
-(defn- name-string
-  "A `name` element's display string: its `namePart`s, trimmed and joined in
-   document order (\"Ash\" + \"Amin\" -> \"Ash Amin\"; a single \"Alterman, Eric\"
-   passes through)."
+(defn- name-parts
+  "A `name` element's `namePart`s, `[type text]`, text trimmed, blanks
+   dropped, in document order."
   [name-elem]
-  (->> (children-named name-elem "namePart")
-       (keep text-of)
-       (map str/trim)
-       (remove str/blank?)
-       (str/join " ")))
+  (for [np (children-named name-elem "namePart")
+        :let [v (some-> (text-of np) str/trim not-empty)] :when v]
+    [(get-in np [:attrs :type]) v]))
+
+(defn- name-string
+  "A `name` element's display string. Its untyped `namePart`s, joined in
+   document order (\"Ash\" + \"Amin\" -> \"Ash Amin\"; a single \"Alterman,
+   Eric\" passes through); a family name before a given name, after a comma
+   (\"Smith, John\"); a term of address after the name, a numeration after a
+   space and any other after a comma (\"Louis XIV, King of France\"). A
+   date is no part of the name (ADR 0147), and is reported (`name-losses`,
+   ADR 0149)."
+  [name-elem]
+  (let [ps      (name-parts name-elem)
+        of      (fn [t] (keep (fn [[ty v]] (when (= t ty) v)) ps))
+        joined  (fn [vs] (when (seq vs) (str/join " " vs)))
+        base    (->> [(joined (of nil)) (joined (of "family")) (joined (of "given"))]
+                     (remove nil?)
+                     (str/join ", "))
+        roman?  (fn [v] (re-matches #"(?i)[IVXLCDM]+\.?,?" (first (str/split v #"\s+" 2))))]
+    (reduce (fn [acc v]
+              (cond (str/blank? acc) v
+                    (roman? v)       (str acc " " v)
+                    :else            (str acc (if (str/ends-with? acc ",") " " ", ") v)))
+            base
+            (of "termsOfAddress"))))
 
 (defn- role-terms
   "The `role/roleTerm`s of a `name` element, as `{:type :authority :text
@@ -203,6 +223,17 @@
   [e nm]
   (map-indexed vector (children-named e nm)))
 
+(defn- read-plain-date?
+  "Whether a transcribed date `d` (no `@encoding`) among `oi`'s `el`
+   children is read: not when the institution qualifies it (`@qualifier`:
+   approximate, inferred, questionable), nor when it bounds a range
+   (`@point`) one of whose transcribed bounds is qualified (ADR 0149)."
+  [oi el d]
+  (let [q?   #(some-> (get-in % [:attrs :qualifier]) str/trim not-empty)
+        sibs (remove #(get-in % [:attrs :encoding]) (children-named oi el))]
+    (not (or (q? d)
+             (and (get-in d [:attrs :point]) (some #(and (get-in % [:attrs :point]) (q? %)) sibs))))))
+
 (defn- origin-dates
   "The dates `originInfo` element `oi` states in its `el` children, each
    `[index value]` (ADR 0128). A date in a machine form (`@encoding`) beside
@@ -217,7 +248,17 @@
         plain  (remove (fn [[_ d]] (get-in d [:attrs :encoding])) ds)
         point  (fn [p] (first (filter (fn [[_ d]] (= p (get-in d [:attrs :point]))) ds)))]
     (cond
-      (seq plain) (for [[j _ v] plain] [j v])
+      ;; transcribed dates: one the institution qualifies is not read, nor a
+      ;; range one of whose bounds it qualifies; a range's bounds are one
+      ;; value, `start-end` (ADR 0149)
+      (seq plain) (let [unread (set (map first (remove #(read-plain-date? oi el (second %)) plain)))
+                        firm   (remove #(unread (first %)) plain)
+                        pt     (fn [p] (first (filter (fn [[_ d]] (= p (get-in d [:attrs :point]))) firm)))
+                        [js _ sv] (pt "start") [je _ ev] (pt "end")
+                        range  (cond (and js je) [[js (str sv "-" ev)]]
+                                     js          [[js (str sv "-")]]
+                                     je          [[je (str "-" ev)]])]
+                    (concat range (for [[j d v] firm :when (nil? (get-in d [:attrs :point]))] [j v])))
       (some (fn [[_ d]] (get-in d [:attrs :qualifier])) ds) []
       :else (let [[js _ sv :as s] (point "start") [je _ ev :as e] (point "end")
                   open? (fn [v] (re-matches #"9999|u{4}" v))
@@ -255,7 +296,10 @@
   [e]
   (let [el (local-name e)
         t  (case el
-             "name"      (some-> (name-string e) not-empty)
+             ;; a subject's name with its dates: in a heading they tell the
+             ;; person apart (ADR 0149)
+             "name"      (some->> (cons (name-string e) (keep (fn [[ty v]] (when (= "date" ty) v)) (name-parts e)))
+                                  (remove str/blank?) seq (str/join " "))
              ;; a work's title with the number and name of its part
              ;; ("Bible. Genesis"): the title alone names another (ADR 0103)
              "titleInfo" (some->> (child-elems e)
@@ -363,6 +407,22 @@
      (into [(at rid pred (model/reference fid) xp) (at fid pred nm xp)]
            (for [[p v x] quals] (at fid p v (str xp "/" x))))]))
 
+(defn- identifier-type
+  "An `identifier`'s stated `@type`, trimmed and lower-cased; nil with none."
+  [e]
+  (some-> (get-in e [:attrs :type]) str/trim str/lower-case not-empty))
+
+(defn- identifier-fragments
+  "One fragment per `identifier` of a stated `@type`, its locator keeping the
+   type (`:type`), which the Linked Art export reads as the identifier's kind
+   (ADR 0152)."
+  [rid mods]
+  (for [[i e] (indexed-children mods "identifier")
+        :let [t (identifier-type e)]
+        :when (and t (text-of e))]
+    (model/fragment {:id (model/mint-fragment-id rid [:mods/identifier i]) :source [:mods "identifier" i]
+                     :locator {:tag "identifier" :occurrence i :type t}})))
+
 (defn- record-assertions [rid mods]
   (concat
    ;; the transcribed title proper — the untyped titleInfo
@@ -431,9 +491,19 @@
          :when (nil? (get-in d [:attrs :type]))
          :let [v (text-of d)] :when v]
      (assertion rid "date-unspecified" v (str (step "originInfo" i) "/" (step "dateOther" j))))
+   ;; an identifier the source says is invalid (`@invalid`, a MARC `$z`)
+   ;; is not the resource's: kept native, reported (ADR 0149)
+   ;; an identifier of a stated `@type` is read on its fragment, whose
+   ;; locator keeps the type (`identifier-fragments`, ADR 0152)
    (for [[i e] (indexed-children mods "identifier")
          :let [v (text-of e)] :when v]
-     (assertion rid "identifier" v (step "identifier" i)))
+     (model/assertion {:subject    rid
+                       :predicate  (keyword "mods" (if (= "yes" (some-> (get-in e [:attrs :invalid]) str/trim str/lower-case)) "invalid-identifier" "identifier"))
+                       :value      v
+                       :provenance (model/provenance
+                                    {:pass     :ingest
+                                     :evidence [(cond-> {:selector {:type :xpath :value (step "identifier" i)}}
+                                                  (identifier-type e) (assoc :fragment (model/mint-fragment-id rid [:mods/identifier i])))]})}))
    (for [[i a] (indexed-children mods "abstract")
          :let [v (text-of a)] :when v]
      (assertion rid "abstract" v (step "abstract" i)))
@@ -453,7 +523,12 @@
      (for [[i loc] (indexed-children mods "location")
            [j u]   (indexed-children loc "url")
            :let [v (text-of u)] :when v]
-       (assertion rid (if (related (str/trim v)) "related-url" "url") v (str (step "location" i) "/" (step "url" j)))))
+       ;; one with a display label links what the label says (a table of
+       ;; contents, a sample), not the resource: a MARC 856 `$3` (ADR 0149)
+       (assertion rid (cond (related (str/trim v)) "related-url"
+                            (some-> (get-in u [:attrs :displayLabel]) str/trim not-empty) "labelled-url"
+                            :else "url")
+                  v (str (step "location" i) "/" (step "url" j)))))
    ;; a rights statement's text and its URI (xlink:href) are each a value; a
    ;; blank text is none
    (for [[i ac] (indexed-children mods "accessCondition")
@@ -474,6 +549,8 @@
         :let [nm (name-string n)] :when (seq nm)
         lost (concat (for [t (role-terms n) :when (not (or (creator-term? t) (relator-code t)))]
                        [:mods/name-role {:name nm :role (:text t)} (str "role " (pr-str (:text t)))])
+                     (for [[ty v] (name-parts n) :when (= "date" ty)]
+                       [:mods/name-date {:name nm :date v} (str "date " (pr-str v))])
                      (when-let [u (get-in n [:attrs :usage])]
                        [[:mods/name-usage {:name nm :usage u} (str "usage " (pr-str u))]]))
         :let [[field value what] lost]]
@@ -483,7 +560,8 @@
               :source-field field
               :aspect       :qualifier
               :value        value
-              :message      (str "the " what " of name " (pr-str nm) " is not read: the name is read with no role")})))
+              :message      (str "the " what " of name " (pr-str nm) " is not read"
+                                 (when-not (= :mods/name-date field) ": the name is read with no role"))})))
 
 (defn- deep-text
   "The text of element `e` and of its descendants, space-joined and trimmed."
@@ -500,8 +578,9 @@
   (let [nm (local-name c)]
     (case nm
       "publisher" true
-      ("dateIssued" "dateCreated") (or (nil? (get-in c [:attrs :encoding]))
-                                       (not-any? #(nil? (get-in % [:attrs :encoding])) (children-named oi nm)))
+      ("dateIssued" "dateCreated") (if (nil? (get-in c [:attrs :encoding]))
+                                     (read-plain-date? oi nm c)
+                                     (not-any? #(nil? (get-in % [:attrs :encoding])) (children-named oi nm)))
       "dateOther" (if (contains? event-types ev)
                     (contains? #{nil ev} (get-in c [:attrs :type]))
                     (and (nil? ev) (nil? (get-in c [:attrs :type]))))
@@ -622,7 +701,7 @@
                    :kind       (or (:kind opts) :mods/record)
                    :source     (record-identifier mods)
                    :diagnostics (if none [none] [])
-                   :fragments  (into (mapv first subjs) (map first) names)
+                   :fragments  (-> (mapv first subjs) (into (map first) names) (into (identifier-fragments rid mods)))
                    :assertions (vec (concat (record-assertions rid mods)
                                             (mapcat second names)
                                             (for [[f heading xpath pred] subjs]

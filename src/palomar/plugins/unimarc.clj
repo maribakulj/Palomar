@@ -88,7 +88,13 @@
    collapse onto one canonical predicate (the agents, the identifiers, the notes);
    the round-trip exporters report the collapse as loss (ADR 0015)."
   [{:mapping/id :map/unimarc-title :mapping/from :unimarc/f200_a :mapping/to :canon/title
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:parted :absent}}
+   {:mapping/id :map/unimarc-title-part :mapping/from [:unimarc/f200_a :unimarc/f200_h :unimarc/f200_i] :mapping/to :canon/title
+    :mapping/combine [". " ". "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f200_h :unimarc/f200_i}
+    :mapping/transform [:trim]
+    :mapping/where {:parted #{"p"}}
+    :mapping/doc "A title that names a part (`$h`, `$i`) is the part's, joined as ISBD gives it (ADR 0151)."}
    {:mapping/id :map/unimarc-uniform-500 :mapping/from :unimarc/f500_a :mapping/to :canon/uniform-title
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-author-700

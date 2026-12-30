@@ -57,13 +57,12 @@
       (is (= "Flaubert" (get-in doc ["created_by" "referred_to_by" 0 "content"])))
       (is (nil? (get-in doc ["created_by" "carried_out_by"])))
       (is (= "PropositionalObject" (get-in doc ["part_of" 0 "type"]))))
-    (testing "the note is a referred_to_by LinguisticObject; the image a representation DigitalObject"
+    (testing "the note is a referred_to_by LinguisticObject; a text's link, which no source says is an image, a subject_of LinguisticObject digitally carried by an unclassified DigitalObject (ADR 0149)"
       (is (= "a novel" (get-in doc ["referred_to_by" 0 "content"])))
-      (is (= "VisualItem" (get-in doc ["representation" 0 "type"])))
+      (is (nil? (get doc "representation")))
       (is (= "http://img/1.jpg"
-             (get-in doc ["representation" 0 "digitally_shown_by" 0 "access_point" 0 "id"])))
-      (is (= "http://vocab.getty.edu/aat/300215302"
-             (get-in doc ["representation" 0 "digitally_shown_by" 0 "classified_as" 0 "id"]))))))
+             (get-in doc ["subject_of" 0 "digitally_carried_by" 0 "access_point" 0 "id"])))
+      (is (nil? (get-in doc ["subject_of" 0 "digitally_carried_by" 0 "classified_as"]))))))
 
 (deftest reports-unexpressed-predicates-as-export-loss
   (testing "fields the profile does not express (date, …) are :export :dropped"

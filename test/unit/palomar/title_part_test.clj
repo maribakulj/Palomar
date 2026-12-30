@@ -1,0 +1,76 @@
+(ns palomar.title-part-test
+  "A title with a part is the title of the part: MARC 21 245 `$a $n $p`,
+   UNIMARC 200 `$a $h $i`, INTERMARC 245 `$a $h $i` are one title (ADR
+   0151). \"Annual report.\" alone names the publication the part belongs
+   to, another resource. MARC 21 writes a MARC 21 source's title in its own
+   subfields; a title written in one `$a` from another source is reported,
+   as MODS reports a part written in its title."
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [palomar.convert :as convert]
+            [palomar.diagnostics :as dx]
+            [palomar.fidelity :as fid]))
+
+(defn- marcxml [& fields]
+  (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
+       "<leader>00000cam a2200000 i 4500</leader>"
+       "<controlfield tag=\"001\">t1</controlfield>"
+       (apply str fields)
+       "</record></collection>"))
+
+(defn- field [tag ind1 ind2 & subfields]
+  (str "<datafield tag=\"" tag "\" ind1=\"" ind1 "\" ind2=\"" ind2 "\">"
+       (apply str (for [[c v] (partition 2 subfields)] (str "<subfield code=\"" c "\">" v "</subfield>")))
+       "</datafield>"))
+
+(defn- mxc [fmt & fields]
+  (str "<srw:searchRetrieveResponse xmlns:srw=\"http://www.loc.gov/zing/srw/\"><srw:records><srw:record><srw:recordData>"
+       "<mxc:record xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\" format=\"" fmt "\" id=\"ark:/12148/cbt1\" type=\"Bibliographic\">"
+       (if (= "UNIMARC" fmt) "<mxc:leader>     cam  22        450 </mxc:leader>" "<mxc:leader>00527c0 m 2200027 a 45a </mxc:leader>")
+       "<mxc:controlfield tag=\"001\">FRBNFt1</mxc:controlfield>"
+       (apply str (for [[tag ind1 ind2 & sfs] fields]
+                    (str "<mxc:datafield tag=\"" tag "\" ind1=\"" ind1 "\" ind2=\"" ind2 "\">"
+                         (apply str (for [[c v] (partition 2 sfs)] (str "<mxc:subfield code=\"" c "\">" v "</mxc:subfield>")))
+                         "</mxc:datafield>")))
+       "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
+
+(def ^:private sources
+  {:marc21    [(marcxml (field "245" "1" "0" "a" "Annual report." "n" "Part 2," "p" "Statistics /" "c" "by Louis."))
+               "Annual report. Part 2, Statistics /"]
+   :unimarc   [(mxc "UNIMARC" ["200" "1" " " "a" "Aspasie" "h" "Acte 2" "i" "Le tombeau"])
+               "Aspasie. Acte 2. Le tombeau"]
+   :intermarc [(mxc "INTERMARC" ["245" "1" " " "a" "Histoire naturelle des serpens" "h" "Tome second"])
+               "Histoire naturelle des serpens. Tome second"]})
+
+(defn- titles [from src]
+  (set (keep #(when (and (= :canon/title (:predicate %)) (string? (:value %))) (:value %))
+             (:assertions (first (:records (convert/to-wemi from {} src)))))))
+
+(deftest a-title-with-a-part-is-the-part-s-title
+  (doseq [[from [src t]] sources]
+    (is (= #{t} (titles from src)) (name from))))
+
+(deftest titles-repeated-without-a-part-are-each-a-title
+  (is (= #{"Deux boucles" "Femme en parure"}
+         (titles :unimarc (mxc "UNIMARC" ["200" "1" " " "a" "Deux boucles" "a" "Femme en parure"])))))
+
+(deftest every-target-writes-the-part
+  (doseq [[from [src t]] sources to [:dc :mods :linked-art :ntriples]]
+    (testing [from to]
+      (let [out (:output (convert/convert {:from from :to to :source src}))]
+        (is (str/includes? out (str/replace t #"\s*/$" "")) out)
+        (is (= :faithful (fid/verdict (fid/audit {:from from :to to :source src}))))))))
+
+(deftest marc21-writes-a-marc21-title-in-its-subfields
+  (let [[src] (sources :marc21)
+        out (:output (convert/convert {:from :marc21 :to :marc21 :source src}))]
+    (is (str/includes? out "<subfield code=\"a\">Annual report.</subfield><subfield code=\"n\">Part 2,</subfield><subfield code=\"p\">Statistics /</subfield>") out)
+    (is (= :faithful (fid/verdict (fid/audit {:from :marc21 :to :marc21 :source src}))))))
+
+(deftest a-part-written-in-the-title-is-reported
+  (doseq [[from to] [[:unimarc :marc21] [:marc21 :mods]]]
+    (let [[src] (sources from)
+          r      (first (:records (convert/to-wemi from {} src)))
+          losses ((get-in (var-get #'convert/exporters) [to :losses]) r)]
+      (is (some #(and (= :canon/title (dx/loss-source-field %)) (str/includes? (str (:message %)) "part")) losses)
+          [from to]))))

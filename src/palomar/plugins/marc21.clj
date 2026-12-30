@@ -92,7 +92,13 @@
    not carry indicators (only the field fragment's locator does). Relator
    codes ($4/$e) are not read yet."
   [{:mapping/id :map/marc21-title :mapping/from :marc21/f245_a :mapping/to :canon/title
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:parted :absent}}
+   {:mapping/id :map/marc21-title-part :mapping/from [:marc21/f245_a :marc21/f245_n :marc21/f245_p] :mapping/to :canon/title
+    :mapping/combine [" " " "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f245_n :marc21/f245_p}
+    :mapping/transform [:trim]
+    :mapping/where {:parted #{"p"}}
+    :mapping/doc "A title that names a part (`$n`, `$p`) is the part's: \"Annual report.\" alone names another resource (ADR 0151)."}
    {:mapping/id :map/marc21-uniform-240 :mapping/from :marc21/f240_a :mapping/to :canon/uniform-title
     :mapping/transform [:trim]}
    {:mapping/id :map/marc21-author-100 :mapping/from [:marc21/f100_a :marc21/f100_b :marc21/f100_c] :mapping/to :canon/agent

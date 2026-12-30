@@ -1,0 +1,178 @@
+"""The oracle explains no truncation (final review of 2026-12-30, C1 and
+C2): a value that is a strict part of the institution's, or of the field
+it was read from, is a value to examine, never `explained`; and the
+oracle's readings of a source do not copy Palomar's.
+
+    python3 -I dev/oracle/test_compare.py
+"""
+import importlib.util
+import json
+import os
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("compare", os.path.join(HERE, "compare.py"))
+compare = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(compare)
+
+
+def run(oracle, pal, source=None):
+    with tempfile.TemporaryDirectory() as d:
+        return compare.compare(oracle, pal, os.path.join(d, "out.json"), source)
+
+
+class Explains(compare.Explainer):
+    """A source that has every value Palomar states."""
+
+    def __init__(self, vs):
+        super().__init__({"k": {"canon/title": [compare.norm(v) for v in vs], "canon/agent": [compare.norm(v) for v in vs]}})
+
+
+class SubPart(unittest.TestCase):
+    def test_a_strict_part_of_the_institution_s_value_is_to_examine(self):
+        res = run({"k": [("canon/title", None, "Annual report. Part 2, Statistics")]},
+                  {"k": [("canon/title", None, "Annual report.")]},
+                  Explains(["Annual report."]))
+        self.assertEqual(1, res["tally"].get("canon/title|sub-part"))
+        self.assertEqual(1, res["records-to-explain"])
+        self.assertIn("to-examine", res["classes"])
+        self.assertNotIn("explained", res["classes"])
+
+    def test_a_value_that_holds_the_institution_s_and_more_is_to_examine(self):
+        res = run({"k": [("canon/agent", None, "Louis")]},
+                  {"k": [("canon/agent", None, "Louis XIV, roi de France")]},
+                  Explains([]))
+        self.assertEqual(1, res["tally"].get("canon/agent|super-part"))
+        self.assertEqual(1, res["records-to-explain"])
+
+    def test_the_source_s_whole_value_where_the_institution_writes_a_part(self):
+        res = run({"k": [("canon/date", None, "1963")]},
+                  {"k": [("canon/date", None, "cop. 1963")]},
+                  type("S", (compare.Explainer,), {})({"k": {"canon/date": ["cop. 1963"]}}))
+        self.assertEqual(1, res["tally"].get("canon/date|institution-part"))
+        self.assertEqual(0, res["records-to-explain"])
+
+    def test_a_name_without_its_dates_or_fuller_form_is_less_precise(self):
+        res = run({"k": [("canon/agent", None, "Mayer, J. C. A. (Johann Christoph Andreas), 1747-1801")]},
+                  {"k": [("canon/agent", None, "Mayer, J. C. A.")]})
+        self.assertEqual(1, res["tally"].get("canon/agent|name-unqualified"))
+        self.assertEqual({"less-precise": 1, "loss": 1}, res["classes"])
+
+    def test_an_entry_element_is_not_a_name_without_its_qualifiers(self):
+        res = run({"k": [("canon/agent", None, "Louis XIV, roi de France (1638-1715)")]},
+                  {"k": [("canon/agent", None, "Louis")]})
+        self.assertEqual(1, res["tally"].get("canon/agent|sub-part"))
+
+    def test_an_equal_value_agrees(self):
+        res = run({"k": [("canon/title", None, "Annual report.")]}, {"k": [("canon/title", None, "Annual report")]})
+        self.assertEqual({"exact": 1}, res["classes"])
+
+
+MXC = "info:lc/xmlns/marcxchange-v2"
+
+
+def mxc(fmt, *fields):
+    body = "".join('<mxc:datafield tag="%s" ind1=" " ind2=" ">%s</mxc:datafield>' % (
+        tag, "".join('<mxc:subfield code="%s">%s</mxc:subfield>' % (c, v) for c, v in sfs)) for tag, sfs in fields)
+    return ('<r xmlns:mxc="%s"><mxc:record format="%s" id="ark:/12148/cb12345678x">'
+            '<mxc:controlfield tag="001">FRBNF12345678</mxc:controlfield>%s</mxc:record></r>' % (MXC, fmt, body))
+
+
+def marcx(fmt, *fields):
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "p.xml"), "w", encoding="utf-8") as w:
+            w.write(mxc(fmt, *fields))
+        return compare.MarcxExplainer(compare.marcx_source(d, fmt.lower()))
+
+
+class MarcxReading(unittest.TestCase):
+    def test_a_name_cut_from_its_heading_is_no_reading_of_the_source(self):
+        src = marcx("UNIMARC", ("700", [("a", "Louis"), ("d", "XIV"), ("c", "roi de France"), ("f", "1638-1715")]))
+        self.assertEqual("sub-part-of-source", src.palomar("12345678", "canon/agent", "louis"))
+        self.assertIn(src.palomar("12345678", "canon/agent", compare.norm("Louis XIV, roi de France")),
+                      ("as-in-source", "as-in-source-but-punctuation"))
+
+    def test_a_name_without_its_dates_is_its_heading(self):
+        src = marcx("INTERMARC", ("700", [("a", "Hugo"), ("m", "Victor"), ("d", "1802-1885"), ("4", "0070")]))
+        self.assertIn(src.palomar("12345678", "canon/agent", compare.norm("Hugo, Victor")),
+                      ("as-in-source", "as-in-source-but-punctuation"))
+
+    def test_a_subject_reduced_to_its_head_is_no_reading_of_the_source(self):
+        src = marcx("UNIMARC", ("600", [("a", "Hugo"), ("b", "Victor"), ("f", "1802-1885"), ("x", "Correspondance")]))
+        self.assertEqual("sub-part-of-source", src.palomar("12345678", "canon/subject", compare.norm("Hugo, Victor")))
+
+    def test_a_reordered_heading_is_no_composition_of_one_field(self):
+        src = marcx("UNIMARC", ("606", [("a", "Gravure"), ("y", "France"), ("z", "17e siècle")]))
+        self.assertNotIn(src.palomar("12345678", "canon/subject", compare.norm("France -- Gravure -- 17e siècle")),
+                         ("as-in-source", "composed-from-one-field"))
+
+    def test_a_title_with_its_part_and_a_title_proper(self):
+        src = marcx("UNIMARC", ("200", [("a", "Aspasie"), ("h", "Acte 2"), ("i", "Le tombeau"), ("f", "par X")]))
+        self.assertIn(src.palomar("12345678", "canon/title", compare.norm("Aspasie. Acte 2. Le tombeau")),
+                      ("as-in-source", "as-in-source-but-punctuation"))
+        self.assertEqual("sub-part-of-source", src.palomar("12345678", "canon/title", compare.norm("Aspasie")))
+
+    def test_a_publisher_is_its_own_subfield(self):
+        src = marcx("UNIMARC", ("210", [("a", "Paris"), ("c", "Hachette"), ("d", "1890")]))
+        self.assertEqual("as-in-source", src.palomar("12345678", "canon/agent", "hachette"))
+        self.assertEqual("as-in-source", src.palomar("12345678", "canon/date", "1890"))
+
+
+MODS = "http://www.loc.gov/mods/v3"
+
+
+def mods(body):
+    return ET.fromstring('<mods xmlns="%s"><recordInfo><recordIdentifier>k</recordIdentifier></recordInfo>%s</mods>' % (MODS, body))
+
+
+class ModsReading(unittest.TestCase):
+    def facts(self, body, field):
+        _, fs = compare.mods_facts(mods(body))
+        out = []
+        for f, _, v in fs:
+            if f == field:
+                out += v if isinstance(v, list) else [v]
+        return [compare.norm(x) for x in out]
+
+    def test_a_term_of_address_is_part_of_the_name(self):
+        fs = self.facts('<name type="personal"><namePart>Louis</namePart><namePart type="termsOfAddress">XIV, King of France</namePart></name>', "canon/agent")
+        self.assertNotIn("louis", fs)
+        self.assertIn(compare.norm("Louis XIV, King of France"), fs)
+
+    def test_the_first_part_of_a_body_is_not_its_name(self):
+        fs = self.facts('<name type="corporate"><namePart>United States.</namePart><namePart>Congress.</namePart></name>', "canon/agent")
+        self.assertNotIn(compare.norm("United States."), fs)
+
+    def test_an_invalid_identifier_is_not_the_resource_s(self):
+        fs = self.facts('<identifier type="isbn" invalid="yes">123</identifier><identifier type="isbn">456</identifier>', "canon/identifier")
+        self.assertEqual(["456"], fs)
+
+
+MARC = "http://www.loc.gov/MARC21/slim"
+
+
+class MarcReading(unittest.TestCase):
+    def test_a_title_with_a_part_is_read_whole(self):
+        rec = ET.fromstring('<record xmlns="%s"><controlfield tag="001">k</controlfield>'
+                            '<datafield tag="245" ind1="1" ind2="0"><subfield code="a">Annual report.</subfield>'
+                            '<subfield code="n">Part 2,</subfield><subfield code="p">Statistics /</subfield>'
+                            '<subfield code="c">by X.</subfield></datafield></record>' % MARC)
+        _, fs = compare.marc_facts(rec)
+        titles = [compare.norm(x) for f, _, v in fs if f == "canon/title" for x in (v if isinstance(v, list) else [v])]
+        self.assertIn(compare.norm("Annual report. Part 2, Statistics"), titles)
+        self.assertNotIn(compare.norm("Annual report."), titles)
+
+    def test_a_subject_s_head_alone_is_not_the_subject(self):
+        rec = ET.fromstring('<record xmlns="%s"><controlfield tag="001">k</controlfield>'
+                            '<datafield tag="600" ind1="1" ind2="0"><subfield code="a">Hugo, Victor,</subfield>'
+                            '<subfield code="d">1802-1885</subfield><subfield code="v">Correspondence.</subfield></datafield></record>' % MARC)
+        _, fs = compare.marc_facts(rec)
+        subjects = [compare.norm(x) for f, _, v in fs if f == "canon/subject" for x in (v if isinstance(v, list) else [v])]
+        self.assertNotIn(compare.norm("Hugo, Victor"), subjects)
+        self.assertNotIn(compare.norm("Correspondence."), subjects)
+
+
+if __name__ == "__main__":
+    unittest.main()

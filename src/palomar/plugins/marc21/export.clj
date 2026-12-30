@@ -45,6 +45,7 @@
             [palomar.plugins.marc21.indicators :as ind]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.record-id :as record-id]
+            [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.subjects :as subjects]))
 
 (def canon->marc
@@ -326,11 +327,38 @@
 
 (def ^:private subdivision-code {:form "v" :topic "x" :period "y" :place "z"})
 
+(defn- main-subfields
+  "The `[code value]` subfields of the main part of the subject field at
+   `loc`, of source format `fmt`, read as `subjects/read-field` reads it
+   (neither a control subfield nor a subdivision), values trimmed; nil when
+   the format or tag has no such spec."
+  [fmt loc]
+  (let [{:keys [control subdivisions parts] :as spec}
+        (if (= :intermarc fmt) (get subjects/intermarc-fields (:tag loc)) (get-in subjects/fields [fmt (:tag loc)]))
+        main? (fn [c] (if parts
+                        (and (contains? parts c) (not (contains? subdivisions c)) (not= "7" c))
+                        (not (or (contains? control c) (contains? subdivisions c)))))]
+    (when spec
+      (not-empty (vec (for [[c v] (:subfields loc)
+                            :let [v (some-> v str/trim not-empty)]
+                            :when (and v (main? c))]
+                        [c v]))))))
+
+(defn- own-main
+  "The main part of subject `s` in its MARC 21 source's own subfields, when
+   the field written is the source's (`tag`) and they make the main part
+   the floor holds; nil otherwise (ADR 0148)."
+  [s fmt loc tag]
+  (when (and (= :marc21 fmt) (= tag (:tag loc)))
+    (let [sfs (main-subfields :marc21 loc)]
+      (when (and sfs (= (subjects/main-part s) (str/join " " (map second sfs)))) sfs))))
+
 (defn- subject-field
   "`[tag subfields [ind1 ind2]]` for subject `s` (`subjects/occurrences`):
    the field by its kind (`:form` a 655), the family name's first indicator
    3, the scheme in the second indicator or `$2` (none: 4, not specified),
-   the main part in `$a`, each subdivision by its kind, its id in `$0`, its
+   the main part in a MARC 21 source's own subfields (a name's dates in
+   `$d`, a title in `$t`, ADR 0148), else in `$a`, each subdivision by its kind, its id in `$0`, its
    indexing source in `$5`. A term of no stated type is a 653 of blank
    indicators, its heading whole in `$a` and nothing else: a 653 has no
    subdivision, scheme, id or source (ADR 0084), and its main part alone
@@ -338,7 +366,10 @@
   ([s] (subject-field s nil))
   ([{:keys [kind relation scheme id source subdivisions] :as s} {:keys [fmt loc]}]
    (let [ind2 (cond (nil? scheme) "4" (scheme->ind2 scheme) (scheme->ind2 scheme) :else "7")
-         tag  (if (= :form relation) "655" (subject-kind->tag kind "650"))
+         tag  (cond (= :form relation) "655"
+                    ;; a MARC 21 name and title stays in its name's field (ADR 0148)
+                    (and (= :marc21 fmt) (= :work kind) (contains? #{"600" "610" "611"} (:tag loc))) (:tag loc)
+                    :else (subject-kind->tag kind "650"))
          ;; the first indicator the source states (ADR 0124): a MARC21
          ;; field's own, when it is the field written; a UNIMARC 600 or 601
          ;; form of name indicator (its second), in the codes of a 600's or
@@ -354,7 +385,7 @@
      (if (and (= :term kind) (not= :form relation))
        ["653" [["a" (:heading s)]] [" " " "]]
        [tag
-        (cond-> [["a" (subjects/main-part s)]]
+        (cond-> (or (own-main s fmt loc tag) [["a" (subjects/main-part s)]])
           :always (into (for [{k :kind t :text} subdivisions] [(subdivision-code k "x") t]))
           (= "7" ind2) (conj ["2" scheme])
           id (conj ["0" id])
@@ -379,6 +410,40 @@
                    :when loc]
                [(key a) loc]))))
 
+(defn- merged-subject-parts
+  "A loss for each subject of `record` whose main part its source states in
+   several subfields and the export writes in one `$a` (a UNIMARC 600 `$a
+   $b $f $t`): what is the name, the dates or the title is not told apart
+   (ADR 0148)."
+  [record]
+  (let [fmt   (some-> (source-format record) keyword)
+        slocs (native-locators record :canon/subject :subject)]
+    (for [s (subjects/occurrences record)
+          :let [loc (slocs (:fragment s))
+                [_ sfs] (subject-field s {:fmt fmt :loc loc})]
+          :when (and loc (< 1 (count (main-subfields fmt loc))) (= 1 (count (filter #(= "a" (first %)) sfs)))
+                     (not (own-main s fmt loc (first (subject-field s {:fmt fmt :loc loc})))))]
+      (dx/loss {:category     :under-specified
+                :subject      (:id record)
+                :edge         :export
+                :source-field :canon/subject
+                :aspect       :qualifier
+                :value        (subjects/main-part s)
+                :cause        :unimplemented
+                :message      (str "subject " (pr-str (:heading s)) " is written in one subfield: its source's parts (a name, its dates, a title) are not told apart")}))))
+
+(defn- own-title
+  "A MARC 21 source's title `v`, read from 245 `loc` with a part, in the
+   source's own subfields (`$a $n $p`), when they make that title; nil
+   otherwise (ADR 0151)."
+  [v loc]
+  (when (and (:parted loc) (= "245" (:tag loc)))
+    (let [sfs (vec (for [[c x] (:subfields loc)
+                         :let [x (some-> x str/trim not-empty)]
+                         :when (and x (contains? #{"a" "n" "p"} c))]
+                     [c x]))]
+      (when (and (= "a" (ffirst sfs)) (= v (str/join " " (map second sfs)))) sfs))))
+
 (defn- title-fields
   "`[tag code value pre post inds]`, a 245, for each of `record`'s titles.
    A MARC21 source's 245 gives its own indicators. Else the first says
@@ -390,10 +455,11 @@
   (let [marc21? (= "marc21" (source-format record))
         locs    (native-locators record :canon/title :value)]
     (for [v (canon-literals record :canon/title)
-          :let [loc (locs v)]]
-      ["245" "a" v nil nil (if (and marc21? (= "245" (:tag loc)))
-                             [(:ind1 loc) (:ind2 loc)]
-                             [(if main? "1" "0") (ind/nonfiling v)])])))
+          :let [loc (locs v)
+                [[_ a] & parts] (or (own-title v loc) [["a" v]])]]
+      ["245" "a" a nil (vec parts) (if (and marc21? (= "245" (:tag loc)))
+                                     [(:ind1 loc) (:ind2 loc)]
+                                     [(if main? "1" "0") (ind/nonfiling v)])])))
 
 (defn- uniform-title-fields
   "`[tag code value pre post inds]`, a 240, for each of `record`'s uniform
@@ -578,11 +644,15 @@
    the marc21 mapping's many-to-one structure) — their MARC tag/flavour is not
    recoverable on export. `:canon/note` is not among them any more: each note
    field's kind travels as `:canon/note-kind`, so 500/505/511/520 come back;
-   nor is `:canon/rights`: a URI is written to 540 $u, a text to 540 $a."
+   nor is `:canon/rights`: a URI is written to 540 $u, a text to 540 $a.
+   Several subfields of one field (a title's `$a $n $p`, ADR 0151) are no
+   collapse: the field is."
   (->> marc21/mapping
        (group-by :mapping/to)
        (keep (fn [[to rules]]
-               (when (> (count (distinct (map :mapping/from rules))) 1) to)))
+               (let [tag #(second (re-find #"^f(\d{3})" (name %)))
+                     fs  (mapcat #(let [f (:mapping/from %)] (if (vector? f) f [f])) rules)]
+                 (when (> (count (distinct (map tag fs))) 1) to))))
        (remove #{:canon/note :canon/rights})
        set))
 
@@ -662,6 +732,9 @@
      ;; an indicator the source does not state and no rule gives (ADR 0132)
      (ind/undefined-losses (:id record) (->marcxml record))
      (subjects/unwritten-coords record "MARC21" subject-read-back)
+     (merged-subject-parts record)
+     ;; a title with a part, from another source, in one `$a` (ADR 0151)
+     (marcxml/title-part-losses record "MARC21" (fn [v loc] (and (= "marc21" (source-format record)) (own-title v loc))))
      (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
                  (:fragments record))
        [(dx/loss {:category     :dropped
