@@ -305,7 +305,7 @@
   (testing "a part is found as a word of the output, not inside another word (F7 review)"
     (let [xml    (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>B-1</lido:lidoRecID><lido:descriptiveMetadata>"
                       "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
-                      "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>T</lido:appellationValue></lido:titleSet></lido:titleWrap>"
+                      "<lido:objectIdentificationWrap><lido:titleWrap><lido:titleSet><lido:appellationValue>Maestas</lido:appellationValue></lido:titleSet></lido:titleWrap>"
                       "<lido:repositoryWrap><lido:repositorySet><lido:workID lido:type=\"inventory number\">16345</lido:workID></lido:repositorySet></lido:repositoryWrap></lido:objectIdentificationWrap>"
                       "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:term>production</lido:term></lido:eventType>"
                       "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\"><lido:nameActorSet><lido:appellationValue>Maes</lido:appellationValue></lido:nameActorSet>"
@@ -313,11 +313,11 @@
                       "</lido:event></lido:eventSet></lido:eventWrap></lido:descriptiveMetadata></lido:lido>")
           real   @#'convert/exporters
           broken (update real :marc21-object assoc :render
-                         (fn [r] (str/replace ((get-in real [:marc21-object :render]) r) #"<subfield code=\"d\">[^<]*</subfield>" "")))
+                         (fn [r] (str/replace ((get-in real [:marc21-object :render]) r) #"<subfield code=\"a\">Maes</subfield>" "")))
           {:keys [unaccounted]} (with-redefs-fn {#'convert/exporters broken} #(fidelity/audit {:from :lido :to :marc21-object :source xml}))]
       (is (empty? (:unaccounted (fidelity/audit {:from :lido :to :marc21-object :source xml}))))
-      (is (some #(and (= :lido/actor (:predicate %)) (= "1634" (:value %))) unaccounted)
-          "a birth year dropped from 100 $d is not found inside the inventory number 16345"))))
+      (is (some #(= "Maes" (:value %)) unaccounted)
+          "a creator's name dropped from its 720 $a is not found inside the title Maestas"))))
 
 (deftest a-value-on-the-wrong-event-is-caught
   (testing "an actor's name moved off its own node, onto the object's, is not present"

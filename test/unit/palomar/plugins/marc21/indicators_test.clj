@@ -72,11 +72,13 @@
        "</lido:descriptiveMetadata></lido:lido></lido:lidoWrap>"))
 
 (deftest a-museum-object-gets-no-guessed-value
-  (testing "the form of the creator's name and the nonfiling characters LIDO does not state: blank, declared"
+  (testing "the form of the creator's name LIDO does not state: a 720 of a person, no main entry, declared (ADR 0159)"
     (let [{:keys [output loss records]} (convert/convert {:from :lido :to :marc21-object :source (lido "painting" "person")})]
       (is (= 1 records))
-      (is (str/includes? output "<datafield tag=\"100\" ind1=\" \" ind2=\" \">"))
-      (is (str/includes? output "<datafield tag=\"245\" ind1=\"1\" ind2=\" \">"))
+      (is (str/includes? output "<datafield tag=\"720\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Rembrandt</subfield>"))
+      (is (not (str/includes? output "tag=\"100\"")))
+      (is (str/includes? output "<datafield tag=\"245\" ind1=\"0\" ind2=\" \">"))
+      (is (contains? (get-in loss [:by-edge :export :by-source-field]) :lido/creator))
       (is (contains? (get-in loss [:by-edge :export :by-source-field]) :marc21/indicators))))
   (testing "an object no work type tells is not written: no leader says what it is not known to be"
     (let [{:keys [output records refused loss]} (convert/convert {:from :lido :to :marc21-object :source (lido nil "person")})]

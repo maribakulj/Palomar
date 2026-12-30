@@ -605,7 +605,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   it. The form is now written where the source's structure establishes it
   (a numeration: 0; forenames apart: 1), and otherwise the name is a 720
   of its kind, declared. A MARC 21 720 of first indicator 1 or 2 is now
-  read as a person or a group (ADR 0159).
+  read as a person or a group (ADR 0159). A name in two roles written as
+  two 720s declares the loss of each role, and the audit tells such a name
+  written from one dropped by the relators each occurrence alone attests.
 - An INTERMARC Manifestation, and each INTERMARC-NG entity, was named in
   every RDF target and in Linked Art by an IRI built from its ARK, which
   data.bnf.fr gives the BnF's description (a `skos:Concept`): Palomar's

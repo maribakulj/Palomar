@@ -58,8 +58,8 @@
       (is (str/includes? output "http://iflastandards.info/ns/lrm/lrmoo/F3_Manifestation"))
       (is (str/includes? output "http://iflastandards.info/ns/lrm/lrmoo/R4_embodies"))
       (is (str/includes? output "http://iflastandards.info/ns/lrm/lrmoo/R3_is_realised_in")))
-    (testing "the showcase Manifestation node is its real data.bnf ARK (not a urn)"
-      (is (str/includes? output "<http://data.bnf.fr/ark:/12148/cb304403926>")))
+    (testing "the Manifestation is Palomar's node, not the BnF's description of it (ADR 0158)"
+      (is (not (str/includes? output "data.bnf.fr"))))
     (testing "export-edge loss is reported for the dropped native predicates (ADR 0015)"
       (is (seq diagnostics))
       (is (every? #(= :loss/dropped (:code %)) diagnostics))

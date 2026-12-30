@@ -60,12 +60,14 @@
       (is (= "1" (second (field x "700" "Smith, John,"))))
       (is (= "3" (second (field x "700" "Medici, House of,")))))))
 
-(deftest an-intermarc-body-is-a-110-with-its-units
+(deftest an-intermarc-body-is-a-720-of-a-name-other-than-personal
+  ;; INTERMARC does not state the form of a body's name, which a 110's
+  ;; first indicator says: it is an uncontrolled name of its kind, its
+  ;; units in its $a (ADR 0159)
   (let [x (out :intermarc intermarc)]
-    (is (= [["a" "France"] ["b" "Parlement de Paris"]]
-           (vec (filter (comp #{"a" "b"} first) (nth (field x "110" "France") 2))))
-        x)
-    (is (not (re-find #"tag=\"100\"" x)) x)))
+    (is (re-find #"tag=\"720\" ind1=\"2\" ind2=\" \"><subfield code=\"a\">France\. Parlement de Paris</subfield>" x) x)
+    (is (not (re-find #"tag=\"1[01]0\"" x)) x)
+    (is (not (re-find #"tag=\"700\"" x)) x)))
 
 (deftest every-round-trip-is-faithful
   (doseq [[from src] [[:marc21 marc] [:intermarc intermarc]]]

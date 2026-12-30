@@ -205,15 +205,17 @@
         {:tag "720" :ind1 " " :a nm}))))
 
 (defn- unformed-names
-  "The names of `record`'s agents written as a 720 because no source states
-   the form of the name (`heading`, ADR 0159)."
+  "The name of each of `record`'s agent occurrences written as a 720
+   because no source states the form of the name (`heading`, ADR 0159): a
+   name twice, when two of its occurrences are, since a loss of a role
+   accounts for one fact of it (ADR 0089)."
   [record]
   (let [frags (into {} (map (juxt :id :locator)) (:fragments record))
         of    (mentions/mention-finder record)]
-    (distinct (for [o (agents/occurrences record)
-                    :let [m (of o)]
-                    :when (and m (:unformed? (heading frags m (mentions/meeting? record m) false o)))]
-                (:name o)))))
+    (for [o (agents/occurrences record)
+          :let [m (of o)]
+          :when (and m (:unformed? (heading frags m (mentions/meeting? record m) false o)))]
+      (:name o))))
 
 (declare publication-field)
 

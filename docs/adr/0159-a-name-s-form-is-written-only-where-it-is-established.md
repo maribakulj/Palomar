@@ -67,6 +67,14 @@ Measured on the first 300 records of the BnF UNIMARC and INTERMARC corpora
 | 720 of a person | — | 70 | — | 14 |
 | 720 of a non-personal name | — | 2 | — | 11 |
 
+One name in two roles, neither of a stated form (a UNIMARC 700 and 702 of
+"Bonnart"), is two 720s, which the MARC 21 reading merges into one
+occurrence carrying both relators. The export declares one loss of role per
+occurrence written as a 720 (ADR 0089), and the audit takes an occurrence
+as written when the relators it alone attests among that name's
+occurrences are read back on that name; a test drops the creator's 720 and
+the audit still flags it.
+
 The persons in a 720 are names that nothing settles: "Molière",
 "Martial", "Boèce", "Bocquet", "P. G.". The blank 600 and 610 that remain
 are 9 and 1 (UNIMARC), and 4 and 1 (INTERMARC). The blank authority

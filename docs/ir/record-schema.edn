@@ -19,6 +19,7 @@
     [:id [:or :keyword :string :uuid]]
     [:kind :keyword]
     [:iri {:optional true} :string]
+    [:identifiers {:optional true} [:vector :string]]
     [:entity-type {:optional true} :string]
     [:key
      {:optional true}

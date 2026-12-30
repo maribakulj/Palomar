@@ -48,6 +48,22 @@
     (is (some #(str/includes? (str (:message %)) "Molière is written as a 720") losses))
     (is (= :faithful (fid/verdict (fid/audit {:from :unimarc :to :marc21 :source src}))))))
 
+(deftest one-name-in-two-720s-is-each-of-its-occurrences
+  ;; a creator (700) and a publisher (702) of one name, neither of a stated
+  ;; form: two 720s, which the re-import reads as one occurrence of that name
+  ;; with both relators; the creator's own relator read back shows it is
+  ;; written, and its role is a declared loss
+  (let [two (unimarc (df "700" "a" "Bonnart" "4" "350") (df "702" "a" "Bonnart" "4" "650"))]
+    (is (= :faithful (fid/verdict (fid/audit {:from :unimarc :to :marc21 :source two}))))
+    (testing "the creator's 720 dropped is still seen, though the publisher's remains"
+      (let [real   @#'convert/exporters
+            broken (update real :marc21 assoc :render
+                           (fn [r] (str/replace ((get-in real [:marc21 :render]) r)
+                                                #"<datafield tag=\"720\"[^\n]*<subfield code=\"4\">egr</subfield></datafield>" "")))
+            a      (with-redefs-fn {#'convert/exporters broken} #(fid/audit {:from :unimarc :to :marc21 :source two}))]
+        (is (= :flagged (fid/verdict a)))
+        (is (some #(= :creator (:role %)) (get-in a [:roles :unaccounted])) (pr-str (:roles a)))))))
+
 (deftest the-bnf-fixtures-write-no-blank-name-indicator
   (doseq [[from path] [[:unimarc "test/fixtures/documentary/unimarc/sru/bnf-sru-flaubert-unimarc.xml"]
                        [:intermarc "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-flaubert-madame-bovary-start1-max30.xml"]]]

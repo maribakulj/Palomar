@@ -932,6 +932,18 @@
             n-got      (occurrences (mapcat :assertions (:records back)))
             role-free? (fn [f v] (or (some (fn [[g q w :as x]] (and (= g f) (= w v) (or (nil? q) (= q (unstated-role to)) (not (contains? mine x))))) got)
                                      (>= (get n-got [f v] 0) (get n-mine [f v] 0) 2)))
+            ;; an agent occurrence is written, where the re-import merges
+            ;; two occurrences of one name (two 720s of one string), when the
+            ;; relators it alone attests among that name's occurrences are
+            ;; read back on that name: what a dropped one would not leave
+            occ-back   (mapcat agents/occurrences (:records back))
+            own-relators-back? (fn [f r v]
+                                 (when (= :canon/agent f)
+                                   (let [same   (filter #(= v (norm (:name %))) (agents/occurrences record))
+                                         others (into #{} (mapcat :relators) (remove #(= r (:role %)) same))
+                                         own    (remove others (mapcat :relators (filter #(= r (:role %)) same)))
+                                         back   (into #{} (mapcat :relators) (filter #(= v (norm (:name %))) occ-back))]
+                                     (and (seq own) (every? back own)))))
             ;; written in a role that says more than the record's
             stronger?   (fn [f r v] (some (fn [[g q w :as x]] (and (= g f) (= w v) (not (contains? mine x)) (stronger-role? q [r]))) got))
             klass    (group-by (fn [[f r v :as fact]]
@@ -954,7 +966,7 @@
                                        ;; back in its field, or for a coord's own value (a
                                        ;; subdivision a format does not split, ADR 0135)
                                        (fact-reported? losses subjects fact value-aspects)           :reported
-                                       (and (or (role-free? f v) (contains? cov/coord-bases f))
+                                       (and (or (role-free? f v) (own-relators-back? f r v) (contains? cov/coord-bases f))
                                             (fact-reported? losses subjects fact written-aspects))   :reported
                                        (coord-reported? losses subjects mine fact)                    :reported
                                        (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported

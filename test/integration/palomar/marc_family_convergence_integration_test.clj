@@ -120,11 +120,12 @@
       (is (= "Baudelaire, Charles" (agent-of uni) (agent-of ng)))     ; same agent *content*
       (testing "...but their Work IDENTITY differs — floor string-key vs NG ARK (two-rung, ADR 0019)"
         (is (not= (:id (first (view/works uni))) (:id (first (view/works ng)))))
-        (testing "the NG Work is the authority ARK entity; the floor Work is content-addressed"
-          (is (= "http://data.bnf.fr/ark:/12148/cb11947964w" (:iri (first (view/works ng)))))
+        (testing "the NG Work is keyed by its ARK, an identifier of it, not its IRI (ADR 0158); the floor Work is content-addressed"
+          (is (= ["ark:/12148/cb11947964w"] (:identifiers (first (view/works ng)))))
+          (is (nil? (:iri (first (view/works ng)))))
           (is (nil? (:iri (first (view/works uni)))))))))             ; floor mints no authority iri
-  (testing "INTERMARC's derive-wemi rung likewise keeps authority identity (the 145 link), not a string key"
+  (testing "INTERMARC's derive-wemi rung keys its Work by the 145 link, not a string key; its Manifestation is Palomar's node (ADR 0158)"
     (let [im (wemi/derive-wemi (->> (intermarc/importer {} {:source/kind :file :source/value intermarc-fixture})
                                     :records (filter #(= "ark:/12148/cb304403926" (:source %))) first))]
       (is (= 1 (count (view/works im))))
-      (is (some? (:iri (first (view/manifestations im))))))))         ; the ARK, not a urn:palomar string key
+      (is (nil? (:iri (first (view/manifestations im))))))))          ; no data.bnf.fr IRI built from the ARK
