@@ -62,6 +62,16 @@ subdivisions, a one-subfield value), not as any run of subfields. A bound
 is given only when no error and no value to examine remains, and only for
 at least 100 records in common.
 
+A subject's kind is its role (ADR 0157): MODS states it by the subject's
+first element (`topic`, `geographic`, `temporal`, `genre`, `titleInfo`, a
+`name` by its `@type`; a name then a title is a work), MARC 21 by its tag
+(600 a person's or, first indicator 3, a family's; 600, 610 or 611 with
+`$t` a work's; 650 a topic's, 651 a place's…; 653 none). A different kind
+is a `role` error; a heading of no stated kind (`term`) says less
+(`role-weaker`). Where the institution states a role contrary to
+Palomar's, a role the source Palomar read codes by its standard is
+`role-as-in-source`.
+
 The readers of the institutions' forms read them by their own conventions
 and copy none of Palomar's: a MARC 21 245 with a part (`$n`, `$p`) is one
 title; a name is its heading (with `$b`, `$c`, `$q`), never its `$a`

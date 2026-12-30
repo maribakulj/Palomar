@@ -3,7 +3,8 @@
    Imports the diffusion-format records, normalises the bibliographic core to the
    canonical floor, and checks the UNIMARC-specific tag mapping (200/7xx/210/010)
    on a concrete record plus corpus-level aggregates."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [palomar.plugins :as plug]
             [palomar.plugins.lrmoo.project :as project]
             [palomar.plugins.lrmoo.view :as view]
@@ -61,7 +62,9 @@
 (deftest uniform-title-500-bridges-editions-and-a-translation-to-one-work
   (testing "UNIMARC 500 (titre uniforme) maps to :canon/uniform-title and unifies variants"
     (let [recs   (normalized flaubert)
-          idiot  (filter #(contains? (canon % :canon/uniform-title) "L'idiot de la famille") recs)]
+          ;; the whole access point, its language and form subheading
+          ;; included (ADR 0155): "L'idiot de la famille. allemand. Extrait"
+          idiot  (filter #(some (fn [u] (str/starts-with? u "L'idiot de la famille. ")) (canon % :canon/uniform-title)) recs)]
       (is (<= 10 (count idiot)))                                  ; 11 editions carry the uniform title
       (testing "their transcribed 200 titles genuinely vary (incl. a German translation)"
         (let [titles (all-canon idiot :canon/title)]

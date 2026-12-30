@@ -89,7 +89,9 @@
    one name, joined in the field's order (a body's subordinate units, `$b
    $b`, ADR 0101, 0104); a set of predicates says it of those alone (a
    person's titles, `$c $c`, while a repeated `$a` still names no one,
-   ADR 0147).
+   ADR 0147). `:mapping/combine-order :source` joins one field's values in
+   the field's own order, not the predicates' (a uniform title's `$a $k $l`
+   or `$a $m $n`, ADR 0155).
 
    `:mapping/where` (ADR 0036) restricts the rule to source values read in a
    fragment whose locator has, at each key, one of the listed strings — e.g.
@@ -107,6 +109,7 @@
     [:mapping/combine    {:optional true} [:or :string [:vector {:min 1} :string]]]
     [:mapping/combine-within {:optional true} [:enum :subject :field]]
     [:mapping/combine-repeated {:optional true} [:or [:enum :join] [:set :keyword]]]
+    [:mapping/combine-order {:optional true} [:enum :source]]
     [:mapping/transform  {:optional true} [:vector :keyword]]
     [:mapping/qualifier  {:optional true} Qualifier]
     [:mapping/on-empty   {:optional true} [:enum :skip :diagnostic :default]]
@@ -336,6 +339,7 @@
         from-set   (set from-preds)
         sep        (:mapping/combine mapping-rule)
         per-field? (= :field (:mapping/combine-within mapping-rule))
+        in-source-order? (= :source (:mapping/combine-order mapping-rule))
         ;; the predicates whose repetition within one field joins: every
         ;; one (`:join`) or those named
         join-repeated (let [c (:mapping/combine-repeated mapping-rule)] (if (= :join c) (constantly true) c))
@@ -467,7 +471,7 @@
                                   :provenance   (normalize-provenance rule-id)})}))))
 
         emit-combine
-        (fn [rid evidence-of idx s triples]
+        (fn [rid evidence-of locs idx s triples]
           (if-let [lost (ambiguous s triples evidence-of)]
             (vec lost)
             (let [;; one value read in several fields is one triple per
@@ -479,6 +483,16 @@
                   found  (if per-field?
                            (mapcat #(sort-by (partial subfield-rank evidence-of) (of-pred %)) from-preds)
                            (keep #(first (of-pred %)) from-preds))
+                  ;; in the field's own order (ADR 0155): each value at the
+                  ;; place of its subfield among the field's
+                  found  (if (and per-field? in-source-order?)
+                           (sort-by (fn [[_ p _ :as t]]
+                                      (let [code (second (re-find #"_([^_]+)$" (name p)))
+                                            sfs  (some #(:subfields (locs (:fragment %))) (evidence-of t))
+                                            at   (keep-indexed (fn [i [c _]] (when (= c code) i)) sfs)]
+                                        (or (nth at (max 0 (dec (subfield-rank evidence-of t))) nil) Long/MAX_VALUE)))
+                                    found)
+                           found)
                   ;; a separator per predicate, the one before its part
                   ;; (ADR 0147), or one for all
                   sep-of (if (vector? sep) (zipmap from-preds (cons (first sep) sep)) (constantly sep))
@@ -559,7 +573,7 @@
                     prods    (into [] (apply concat
                                              (map-indexed (fn [i [s ts ev]]
                                                             ;; by its field's occurrence, as a rename (ADR 0099)
-                                                            (emit-combine rid ev (if where (or (some-> (some #(:occurrence (locs (:fragment %))) (mapcat ev ts))) i) i) s ts))
+                                                            (emit-combine rid ev locs (if where (or (some-> (some #(:occurrence (locs (:fragment %))) (mapcat ev ts))) i) i) s ts))
                                                           groups)))]
                 (if (seq prods) prods (emit-on-empty rid)))
               (let [from-matches (cond->> (filterv (fn [[_ p _]] (= p from)) triples)

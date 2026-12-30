@@ -178,6 +178,61 @@
               :value v :aspect :qualifier :cause :unimplemented
               :message (str "title " (pr-str v) " is written by the " target " export as one title: its part's number and name are not told apart")})))
 
+(def uniform-title-codes
+  "Per family, the uniform-title field and the codes of its access point's
+   elements, `$a` first (ADR 0155)."
+  {"marc21"  {"240" #{"a" "d" "f" "g" "h" "k" "l" "m" "n" "o" "p" "r" "s"}}
+   "unimarc" {"500" #{"a" "h" "i" "k" "l" "m" "n" "q" "r" "s" "u" "w"}}})
+
+(def ^:private work-codes
+  "Per uniform-title field, the codes of the elements that name the work,
+   and the separator the mapping joins them by: its title, the number and
+   name of its part, and a musical work's medium, number and key. The
+   others (a language, a form subheading such as \"Selections\", a version,
+   an arrangement, a date) name what of the work an expression is
+   (ADR 0155)."
+  {"240" [#{"a" "d" "m" "n" "p" "r"} " "]
+   "500" [#{"a" "h" "i" "r" "s" "u"} ". "]})
+
+(defn uniform-work-title
+  "The title of the work `record`'s first uniform title names, read from
+   its MARC field (`work-codes`), or nil when it was read from no such
+   field."
+  [record]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
+    (first
+     (for [a (:assertions record)
+           :when (and (= :canon/uniform-title (:predicate a)) (string? (:value a)))
+           :let [loc          (some frags (keep :fragment (model/evidence-of a)))
+                 [codes sep]  (get work-codes (:tag loc))
+                 vs           (when codes (keep (fn [[c v]] (when (codes c) (some-> v str/trim not-empty))) (:subfields loc)))]
+           :when (seq vs)]
+       (str/join sep vs)))))
+
+(defn- composed-uniform-titles
+  "`[[uniform-title locator] …]`: each `:canon/uniform-title` of `record`
+   read from a field that gives more of its access point than its `$a`."
+  [record]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
+    (distinct
+     (for [a (:assertions record)
+           :when (and (= :canon/uniform-title (:predicate a)) (string? (:value a)))
+           :let [loc   (some frags (keep :fragment (model/evidence-of a)))
+                 codes (some (fn [[_ m]] (get m (:tag loc))) uniform-title-codes)]
+           :when (and codes (< 1 (count (filter (fn [[c v]] (and (codes c) (not (str/blank? v)))) (:subfields loc)))))]
+       [(:value a) loc]))))
+
+(defn uniform-title-losses
+  "A loss for each uniform title of `record` whose access point has more
+   elements than its `$a` (`composed-uniform-titles`) and that `target`
+   writes as one title, `nil` when `own?` says the export writes it in its
+   source's own subfields (`[title loc]`)."
+  [record target own?]
+  (for [[v loc] (composed-uniform-titles record) :when (not (own? v loc))]
+    (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/uniform-title
+              :value v :aspect :qualifier :cause :unimplemented
+              :message (str "uniform title " (pr-str v) " is written by the " target " export as one title: the elements of its access point are not told apart")})))
+
 (defn- field-fragment
   "The fragment for the `n`-th occurrence of `field` (a control or data field):
    its `:locator` is `{:tag :occurrence}` plus, for a controlfield, `:value`, and

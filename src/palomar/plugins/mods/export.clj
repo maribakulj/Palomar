@@ -366,6 +366,7 @@
    ;; MODS has a part's number and name (`partNumber`, `partName`); the
    ;; floor joins them in the title (ADR 0151)
    (marcxml/title-part-losses record "MODS" (constantly false))
+   (marcxml/uniform-title-losses record "MODS" (constantly false))
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")
    (cov/role-losses record "MODS")

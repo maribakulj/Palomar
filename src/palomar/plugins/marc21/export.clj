@@ -461,6 +461,19 @@
                                      [(:ind1 loc) (:ind2 loc)]
                                      [(if main? "1" "0") (ind/nonfiling v)])])))
 
+(defn- own-uniform-title
+  "A MARC 21 source's uniform title `v`, read from 240 `loc`, in the
+   source's own subfields, when they make that title; nil otherwise (ADR
+   0155)."
+  [v loc]
+  (when (= "240" (:tag loc))
+    (let [codes (get-in marcxml/uniform-title-codes ["marc21" "240"])
+          sfs   (vec (for [[c x] (:subfields loc)
+                           :let [x (some-> x str/trim not-empty)]
+                           :when (and x (contains? codes c))]
+                       [c x]))]
+      (when (and (= "a" (ffirst sfs)) (= v (str/join " " (map second sfs)))) sfs))))
+
 (defn- uniform-title-fields
   "`[tag code value pre post inds]`, a 240, for each of `record`'s uniform
    titles. A MARC21 source's 240 gives its own indicators. Else printed or
@@ -469,10 +482,11 @@
   (let [marc21? (= "marc21" (source-format record))
         locs    (native-locators record :canon/uniform-title :value)]
     (for [v (canon-literals record :canon/uniform-title)
-          :let [loc (locs v)]]
-      ["240" "a" v nil nil (if (and marc21? (= "240" (:tag loc)))
-                             [(:ind1 loc) (:ind2 loc)]
-                             ["1" (ind/nonfiling v)])])))
+          :let [loc (locs v)
+                [[_ a] & parts] (or (when marc21? (own-uniform-title v loc)) [["a" v]])]]
+      ["240" "a" a nil (vec parts) (if (and marc21? (= "240" (:tag loc)))
+                                     [(:ind1 loc) (:ind2 loc)]
+                                     ["1" (ind/nonfiling v)])])))
 
 (defn- subject-read-back
   "Subject `s` as a MARC21 re-import reads its field back (`subject-field`):
@@ -735,6 +749,8 @@
      (merged-subject-parts record)
      ;; a title with a part, from another source, in one `$a` (ADR 0151)
      (marcxml/title-part-losses record "MARC21" (fn [v loc] (and (= "marc21" (source-format record)) (own-title v loc))))
+     ;; a uniform title's elements, from another source, in one `$a` (ADR 0155)
+     (marcxml/uniform-title-losses record "MARC21" (fn [v loc] (and (= "marc21" (source-format record)) (own-uniform-title v loc))))
      (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
                  (:fragments record))
        [(dx/loss {:category     :dropped

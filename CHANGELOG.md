@@ -599,6 +599,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- No test imitated an error of Palomar's reading. Four are now mutated:
+  the audit sees a name reduced to its entry element; the oracle, which
+  now compares a subject's kind, sees a subject of another kind, a
+  qualified date read as firm and a host's title read as the resource's
+  (ADR 0157).
+- Linked Art wrote a LIDO year before the common era with its sign as an
+  `xsd:dateTime`: museum-digital's `-0200`, "200 v. Chr.", read as 201 BCE
+  under XSD 1.1, and its `-9999` placeholder as a year. Such a bound is now
+  declared lost and the display date kept (ADR 0156).
+- A uniform title was read from its `$a` alone: "Poems." for "Poems.
+  Selections. English" says the resource is the complete work in its
+  original language. MARC 21 240 and UNIMARC 500 are now read whole, in
+  the field's order (ADR 0155).
 - The oracle (`dev/oracle/compare.py`) explained a value that was a strict
   part of the institution's or of a source field (a name cut to its entry
   element, a subject cut to its head) and some of its readings copied

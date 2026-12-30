@@ -107,8 +107,8 @@
    Code a subject field's second indicator names (`0`: lcsh): MARC21 states
    that scheme by the indicator, not in a subfield; and each agent's name as
    a MARC21 reader joins it (a body's `$a` and `$b`, ADR 0116), each
-   title (a part's `$a $n $p`, ADR 0151) and each subject's heading
-   (ADR 0148)."
+   title (a part's `$a $n $p`, ADR 0151), each uniform title (its access
+   point's elements, ADR 0155) and each subject's heading (ADR 0148)."
   [doc]
   (let [body (str/replace doc #"<\?xml[^>]*\?>" "")
         tree (rx/parse-str (str "<fidelity-wrap>" body "</fidelity-wrap>"))
@@ -118,7 +118,7 @@
         (into (keep (fn [{{:keys [tag ind2]} :attrs}]
                       (when (and tag (re-matches #"6\d\d" tag)) (subjects/marc21-schemes ind2))))
               els)
-        (into (keep #(when (and (#{:canon/agent :canon/title} (:predicate %)) (string? (:value %))) (:value %)))
+        (into (keep #(when (and (#{:canon/agent :canon/title :canon/uniform-title} (:predicate %)) (string? (:value %))) (:value %)))
               (mapcat :assertions read))
         ;; and each subject's heading as the reader joins its subfields (a
         ;; name's `$a` and `$d`, ADR 0148)
@@ -1196,6 +1196,20 @@
                  (and (string? s) (= label (norm s)))))
          losses)))
 
+(defn- bound-reported?
+  "True when a loss in `losses`, about one of `subjects`, says that the
+   bound of date role `role` (`date-roles`) whose day is `day` is not
+   written: a loss of a LIDO event whose earliest (a begin) or latest (an
+   end) date is that day (ADR 0141, 0156)."
+  [losses subjects day role]
+  (when (contains? date-roles role)
+    (some #(and (contains? subjects (:subject %))
+                (= :lido/event (dx/loss-source-field %))
+                (let [ev   (get-in % [:detail :loss/value])
+                      end? (date-roles role)]
+                  (and (map? ev) (= day (day-key (get ev (if end? :latest :earliest)) end?)))))
+          losses)))
+
 (defn- linked-art-audit
   "Compare the roles of a museum object's Linked Art `output` with those its
    `record` states (decision 7), or of a text's, its forms and what it is
@@ -1220,7 +1234,8 @@
                    [role v])
         klass    (group-by (fn [[role v]]
                              (cond (contains? (get got role) v)                                     :present
-                                   (label-reported? losses subjects v role)                           :reported
+                                   (or (label-reported? losses subjects v role)
+                                       (bound-reported? losses subjects v role))                      :reported
                                    :else                                                           :unaccounted))
                            checked)
         as-map   (fn [[role v]] {:role role :value v})]

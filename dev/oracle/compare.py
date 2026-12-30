@@ -548,6 +548,40 @@ def edge(v):
 MARC_SCHEMES = {"0": "lcsh", "1": "lcshac", "2": "mesh", "3": "nal", "5": "cash", "6": "rvm"}
 
 
+MODS_SUBJECT_KINDS = {"topic": "topic", "geographic": "place", "hierarchicalGeographic": "place",
+                      "cartographics": "place", "temporal": "period", "genre": "genre", "titleInfo": "work"}
+MODS_NAME_KINDS = {"personal": "person", "family": "family", "corporate": "corporate", "conference": "meeting"}
+MARC_SUBJECT_KINDS = {"610": "corporate", "611": "meeting", "630": "work", "647": "event", "648": "period",
+                      "650": "topic", "651": "place", "655": "genre"}
+
+
+def mods_subject_kind(sj):
+    """The kind of a MODS subject, as its first element says it (MODS 3.7:
+    `topic`, `geographic`, `temporal`, `genre`, `titleInfo`, a `name` by its
+    `@type`; a name followed by a title names a work), or None when it says
+    none (an untyped name, an occupation)."""
+    chs = [ch for ch in sj if isinstance(ch.tag, str)]
+    if not chs:
+        return None
+    local = chs[0].tag.split("}")[1]
+    if local == "name":
+        if any(ch.tag == MODS + "titleInfo" for ch in chs[1:]):
+            return "work"
+        return MODS_NAME_KINDS.get(chs[0].get("type"))
+    return MODS_SUBJECT_KINDS.get(local)
+
+
+def marc_subject_kind(tag, ind1, subs):
+    """The kind of a MARC 21 subject heading, as its tag says it: a 600 a
+    person's, or a family's of first indicator 3; a 600, 610 or 611 with a
+    title (`$t`) a work's; 653 says none."""
+    if tag in ("600", "610", "611") and any(c == "t" for c, v in subs if v.strip()):
+        return "work"
+    if tag == "600":
+        return "family" if ind1 == "3" else "person"
+    return MARC_SUBJECT_KINDS.get(tag)
+
+
 def marc_facts(rec):
     """`(key, facts)` of a MARCXML record, read by the MARC 21 field
     definitions: 245 $a title (and its $b, $n, $p as parts), 130/240
@@ -581,7 +615,9 @@ def marc_facts(rec):
                 facts += [("canon/title", None, v) for v in a]
             facts += [("part", None, v) for c, v in subs if c in "bnp"]
         elif tag in ("130", "240"):
-            facts += [("canon/uniform-title", None, v) for v in a]
+            # a uniform title is its whole access point, in the field's
+            # order ($a $k $l: "Poems. Selections. English")
+            facts.append(("canon/uniform-title", None, " ".join(v.strip() for c, v in subs if not c.isdigit() and v.strip())))
         elif tag in ("100", "110", "111", "700", "710", "711", "720"):
             role = "creator" if tag[0] == "1" else "contributor"
             for v in a:
@@ -637,9 +673,10 @@ def marc_facts(rec):
             if parts:
                 h = ", ".join(head)
                 # the whole heading: its head alone, or one of its parts, is
-                # another subject
-                facts.append(("canon/subject", None, ["--".join([h] + subd), "--".join([" ".join(head)] + subd),
-                                                       "--".join(edge(p) for p in parts)]))
+                # another subject; of the kind its tag says (C3)
+                facts.append(("canon/subject", marc_subject_kind(tag, df.get("ind1"), subs),
+                              ["--".join([h] + subd), "--".join([" ".join(head)] + subd),
+                               "--".join(edge(p) for p in parts)]))
                 # its vocabulary: the second indicator, or $2 when it is 7
                 ind2 = df.get("ind2")
                 code = dict(subs).get("2") if ind2 == "7" else MARC_SCHEMES.get(ind2)
@@ -774,6 +811,7 @@ def mods_facts(m):
     for t in ("note", "abstract", "tableOfContents"):
         facts += [("canon/note", None, e.text) for e in m.findall(MODS + t) if e.text]
     for sj in m.findall(MODS + "subject"):
+        kind = mods_subject_kind(sj)
         parts = []
         for ch in sj:
             if ch.tag == MODS + "name":
@@ -783,8 +821,9 @@ def mods_facts(m):
             elif ch.text and ch.text.strip():
                 parts.append(ch.text)
         if parts:
-            # the whole heading: its first part alone is another subject
-            facts.append(("canon/subject", None, ["--".join(parts)]))
+            # the whole heading: its first part alone is another subject;
+            # of the kind its first element says (C3)
+            facts.append(("canon/subject", kind, ["--".join(parts)]))
             # the vocabulary: the subject's own authority, else its first part's
             auth = sj.get("authority") or next((ch.get("authority") for ch in sj if ch.get("authority")), None)
             if auth:
@@ -1030,7 +1069,10 @@ def documented(fmt, tag, f, subs, text):
     if f == "canon/agent" and tag[0] in "17":
         dc = DATE_CODE[fmt]
         out |= joins([v for c, v in subs if not c.isdigit() and c != dc and v])
-    elif f in ("canon/title", "canon/uniform-title"):
+    elif f == "canon/uniform-title":
+        # its whole access point, in the field's order
+        out |= joins([v for c, v in subs if not c.isdigit() and v])
+    elif f == "canon/title":
         pc = PART_CODES[fmt]
         a = [v for c, v in subs if c == "a" and v]
         if any(c in pc for c, v in subs if v):
@@ -1181,6 +1223,10 @@ class FactsExplainer(Explainer):
                         b[f].append(norm(x))
                         if f == "part":
                             b["part-title"].append(norm(x))
+                    # the role the source states of it, by the standard
+                    # (`role`): a 600 of first indicator 3 names a family
+                    if x and isinstance(r, str):
+                        b["role:%s:%s" % (f, norm(x))].append(r)
                 if f in ("canon/relator", "canon/agent-authority", "canon/agent-id"):
                     b[f] += [norm("%s|%s" % (norm(x), v)) for x in (r if isinstance(r, list) else [r or ""])]
                 if f == "canon/subject-scheme":
@@ -1385,7 +1431,7 @@ def compare(oracle, pal, out, source=None, known=None):
                 # the role is not contrary, and not confirmed either
                 extra = prs - ors - {UNSTATED}
                 missed = ors - {UNSTATED} - prs
-                if extra and hasattr(source, "role") and source.role(k, f, v, prs):
+                if extra and (ors - {UNSTATED}) and hasattr(source, "role") and source.role(k, f, v, prs):
                     # the role the source codes, where the institution's
                     # conversion gives another (the DNB's RDF, dcterms:issued
                     # for a manuscript's date of production)
@@ -1396,7 +1442,8 @@ def compare(oracle, pal, out, source=None, known=None):
                     # function it codes; the LoC, a main entry whose function
                     # does not assert it created, ADR 0119): contributor says
                     # less, nothing contrary
-                    weaker = extra == {"contributor"} and missed <= {"creator", "publisher"}
+                    weaker = (extra == {"contributor"} and missed <= {"creator", "publisher"}) or \
+                        (f == "canon/subject" and extra == {"term"})  # a heading of no stated kind (653)
                     note(f, "role-weaker" if weaker else "role", k, v, sorted(prs), sorted(ors))
                 elif prs and missed and f != "canon/relator":
                     # a role the oracle states and Palomar does not (a BnF

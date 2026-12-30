@@ -650,18 +650,26 @@
    or the end of the period it names, or nil when it is none of them or names
    no day of the calendar (\"1890-02-30\", \"1890-13\"): such a bound is
    declared lost (`unwritable-bounds`, ADR 0141). A year has at least four
-   digits in `xsd:dateTime`: 800 is `0800`, 50 BCE `-0050`; a month ends on
-   its last day."
+   digits in `xsd:dateTime`: 800 is `0800`; a month ends on its last day.
+   A year before the common era, or zero, is none: its numbering
+   (historical in the source, astronomical in XSD 1.1) is not established
+   (`before-the-era?`, ADR 0156)."
   [s end?]
   (when s
     (when-let [[_ sign y m d] (re-matches #"(-?)(\d{1,4})(?:-(\d{2})(?:-(\d{2}))?)?" (str/trim s))]
       (let [year  (cond-> (parse-long y) (= "-" sign) -)
             month (if m (parse-long m) (if end? 12 1))]
-        (when (<= 1 month 12)
+        (when (and (pos? year) (<= 1 month 12))
           (let [last-day (.lengthOfMonth (java.time.YearMonth/of (int year) (int month)))
                 day      (if d (parse-long d) (if end? last-day 1))]
             (when (<= 1 day last-day)
               (format "%s%04d-%02d-%02dT%s" sign (parse-long y) month day (if end? "23:59:59Z" "00:00:00Z")))))))))
+
+(defn- before-the-era?
+  "True for a LIDO date whose year is negative or zero (`-0200`, `0000`,
+   the `-9999` of an open bound)."
+  [s]
+  (boolean (some->> s str/trim (re-matches #"(?:-\d{1,4}|0{1,4})(?:-\d{2}(?:-\d{2})?)?"))))
 
 (defn- unwritable-bounds
   "The losses of the bounds of `record`'s dated events (its productions and
@@ -675,8 +683,12 @@
         :let [v (get ev k)]
         :when (and (string? v) (not (str/blank? v)) (nil? (instant v end?)))]
     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :lido/event :value ev :fields [k]
-              :message (str "the " (name k) " date " (pr-str v) " of the " (:kind ev) " event is no year, month or day of the"
-                            " calendar: not written as a bound of its Linked Art time-span")})))
+              :message (str "the " (name k) " date " (pr-str v) " of the " (:kind ev) " event "
+                            (if (before-the-era? v)
+                              (str "is before the common era, in a numbering the source does not state (`xsd:dateTime` of XSD 1.1"
+                                   " numbers astronomically)")
+                              "is no year, month or day of the calendar")
+                            ": not written as a bound of its Linked Art time-span")})))
 
 (defn- dimension-obj
   "The Linked Art `Dimension` of a LIDO measurement, or nil when its value is

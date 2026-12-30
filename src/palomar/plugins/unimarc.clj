@@ -12,7 +12,7 @@
    | UNIMARC                                  | canonical               |
    |------------------------------------------|-------------------------|
    | `200 $a` (titre propre)                  | `:canon/title`          |
-   | `500 $a` (titre uniforme)                | `:canon/uniform-title`  |
+   | `500 $a $s $u …` (titre uniforme entier)  | `:canon/uniform-title`  |
    | `700 $a, $b`, `710 $a` (principale)      | `:canon/agent`, `:canon/role :creator` |
    | `701/702 $a, $b`, `711/712 $a` (alternative, secondaire) | `:canon/agent`, `:canon/role :contributor` |
    | `210 $d` (date de publication; d'un événement non dit, indicateur 2 `1` ou notice d'un manuscrit, ADR 0137) | `:canon/date` |
@@ -95,8 +95,11 @@
     :mapping/transform [:trim]
     :mapping/where {:parted #{"p"}}
     :mapping/doc "A title that names a part (`$h`, `$i`) is the part's, joined as ISBD gives it (ADR 0151)."}
-   {:mapping/id :map/unimarc-uniform-500 :mapping/from :unimarc/f500_a :mapping/to :canon/uniform-title
-    :mapping/transform [:trim]}
+   {:mapping/id :map/unimarc-uniform-500 :mapping/from [:unimarc/f500_a :unimarc/f500_h :unimarc/f500_i :unimarc/f500_k :unimarc/f500_l :unimarc/f500_m :unimarc/f500_n :unimarc/f500_q :unimarc/f500_r :unimarc/f500_s :unimarc/f500_u :unimarc/f500_w] :mapping/to :canon/uniform-title
+    :mapping/combine [". " ". " ". " ". " ". " ". " ". " ". " ". " ". " ". "] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/combine-repeated #{:unimarc/f500_h :unimarc/f500_i :unimarc/f500_k :unimarc/f500_l :unimarc/f500_m :unimarc/f500_n :unimarc/f500_q :unimarc/f500_r :unimarc/f500_s :unimarc/f500_u :unimarc/f500_w}
+    :mapping/transform [:trim]
+    :mapping/doc "A uniform title is its whole access point, its elements joined in the field's order by ISBD's full stop (`$a $s $u`: \"Messa concertata. Op. 5, no 1. Ré majeur\", ADR 0155)."}
    {:mapping/id :map/unimarc-author-700
     :mapping/from [:unimarc/f700_a :unimarc/f700_b :unimarc/f700_d :unimarc/f700_c] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f700_c}
     :mapping/to :canon/agent :mapping/transform [:trim]

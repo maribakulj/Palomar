@@ -23,7 +23,7 @@
    | MARC21                                  | canonical            |
    |-----------------------------------------|----------------------|
    | `245 $a`                                | `:canon/title`       |
-   | `240 $a`                                | `:canon/uniform-title` |
+   | `240 $a $k $l …` (in order, ADR 0155)   | `:canon/uniform-title` |
    | `100/110/111 $a`, `700/710/711/720 $a`, `260 $b` (but of an unpublished resource) | `:canon/agent` |
    | `260 $c`, `264 $c` but of a copyright notice (of a production, distribution or manufacture, its event as `:canon/role`; the 260 `$c` of a resource Leader/06 types as unpublished, `:creation`, ADR 0136) | `:canon/date` |
    | `010/015-017/020/022/024/025/028/030/032/035/037 $a` | `:canon/identifier` |
@@ -99,8 +99,11 @@
     :mapping/transform [:trim]
     :mapping/where {:parted #{"p"}}
     :mapping/doc "A title that names a part (`$n`, `$p`) is the part's: \"Annual report.\" alone names another resource (ADR 0151)."}
-   {:mapping/id :map/marc21-uniform-240 :mapping/from :marc21/f240_a :mapping/to :canon/uniform-title
-    :mapping/transform [:trim]}
+   {:mapping/id :map/marc21-uniform-240 :mapping/from [:marc21/f240_a :marc21/f240_d :marc21/f240_f :marc21/f240_g :marc21/f240_h :marc21/f240_k :marc21/f240_l :marc21/f240_m :marc21/f240_n :marc21/f240_o :marc21/f240_p :marc21/f240_r :marc21/f240_s] :mapping/to :canon/uniform-title
+    :mapping/combine [" " " " " " " " " " " " " " " " " " " " " " " "] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/combine-repeated #{:marc21/f240_d :marc21/f240_f :marc21/f240_g :marc21/f240_h :marc21/f240_k :marc21/f240_l :marc21/f240_m :marc21/f240_n :marc21/f240_o :marc21/f240_p :marc21/f240_r :marc21/f240_s}
+    :mapping/transform [:trim]
+    :mapping/doc "A uniform title is its whole access point, in the field's order (`$a $k $l`: \"Poems. Selections. English\"); its `$a` alone names the whole work (ADR 0155)."}
    {:mapping/id :map/marc21-author-100 :mapping/from [:marc21/f100_a :marc21/f100_b :marc21/f100_c] :mapping/to :canon/agent
     :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f100_c}
     :mapping/transform [:trim]

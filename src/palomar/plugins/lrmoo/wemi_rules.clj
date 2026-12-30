@@ -19,7 +19,9 @@
    builtin, which ADR 0002 rules out: the *first* of several titles, the
    *first* of several creators, and a single title language joining the
    Expression key; and it attaches the titles' source evidence (ADR 0031) to
-   the strings. An equivalence test (`wemi-rules-test`) shows the two agree on
+   the strings. A fourth reads what no floor triple holds: the part of a
+   uniform title that names the work (not its language, nor \"Selections\"),
+   which the subfield codes of its source field tell (ADR 0155). An equivalence test (`wemi-rules-test`) shows the two agree on
    every fixture record those choices do not touch."
   (:require [palomar.rules :as rules]))
 
