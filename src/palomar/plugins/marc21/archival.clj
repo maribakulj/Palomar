@@ -11,7 +11,7 @@
    | `unitid` (the *cote*)       | `099 $a` local call number (not `010`, an LCCN) |
    | `unittitle`                 | `245 $a`                                      |
    | `unitdate`                  | `245 $f` inclusive dates (not `260 $c`, a publication date) |
-   | `origination` (persname, famname / corpname) | `100` 1# / 3# or `110` 2# `$a`, `$e creator`; later ones `700`/`710` |
+   | `origination` (persname, corpname / famname) | `720` 1# / 2# `$a`, `$e creator` (EAD does not state the form of the name, ADR 0159); a family `100` 3#, later ones `700` 3# |
    | `@level`                    | `351 $c` hierarchical level                   |
    | `physdesc` (extent)         | `300 $a`                                      |
    | `abstract`                  | `520` 3# (abstract)                           |
@@ -52,12 +52,19 @@
               [name element])))
 
 (defn- name-field
-  "`[tag ind1]` for a creator named in EAD `element`, main entry or added."
+  "`[tag ind1]` for a creator named in EAD `element`, main entry or added: a
+   family's name a 100 or 700 of first indicator 3; a person's or a body's
+   an uncontrolled name, a 720 of first indicator 1 or 2, since EAD does not
+   state the form of the name (inverted, direct, under a jurisdiction) that
+   the first indicator of a 1XX or 7XX says, and none is guessed (ADR
+   0159); a name of no stated kind (the origination itself) a 720 of blank
+   first indicator."
   [element main?]
   (case element
-    "corpname" [(if main? "110" "710") "2"]
     "famname"  [(if main? "100" "700") "3"]
-    [(if main? "100" "700") "1"]))
+    "persname" ["720" "1"]
+    "corpname" ["720" "2"]
+    ["720" " "]))
 
 (def written
   "The EAD natives this profile writes."
@@ -84,8 +91,9 @@
                 (map-indexed (fn [i [n el]] (let [[tag ind1] (name-field el (zero? i))]
                                               (datafield tag ind1 " " [["a" n] ["e" "creator"]])))
                              cs)
+                ;; the first indicator says whether a main entry is written
                 (when (or title date)
-                  [(datafield "245" (if (seq cs) "1" "0") "0"
+                  [(datafield "245" (if (= "famname" (second (first cs))) "1" "0") "0"
                               (cond-> [] title (conj ["a" title]) date (conj ["f" date])))])
                 (for [v (strings record :ead/physdesc)] (datafield "300" " " " " [["a" v]]))
                 (for [v (strings record :ead/level)] (datafield "351" " " " " [["c" v]]))
@@ -102,12 +110,18 @@
          "\n</record>")))
 
 (defn export-losses
-  "Every EAD native of `record` this profile does not write."
+  "Every EAD native of `record` this profile does not write, and each
+   creator written as an uncontrolled name (`name-field`)."
   [record]
-  (for [p (distinct (keep #(let [p (:predicate %)] (when (and (= "ead" (namespace p)) (not (written p))) p))
-                          (:assertions record)))]
-    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
-              :message (str (pr-str p) " has no field in the MARC21 archival profile (ADR 0050)")})))
+  (concat
+   (for [p (distinct (keep #(let [p (:predicate %)] (when (and (= "ead" (namespace p)) (not (written p))) p))
+                           (:assertions record)))]
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
+               :message (str (pr-str p) " has no field in the MARC21 archival profile (ADR 0050)")}))
+   (for [[n el] (creators record) :when (= "720" (first (name-field el false)))]
+     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :ead/creator
+               :aspect :qualifier :cause :inexpressible :value n
+               :message (str "creator " (pr-str n) " is written as a 720 uncontrolled name: EAD does not state the form of the name, which the first indicator of a 1XX or 7XX says and which is not guessed; a 720 is no main entry")}))))
 
 (defn ->fonds-marcxml
   "The fonds-mode record: the fonds itself, or nothing for a component."

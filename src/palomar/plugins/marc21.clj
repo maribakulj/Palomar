@@ -152,7 +152,7 @@
     :mapping/transform [:trim]
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}
-    :mapping/doc "An uncontrolled name added entry contributed to the resource, as a 700 does; it states no kind of agent its first indicator does not (a person, or other), so it makes no mention (ADR 0106)."}
+    :mapping/doc "An uncontrolled name added entry contributed to the resource, as a 700 does; it states no kind of agent its first indicator does not (a person, 1, or other, 2): of a blank one, no mention (ADR 0106, 0159)."}
    {:mapping/id :map/marc21-publisher-260 :mapping/from :marc21/f260_b :mapping/to :canon/agent
     :mapping/transform [:trim]
     :mapping/where {:unpublished :absent}

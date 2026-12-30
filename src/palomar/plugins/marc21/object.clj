@@ -8,8 +8,8 @@
    | the object                             | Leader/06 `k` (a painting, a drawing, a print, a photograph: a two-dimensional graphic), `r` (a three-dimensional artefact), `a` or `t` (a printed book, a manuscript; `c`/`d` music, `e`/`f` a map), /07 `m`; an object no work type tells is not written (ADR 0132) |
    | its stable id                          | `001`, and `003` the ISIL of its source    |
    | the inventory number                   | `099 $a` local call number                 |
-   | the production's actors                | `100` / `110` (then `700`/`710`) `$a`, `$d` life dates, `$e` role, `$0` authority URI; the form of the name, which LIDO does not state, blank and declared (ADR 0132) |
-   | the first title, the others            | `245` `$a`, its first indicator 1 when a main entry is written, its second the nonfiling characters when certain (`indicators/nonfiling`), `246` 1# `$a` |
+   | the production's actors                | `720` `$a`, `$e` role, `$0` authority URI, first indicator 1 (a person) or 2 (a group), blank of no stated kind: LIDO does not state the form of the name a `1XX`/`7XX` says, so no main entry; the life dates not written, a 720 has no `$d` (ADR 0159) |
+   | the first title, the others            | `245` `$a`, its first indicator 0, no main entry being written, its second the nonfiling characters when certain (`indicators/nonfiling`), `246` 1# `$a` |
    | the production's place and date        | `264` #0 `$a`, `$c` (a production, not a publication); #3 for a printed book, music or map (its manufacture) |
    | the measurements as displayed          | `300 $c`                                   |
    | the materials as displayed             | `340 $a`                                   |
@@ -180,42 +180,34 @@
         creators (filter #(= "creator" (:responsibility %)) in-prod)
         others   (remove #(= "creator" (:responsibility %)) in-prod)
         titles  (distinct (strings record :lido/title))
-        ;; a person's name or a group's, as its type says; one whose type
-        ;; says neither is an uncontrolled name of no stated kind, a 720
-        ;; with a blank first indicator, never a main entry (ADR 0115)
-        name-f  (fn [main? {:keys [name uri type role birth death qualifier attribution]}]
-                  (let [group?  (lido/group-types type)
-                        kindless? (not (or group? (lido/person-type? type)))
-                        tag     (cond kindless? "720" group? (if main? "110" "710") :else (if main? "100" "700"))
-                        roles   (concat (when (#{"influence" "related" "former" "uncertain"} attribution) [["e" qualifier]])
-                                        (for [r (when role (str/split role #"; "))] ["e" r]))]
-                    (if kindless?
-                      (datafield tag " " " " (concat [["a" name]] roles))
-                      ;; the form of the name (inverted, direct, under a
-                      ;; jurisdiction) LIDO does not state: blank, and
-                      ;; declared (ADR 0132)
-                      (datafield tag " " " "
-                                 (concat [["a" name] ["d" (when (or birth death) (str birth "-" death))]]
-                                         ;; what its attribution says first ("after",
-                                         ;; "formerly"), then each role its own $e (K2)
-                                         roles
-                                         [["0" uri]])))))
+        ;; a person's name or a group's, as its type says: an uncontrolled
+        ;; name, a 720 of first indicator 1 or 2, since the form of the name
+        ;; (inverted, direct, under a jurisdiction) that a 1XX or 7XX says
+        ;; LIDO does not state, and none is guessed (ADR 0159); its URI in
+        ;; `$0`, its life dates not written (a 720 has no `$d`). One whose
+        ;; type says neither is a 720 of blank first indicator (ADR 0115).
+        ;; No main entry is written.
+        name-f  (fn [{:keys [name uri type role qualifier attribution]}]
+                  (let [ind1  (cond (lido/group-types type) "2" (lido/person-type? type) "1" :else " ")
+                        roles (concat (when (#{"influence" "related" "former" "uncertain"} attribution) [["e" qualifier]])
+                                      (for [r (when role (str/split role #"; "))] ["e" r]))]
+                    ;; what its attribution says first ("after", "formerly"),
+                    ;; then each role its own $e (K2)
+                    (datafield "720" ind1 " " (concat [["a" name]] roles (when (not= " " ind1) [["0" uri]])))))
         ;; #7 says the source is in $2: only for a vocabulary MARC has a code
         ;; for; LCSH is #0; any other concept is #4, source not specified,
         ;; its URI in $0
         concept (fn [tag {:keys [uri label]}]
                   (let [[ind2 code] (source uri)]
                     (datafield tag " " ind2 [["a" label] ["0" uri] ["2" code]])))
-        ;; a main entry is written for the first creator of a stated kind
-        main?   (boolean (some-> (first creators) :type (as-> t (or (lido/group-types t) (lido/person-type? t)))))
         fields* (concat
                  (for [v (strings record :lido/inventory-number)] (datafield "099" " " "9" [["a" v]]))
-                 (map-indexed (fn [i a] (name-f (zero? i) a)) creators)
-                 (map #(name-f false %) others)
-                 ;; the first indicator says whether a main entry is
-                 ;; written; the second, the nonfiling characters, is
+                 (map name-f creators)
+                 (map name-f others)
+                 ;; the first indicator says no main entry is written
+                 ;; (ADR 0159); the second, the nonfiling characters, is
                  ;; written when certain (ADR 0132)
-                 (when (seq titles) [(datafield "245" (if main? "1" "0") (or (ind/nonfiling (first titles)) " ") [["a" (first titles)]])])
+                 (when (seq titles) [(datafield "245" "0" (or (ind/nonfiling (first titles)) " ") [["a" (first titles)]])])
                  (for [t (rest titles)] (datafield "246" "1" " " [["a" t]]))
                  (when prod
                    (let [places (distinct (event-strings record :lido/event-place (:index prod)))]
@@ -309,6 +301,12 @@
                             (str "the lidoRecID's source " (pr-str s) " is written as its ISIL, " c ", in 003")
                             (str "the lidoRecID's source " (pr-str s) " is no MARC organization code: no 003 says whose the 001 is, and another institution's record with the same id has the same 001"))}))
      (ind/undefined-losses (:id record) (->marcxml record))
+     ;; a creator is a 720, as every actor: no main entry (ADR 0159)
+     (for [a (distinct (filter #(= "creator" (:responsibility %)) (fields record :lido/actor)))
+           :when (or (lido/group-types (:type a)) (lido/person-type? (:type a)))]
+       (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :lido/actor :aspect :qualifier
+                 :cause :inexpressible :value (:name a)
+                 :message (str "creator " (pr-str (:name a)) " is written as a 720 uncontrolled name: LIDO does not state the form of the name, which the first indicator of a 1XX or 7XX says and which is not guessed; a 720 is no main entry, and says not that it is a creator")}))
      (when (empty? srcs)
        [(dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :lido/rec-id-source
                   :message "the record names no source of its lidoRecID: no 003 says whose the 001 is"})])
@@ -318,7 +316,7 @@
                  :message (str (pr-str p) " has no field in the MARC21 object profile (ADR 0053)")}))
      (cov/unwritten-fields record
                            {:lido/actor #(if (or (lido/group-types (:type %)) (lido/person-type? (:type %)))
-                                           #{:name :uri :role :birth :death} #{:name :role})
+                                           #{:name :uri :role} #{:name :role})
                             :lido/event #{:date}
                             ;; a 650 has no place for what kind of subject it is
                             :lido/subject-concept #{:uri :label}

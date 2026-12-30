@@ -599,6 +599,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The MARC 21 export wrote a person's or a body's name from UNIMARC,
+  INTERMARC, MODS, Dublin Core or LIDO as a 100 or 700 of a blank first
+  indicator, which MARC 21 does not define, and the EAD profile guessed
+  it. The form is now written where the source's structure establishes it
+  (a numeration: 0; forenames apart: 1), and otherwise the name is a 720
+  of its kind, declared. A MARC 21 720 of first indicator 1 or 2 is now
+  read as a person or a group (ADR 0159).
 - An INTERMARC Manifestation, and each INTERMARC-NG entity, was named in
   every RDF target and in Linked Art by an IRI built from its ARK, which
   data.bnf.fr gives the BnF's description (a `skos:Concept`): Palomar's

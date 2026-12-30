@@ -195,3 +195,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0156](./0156-a-year-before-the-common-era-is-no-linked-art-bound.md) | A year before the common era is no Linked Art bound | Accepted |
 | [0157](./0157-errors-of-reading-are-mutated-and-seen.md) | Errors of reading are mutated and seen | Accepted |
 | [0158](./0158-no-node-is-named-by-an-iri-built-from-an-ark.md) | No node is named by an IRI built from its source record's ARK | Accepted |
+| [0159](./0159-a-name-s-form-is-written-only-where-it-is-established.md) | A name's form is written only where it is established | Accepted |
