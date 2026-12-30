@@ -510,8 +510,8 @@
         notes      (when record-fields? (into (note-objs record) (map rights-statement (remove rights-uri? rights))))
         links      (when record-fields? (link-objs record))
         [abouts forms] (when record-fields? (subject-refs record expr))
-        ;; the node's IRI (a data.bnf.fr one built from the ARK) is its
-        ;; `id`, not an identifier the record states (ADR 0123)
+        ;; the node's IRI is Palomar's (ADR 0158); the identifiers are
+        ;; those the record states (ADR 0123)
         idents     (if record-fields? (mapv (partial identifier-obj record) (canon-vals record :canon/identifier)) [])]
     (cond-> {"@context" context
              "id"       (text-iri manif)
@@ -525,9 +525,12 @@
       ;; them the record's publishers make one Publishing activity
       (seq events)            (assoc "used_for" (mapv event-activity events))
       (and (empty? events) (seq publishers)) (assoc "used_for" [(publishing record publishers)])
-      work                    (assoc "part_of" [(cond-> {"id" (text-iri (or (view/entity-by-id record work) {:id work}))
-                                                         "type" "PropositionalObject"}
-                                                  work-title (assoc "_label" work-title))])
+      work                    (assoc "part_of" [(let [we (or (view/entity-by-id record work) {:id work})]
+                                                  (cond-> {"id" (text-iri we) "type" "PropositionalObject"}
+                                                    work-title (assoc "_label" work-title)
+                                                    ;; the identifiers its source states (an
+                                                    ;; INTERMARC-NG work's ARK, ADR 0158)
+                                                    (seq (:identifiers we)) (assoc "identified_by" (mapv (partial identifier-obj record) (:identifiers we)))))])
       (some rights-uri? rights) (assoc "subject_to" (mapv right-obj (filter rights-uri? rights)))
       (seq notes)             (assoc "referred_to_by" notes)
       (seq links)             (assoc "subject_of" links)

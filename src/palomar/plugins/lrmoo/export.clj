@@ -220,6 +220,19 @@
                [n symbolic-content {:lit v}]]]
         t))))
 
+(defn- entity-identifier-triples
+  "The identifiers the source states for each of `ents` (`:identifiers`,
+   an INTERMARC-NG entity record's ARK), written on its node: node
+   —P1_is_identified_by→ E42_Identifier —P190_has_symbolic_content→ \"id\"
+   (ADR 0158)."
+  [ents iri]
+  (for [e ents v (distinct (:identifiers e))
+        :let [ni (iri (:id e)) n (identifier-iri ni v)]
+        t [[ni identified-by {:iri n}]
+           [n rdf-type {:iri identifier-class}]
+           [n symbolic-content {:lit v}]]]
+    t))
+
 (defn subject-id-triples
   "The ids of `record`'s linked subjects (`:canon/subject-id`, in `as`) that
    are no IRI, written on the subject's node: node —P1_is_identified_by→
@@ -348,12 +361,16 @@
                                              (when (model/reference-value? (:value a))
                                                [(:value/target (:value a))])))
                                      view-as)))
-         ;; an entity is certified if a determinate id (an authority :iri, e.g. an
-         ;; ARK) fixes it, or a certified claim references it — so a titleless ARK
+         ;; an entity is certified if a determinate id (an authority :iri, or an
+         ;; identifier its source states, an ARK, ADR 0158) fixes it, or a
+         ;; certified claim references it — so a titleless ARK
          ;; Manifestation is kept, but a string-key Work (no iri, only :proposed
          ;; claims) is not (audit R2).
          ents    (cond->> (:entities record)
-                   certified-only? (filterv #(or (:iri %) (contains? refd (:id %)))))
+                   certified-only? (filterv #(or (:iri %) (seq (:identifiers %)) (contains? refd (:id %))
+                                                 ;; the record's own identifiers fix its Manifestation
+                                                 (and (= (:id %) (:id (manifestation record)))
+                                                      (some (fn [a] (and (= :canon/identifier (:predicate a)) (= (:id record) (:subject a)))) as)))))
          ctx     (identity/context record)]
      (concat
       (for [e ents
@@ -377,6 +394,7 @@
                     [[(iri (:subject a)) (term-iri (:predicate a)) {:lit v}]])))
               view-as)
       (identifier-triples record as iri)
+      (entity-identifier-triples (filter #(typed-kind? (:kind %)) ents) iri)
       (subject-id-triples record as iri)
       (agent-id-triples record as iri)
       (note-triples record as iri)))))

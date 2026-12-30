@@ -437,6 +437,19 @@
                [n export/symbolic-content [:lit (norm (:value a)) nil nil]]]]
         t))))
 
+(defn- entity-identifier-forms
+  "The triples that write the identifiers a source states for an entity
+   (`:identifiers`, an INTERMARC-NG entity record's ARK) on its node: node
+   —P1→ E42 —P190→ \"id\" (ADR 0158)."
+  [record iri]
+  (for [e (:entities record) :when (seq (classes-of (:kind e)))
+        v (distinct (:identifiers e))
+        :let [ni (iri (:id e)) n (export/identifier-iri ni v)]
+        t [[ni export/identified-by [:iri n]]
+           [n export/rdf-type [:iri export/identifier-class]]
+           [n export/symbolic-content [:lit (norm v) nil nil]]]]
+    t))
+
 (defn- subject-id-forms
   "The triples that write the ids of the record's linked subjects among `as`
    that are no IRI on the subject's node: node —P1→ E42 —P190→ \"id\"
@@ -479,7 +492,8 @@
 
 (defn- expected-triples
   "Every triple the RDF view of `record`'s assertions `as` may write (the set
-   `forms` allows, its identifiers, `identifier-forms`, and its notes,
+   `forms` allows, its identifiers, `identifier-forms`, those its source
+   states for an entity, `entity-identifier-forms`, and its notes,
    `note-forms`), and each entity typed by one of its classes."
   [record as]
   (let [iri   (iri-of record)
@@ -487,6 +501,7 @@
     (-> (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
         (into (comp (mapcat #(forms iri langs %)) cat) as)
         (into (identifier-forms record iri as))
+        (into (entity-identifier-forms record iri))
         (into (subject-id-forms record iri as))
         (into (agent-id-forms record iri as))
         (into (note-forms record iri as)))))

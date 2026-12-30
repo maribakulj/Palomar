@@ -599,6 +599,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- An INTERMARC Manifestation, and each INTERMARC-NG entity, was named in
+  every RDF target and in Linked Art by an IRI built from its ARK, which
+  data.bnf.fr gives the BnF's description (a `skos:Concept`): Palomar's
+  statements, its inferences included, were published under the BnF's
+  IRI. Each is now Palomar's node, and the ARK an identifier of it
+  (ADR 0158).
 - No test imitated an error of Palomar's reading. Four are now mutated:
   the audit sees a name reduced to its entry element; the oracle, which
   now compares a subject's kind, sees a subject of another kind, a
