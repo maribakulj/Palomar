@@ -43,15 +43,6 @@
     :value (model/entity (cond-> {:id id :kind kind :key key :provenance prov}
                            iri (assoc :iri iri)))}))
 
-(defn- ark-iri
-  "The data.bnf.fr IRI for `record` when its `:source` is an ARK, else nil. This
-   is faithful transcription of the identifier the source already carries — not
-   reconciliation — so the Manifestation node exports as its real, resolvable IRI."
-  [record]
-  (when-let [s (:source record)]
-    (when (str/starts-with? (str s) "ark:")
-      (str "http://data.bnf.fr/" s))))
-
 (defn- assert-prod
   "An `:assertion` production. `status` is the commit decision: `:asserted`
    for claims resting on a determinate identifier (the ARK, the `145 $3` link),
@@ -77,12 +68,14 @@
         prov  (model/provenance {:pass :infer :rule :rule.intermarc/derive-wemi :derivation [rid]})
         mkey  [(str rid)]
         manif (model/mint-entity-id :lrmoo/F3_Manifestation mkey)
-        miri  (ark-iri record)
         x3    (field record :intermarc/f145_3)
         ;; the title as the floor reads it: a part's title is the part's
         ;; (ADR 0151)
         m245  (or (field record :canon/title) (field record :intermarc/f245_a))]
-    (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov miri)]
+    ;; the Manifestation is Palomar's node: the data.bnf.fr IRI its ARK
+    ;; would give names the BnF's description of it, a `skos:Concept`
+    ;; (ADR 0158); the record's 003 states the ARK, an identifier of it
+    (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov)]
       m245 (conj (assert-prod manif :lrmoo/R33_has_string m245 prov :asserted))
       ;; no 145 link: the Manifestation still embodies an Expression, its own
       ;; (ADR 0070), keyed as the floor projection keys it; the Work, keyed by

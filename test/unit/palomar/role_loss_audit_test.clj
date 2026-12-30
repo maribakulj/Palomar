@@ -12,7 +12,9 @@
   (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000cam a2200000 a 4500</leader><controlfield tag=\"001\">r1</controlfield>"
        "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\"><subfield code=\"a\">Titre</subfield></datafield>"
        (apply str (for [[tag & sfs] fields]
-                    (str "<datafield tag=\"" tag "\" ind1=\"1\" ind2=\"0\">"
+                    ;; a 720 as the DNB writes it: of blank first
+                    ;; indicator, stating no kind (ADR 0106, 0159)
+                    (str "<datafield tag=\"" tag "\" ind1=\"" (if (= "720" tag) " " "1") "\" ind2=\"0\">"
                          (apply str (for [[c v] (partition 2 sfs)] (str "<subfield code=\"" c "\">" v "</subfield>")))
                          "</datafield>")))
        "</record>"))

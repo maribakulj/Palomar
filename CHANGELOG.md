@@ -599,6 +599,34 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The MARC 21 export wrote a person's or a body's name from UNIMARC,
+  INTERMARC, MODS, Dublin Core or LIDO as a 100 or 700 of a blank first
+  indicator, which MARC 21 does not define, and the EAD profile guessed
+  it. The form is now written where the source's structure establishes it
+  (a numeration: 0; forenames apart: 1), and otherwise the name is a 720
+  of its kind, declared. A MARC 21 720 of first indicator 1 or 2 is now
+  read as a person or a group (ADR 0159). A name in two roles written as
+  two 720s declares the loss of each role, and the audit tells such a name
+  written from one dropped by the relators each occurrence alone attests.
+- An INTERMARC Manifestation, and each INTERMARC-NG entity, was named in
+  every RDF target and in Linked Art by an IRI built from its ARK, which
+  data.bnf.fr gives the BnF's description (a `skos:Concept`): Palomar's
+  statements, its inferences included, were published under the BnF's
+  IRI. Each is now Palomar's node, and the ARK an identifier of it
+  (ADR 0158).
+- No test imitated an error of Palomar's reading. Four are now mutated:
+  the audit sees a name reduced to its entry element; the oracle, which
+  now compares a subject's kind, sees a subject of another kind, a
+  qualified date read as firm and a host's title read as the resource's
+  (ADR 0157).
+- Linked Art wrote a LIDO year before the common era with its sign as an
+  `xsd:dateTime`: museum-digital's `-0200`, "200 v. Chr.", read as 201 BCE
+  under XSD 1.1, and its `-9999` placeholder as a year. Such a bound is now
+  declared lost and the display date kept (ADR 0156).
+- A uniform title was read from its `$a` alone: "Poems." for "Poems.
+  Selections. English" says the resource is the complete work in its
+  original language. MARC 21 240 and UNIMARC 500 are now read whole, in
+  the field's order (ADR 0155).
 - The oracle (`dev/oracle/compare.py`) explained a value that was a strict
   part of the institution's or of a source field (a name cut to its entry
   element, a subject cut to its head) and some of its readings copied

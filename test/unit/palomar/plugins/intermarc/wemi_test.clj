@@ -73,17 +73,14 @@
       (is (str/includes? nt "lrmoo/F2_Expression"))
       (is (str/includes? nt "lrmoo/R4_embodies")))))
 
-(deftest manifestation-carries-its-real-ark-iri
-  (testing "the Manifestation node exports as its data.bnf ARK, not a urn:palomar id"
-    (let [r    (wemi/derive-wemi (by-id records :bnf/cb304403926))
+(deftest the-manifestation-is-no-data-bnf-node
+  (testing "the Manifestation is Palomar's node, not the BnF's description of it (ADR 0158)"
+    (let [r     (wemi/derive-wemi (by-id records :bnf/cb304403926))
           manif (first (view/manifestations r))
-          nt   (export/->ntriples r)]
-      (is (= "http://data.bnf.fr/ark:/12148/cb304403926" (:iri manif)))
-      (testing "the ARK is the subject of the F3 type and R4 triples; no urn for the manifestation"
-        (is (str/includes? nt "<http://data.bnf.fr/ark:/12148/cb304403926> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://iflastandards.info/ns/lrm/lrmoo/F3_Manifestation>"))
-        (is (str/includes? nt "<http://data.bnf.fr/ark:/12148/cb304403926> <http://iflastandards.info/ns/lrm/lrmoo/R4_embodies>")))
-      (testing "the Expression has no authority IRI yet (needs check-char resolution) -> urn fallback"
-        (is (nil? (:iri (first (view/expressions r)))))))))
+          nt    (export/->ntriples r)]
+      (is (nil? (:iri manif)))
+      (is (not (str/includes? nt "data.bnf.fr")) "data.bnf.fr names a skos:Concept, the BnF's record")
+      (is (str/includes? nt (str "<" (export/entity-iri (:id manif)) "> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://iflastandards.info/ns/lrm/lrmoo/F3_Manifestation>"))))))
 
 (deftest wemi-derivation-reports-loss
   (let [r  (wemi/derive-wemi (by-id records :bnf/cb304403926))

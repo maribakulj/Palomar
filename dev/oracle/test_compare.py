@@ -154,6 +154,15 @@ MARC = "http://www.loc.gov/MARC21/slim"
 
 
 class MarcReading(unittest.TestCase):
+    def test_a_uniform_title_is_read_whole(self):
+        rec = ET.fromstring('<record xmlns="%s"><controlfield tag="001">k</controlfield>'
+                            '<datafield tag="240" ind1="1" ind2="0"><subfield code="a">Poems.</subfield>'
+                            '<subfield code="k">Selections.</subfield><subfield code="l">English</subfield>'
+                            '</datafield></record>' % MARC)
+        _, fs = compare.marc_facts(rec)
+        self.assertEqual([compare.norm("Poems. Selections. English")],
+                         [compare.norm(v) for f, _, v in fs if f == "canon/uniform-title"])
+
     def test_a_title_with_a_part_is_read_whole(self):
         rec = ET.fromstring('<record xmlns="%s"><controlfield tag="001">k</controlfield>'
                             '<datafield tag="245" ind1="1" ind2="0"><subfield code="a">Annual report.</subfield>'
@@ -172,6 +181,76 @@ class MarcReading(unittest.TestCase):
         subjects = [compare.norm(x) for f, _, v in fs if f == "canon/subject" for x in (v if isinstance(v, list) else [v])]
         self.assertNotIn(compare.norm("Hugo, Victor"), subjects)
         self.assertNotIn(compare.norm("Correspondence."), subjects)
+
+
+
+class ReadingMutations(unittest.TestCase):
+    """C3: an error of reading, not of writing, is seen: the oracle compares
+    what Palomar reads with what the institution says, field by field and
+    kind by kind."""
+
+    def test_a_name_reduced_to_its_entry_element_is_to_examine(self):
+        res = run({"k": [("canon/agent", "creator", "Louis XIV, King of France")]},
+                  {"k": [("canon/agent", "creator", "Louis")]})
+        self.assertEqual(1, res["tally"].get("canon/agent|sub-part"))
+        self.assertEqual(1, res["records-to-explain"])
+
+    def test_a_subject_of_another_kind_is_an_error(self):
+        sj = mods('<subject authority="lcsh"><geographic>Scotland</geographic><topic>History</topic></subject>')
+        _, fs = compare.mods_facts(sj)
+        self.assertIn(("canon/subject", "place", ["Scotland--History"]), fs)
+        res = run({"k": [("canon/subject", "place", ["Scotland--History"])]},
+                  {"k": [("canon/subject", "topic", "Scotland--History")]})
+        self.assertEqual(1, res["tally"].get("canon/subject|role"))
+        self.assertIn("error", res["classes"])
+
+    def test_the_kind_marc_states_of_a_subject(self):
+        self.assertEqual("work", compare.marc_subject_kind("600", "1", [("a", "Shakespeare, William,"), ("t", "Hamlet")]))
+        self.assertEqual("family", compare.marc_subject_kind("600", "3", [("a", "Medici")]))
+        self.assertEqual("place", compare.marc_subject_kind("651", " ", [("a", "Scotland")]))
+        self.assertIsNone(compare.marc_subject_kind("653", " ", [("a", "x")]))
+        name_title = ET.fromstring('<subject xmlns="http://www.loc.gov/mods/v3"><name type="personal"><namePart>X</namePart></name>'
+                                   '<titleInfo><title>T</title></titleInfo></subject>')
+        self.assertEqual("work", compare.mods_subject_kind(name_title))
+
+    def test_a_date_without_its_qualifier_is_to_examine(self):
+        res = run({"k": [("canon/date", compare.UNSTATED, "ca. 1850")]},
+                  {"k": [("canon/date", "unspecified", "1850")]})
+        self.assertEqual(1, res["tally"].get("canon/date|sub-part"))
+
+    def test_a_host_s_title_read_as_the_resource_s_is_an_error(self):
+        res = run({"k": [("canon/title", None, "An article")]},
+                  {"k": [("canon/title", None, "An article"), ("canon/title", None, "The journal of things")]})
+        self.assertEqual(1, res["tally"].get("canon/title|palomar-only"))
+        self.assertIn("error", res["classes"])
+
+
+class Bound(unittest.TestCase):
+    """The bound is the exact one, not the rule of three (final review, D3)."""
+
+    def test_the_exact_bound_of_none_in_300(self):
+        self.assertAlmostEqual(0.00994, compare.bound_95(300), places=5)
+        self.assertLess(compare.bound_95(300), 3.0 / 300)
+
+
+class DnbOfOtherRepresentations(unittest.TestCase):
+    """The V13 lot's DNB MODS and Dublin Core are compared with the DNB's
+    MARC 21 of the same record: the keys meet, and the Dublin Core
+    record's own reading is keyed by its IDN."""
+
+    def test_the_keys_are_the_idn(self):
+        self.assertEqual("1140967452", compare.KEYS["dnb-marc-of-dc"]("oai_3Adnb_2Ede_2Fdnb_2F1140967452"))
+        self.assertEqual("210204877", compare.KEYS["dnb-marc-of-mods"]("r210204877"))
+
+    def test_the_dublin_core_is_read_by_its_idn(self):
+        rec = ('<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><GetRecord><record><header>'
+               '<identifier>oai:dnb.de/dnb/1140967452</identifier></header><metadata>'
+               '<dc xmlns="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+               '<dc:title>Ein Titel</dc:title></dc></metadata></record></GetRecord></OAI-PMH>')
+        with tempfile.TemporaryDirectory() as d:
+            open(os.path.join(d, "page-0001.xml"), "w", encoding="utf-8").write(rec)
+            got = compare.oai_dc_source(d, r"oai:dnb\.de/dnb/(\w+)$")
+        self.assertEqual(["ein titel"], got["1140967452"]["canon/title"])
 
 
 if __name__ == "__main__":

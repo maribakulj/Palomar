@@ -20,7 +20,7 @@ set -euo pipefail
 mode=${1:?corpora|control}; out=${2:?out-dir}
 mkdir -p "$out"; rm -f "$out/failures.log"
 case "$mode" in
-  corpora) C=target/corpora; O=target/oracle
+  corpora) C=target/corpora; O=target/oracle; DNB_SRC=$O/dnb-src
            LOC_SRC=$O/loc-src; LOCMODS=$O/locmods; LOCMODS_SRC=$O/locmods-src
            STAEDEL=$O/staedel; YCBA=$O/ycba
            BNFI=$O/bnf/intermarcxchange; BNFU=$O/bnf/unimarcxchange ;;
@@ -31,6 +31,10 @@ case "$mode" in
            # reads a source (its marcxml/)
            mkdir -p "$V/loc-src"; ln -sfn "$(pwd)/$C/loc-marc21" "$V/loc-src/marcxml"
            LOC_SRC=$V/loc-src; LOCMODS=$O/loc; LOCMODS_SRC=$V/loc-mods-src
+           # the DNB's records as drawn: a query by IDN also returns a record
+           # that gives that IDN as a former one (016), which was not drawn,
+           # and the harvest holds the MARC 21 of the lot's MODS and DC too
+           DNB_SRC=$C/dnb-marc21
            # the museums' oai_dc was harvested flat: the reader looks under oai_dc/
            STAEDEL=$V/staedel-dc; YCBA=$V/ycba-dc
            for m in staedel ycba; do mkdir -p "$V/$m-dc"; ln -sfn "$(pwd)/$O/$m" "$V/$m-dc/oai_dc"; done
@@ -53,7 +57,7 @@ esac
 facts() { clojure -J-Xmx3g -M:sandbox:dev dev/oracle/facts.clj "$1" "$out/$2.jsonl" ${3:+"$3"} > "$out/$2.facts.log" 2>&1 || echo "facts $2 failed" >> "$out/failures.log"; }
 cmp() { python3 -I dev/oracle/compare.py "$1" "$out/$2.jsonl" "$3" "$out/$4.json" ${5:+"$5"} > "$out/$4.log" 2>&1 || echo "compare $4 failed" >> "$out/failures.log"; }
 
-facts "${V:-$O}/dnb-src" dnb
+facts "$DNB_SRC" dnb
 cmp dnb-mods dnb "$O/dnb" dnb-mods "$O/dnb"
 cmp dnb-rdf  dnb "$O/dnb" dnb-rdf  "$O/dnb"
 cmp dnb-dc   dnb "$O/dnb" dnb-dc   "$O/dnb"
@@ -77,11 +81,30 @@ if [ "$mode" = corpora ]; then
   facts "$C/iiif-manifests" iiif
   cmp iiif iiif "$C/iiif-manifests" iiif
 fi
+# The V13 lot's further sources, where the lot holds them: the DNB's MODS
+# and its Dublin Core (OAI-PMH), each against the DNB's MARC 21 of the same
+# record (dnb_harvest.py over the three DNB corpora), and IIIF manifests
+# read by the manifest reading
+if [ -d "$C/dnb-mods" ]; then
+  facts "$C/dnb-mods" dnbmods
+  cmp dnb-marc-of-mods dnbmods "$O/dnb" dnb-marc-of-mods "$C/dnb-mods"
+  facts "$C/dnb-mods" dnbmods-out-mods mods
+  cmp dnb-marc-of-mods dnbmods-out-mods "$O/dnb" dnb-marc-of-mods-out "$C/dnb-mods"
+fi
+if [ -d "$C/dnb-dc" ]; then
+  facts "$C/dnb-dc" dnbdc
+  cmp dnb-marc-of-dc dnbdc "$O/dnb" dnb-marc-of-dc "$C/dnb-dc"
+fi
+for d in "$C"/iiif-*/; do
+  [ "$mode" = control ] && [ -f "$d/manifest.json" ] || continue
+  facts "$d" iiif
+  cmp iiif iiif "$d" iiif
+done
 # What Palomar publishes, apart from what it reads: its DC and MODS outputs,
 # read back, against the institution's own conversion to the same format
-facts "${V:-$O}/dnb-src" dnb-out-mods mods
+facts "$DNB_SRC" dnb-out-mods mods
 cmp dnb-mods dnb-out-mods "$O/dnb" dnb-mods-out "$O/dnb"
-facts "${V:-$O}/dnb-src" dnb-out-dc dc
+facts "$DNB_SRC" dnb-out-dc dc
 cmp dnb-dc dnb-out-dc "$O/dnb" dnb-dc-out "$O/dnb"
 facts "$C/loc-marc21" locmarc-out-mods mods
 cmp loc-mods-of-marc locmarc-out-mods "$O/loc" loc-mods-of-marc-out "$LOC_SRC"

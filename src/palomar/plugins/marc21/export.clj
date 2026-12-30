@@ -108,6 +108,20 @@
    its entry element (`$a`): its subordinate units."
   {:marc21 {"110" "b" "710" "b" "111" "e"} :intermarc "b" :unimarc "b"})
 
+(defn- form-of-name
+  "The MARC 21 first indicator of a person's name its source subfields `sfs`
+   establish, by their definitions (ADR 0159): \"0\", entered under a
+   forename, when it has a numeration (`numeration`, UNIMARC `$d`,
+   INTERMARC `$h`: MARC 21 writes a numeration, `$b`, only in a forename
+   heading); \"1\", entered under a surname, when it gives the forenames
+   apart from the entry element (`forenames`, UNIMARC `$b`, INTERMARC
+   `$m`), a numeration then being an addition to the name (`$c`); nil
+   otherwise."
+  [sfs forenames numeration]
+  (let [has? (fn [c] (some #(= c (first %)) sfs))]
+    (cond (has? forenames)  "1"
+          (has? numeration) "0")))
+
 (def ^:private person-parts
   "Per source format, how a person's heading is written in MARC 21: the
    subfields joined in its `$a` (the entry element and, for INTERMARC and
@@ -125,7 +139,12 @@
   (when-let [{a-codes :a :as spec} (get person-parts fmt)]
     (let [a (mentions/heading sfs a-codes)]
       (when (and a (str/starts-with? (str nm) a))
-        [a (for [[c v] sfs :let [to (get spec c)] :when (and to (not (str/blank? v)))] [to (str/trim v)])]))))
+        ;; MARC 21 writes a numeration (`$b`) only in a forename heading:
+        ;; after a surname and its forenames it is an addition (`$c`)
+        (let [surname? (= "1" (case fmt :intermarc (form-of-name sfs "m" "h") :unimarc (form-of-name sfs "b" "d") nil))]
+          [a (for [[c v] sfs :let [to (get spec c) to (if (and surname? (= "b" to)) "c" to)]
+                   :when (and to (not (str/blank? v)))]
+               [to (str/trim v)])])))))
 
 (defn- heading
   "How agent `o` is written, by the occurrence it was read from
@@ -136,7 +155,13 @@
    (`meeting?`, `mentions/meeting?`) a 111/711, its units in `$e`; a
    MARC21 source's first indicator kept, a UNIMARC one's form of name
    indicator (its second) written as the first, in the same codes (ADR
-   0124). An agent
+   0124). Where that indicator is not coded (BnF writes the fill character),
+   a person's name has the form its subfields establish (`form-of-name`:
+   a numeration, a forename heading; the forenames apart, a surname
+   one). A name whose form no source
+   states, nor its structure, is a 720 of its kind (`:unformed?`): the
+   first indicator of a 1XX or 7XX says the form, and none is guessed
+   (ADR 0159). An agent
    no occurrence states the kind of (a MARC21 720, ADR 0106) is a 720 of no
    kind, and never the main entry (ADR 0116)."
   [frags m meeting? main? {nm :name}]
@@ -149,24 +174,48 @@
                 :marc21  (let [i (str (:ind1 loc))] (when (re-matches #"[0-9]" i) i))
                 ;; a UNIMARC name's form indicator, its second, in the codes
                 ;; of MARC21's first (ADR 0124)
-                :unimarc (let [i (str (:ind2 loc))] (when (contains? (if (= :group (:kind m)) #{"0" "1" "2"} #{"0" "1"}) i) i))
+                :unimarc (let [i (str (:ind2 loc))]
+                           (cond (contains? (if (= :group (:kind m)) #{"0" "1" "2"} #{"0" "1"}) i) i
+                                 (= :person (:kind m)) (form-of-name sfs "b" "d")))
+                :intermarc (when (= :person (:kind m)) (form-of-name sfs "m" "h"))
                 nil)
+        unformed? (and (nil? ind1) (not= :marc21 fmt) (#{:person :person-or-family :group} (:kind m)))
         part  (let [g (get group-parts fmt)] (if (map? g) (get g src) g))]
-    (case (:kind m)
-      :group  (let [a   (some (fn [[c v]] (when (= "a" c) v)) sfs)
-                    tag (if meeting? (if main? "111" "711") (if main? "110" "710"))]
-                (if a
-                  {:tag   tag
-                   :ind1  ind1
-                   :a     a
-                   :parts (for [[c v] sfs :when (= part c)] [(if meeting? "e" "b") v])}
-                  {:tag tag :ind1 ind1 :a nm}))
-      :family {:tag (if main? "100" "700") :ind1 "3" :a nm}
+    (cond
+      ;; a MARC 21 source's uncontrolled name stays one: its first
+      ;; indicator says its kind, not its form
+      (and (= :marc21 fmt) (= "720" src)) {:tag "720" :ind1 (if (#{"1" "2"} (str (:ind1 loc))) (str (:ind1 loc)) " ") :a nm}
+      ;; the form of the name is not stated: an uncontrolled name of its kind
+      unformed? {:tag "720" :ind1 (if (= :group (:kind m)) "2" "1") :a nm :unformed? true}
+      :else
+      (case (:kind m)
+        :group  (let [a   (some (fn [[c v]] (when (= "a" c) v)) sfs)
+                      tag (if meeting? (if main? "111" "711") (if main? "110" "710"))]
+                  (if a
+                    {:tag   tag
+                     :ind1  ind1
+                     :a     a
+                     :parts (for [[c v] sfs :when (= part c)] [(if meeting? "e" "b") v])}
+                    {:tag tag :ind1 ind1 :a nm}))
+        :family {:tag (if main? "100" "700") :ind1 "3" :a nm}
       ;; a person's numeration and titles in their own subfields (ADR 0147)
-      (:person :person-or-family) (if-let [[a parts] (person-heading fmt sfs nm)]
-                                    {:tag (if main? "100" "700") :ind1 ind1 :a a :parts parts}
-                                    {:tag (if main? "100" "700") :ind1 ind1 :a nm})
-      {:tag "720" :ind1 " " :a nm})))
+        (:person :person-or-family) (if-let [[a parts] (person-heading fmt sfs nm)]
+                                      {:tag (if main? "100" "700") :ind1 ind1 :a a :parts parts}
+                                      {:tag (if main? "100" "700") :ind1 ind1 :a nm})
+        {:tag "720" :ind1 " " :a nm}))))
+
+(defn- unformed-names
+  "The name of each of `record`'s agent occurrences written as a 720
+   because no source states the form of the name (`heading`, ADR 0159): a
+   name twice, when two of its occurrences are, since a loss of a role
+   accounts for one fact of it (ADR 0089)."
+  [record]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))
+        of    (mentions/mention-finder record)]
+    (for [o (agents/occurrences record)
+          :let [m (of o)]
+          :when (and m (:unformed? (heading frags m (mentions/meeting? record m) false o)))]
+      (:name o))))
 
 (declare publication-field)
 
@@ -378,9 +427,10 @@
                 :marc21  (when (= tag (:tag loc)) (let [i (str (:ind1 loc))] (when (re-matches #"[ 0-9]" i) i)))
                 :unimarc (let [i (str (:ind2 loc))]
                            (case [(:tag loc) tag]
-                             ["600" "600"]                 (when (contains? #{"0" "1"} i) i)
+                             ["600" "600"]                 (if (contains? #{"0" "1"} i) i (form-of-name (:subfields loc) "b" "d"))
                              (["601" "610"] ["601" "611"]) (when (contains? #{"0" "1" "2"} i) i)
                              nil))
+                :intermarc (when (= "600" tag) (form-of-name (:subfields loc) "m" "h"))
                 nil)]
      (if (and (= :term kind) (not= :form relation))
        ["653" [["a" (:heading s)]] [" " " "]]
@@ -461,6 +511,19 @@
                                      [(:ind1 loc) (:ind2 loc)]
                                      [(if main? "1" "0") (ind/nonfiling v)])])))
 
+(defn- own-uniform-title
+  "A MARC 21 source's uniform title `v`, read from 240 `loc`, in the
+   source's own subfields, when they make that title; nil otherwise (ADR
+   0155)."
+  [v loc]
+  (when (= "240" (:tag loc))
+    (let [codes (get-in marcxml/uniform-title-codes ["marc21" "240"])
+          sfs   (vec (for [[c x] (:subfields loc)
+                           :let [x (some-> x str/trim not-empty)]
+                           :when (and x (contains? codes c))]
+                       [c x]))]
+      (when (and (= "a" (ffirst sfs)) (= v (str/join " " (map second sfs)))) sfs))))
+
 (defn- uniform-title-fields
   "`[tag code value pre post inds]`, a 240, for each of `record`'s uniform
    titles. A MARC21 source's 240 gives its own indicators. Else printed or
@@ -469,10 +532,11 @@
   (let [marc21? (= "marc21" (source-format record))
         locs    (native-locators record :canon/uniform-title :value)]
     (for [v (canon-literals record :canon/uniform-title)
-          :let [loc (locs v)]]
-      ["240" "a" v nil nil (if (and marc21? (= "240" (:tag loc)))
-                             [(:ind1 loc) (:ind2 loc)]
-                             ["1" (ind/nonfiling v)])])))
+          :let [loc (locs v)
+                [[_ a] & parts] (or (when marc21? (own-uniform-title v loc)) [["a" v]])]]
+      ["240" "a" a nil (vec parts) (if (and marc21? (= "240" (:tag loc)))
+                                     [(:ind1 loc) (:ind2 loc)]
+                                     ["1" (ind/nonfiling v)])])))
 
 (defn- subject-read-back
   "Subject `s` as a MARC21 re-import reads its field back (`subject-field`):
@@ -735,6 +799,8 @@
      (merged-subject-parts record)
      ;; a title with a part, from another source, in one `$a` (ADR 0151)
      (marcxml/title-part-losses record "MARC21" (fn [v loc] (and (= "marc21" (source-format record)) (own-title v loc))))
+     ;; a uniform title's elements, from another source, in one `$a` (ADR 0155)
+     (marcxml/uniform-title-losses record "MARC21" (fn [v loc] (and (= "marc21" (source-format record)) (own-uniform-title v loc))))
      (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
                  (:fragments record))
        [(dx/loss {:category     :dropped
@@ -744,12 +810,23 @@
                   :aspect       :qualifier
                   :cause        :unimplemented
                   :message      "field indicators are not carried by the floor; a datafield is written with blank indicators, but for an agent's first indicator, which a MARC21 source's field or the agent's kind gives"})])
+     ;; a name whose form no source states is a 720 (ADR 0159)
+     (for [nm (unformed-names record)]
+       (dx/loss {:category     :under-specified
+                 :subject      (:id record)
+                 :edge         :export
+                 :source-field :canon/agent
+                 :aspect       :qualifier
+                 :cause        :inexpressible
+                 :value        nm
+                 :message      (str nm " is written as a 720 uncontrolled name: the source does not state the form of the name, which the first indicator of a 1XX or 7XX says and which is not guessed; a 720 is no main entry, and is read as a contributor")}))
      (cov/provider-losses record "MARC21")
      (cov/occurrence-losses record "MARC21")
    ;; a creator after the first is a 700 added entry, which a MARC21 reader
    ;; takes for a contributor: the role is not carried
-     (let [main (first (agents/creators record))]
-       (for [nm (distinct (keep #(when (and (= :creator (:role %)) (not= main (:name %))) (:name %))
+     (let [main     (first (agents/creators record))
+           unformed (set (unformed-names record))]
+       (for [nm (distinct (keep #(when (and (= :creator (:role %)) (not= main (:name %)) (not (unformed (:name %)))) (:name %))
                                 (agents/occurrences record)))]
          (dx/loss {:category     :under-specified
                    :subject      (:id record)

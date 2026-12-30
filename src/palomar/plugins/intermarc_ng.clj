@@ -93,8 +93,6 @@
 (defn- first-sub [record-elem tag code]
   (some-> (first (datafields record-elem tag)) (subfield code)))
 
-(defn- ark->iri [ark] (str "http://data.bnf.fr/" ark))
-
 (defn- isni->uri
   "ISNI authority URI from a `100 $1` value like \"ISNI0000000121221863\"."
   [isni]
@@ -144,12 +142,16 @@
         subject-by-ark (into {} (map (juxt :ark identity)) subjects)
         entities (concat
                   (for [c wemi]
-                    (model/entity {:id (:id c) :kind (:kind c) :key (:ark c) :iri (ark->iri (:ark c)) :provenance prov}))
+                    ;; each entity record is Palomar's node, its ARK an
+                    ;; identifier of it, never its IRI (ADR 0158); the
+                    ;; Manifestation's is the record's own (`floor`)
+                    (model/entity (cond-> {:id (:id c) :kind (:kind c) :key (:ark c) :provenance prov}
+                                    (not= :lrmoo/F3_Manifestation (:kind c)) (assoc :identifiers [(:ark c)]))))
                   (for [p persons]
                     (model/entity (cond-> {:id (:id p) :kind :crm/E21_Person :key (:ark p) :provenance prov}
                                     (:iri p) (assoc :iri (:iri p)))))
                   (for [s subjects]
-                    (model/entity {:id (:id s) :kind (:kind s) :key (:ark s) :iri (ark->iri (:ark s)) :provenance prov})))
+                    (model/entity {:id (:id s) :kind (:kind s) :key (:ark s) :identifiers [(:ark s)] :provenance prov})))
         labels (for [c wemi
                      :let [lbl (first-sub (:elem c) (label-tag (:kind c)) "a")] :when lbl]
                  (model/assertion {:subject (:id c) :predicate :lrmoo/R33_has_string

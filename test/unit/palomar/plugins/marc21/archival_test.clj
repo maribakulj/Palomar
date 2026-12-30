@@ -42,8 +42,10 @@
       (is (seq (xp doc (sf "300" "a"))))
       (is (seq (xp doc (sf "506" "a"))))
       (is (seq (xp doc (sf "545" "a")))))
-    (testing "the creator's element says personal or corporate name"
-      (is (seq (xp doc (sf "100" "a")))))))
+    (testing "the creator's element says personal or corporate name: a 720 of first indicator 1 or 2, EAD stating no form of name (ADR 0159)"
+      (is (seq (xp doc (sf "720" "a"))))
+      (is (every? #{"1" "2"} (xp doc "//*[local-name()='datafield'][@tag='720']/@ind1")))
+      (is (empty? (xp doc (sf "100" "a")))))))
 
 (deftest a-fonds-summary-is-one-record
   (testing "the fonds mode writes the fonds alone, its components reported as summarized"

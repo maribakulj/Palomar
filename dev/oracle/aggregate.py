@@ -6,8 +6,8 @@ One record of an institution is compared several times: the DNB's in
 MODS, RDF and Dublin Core, the LoC's in MODS and MARC, each as Palomar
 reads it and as Palomar writes it. Those comparisons are not independent
 observations of Palomar's error rate. Here a record counts once: it is in
-error if any comparison of it finds an error. The bound (rule of three,
-95 %) is given for an institution only when no record is in error and at
+error if any comparison of it finds an error. The bound (the exact
+one-sided 95 % bound of 0 in n, 1 - 0.05^(1/n)) is given for an institution only when no record is in error and at
 least MIN_SHARED records were compared. Reading and output are counted
 apart, then together. Prints a table and writes <dir>/aggregate.json.
 """
@@ -46,7 +46,7 @@ def tally(d, names):
         seen.append(n)
         shared |= {key(n, k) for k in r.get("shared-keys", [])}
         wrong |= {key(n, k) for k in r.get("wrong-keys", [])}
-    bound = 3.0 / len(shared) if len(shared) >= MIN_SHARED and not wrong else None
+    bound = 1 - 0.05 ** (1.0 / len(shared)) if len(shared) >= MIN_SHARED and not wrong else None
     return {"comparisons": seen, "records": len(shared), "in-error": len(wrong), "bound-95": bound}
 
 

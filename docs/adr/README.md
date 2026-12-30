@@ -191,3 +191,8 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0152](./0152-an-identifier-is-of-the-kind-its-source-states.md) | An identifier is of the kind its source states | Accepted |
 | [0153](./0153-a-main-entry-that-is-no-author-is-a-contributor-in-every-target.md) | A main entry that is not an author is a contributor in every target | Accepted |
 | [0154](./0154-the-oracle-explains-no-strict-part.md) | The oracle explains no strict part | Accepted |
+| [0155](./0155-a-uniform-title-is-its-whole-access-point.md) | A uniform title is its whole access point | Accepted |
+| [0156](./0156-a-year-before-the-common-era-is-no-linked-art-bound.md) | A year before the common era is no Linked Art bound | Accepted |
+| [0157](./0157-errors-of-reading-are-mutated-and-seen.md) | Errors of reading are mutated and seen | Accepted |
+| [0158](./0158-no-node-is-named-by-an-iri-built-from-an-ark.md) | No node is named by an IRI built from its source record's ARK | Accepted |
+| [0159](./0159-a-name-s-form-is-written-only-where-it-is-established.md) | A name's form is written only where it is established | Accepted |

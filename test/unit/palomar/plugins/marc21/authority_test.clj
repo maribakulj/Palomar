@@ -35,7 +35,8 @@
   (let [person (out (str/replace sample "value=\"corporateBody\"" "value=\"person\""))
         family (out (str/replace sample "value=\"corporateBody\"" "value=\"family\""))]
     (is (= ["Fictional Testing Center"] (xp person (sf "100" "a"))))
-    (is (= ["1"] (xp person "//*[local-name()='datafield'][@tag='100']/@ind1")))
+    (is (= [" "] (map #(if (= "" %) " " %) (xp person "//*[local-name()='datafield'][@tag='100']/@ind1")))
+        "EAC-CPF does not state the form of the name: blank, and declared (ADR 0159)")
     (is (= ["3"] (xp family "//*[local-name()='datafield'][@tag='100']/@ind1")))
     (is (= ["Det påhittade testcentret"] (xp person (sf "400" "a"))))))
 

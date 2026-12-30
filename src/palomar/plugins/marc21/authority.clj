@@ -8,7 +8,7 @@
    | `recordId`, its agency       | `001`, `003`                                   |
    | `entityId` (an IRI)          | `024` 7# `$a`, `$2 uri`                        |
    | `existDates`                 | `046`: `$f`/`$g` birth and death of a person, `$s`/`$t` start and end of a body or family; `678` when not years |
-   | the authorized name          | `100` 1# (person), `100` 3# (family), `110` 2# (corporate body) |
+   | the authorized name          | `100` ## (person), `100` 3# (family), `110` ## (corporate body): the form of a person's or a body's name, which EAC-CPF does not state, blank and declared (ADR 0159) |
    | every other name             | `400` / `410` see-from tracing                 |
    | `biogHist`                   | `678` 0# (biography) or 1# (administrative history) |
 
@@ -33,12 +33,16 @@
        "</datafield>"))
 
 (defn- heading
-  "`[tag ind1]` of the heading for entity type `t`, `tracing?` for a see-from."
+  "`[tag ind1]` of the heading for entity type `t`, `tracing?` for a see-from:
+   a family's first indicator 3; a person's or a body's blank, since EAC-CPF
+   does not state the form of the name (inverted, direct, under a
+   jurisdiction) the first indicator says, and none is guessed (ADR 0159).
+   An authority record has no uncontrolled name: its heading is a 1XX."
   [t tracing?]
   (let [[tag ind1] (case t
-                     "corporateBody" ["110" "2"]
+                     "corporateBody" ["110" " "]
                      "family"        ["100" "3"]
-                     ["100" "1"])]
+                     ["100" " "])]
     [(if tracing? (str "4" (subs tag 1)) tag) ind1]))
 
 (def written
@@ -93,6 +97,12 @@
    (for [t (strings record :eac/entity-type)]
      (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :eac/entity-type
                :message (str "entity type " (pr-str t) " is written as the heading's tag (100/110) and indicator, not as text")}))
+   ;; the form of the name is not stated: the first indicator is blank
+   (when (and (seq (concat (strings record :eac/authorized-name) (strings record :eac/name)))
+              (not= "family" (first (strings record :eac/entity-type))))
+     [(dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :eac/authorized-name
+                :aspect :qualifier :cause :inexpressible
+                :message "the headings' first indicator is written blank, a value MARC 21 does not define: EAC-CPF does not state the form of the name (inverted, direct, under a jurisdiction), and no value is guessed"})])
    (for [e (strings record :eac/entity-id) :when (nt/iri-problem e)]
      (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :eac/entity-id
                :message (str "entityId " (pr-str e) " is no IRI: not written as a 024 URI")}))))

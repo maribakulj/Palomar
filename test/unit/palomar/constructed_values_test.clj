@@ -31,8 +31,8 @@
 (deftest a-built-iri-is-no-stated-identifier
   (let [doc    (la-doc :intermarc intermarc)
         idents (keep #(when (= "Identifier" (get % "type")) (get % "content")) (get doc "identified_by"))]
-    (testing "the node keeps its IRI"
-      (is (= "http://data.bnf.fr/ark:/12148/cb33721835h" (get doc "id"))))
+    (testing "the node is Palomar's, not named by an IRI built from the ARK (ADR 0158)"
+      (is (not (str/starts-with? (get doc "id") "http://data.bnf.fr/"))))
     (testing "but it is not written as an identifier; the ARK the record states is"
       (is (not-any? #(str/starts-with? % "http://data.bnf.fr/") idents))
       (is (some #{"http://catalogue.bnf.fr/ark:/12148/cb33721835h"} idents)))

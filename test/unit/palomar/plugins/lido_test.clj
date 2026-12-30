@@ -153,12 +153,12 @@
         (is (str/includes? dc "<dc:creator>Anonyme</dc:creator>"))
         (is (not (str/includes? dc "<dc:creator>Rudier")))
         (is (not (str/includes? dc "<dc:creator>Musée")))))
-    (testing "in MARC21 the creator is the 100, the participants are 700 with their role"
+    (testing "in MARC21 the creator and the participants are 720s with their role: LIDO does not state the form of a name (ADR 0159)"
       (let [m (:output (convert/convert {:from :lido :to :marc21-object :source xml}))]
-        (is (re-find #"tag=\"100\"[^\n]*>Rodin<" m))
-        (is (re-find #"tag=\"700\"[^\n]*>Rudier</subfield><subfield code=\"e\">founder<" m))
-        (is (re-find #"tag=\"700\"[^\n]*>Musée</subfield><subfield code=\"e\">commissioner<" m))
-        (is (not (re-find #"tag=\"100\"[^\n]*>(Rudier|Musée)<" m)))))
+        (is (re-find #"tag=\"720\"[^\n]*>Rodin<" m))
+        (is (re-find #"tag=\"720\"[^\n]*>Rudier</subfield><subfield code=\"e\">founder<" m))
+        (is (re-find #"tag=\"720\"[^\n]*>Musée</subfield><subfield code=\"e\">commissioner<" m))
+        (is (not (re-find #"tag=\"1[01]0\"" m)) "no main entry")))
     (testing "in Linked Art the creators carry out the production, each other who carried it out a part of it in its role; a commissioner, who only took part, is reported (post-audit 8, K5)"
       (let [hmo (first (map json/read-str (str/split-lines (:output (convert/convert {:from :lido :to :linked-art :source xml})))))]
         (is (= #{"Rodin" "Anonyme"} (set (map #(get % "_label") (get-in hmo ["produced_by" "carried_out_by"])))))
@@ -200,11 +200,11 @@
         dc  (:output (convert/convert {:from :lido :to :dc :source xml}))
         {:keys [ingest]} (convert/to-wemi :lido {} xml)]
     (testing "an actor who is publisher and painter is a creator, with both roles"
-      (is (re-find #"tag=\"100\"[^\n]*>Pub C</subfield><subfield code=\"e\">publisher</subfield><subfield code=\"e\">painter<" m))
+      (is (re-find #"tag=\"720\"[^\n]*>Pub C</subfield><subfield code=\"e\">publisher</subfield><subfield code=\"e\">painter<" m))
       (is (not-any? #(= :lido/term (get-in % [:detail :loss/source-field])) ingest) "the second role is read"))
     (testing "an actor whose role is a printers' URI is not a creator"
       (is (not (str/includes? dc "<dc:creator>Printer B")))
-      (is (re-find #"tag=\"700\"[^\n]*>Printer B<" m)))))
+      (is (re-find #"tag=\"720\"[^\n]*>Printer B<" m)))))
 
 (deftest no-value-is-skipped-silently
   (testing "every text a real record holds is read, or its element is reported (post-audit 4, F3)"
@@ -821,7 +821,7 @@
         (is (str/includes? (conv :prov) "superseded")))
       (testing "MARC: only the maker is a main or added creator; the one a print is after says so"
         (let [marc (conv :marc21-object)]
-          (is (re-find #"tag=\"100\"[^>]*>\s*<subfield code=\"a\">Luigi Schiavonetti" marc))
+          (is (re-find #"tag=\"720\"[^>]*>\s*<subfield code=\"a\">Luigi Schiavonetti" marc))
           (is (re-find #"<subfield code=\"a\">Thomas Phillips</subfield>(?:\s*<subfield code=\"[d0]\">[^<]*</subfield>)*\s*<subfield code=\"e\">after</subfield>" marc))))
       (doseq [to [:ntriples :linked-art :dc :marc21-object]]
         (is (empty? (:unaccounted (fidelity/audit {:from :oai :opts {:metadata-prefix "lido"} :to to :source xml}))) (str to)))))

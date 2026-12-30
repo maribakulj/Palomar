@@ -275,7 +275,8 @@
 (def field-specs
   "Per MARC format and tag, how an occurrence of a bibliographic record is
    read: its `:kind` (`:person-or-family`: a family by the indicator
-   `:family-ind`), `:responsibility`, `:type`, the name subfields (`:name`,
+   `:family-ind`; or the one its indicator `:kind-ind` gives in `:kinds`,
+   and with none no occurrence), `:responsibility`, `:type`, the name subfields (`:name`,
    the first of each, joined by \", \"), the life-dates subfield (`:dates`),
    the role subfields (`:role`, the first code present gives `:role` and
    `:roles`), the relator subfield (`:relator`, `:relators`), the name
@@ -318,6 +319,11 @@
      :marc21    {"100" (m21-pers :creator) "700" (m21-pers :contributor)
                  "110" (m21-group :creator) "710" (m21-group :contributor)
                  "111" (m21-meet :creator) "711" (m21-meet :contributor)
+                 ;; an uncontrolled name of the kind its first indicator
+                 ;; states, a person (1) or not (2): blank, none, and no
+                 ;; mention (ADR 0106, 0159)
+                 "720" (spec nil :contributor :kinds {"1" :person "2" :group} :kind-ind :ind1 :name ["a"]
+                             :role ["e" "4"] :relator "4" :ids ["0" "1"])
                  "600" (m21-pers nil :type :subject) "610" (m21-group nil :type :subject)
                  "611" (m21-meet nil :type :subject)}
      ;; an alternative responsibility (7X1) is the BnF's added entry, a
@@ -428,9 +434,12 @@
   [record fmt {{:keys [tag occurrence subfields] :as loc} :locator fid :id} sp]
   (let [rid   (:id record)
         nm    (heading subfields (:name sp))
-        kind  (if (= :person-or-family (:kind sp))
+        kind  (cond
+                ;; a kind its indicator states (a MARC 21 720), or none
+                (:kinds sp) (get (:kinds sp) (some-> (get loc (:kind-ind sp)) str/trim))
+                (= :person-or-family (:kind sp))
                 (if (= (if (= :ind1 (:family-ind sp)) "3" "5") (some-> (get loc (:family-ind sp)) str/trim)) :family :person)
-                (:kind sp))
+                :else (:kind sp))
         rcode (some #(when (seq (all-of subfields %)) %) (:role sp))
         roles (if rcode (all-of subfields rcode) [])
         rels  (if (:relator sp) (all-of subfields (:relator sp)) [])
@@ -441,7 +450,7 @@
         ids   (field-ids subfields (:ids sp))
         arec  (authority-record record fmt subfields (:control sp))
         typ   (if (and (= :intermarc fmt) (= :agent (:type sp)) (intermarc/copy-function? rel)) :provenance (:type sp))]
-    (when nm
+    (when (and nm kind)
       (cond-> {:id     [rid tag occurrence]
                :record rid
                :type   typ

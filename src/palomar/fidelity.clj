@@ -107,8 +107,8 @@
    Code a subject field's second indicator names (`0`: lcsh): MARC21 states
    that scheme by the indicator, not in a subfield; and each agent's name as
    a MARC21 reader joins it (a body's `$a` and `$b`, ADR 0116), each
-   title (a part's `$a $n $p`, ADR 0151) and each subject's heading
-   (ADR 0148)."
+   title (a part's `$a $n $p`, ADR 0151), each uniform title (its access
+   point's elements, ADR 0155) and each subject's heading (ADR 0148)."
   [doc]
   (let [body (str/replace doc #"<\?xml[^>]*\?>" "")
         tree (rx/parse-str (str "<fidelity-wrap>" body "</fidelity-wrap>"))
@@ -118,7 +118,7 @@
         (into (keep (fn [{{:keys [tag ind2]} :attrs}]
                       (when (and tag (re-matches #"6\d\d" tag)) (subjects/marc21-schemes ind2))))
               els)
-        (into (keep #(when (and (#{:canon/agent :canon/title} (:predicate %)) (string? (:value %))) (:value %)))
+        (into (keep #(when (and (#{:canon/agent :canon/title :canon/uniform-title} (:predicate %)) (string? (:value %))) (:value %)))
               (mapcat :assertions read))
         ;; and each subject's heading as the reader joins its subfields (a
         ;; name's `$a` and `$d`, ADR 0148)
@@ -437,6 +437,19 @@
                [n export/symbolic-content [:lit (norm (:value a)) nil nil]]]]
         t))))
 
+(defn- entity-identifier-forms
+  "The triples that write the identifiers a source states for an entity
+   (`:identifiers`, an INTERMARC-NG entity record's ARK) on its node: node
+   —P1→ E42 —P190→ \"id\" (ADR 0158)."
+  [record iri]
+  (for [e (:entities record) :when (seq (classes-of (:kind e)))
+        v (distinct (:identifiers e))
+        :let [ni (iri (:id e)) n (export/identifier-iri ni v)]
+        t [[ni export/identified-by [:iri n]]
+           [n export/rdf-type [:iri export/identifier-class]]
+           [n export/symbolic-content [:lit (norm v) nil nil]]]]
+    t))
+
 (defn- subject-id-forms
   "The triples that write the ids of the record's linked subjects among `as`
    that are no IRI on the subject's node: node —P1→ E42 —P190→ \"id\"
@@ -479,7 +492,8 @@
 
 (defn- expected-triples
   "Every triple the RDF view of `record`'s assertions `as` may write (the set
-   `forms` allows, its identifiers, `identifier-forms`, and its notes,
+   `forms` allows, its identifiers, `identifier-forms`, those its source
+   states for an entity, `entity-identifier-forms`, and its notes,
    `note-forms`), and each entity typed by one of its classes."
   [record as]
   (let [iri   (iri-of record)
@@ -487,6 +501,7 @@
     (-> (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
         (into (comp (mapcat #(forms iri langs %)) cat) as)
         (into (identifier-forms record iri as))
+        (into (entity-identifier-forms record iri))
         (into (subject-id-forms record iri as))
         (into (agent-id-forms record iri as))
         (into (note-forms record iri as)))))
@@ -917,6 +932,18 @@
             n-got      (occurrences (mapcat :assertions (:records back)))
             role-free? (fn [f v] (or (some (fn [[g q w :as x]] (and (= g f) (= w v) (or (nil? q) (= q (unstated-role to)) (not (contains? mine x))))) got)
                                      (>= (get n-got [f v] 0) (get n-mine [f v] 0) 2)))
+            ;; an agent occurrence is written, where the re-import merges
+            ;; two occurrences of one name (two 720s of one string), when the
+            ;; relators it alone attests among that name's occurrences are
+            ;; read back on that name: what a dropped one would not leave
+            occ-back   (mapcat agents/occurrences (:records back))
+            own-relators-back? (fn [f r v]
+                                 (when (= :canon/agent f)
+                                   (let [same   (filter #(= v (norm (:name %))) (agents/occurrences record))
+                                         others (into #{} (mapcat :relators) (remove #(= r (:role %)) same))
+                                         own    (remove others (mapcat :relators (filter #(= r (:role %)) same)))
+                                         back   (into #{} (mapcat :relators) (filter #(= v (norm (:name %))) occ-back))]
+                                     (and (seq own) (every? back own)))))
             ;; written in a role that says more than the record's
             stronger?   (fn [f r v] (some (fn [[g q w :as x]] (and (= g f) (= w v) (not (contains? mine x)) (stronger-role? q [r]))) got))
             klass    (group-by (fn [[f r v :as fact]]
@@ -939,7 +966,7 @@
                                        ;; back in its field, or for a coord's own value (a
                                        ;; subdivision a format does not split, ADR 0135)
                                        (fact-reported? losses subjects fact value-aspects)           :reported
-                                       (and (or (role-free? f v) (contains? cov/coord-bases f))
+                                       (and (or (role-free? f v) (own-relators-back? f r v) (contains? cov/coord-bases f))
                                             (fact-reported? losses subjects fact written-aspects))   :reported
                                        (coord-reported? losses subjects mine fact)                    :reported
                                        (and (contains? got [f nil v]) (role-reported? losses subjects f)) :reported
@@ -1196,6 +1223,20 @@
                  (and (string? s) (= label (norm s)))))
          losses)))
 
+(defn- bound-reported?
+  "True when a loss in `losses`, about one of `subjects`, says that the
+   bound of date role `role` (`date-roles`) whose day is `day` is not
+   written: a loss of a LIDO event whose earliest (a begin) or latest (an
+   end) date is that day (ADR 0141, 0156)."
+  [losses subjects day role]
+  (when (contains? date-roles role)
+    (some #(and (contains? subjects (:subject %))
+                (= :lido/event (dx/loss-source-field %))
+                (let [ev   (get-in % [:detail :loss/value])
+                      end? (date-roles role)]
+                  (and (map? ev) (= day (day-key (get ev (if end? :latest :earliest)) end?)))))
+          losses)))
+
 (defn- linked-art-audit
   "Compare the roles of a museum object's Linked Art `output` with those its
    `record` states (decision 7), or of a text's, its forms and what it is
@@ -1220,7 +1261,8 @@
                    [role v])
         klass    (group-by (fn [[role v]]
                              (cond (contains? (get got role) v)                                     :present
-                                   (label-reported? losses subjects v role)                           :reported
+                                   (or (label-reported? losses subjects v role)
+                                       (bound-reported? losses subjects v role))                      :reported
                                    :else                                                           :unaccounted))
                            checked)
         as-map   (fn [[role v]] {:role role :value v})]

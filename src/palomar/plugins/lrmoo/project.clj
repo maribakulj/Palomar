@@ -28,6 +28,7 @@
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.qualified :as qualified]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
@@ -64,12 +65,14 @@
 
 (defn- work-title-of
   "The title that keys the Work/Expression and so decides whether they are minted:
-   the *uniform* title (`:canon/uniform-title`) when present, else the transcribed
+   the *uniform* title (`:canon/uniform-title`) when present, the part of it
+   that names the work when its field says which (`marcxml/uniform-work-title`:
+   not its language or \"Selections\", ADR 0155), else the transcribed
    `title-of`. The single source of the 'an Expression is minted' condition — the
    loss accounting (`language-losses`/`ambiguity-losses`) keys on this too, so it
    stays consistent with what `wemi-productions` actually mints."
   [record]
-  (or (first-literal record :canon/uniform-title) (title-of record)))
+  (or (marcxml/uniform-work-title record) (first-literal record :canon/uniform-title) (title-of record)))
 
 (defn- with-evidence-of
   "`prov` with the evidence (ADR 0031) of `record`'s `:canon/title` or
@@ -126,6 +129,12 @@
         manif      (model/mint-entity-id :lrmoo/F3_Manifestation mkey)
         title      (title-of record)
         work-title (work-title-of record)
+        ;; the Expression's string is the whole uniform title, which names
+        ;; what of the work it is (a translation, a selection, ADR 0155)
+        uniform    (first-literal record :canon/uniform-title)
+        expr-title (or uniform work-title)
+        ;; a WEMI string is attested where the uniform title is
+        ev-title   (or uniform work-title)
         ;; only a creator keys the Work: an edition credited only to its
         ;; publisher or a contributor has no derivable Work
         agent      (first (agents/creators record))]
@@ -150,10 +159,10 @@
                          ;; kind is part of the content hash (`mint-entity-id`).
                          (cond-> [(entity-prod expr :lrmoo/F2_Expression ekey prov)
                                   (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)
-                                  (assert-prod expr :lrmoo/R33_has_string work-title (with-evidence-of prov record work-title))]
+                                  (assert-prod expr :lrmoo/R33_has_string expr-title (with-evidence-of prov record ev-title))]
                            work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
                                        (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov)
-                                       (assert-prod work :lrmoo/R33_has_string work-title (with-evidence-of prov record work-title))])))))))
+                                       (assert-prod work :lrmoo/R33_has_string work-title (with-evidence-of prov record ev-title))])))))))
 
 (def mapped-source-fields
   "Canonical predicates the WEMI projection represents. Every other `:canon/*`

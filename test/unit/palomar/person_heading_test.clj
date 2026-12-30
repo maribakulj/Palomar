@@ -77,8 +77,11 @@
       (is (str/includes? out "<datafield tag=\"100\" ind1=\"0\" ind2=\" \"><subfield code=\"a\">Louis</subfield><subfield code=\"b\">XIV,</subfield><subfield code=\"c\">King of France,</subfield></datafield>") out)))
   (testing "from INTERMARC, numeration in $b and the qualifier in $c"
     (let [out (:output (convert/convert {:from :intermarc :to :marc21 :source (first (sources :intermarc))}))]
-      (is (str/includes? out "<subfield code=\"a\">Louis</subfield><subfield code=\"b\">XIV</subfield><subfield code=\"c\">roi de France</subfield>") out)
-      (is (str/includes? out "<subfield code=\"a\">Le Blond, Jean</subfield><subfield code=\"b\">II</subfield>") out))))
+      (is (str/includes? out "ind1=\"0\" ind2=\" \"><subfield code=\"a\">Louis</subfield><subfield code=\"b\">XIV</subfield><subfield code=\"c\">roi de France</subfield>") out)
+      (testing "a numeration, written only in a forename heading, entered under a forename (ADR 0159)"
+        (is (re-find #"tag=\"[17]00\" ind1=\"0\" ind2=\" \"><subfield code=\"a\">Louis</subfield>" out)))
+      (testing "a surname and its forenames: entered under the surname, the numeral an addition"
+        (is (re-find #"tag=\"[17]00\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Le Blond, Jean</subfield><subfield code=\"c\">II</subfield>" out) out)))))
 
 (defn- audited
   "The verdict of the audit of `src` (MARC 21) to Dublin Core, its output

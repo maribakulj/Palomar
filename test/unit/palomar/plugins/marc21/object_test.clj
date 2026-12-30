@@ -28,9 +28,12 @@
     (testing "the first record says what the LIDO record says, field by field"
       (is (= ["Bildnis einer Dame in einem schwarzen Kleid"] (xp doc (sf 1 "245" "a"))))
       (is (= ["Portrait of a Woman Wearing a Black Dress"] (xp doc (sf 1 "246" "a"))))
-      (is (= ["Maes, Nicolaes"] (xp doc (sf 1 "100" "a"))))
-      (is (= ["1634-1693"] (xp doc (sf 1 "100" "d"))))
-      (is (= ["http://d-nb.info/gnd/122131924"] (xp doc (sf 1 "100" "0"))))
+      ;; LIDO does not state the form of a name: a 720, of a person (ADR 0159)
+      (is (= ["Maes, Nicolaes"] (xp doc (sf 1 "720" "a"))))
+      (is (= ["1"] (xp doc "(//*[local-name()='record'])[1]/*[local-name()='datafield'][@tag='720']/@ind1")))
+      (is (empty? (xp doc (sf 1 "720" "d"))) "a 720 has no $d: the life dates are declared lost")
+      (is (= ["http://d-nb.info/gnd/122131924"] (xp doc (sf 1 "720" "0"))))
+      (is (empty? (xp doc (sf 1 "100" "a"))) "no main entry")
       (is (= ["ca. 1668 - 1670"] (xp doc (sf 1 "264" "c"))) "the production date, not a publication")
       (is (= ["0"] (xp doc "(//*[local-name()='record'])[1]/*[local-name()='datafield'][@tag='264']/@ind2")))
       (is (= ["13"] (xp doc (sf 1 "099" "a"))) "the inventory number")
@@ -76,14 +79,14 @@
         (is (empty? (xp doc "//*[local-name()='datafield'][@ind2='7'][not(*[@code='2'])]")))))))
 
 (deftest prints-drawings-and-photographs-are-graphics
-  (testing "the Städel's graphic arts (real, CC0) are two-dimensional graphics, their creators main entries (post-audit 4, F7)"
+  (testing "the Städel's graphic arts (real, CC0) are two-dimensional graphics, their creators 720s, LIDO stating no form of name (post-audit 4, F7; ADR 0159)"
     (let [{:keys [records]} (convert/to-wemi :oai {:metadata-prefix "lido"} (slurp "test/fixtures/documentary/lido/staedel-oai-lido-graphics.xml"))
           {:keys [output loss]} (convert/export-records :marc21-object records)
           doc (dom output)]
       (is (= 6 (count (xp doc "//*[local-name()='leader']"))))
       (is (every? #(= \k (nth % 6)) (xp doc "//*[local-name()='leader']")) "a drawing, a print, a photograph")
-      (is (some #{"inventor"} (xp doc "//*[local-name()='datafield'][@tag='100'][*[@code='a']='Dürer, Albrecht']/*[@code='e']")))
-      (is (some #{"engraver"} (xp doc "//*[local-name()='datafield'][@tag='100'][*[@code='a']='Dürer, Albrecht']/*[@code='e']")))
+      (is (some #{"inventor"} (xp doc "//*[local-name()='datafield'][@tag='720'][*[@code='a']='Dürer, Albrecht']/*[@code='e']")))
+      (is (some #{"engraver"} (xp doc "//*[local-name()='datafield'][@tag='720'][*[@code='a']='Dürer, Albrecht']/*[@code='e']")))
       (testing "the titles' languages, which MARC has no subfield for, are reported"
         (is (some #(and (= :lido/title-name (get-in % [:detail :loss/source-field])) (str/includes? (:message %) "lang")) loss))))))
 

@@ -158,9 +158,9 @@
 
         ;; a re-mint that brings the authority iri, or the key, the first one
         ;; lacked keeps it
-        (some #(and (% e) (not (% prev))) [:iri :key])
+        (some #(and (% e) (not (% prev))) [:iri :key :identifiers])
         (update record :entities (partial mapv #(if (= (:id e) (:id %))
-                                                  (merge % (select-keys e (filter (fn [k] (and (k e) (not (k %)))) [:iri :key])))
+                                                  (merge % (select-keys e (filter (fn [k] (and (k e) (not (k %)))) [:iri :key :identifiers])))
                                                   %)))
 
         :else record))

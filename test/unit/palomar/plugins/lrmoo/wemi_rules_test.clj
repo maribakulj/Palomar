@@ -6,6 +6,7 @@
             [palomar.convert :as convert]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.lrmoo.project :as project]
+            [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.lrmoo.wemi-rules :as wemi-rules]
             [palomar.runtime :as runtime]))
 
@@ -38,7 +39,8 @@
                           (:assertions record)))})
 
 (defn- in-scope?
-  "One string title, flat on the record, at most one uniform title, at most one
+  "One string title, flat on the record, at most one uniform title, whole
+   the work's name (`marcxml/uniform-work-title`, ADR 0155), at most one
    creator, and no title language: the records `project` does not choose for."
   [r]
   (let [lits (fn [p] (distinct (keep #(when (and (= p (:predicate %)) (string? (:value %))) [(:subject %) (:value %)])
@@ -48,6 +50,8 @@
          (seq (lits :canon/title))
          (<= (count (lits :canon/uniform-title)) 1)
          (every? #(= (:id r) (first %)) (lits :canon/uniform-title))
+         (let [w (marcxml/uniform-work-title r)]
+           (or (nil? w) (= [w] (map second (lits :canon/uniform-title)))))
          (<= (count (agents/creators r)) 1)
          (not-any? #(= :canon/lang (:predicate %)) (:assertions r)))))
 

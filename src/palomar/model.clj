@@ -145,12 +145,18 @@
   [:map
    [:id Id]
    [:kind :keyword]
-   ;; Optional *external* authority IRI for this entity (e.g. its data.bnf.fr
-   ;; ARK), distinct from `:id` which is the *internal* content-derived key used
-   ;; for clustering/dedup (`mint-entity-id`). Set only when a faithful IRI is
-   ;; known from the source (transcription) or reconciliation; RDF export prefers
-   ;; it over a synthetic `urn:palomar:` IRI. See ADR 0013 (interoperable output).
+   ;; Optional *external* authority IRI for this entity (e.g. an ISNI), distinct
+   ;; from `:id` which is the *internal* content-derived key used for
+   ;; clustering/dedup (`mint-entity-id`). Set only when a source or a
+   ;; reconciliation states an IRI that names the entity itself; RDF export
+   ;; prefers it over a synthetic `urn:palomar:` IRI. An IRI built from a
+   ;; record's identifier (a data.bnf.fr IRI from an ARK) is none: it names the
+   ;; institution's description, not the entity (ADR 0013, 0158).
    [:iri {:optional true} :string]
+   ;; Optional identifiers the source states for this entity (an INTERMARC-NG
+   ;; entity record's ARK): they fix it, and are written as its identifiers,
+   ;; never as its IRI (ADR 0158).
+   [:identifiers {:optional true} [:vector :string]]
    ;; Optional entity type its authority states (\"person\", \"corporateBody\",
    ;; \"family\", or the authority's own term): on a `:reconcile/authority`
    ;; entity, what the export of an identity claim checks (ADR 0061).
@@ -683,15 +689,17 @@
     raw     (assoc :raw raw)))
 
 (defn entity
-  "Construct a synthesized Entity. Required: :id, :kind. :iri, :key and
-   :provenance optional. `id` is normally produced by `mint-entity-id`; `:kind`
-   is a plugin keyword (e.g. :lrmoo/work); `:iri` is the external authority IRI
-   when known. `:key` is the canonical key `id` was minted from, under
+  "Construct a synthesized Entity. Required: :id, :kind. :iri, :identifiers,
+   :key and :provenance optional. `id` is normally produced by
+   `mint-entity-id`; `:kind` is a plugin keyword (e.g. :lrmoo/work); `:iri` is
+   the external authority IRI when known, `:identifiers` the identifiers its
+   source states (ADR 0158). `:key` is the canonical key `id` was minted from, under
    `:mint-kind` (default `:kind`): the entity keeps them as `[mint-kind key]`,
    so that `remint` computes its id again (ADR 0066). See ADR 0017."
-  [{:keys [id kind iri entity-type key mint-kind provenance]}]
+  [{:keys [id kind iri identifiers entity-type key mint-kind provenance]}]
   (cond-> {:id id :kind kind}
     iri        (assoc :iri iri)
+    (seq identifiers) (assoc :identifiers (vec identifiers))
     key        (assoc :key [(or mint-kind kind) key])
     entity-type (assoc :entity-type entity-type)
     provenance (assoc :provenance provenance)))
@@ -848,7 +856,7 @@
 
 (defn filter-assertions
   "`record` keeping only the assertions `keep?` accepts. An entity with no
-   authority `:iri` that some dropped assertion mentioned, and no kept one does,
+   authority `:iri` nor stated `:identifiers` that some dropped assertion mentioned, and no kept one does,
    goes too: it existed only through the dropped claims (a Work or Expression
    inferred by a proposal a curator rejected). Entities the dropped assertions
    never mentioned are left alone."
@@ -859,7 +867,7 @@
           orphans (into #{} (comp (mapcat referenced-ids) (remove still)) dropped)]
       (cond-> (assoc record :assertions (vec kept))
         (and (seq orphans) (:entities record))
-        (update :entities (partial filterv #(or (:iri %) (not (contains? orphans (:id %))))))))
+        (update :entities (partial filterv #(or (:iri %) (seq (:identifiers %)) (not (contains? orphans (:id %))))))))
     record))
 
 (defn without-out-of-force
