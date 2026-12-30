@@ -33,7 +33,7 @@
      transcribed); with events, they replace the publishers' bare activity.
    - note (`:canon/note`)      -> `referred_to_by` LinguisticObject (Description / Brief Text);
      an attribution (`:canon/note-kind :attribution`) a Credit Line (aat:300026687)
-   - digital (`:canon/digital-object`) -> `representation` VisualItem digitally_shown_by DigitalObject;
+   - digital (`:canon/digital-object`) -> a text's `subject_of`, a LinguisticObject `digitally_carried_by` an unclassified DigitalObject (ADR 0149); an image's (IIIF, LIDO) `representation` VisualItem digitally_shown_by DigitalObject;
      the image's own rights (`:canon/image-rights`) a rights statement about that VisualItem
    - rights (`:canon/rights`)  -> a URI: `subject_to` Right classified_as the URI; a text, or any
      rights of a IIIF manifest's DigitalObject (which has no `subject_to`): `referred_to_by`
@@ -108,9 +108,35 @@
   (when-let [[aat label] (aat-languages (str/lower-case (first (str/split (str tag) #"[-_]"))))]
     {"id" aat "type" "Language" "_label" label}))
 
-(defn- identifier-obj [content] {"type" "Identifier"
-                                 "classified_as" [(type-obj aat-system-number "System-Assigned Number")]
-                                 "content" content})
+(def ^:private identifier-kinds
+  "The AAT kind of an identifier, by the source field it was read from (a
+   MARC tag per family, a MODS `@type`): only what that field states (ADR
+   0152). An LCCN, a 024 or an untyped identifier has none here."
+  (let [isbn ["http://vocab.getty.edu/aat/300417443" "ISBN"]
+        issn ["http://vocab.getty.edu/aat/300417430" "ISSN"]
+        rec  [aat-system-number "System-Assigned Number"]]
+    {"marc21"    {"020" isbn "022" issn "035" rec}
+     "unimarc"   {"001" rec "003" rec "010" isbn "011" issn}
+     "intermarc" {"001" rec "003" rec}
+     "mods"      {"isbn" isbn "issn" issn}}))
+
+(defn- identifier-kind
+  "`[aat label]` of identifier `v` in `record`, by the field it was read
+   from (`identifier-kinds`); nil when no field it was read from states one,
+   or when two state different ones."
+  [record v]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))
+        fam   (some #(let [ns (some-> (:predicate %) namespace)] (when (identifier-kinds ns) ns)) (:assertions record))
+        locs  (for [a (:assertions record)
+                    :when (and (= :canon/identifier (:predicate a)) (= v (:value a)))]
+                (some frags (keep :fragment (model/evidence-of a))))
+        ks    (set (map #(get-in identifier-kinds [fam (or (:type %) (:tag %))]) locs))]
+    (when (= 1 (count ks)) (first ks))))
+
+(defn- identifier-obj [record content]
+  (let [[aat label] (identifier-kind record content)]
+    (cond-> {"type" "Identifier" "content" content}
+      aat (assoc "classified_as" [(type-obj aat label)]))))
 (defn- note-obj [content] {"type" "LinguisticObject"
                            "classified_as" [(assoc (type-obj aat-description "Description")
                                                    "classified_as" [(type-obj aat-brief-text "Brief Text")])]
@@ -148,7 +174,7 @@
   (let [key    #(str/lower-case (str/replace (str %) #"[\s:;,/=.]+$" ""))
         held   (into #{} (map (comp key :name)) (agents/occurrences record))
         unheld (for [m (mentions/mentions record)
-                     :when (and (= :agent (:type m)) (not (held (key (:name m))))
+                     :when (and (= :agent (:type m)) (not (held (key (mentions/full-name record m))))
                                 (agents/translator? (mentions/attested-relators m)))]
                  (mentions/full-name record m))
         ts     (distinct (concat (agents/translators record) unheld))]
@@ -339,6 +365,19 @@
   (vec (for [[url occs] (by-value record :canon/digital-object [:canon/image-rights :canon/canvas-rights])]
          (digital-obj url (distinct (keep identity (mapcat (juxt :canon/image-rights :canon/canvas-rights) occs)))))))
 
+(defn- link-objs
+  "The links of the text `record` describes (a MARC 856, a MODS `url`), as
+   Linked Art writes a web page: the content (a `LinguisticObject`) a
+   `DigitalObject` at that address digitally carries, unclassified, since
+   no such source says the link is an image (ADR 0149); the rights of one
+   link alone are a statement about its DigitalObject."
+  [record]
+  (vec (for [[url occs] (by-value record :canon/digital-object [:canon/image-rights :canon/canvas-rights])
+             :let [rights (distinct (keep identity (mapcat (juxt :canon/image-rights :canon/canvas-rights) occs)))]]
+         {"type" "LinguisticObject"
+          "digitally_carried_by" [(cond-> {"type" "DigitalObject" "access_point" [{"id" url "type" "DigitalObject"}]}
+                                    (seq rights) (assoc "referred_to_by" (mapv rights-statement rights)))]})))
+
 (defn- own-rights
   "`record`'s rights statements with no scope: the described resource's own,
    which a text may be subject to. Those of a digital surrogate are not the
@@ -469,11 +508,11 @@
         ;; the text is subject to
         rights     (when record-fields? (own-rights record))
         notes      (when record-fields? (into (note-objs record) (map rights-statement (remove rights-uri? rights))))
-        digis      (when record-fields? (digital-objs record))
+        links      (when record-fields? (link-objs record))
         [abouts forms] (when record-fields? (subject-refs record expr))
         ;; the node's IRI (a data.bnf.fr one built from the ARK) is its
         ;; `id`, not an identifier the record states (ADR 0123)
-        idents     (if record-fields? (mapv identifier-obj (canon-vals record :canon/identifier)) [])]
+        idents     (if record-fields? (mapv (partial identifier-obj record) (canon-vals record :canon/identifier)) [])]
     (cond-> {"@context" context
              "id"       (text-iri manif)
              "type"     "LinguisticObject"
@@ -491,7 +530,7 @@
                                                   work-title (assoc "_label" work-title))])
       (some rights-uri? rights) (assoc "subject_to" (mapv right-obj (filter rights-uri? rights)))
       (seq notes)             (assoc "referred_to_by" notes)
-      (seq digis)             (assoc "representation" digis)
+      (seq links)             (assoc "subject_of" links)
       (seq forms)             (assoc "classified_as" forms)
       (seq abouts)            (assoc "about" abouts))))
 
@@ -542,7 +581,7 @@
              "conforms_to" [{"id" iiif-presentation "type" "InformationObject" "_label" "IIIF Presentation API 3"}]}
       (or (seq names) (seq idents)) (assoc "identified_by" (-> (if (seq names) [(name-obj (first names))] [])
                                                                (into (map #(dissoc (name-obj %) "classified_as") (rest names)))
-                                                               (into (map identifier-obj idents))))
+                                                               (into (map (partial identifier-obj record) idents))))
       url             (assoc "access_point" [{"id" url "type" "DigitalObject"}])
       (seq notes)     (assoc "referred_to_by" notes)
       (seq digis)     (assoc "representation" digis))))

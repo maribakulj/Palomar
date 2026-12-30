@@ -113,10 +113,10 @@
            #{"http://www.whitehouse.gov" "http://lcweb.loc.gov/staff/wpp/whitehouse.html"}))))
 
 (deftest mods-carries-more-and-flattens-differently
-  (testing "agent: both routes carry the publisher; MODS folds the date namePart in, MARC keeps the ISBD punctuation"
+  (testing "agent: both routes carry the publisher; MODS leaves the date namePart out of the name (ADR 0149), MARC keeps the ISBD punctuation"
     (is (contains? (b 0 :canon/agent) "Atlantic"))            ; originInfo/publisher -> agent
     (is (contains? (a 0 :canon/agent) "Atlantic,"))           ; 260 $b, with its comma
-    (is (contains? (b 0 :canon/agent) "Charles, Ray 1930-"))  ; date namePart joined in
+    (is (contains? (b 0 :canon/agent) "Charles, Ray"))        ; date namePart reported, not joined
     (is (contains? (a 0 :canon/agent) "Charles, Ray,")))      ; MARC 700 $a, with its comma
   (testing "date: the MARC-coded normalised form beside the transcription is another form of that date, not another date (ADR 0128)"
     (is (= #{"[1957?]"} (b 0 :canon/date)))

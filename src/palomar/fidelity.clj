@@ -106,7 +106,9 @@
   "The strings of a MARCXML document, the Subject Heading and Term Source
    Code a subject field's second indicator names (`0`: lcsh): MARC21 states
    that scheme by the indicator, not in a subfield; and each agent's name as
-   a MARC21 reader joins it (a body's `$a` and `$b`, ADR 0116)."
+   a MARC21 reader joins it (a body's `$a` and `$b`, ADR 0116), each
+   title (a part's `$a $n $p`, ADR 0151) and each subject's heading
+   (ADR 0148)."
   [doc]
   (let [body (str/replace doc #"<\?xml[^>]*\?>" "")
         tree (rx/parse-str (str "<fidelity-wrap>" body "</fidelity-wrap>"))
@@ -116,8 +118,11 @@
         (into (keep (fn [{{:keys [tag ind2]} :attrs}]
                       (when (and tag (re-matches #"6\d\d" tag)) (subjects/marc21-schemes ind2))))
               els)
-        (into (keep #(when (and (= :canon/agent (:predicate %)) (string? (:value %))) (:value %)))
-              (mapcat :assertions read)))))
+        (into (keep #(when (and (#{:canon/agent :canon/title} (:predicate %)) (string? (:value %))) (:value %)))
+              (mapcat :assertions read))
+        ;; and each subject's heading as the reader joins its subfields (a
+        ;; name's `$a` and `$d`, ADR 0148)
+        (into (map :heading) (mapcat subjects/occurrences read)))))
 
 (def ^:private decoders
   {:ntriples   nt-strings
@@ -1271,12 +1276,12 @@
     (into #{} (keep (fn [[s p [k o]]] (when (and (apps s) (= export/symbolic-content p) (= :lit k)) (bare o)))) facts)))
 
 (defn- heads?
-  "True when `v` is one of `names`, or the entry element of one (`Verne` of
-   `Verne, Jules`): a floor that keeps a heading's `$a` only holds the entry
-   element of the name the occurrence gives (ADR 0069)."
+  "True when `v` is one of `names`. A floor that keeps a heading's `$a` only
+   held the entry element of the name the occurrence gives (ADR 0069), and
+   this once accepted it; the floor now holds a person's whole heading, and
+   an entry element alone names another person, or none (ADR 0147)."
   [names v]
-  (boolean (or (contains? names v)
-               (some #(or (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) names))))
+  (contains? names v))
 
 (defn- creation-actors
   "The actors (`bare` names) of the creations an RDF output states, from its
@@ -1330,13 +1335,15 @@
    never of that kind (an E21 Person a `Person`, an E74 Group or a group
    or family mention a `Group`, a mention of no stated kind neither, ADR
    0118), nor the name of a subject of that kind (a person a `Person`, a
-   family, a body or a meeting a `Group`, ADR 0125). A name the record
+   family, a body or a meeting a `Group`, ADR 0125; a work neither,
+   ADR 0148). A name the record
    does not state is the string audit's. Each is `{:predicate :rdf/type
    :value type :expected [types] :name label :reason :actor-class}`."
   [record output]
   (let [la    {:crm/E21_Person #{"Person"} :crm/E74_Group #{"Group"} :crm/E39_Actor #{}
                :person #{"Person"} :group #{"Group"} :family #{"Group"}}
-        subject-la {:person #{"Person"} :family #{"Group"} :corporate #{"Group"} :meeting #{"Group"}}
+        ;; a work, a name and a title, is neither (ADR 0148)
+        subject-la {:person #{"Person"} :family #{"Group"} :corporate #{"Group"} :meeting #{"Group"} :work #{}}
         kinds (into {} (map (juxt :id :kind)) (:entities record))
         add   (fn [m n ts] (update m (actor-name n) (fnil into #{}) ts))
         want  (as-> {} m
@@ -1444,14 +1451,15 @@
    author; of a design's, an actor of a designing event of the source in a
    role that is not passive, with no qualifier saying that another made it
    or that it only took part (`design-actors`, ADR 0142). A name compares as
-   `heads?` does: the floor may hold a heading's entry element only. An agent the floor does not hold (an INTERMARC added
+   `heads?` does, whole (ADR 0147). An agent the floor does not hold (an INTERMARC added
    entry, which its mapping does not lift) is read from the source's
    occurrence, as the creation reads it (`mentions/attested-relators`)."
   [record actors]
   (let [held    (into #{} (map (comp bare :name)) (agents/occurrences record))
         unheld  (for [m (mentions/mentions record)
-                      :when (and (= :agent (:type m)) (not (held (bare (:name m)))))]
-                  [(bare (:name m)) (:responsibility m) (mentions/attested-relators m)])
+                      :let [n (bare (mentions/full-name record m))]
+                      :when (and (= :agent (:type m)) (not (held n)))]
+                  [n (:responsibility m) (mentions/attested-relators m)])
         authors (into (into #{} (map bare) (concat (agents/authors record) (agents/presumed-authors record)))
                       (for [[n role rs] unheld :when (or (agents/author? role rs) (agents/presumed-author? role rs))] n))
         trans   (into (into #{} (map bare) (agents/translators record))

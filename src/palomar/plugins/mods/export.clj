@@ -38,6 +38,7 @@
             [palomar.plugins.mods :as mods]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.record-id :as record-id]
+            [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.subjects :as subjects]))
 
 (defn- xml-escape [s]
@@ -361,6 +362,10 @@
    (relator-losses record)
    (id-losses record)
    (subjects/unwritten-coords record "MODS" subject-read-back)
+   (subjects/name-title-losses record "MODS")
+   ;; MODS has a part's number and name (`partNumber`, `partName`); the
+   ;; floor joins them in the title (ADR 0151)
+   (marcxml/title-part-losses record "MODS" (constantly false))
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")
    (cov/role-losses record "MODS")

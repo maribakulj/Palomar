@@ -111,14 +111,20 @@
    (BnF id / ISNI) is not carried: the floor is string-only (ADR 0003); that
    identity lives on the enriched `derive-wemi` rung."
   [{:mapping/id :map/intermarc-title :mapping/from :intermarc/f245_a :mapping/to :canon/title
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:parted :absent}}
+   {:mapping/id :map/intermarc-title-part :mapping/from [:intermarc/f245_a :intermarc/f245_h :intermarc/f245_i] :mapping/to :canon/title
+    :mapping/combine [". " ". "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f245_h :intermarc/f245_i}
+    :mapping/transform [:trim]
+    :mapping/where {:parted #{"p"}}
+    :mapping/doc "A title that names a part (`$h`, `$i`) is the part's, joined as ISBD gives it (ADR 0151)."}
    {:mapping/id :map/intermarc-agent
-    :mapping/from [:intermarc/f100_a :intermarc/f100_m] :mapping/combine ", "
+    :mapping/from [:intermarc/f100_a :intermarc/f100_m :intermarc/f100_h :intermarc/f100_e] :mapping/combine [", " " " ", "]
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/intermarc-performer-101
-    :mapping/from [:intermarc/f101_a :intermarc/f101_m] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/from [:intermarc/f101_a :intermarc/f101_m :intermarc/f101_h :intermarc/f101_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f101_e}
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
@@ -133,17 +139,17 @@
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/intermarc-author-700
-    :mapping/from [:intermarc/f700_a :intermarc/f700_m] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/from [:intermarc/f700_a :intermarc/f700_m :intermarc/f700_h :intermarc/f700_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f700_e}
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-performer-701
-    :mapping/from [:intermarc/f701_a :intermarc/f701_m] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/from [:intermarc/f701_a :intermarc/f701_m :intermarc/f701_h :intermarc/f701_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f701_e}
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-collaborator-702
-    :mapping/from [:intermarc/f702_a :intermarc/f702_m] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/from [:intermarc/f702_a :intermarc/f702_m :intermarc/f702_h :intermarc/f702_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f702_e}
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}

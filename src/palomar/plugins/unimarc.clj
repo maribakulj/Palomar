@@ -88,19 +88,25 @@
    collapse onto one canonical predicate (the agents, the identifiers, the notes);
    the round-trip exporters report the collapse as loss (ADR 0015)."
   [{:mapping/id :map/unimarc-title :mapping/from :unimarc/f200_a :mapping/to :canon/title
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:parted :absent}}
+   {:mapping/id :map/unimarc-title-part :mapping/from [:unimarc/f200_a :unimarc/f200_h :unimarc/f200_i] :mapping/to :canon/title
+    :mapping/combine [". " ". "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f200_h :unimarc/f200_i}
+    :mapping/transform [:trim]
+    :mapping/where {:parted #{"p"}}
+    :mapping/doc "A title that names a part (`$h`, `$i`) is the part's, joined as ISBD gives it (ADR 0151)."}
    {:mapping/id :map/unimarc-uniform-500 :mapping/from :unimarc/f500_a :mapping/to :canon/uniform-title
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-author-700
-    :mapping/from [:unimarc/f700_a :unimarc/f700_b] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/from [:unimarc/f700_a :unimarc/f700_b :unimarc/f700_d :unimarc/f700_c] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f700_c}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/unimarc-author-701
-    :mapping/from [:unimarc/f701_a :unimarc/f701_b] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/from [:unimarc/f701_a :unimarc/f701_b :unimarc/f701_d :unimarc/f701_c] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f701_c}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-author-702
-    :mapping/from [:unimarc/f702_a :unimarc/f702_b] :mapping/combine ", " :mapping/combine-within :field
+    :mapping/from [:unimarc/f702_a :unimarc/f702_b :unimarc/f702_d :unimarc/f702_c] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f702_c}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-710 :mapping/from [:unimarc/f710_a :unimarc/f710_b] :mapping/to :canon/agent

@@ -28,7 +28,10 @@
   (is (agents/creation-unasserted? :creator ["edt"]))
   (is (agents/creation-unasserted? :creator ["edt" "trl"]))
   (is (not (agents/creation-unasserted? :creator ["edt" "aut"])) "an author too")
-  (is (not (agents/creation-unasserted? :creator ["egr"])) "an engraver makes the content")
+  (is (agents/creation-unasserted? :creator ["egr"]) "an engraver is no author (ADR 0153)")
+  (is (agents/creation-unasserted? :creator ["ill"]) "nor an illustrator")
+  (is (not (agents/creation-unasserted? :creator ["cmp"])) "a composer is one")
+  (is (not (agents/creation-unasserted? :creator ["unimarc:999"])) "a code Palomar cannot read: a presumed author, the field says")
   (is (not (agents/creation-unasserted? :creator [])) "no function coded: the field says")
   (is (not (agents/creation-unasserted? :contributor ["edt"])))
   (is (agents/creation-unasserted? :creator ["intermarc:0071"]) "a presumed author of the text")
@@ -54,7 +57,7 @@
       (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to)))))
 
 (deftest an-author-stays-a-creator
-  (doseq [rels [["aut"] ["edt" "aut"] ["egr"] []]]
+  (doseq [rels [["aut"] ["edt" "aut"] ["cmp"] []]]
     (let [r (rec (marc (apply df "100" "1" "a" "Hugo, Victor" (mapcat (fn [c] ["4" c]) rels)) (df "245" "1" "a" "Odes")))]
       (is (str/includes? (:output (convert/export-records :dc [r] {})) "<dc:creator>Hugo, Victor</dc:creator>") (pr-str rels)))))
 
@@ -87,3 +90,20 @@
   (testing "INTERMARC 0070, Auteur du texte, stays a creator"
     (let [r (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0070"))))]
       (is (str/includes? (:output (convert/export-records :dc [r] {})) "<dc:creator>Maréchal, Sylvain</dc:creator>")))))
+
+(def ^:private illustrator
+  (marc (df "100" "1" "a" "Roe, Richard," "4" "ill") (df "245" "1" "a" "Pictures /")
+        (df "700" "1" "a" "Poe, Edgar Allan," "d" "1809-1849," "e" "author.")))
+
+(deftest a-main-entry-that-is-no-author-is-a-creator-in-no-target
+  (testing "ADR 0153: Dublin Core, MODS, Linked Art and the graph agree that an illustrator's 100 is no creator"
+    (let [r (rec illustrator)]
+      (let [{:keys [output loss]} (convert/export-records :dc [r] {})]
+        (is (str/includes? output "<dc:contributor>Roe, Richard,</dc:contributor>") output)
+        (is (not (str/includes? output "<dc:creator>Roe")) output)
+        (is (some #(str/includes? (str (:message %)) "writes it as a contributor") loss)))
+      (let [out (:output (convert/export-records :mods [r] {}))]
+        (is (not (re-find #"Roe[\s\S]*?>creator</roleTerm>[\s\S]*?</name>" (first (str/split out #"Poe")))) out))
+      (is (not (str/includes? (:output (convert/export-records :linked-art [r] {})) "\"Roe, Richard\"")))
+      (doseq [to [:dc :mods :marc21 :linked-art :ntriples]]
+        (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to))))))

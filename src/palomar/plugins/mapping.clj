@@ -76,6 +76,8 @@
    order, by the required `:mapping/combine` separator, into one canonical value
    (e.g. INTERMARC `100 $a` + `$m` → \"Surname, Forename\"; a title + its GMD `$h`).
    This recombines subfields the parser split, without a bespoke pre-pass.
+   A vector of separators gives each predicate after the first its own, the
+   one before its value (a person's heading, `$a, $m $h, $e`, ADR 0147).
    With `:mapping/combine-within :field`, the values joined are those read in
    one field occurrence (the fragment their evidence names), one value per
    field holding the first predicate (UNIMARC `7XX $a, $b`, a repeatable
@@ -85,7 +87,9 @@
    none is read, as across a record (ADR 0080), unless
    `:mapping/combine-repeated :join` says the repeated values are parts of
    one name, joined in the field's order (a body's subordinate units, `$b
-   $b`, ADR 0101, 0104).
+   $b`, ADR 0101, 0104); a set of predicates says it of those alone (a
+   person's titles, `$c $c`, while a repeated `$a` still names no one,
+   ADR 0147).
 
    `:mapping/where` (ADR 0036) restricts the rule to source values read in a
    fragment whose locator has, at each key, one of the listed strings — e.g.
@@ -100,9 +104,9 @@
     [:mapping/id         :keyword]
     [:mapping/from       [:or :keyword [:vector {:min 1} :keyword]]]
     [:mapping/to         :keyword]
-    [:mapping/combine    {:optional true} :string]
+    [:mapping/combine    {:optional true} [:or :string [:vector {:min 1} :string]]]
     [:mapping/combine-within {:optional true} [:enum :subject :field]]
-    [:mapping/combine-repeated {:optional true} [:enum :join]]
+    [:mapping/combine-repeated {:optional true} [:or [:enum :join] [:set :keyword]]]
     [:mapping/transform  {:optional true} [:vector :keyword]]
     [:mapping/qualifier  {:optional true} Qualifier]
     [:mapping/on-empty   {:optional true} [:enum :skip :diagnostic :default]]
@@ -122,6 +126,11 @@
     (fn [m]
       (= (vector? (:mapping/from m))
          (contains? m :mapping/combine)))]
+   [:fn {:error/message
+         ":mapping/combine as a vector holds one separator per `:mapping/from` predicate after the first"}
+    (fn [m]
+      (or (not (vector? (:mapping/combine m)))
+          (= (count (:mapping/combine m)) (dec (count (:mapping/from m))))))]
    [:fn {:error/message
          ":mapping/qualifier :from requires a single-keyword :mapping/from (it cannot qualify a combine)"}
     (fn [m]
@@ -280,12 +289,21 @@
 (defn- join-parts
   "`parts` joined by `sep`, whose leading mark is not doubled: a part that
    already ends with it (\"Indiana.\", as a source that punctuates gives
-   it) is followed by the rest of `sep` alone (ADR 0101)."
+   it) is followed by the rest of `sep` alone (ADR 0101). `parts` are
+   strings, or `[sep part]` pairs where a part brings its own separator
+   (ADR 0147). A comma does not open a part in parentheses: it follows a
+   space (\"Caretaker (Musician)\")."
   [sep parts]
-  (let [mark (when (and (seq sep) (not (Character/isLetterOrDigit (.charAt ^String sep 0))) (not= \space (.charAt ^String sep 0)))
-               (subs sep 0 1))]
-    (reduce (fn [acc p] (str acc (if (and mark (str/ends-with? acc mark)) (subs sep 1) sep) p))
-            parts)))
+  (let [mark-of (fn [^String s] (when (and (seq s) (not (Character/isLetterOrDigit (.charAt s 0))) (not= \space (.charAt s 0)))
+                                  (subs s 0 1)))
+        pair    (fn [p] (if (vector? p) p [sep p]))]
+    (reduce (fn [acc p]
+              (let [[s v] (pair p)
+                    s     (if (and (= "," (mark-of s)) (str/starts-with? v "(")) " " s)
+                    mark  (mark-of s)]
+                (str acc (if (and mark (str/ends-with? acc mark)) (subs s 1) s) v)))
+            (second (pair (first parts)))
+            (rest parts))))
 
 (defn- subfield-rank
   "The rank of triple `t`'s value within its field: the occurrence index an
@@ -318,7 +336,9 @@
         from-set   (set from-preds)
         sep        (:mapping/combine mapping-rule)
         per-field? (= :field (:mapping/combine-within mapping-rule))
-        join-repeated? (= :join (:mapping/combine-repeated mapping-rule))
+        ;; the predicates whose repetition within one field joins: every
+        ;; one (`:join`) or those named
+        join-repeated (let [c (:mapping/combine-repeated mapping-rule)] (if (= :join c) (constantly true) c))
         to         (:mapping/to mapping-rule)
         chain      (get mapping-rule :mapping/transform [])
         transform  (tx/compose transforms-stdlib chain)
@@ -427,11 +447,12 @@
           (let [;; the values of one field are its own: a repeated subfield
                 ;; of it is joined in order, not ambiguous, where the rule says
                 ;; they are parts of one name (ADR 0101, 0104)
-                one-field? (and per-field? join-repeated?
-                                (= 1 (count (into #{} (comp (mapcat evidence-of) (keep :fragment)) triples))))
                 vals (for [fp from-preds]
                        [fp (distinct (keep (fn [[s2 p2 v2]] (when (and (= s2 s) (= p2 fp) (model/primitive-value? v2)) v2))
-                                           triples))])]
+                                           triples))])
+                one-field? (and per-field? join-repeated
+                                (= 1 (count (into #{} (comp (mapcat evidence-of) (keep :fragment)) triples)))
+                                (every? (fn [[fp vs]] (or (< (count vs) 2) (join-repeated fp))) vals))]
             (when (and (not one-field?) (some #(< 1 (count (second %))) vals))
               (for [[fp vs] vals v vs]
                 {:kind :diagnostic
@@ -458,7 +479,12 @@
                   found  (if per-field?
                            (mapcat #(sort-by (partial subfield-rank evidence-of) (of-pred %)) from-preds)
                            (keep #(first (of-pred %)) from-preds))
-                  parts  (map #(str (nth % 2)) found)
+                  ;; a separator per predicate, the one before its part
+                  ;; (ADR 0147), or one for all
+                  sep-of (if (vector? sep) (zipmap from-preds (cons (first sep) sep)) (constantly sep))
+                  ;; a part's own spaces are no part of the name
+                  ;; ("J.-N. " before ", copiste")
+                  parts  (map #(vector (sep-of (nth % 1)) (cond-> (str (nth % 2)) (vector? sep) str/trim)) found)
                   ev     (mapcat evidence-of found)
                   joined (when (seq parts) (join-parts sep parts))]
               (when joined

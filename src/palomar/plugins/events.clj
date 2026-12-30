@@ -99,6 +99,30 @@
     (and (contains? unnamed-forms letters)
          (or (< 5 (count letters)) (str/includes? (str s) ".")))))
 
+(def ^:private undated-forms
+  "The formulas a cataloguer transcribes for a date the resource does not
+   give (ISBD, RDA, AACR2, RAK, in the corpora's languages), as their
+   letters alone, lower-cased and unaccented: \"s.d.\", \"[n.d.]\", \"(s. d.)\",
+   \"s.a.\", \"o.J.\", \"sine anno\", \"sans date\", \"date of publication not
+   identified\", \"date de publication non identifiée\" (ADR 0150)."
+  #{"sd" "nd" "sa" "oj" "snd" "sinedato" "sineanno" "sansdate" "nodate" "ohnejahr" "ohnejahresangabe"
+    "dateofpublicationnotidentified" "dateofproductionnotidentified" "dateofdistributionnotidentified"
+    "dateofmanufacturenotidentified" "datedepublicationnonidentifiee" "datedepublicationnonidentifie"
+    "datedeproductionnonidentifiee" "datedediffusionnonidentifiee" "datedefabricationnonidentifiee"
+    "datenonidentifiee" "erscheinungsjahrnichtermittelbar" "erscheinungsdatumnichtermittelbar"})
+
+(defn undated?
+  "True when the transcribed date `s` says the resource gives no date
+   (`undated-forms`): it bounds no time, and no time-span is made of it
+   (ADR 0150). An abbreviation counts only with its full stops (`s.d.`,
+   `n.d.`, not `sd`)."
+  [s]
+  (let [letters (-> (java.text.Normalizer/normalize (str/lower-case (str s)) java.text.Normalizer$Form/NFD)
+                    (str/replace #"[^a-z]" ""))]
+    (and (contains? undated-forms letters)
+         (not (re-find #"\d" (str s)))
+         (or (< 5 (count letters)) (str/includes? (str s) ".")))))
+
 (defn- occurrences
   "The event-stating field occurrences of `record`: `{:fragment id :tag t
    :locator loc :subfields {code [[value evidence]…]}}`, in fragment order."
@@ -154,9 +178,10 @@
                                        :let [c (clean v)]
                                        :when (and c (not-empty (text/norm c)) (not (unnamed? c)))]
                                    [c ev])))
+        ;; a formula for no date is no date (ADR 0150)
         dates  (distinct (for [[v ev] (get subfields (:date spec))
                                :let [d (some-> v str/trim not-empty)]
-                               :when d]
+                               :when (and d (not (undated? d)))]
                            [d ev]))
         tkey   [event (mapv first dates)]
         ts     (when (seq dates) (model/mint-entity-id :crm/E52_Time-Span tkey))

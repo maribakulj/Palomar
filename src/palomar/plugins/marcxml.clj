@@ -150,13 +150,42 @@
 
        nil))))
 
+(def ^:private part-codes
+  "Per MARC family, the title field and the codes of the part it names:
+   MARC 21 245 `$n $p`, UNIMARC 200 `$h $i`, INTERMARC 245 `$h $i` (ADR 0151)."
+  {"marc21" {"245" #{"n" "p"}} "unimarc" {"200" #{"h" "i"}} "intermarc" {"245" #{"h" "i"}}})
+
+(defn parted-titles
+  "`[[title locator] …]`: each `:canon/title` of `record` read from a title
+   field that names a part (`:parted`, `part-codes`), with that field's
+   locator (ADR 0151)."
+  [record]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
+    (distinct
+     (for [a (:assertions record)
+           :when (and (= :canon/title (:predicate a)) (string? (:value a)))
+           :let [loc (some frags (keep :fragment (model/evidence-of a)))]
+           :when (:parted loc)]
+       [(:value a) loc]))))
+
+(defn title-part-losses
+  "A loss for each title of `record` that names a part (`parted-titles`)
+   and that `target` writes in one element or subfield, `nil` when `own?`
+   says the export writes it in its source's own (`[title loc]`)."
+  [record target own?]
+  (for [[v loc] (parted-titles record) :when (not (own? v loc))]
+    (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/title
+              :value v :aspect :qualifier :cause :unimplemented
+              :message (str "title " (pr-str v) " is written by the " target " export as one title: its part's number and name are not told apart")})))
+
 (defn- field-fragment
   "The fragment for the `n`-th occurrence of `field` (a control or data field):
    its `:locator` is `{:tag :occurrence}` plus, for a controlfield, `:value`, and
    for a datafield, `:ind1`/`:ind2`, the ordered `:subfields` `[[code value] …]`
    and, when it has a `$3` (materials specified), `:materials`, its first `$3`
-   trimmed, and when it has a `$t` (a title), `:titled \"t\"`: a mapping can be
-   restricted by either (`:mapping/where`). A family's `locate` policy adds
+   trimmed, when it has a `$t` (a title), `:titled \"t\"`, and when it is a
+   title field that names a part (`part-codes`), `:parted \"p\"`: a mapping
+   can be restricted by any (`:mapping/where`). A family's `locate` policy adds
    its own keys to a datafield's locator."
   [ns locate record-id field n]
   (let [tag (attr field "tag")]
@@ -176,6 +205,8 @@
                             :subfields  sfs}
                      m3 (assoc :materials m3)
                      (some (fn [[c _]] (= "t" c)) sfs) (assoc :titled "t")
+                     (when-let [cs (get-in part-codes [ns tag])]
+                       (some (fn [[c v]] (and (cs c) (not (str/blank? v)))) sfs)) (assoc :parted "p")
                      locate locate)))})))
 
 (defn- field-fragments

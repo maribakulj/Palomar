@@ -308,8 +308,8 @@
 
 (defn role-losses
   "One `:under-specified` loss per name `target` writes in another role
-   than its field's (`agents/written-role`, ADR 0119): a creator whose
-   coded functions do not assert it created, written a contributor."
+   than its field's (`agents/written-role`, ADR 0119, 0153): a creator whose
+   coded functions do not make it an author, written a contributor."
   [record target]
   (for [[nm role w] (distinct (for [o (agents/occurrences record)
                                     :let [w (agents/written-role o)]
@@ -317,7 +317,7 @@
                                 [(:name o) (:role o) w]))]
     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/agent
               :value nm :aspect :qualifier :cause :inexpressible
-              :message (str (pr-str nm) " is a " (name role) " by its field, but no function the record codes for it says it made the content: "
+              :message (str (pr-str nm) " is a " (name role) " by its field, but no function the record codes for it makes it an author: "
                             target " writes it as a " (name w))})))
 
 (defn scope-losses

@@ -64,7 +64,7 @@
     (let [{:keys [record canon]} (ingest+normalize "loc_mods_book_chapter")]
       (is (= :mods/rAmin1994a (:id record)))                      ; from <identifier> (no recordInfo)
       (is (= #{"Models, Fantasies and Phantoms of Transition"} (literals canon :canon/title)))
-      (is (= #{"Ash Amin"} (literals canon :canon/agent)))        ; given + family joined
+      (is (= #{"Amin, Ash"} (literals canon :canon/agent)))        ; family, then given (ADR 0149)
       (testing "the host (relatedItem) title and editor do NOT leak in"
         (is (not (contains? (literals canon :canon/title) "Post-Fordism")))
         (is (not (str/includes? (str/join " " (literals canon :canon/agent)) "Blackwell")))))))
@@ -73,7 +73,7 @@
   (testing "the journal title keeps its leading article"
     (let [{:keys [canon]} (ingest+normalize "loc_mods_journal")]
       (is (= #{"The Urban Question as a Scale Question"} (literals canon :canon/title)))
-      (is (= #{"Neil Brenner"} (literals canon :canon/agent))))))
+      (is (= #{"Brenner, Neil"} (literals canon :canon/agent))))))
 
 (deftest mods-reaches-the-wemi-pivot-and-rdf
   (testing "the floor projects to a full WEMI chain and serialises"
