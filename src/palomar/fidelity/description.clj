@@ -1,0 +1,218 @@
+(ns palomar.fidelity.description
+  "Whether an output says of the resource what its record describes, in the
+   role the record gives it: the language of the text, the statements of the
+   description, the functions of the agents and their dates.
+
+   The output is read by its structure alone and compared with the record's
+   floor and its source fields, not with the claims the projection made: a
+   claim the projection got wrong is an error here too. Every error is
+   `{:predicate :value :reason}`."
+  (:require [clojure.data.json :as json]
+            [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
+            [palomar.mentions :as mentions]
+            [palomar.plugins.content :as content]
+            [palomar.plugins.events :as events]
+            [palomar.plugins.lrmoo.export :as export]
+            [palomar.plugins.lrmoo.view :as view]
+            [palomar.plugins.statements :as statements]
+            [palomar.text :as text]))
+
+(defn- letters
+  "The letters and digits of `s`, its case and its accents, nothing else: what
+   a statement must keep of its source whatever punctuation it is given."
+  [s]
+  (str/replace (str s) #"[^\p{L}\p{N}]" ""))
+
+(defn- composed-of?
+  "Whether text `t` is some of the texts `ps`, in their order, and nothing
+   else, punctuation aside."
+  [t ps]
+  (let [t (letters t)]
+    (loop [ends #{0} ps (map letters ps)]
+      (cond (contains? ends (count t)) true
+            (empty? ps)                false
+            :else (recur (into ends (keep #(when (str/starts-with? (subs t %) (first ps)) (+ % (count (first ps))))) ends)
+                         (rest ps))))))
+
+(def ^:private statement-areas
+  "Label of a statement's type -> the area of the floor it states, and the
+   event it names."
+  {"Edition Statement" [:edition] "Physical Statement" [:physical] "Statement of Responsibility" [:title]
+   "Material Specific Statement" [:material] "Numbering Statement" [:numbering] "Series Statement" [:series]
+   "Publication Statement" [:publication #{nil :publication}] "Production Statement" [:publication #{:production}]
+   "Distribution Statement" [:publication #{:distribution}] "Manufacture Statement" [:publication #{:manufacture}]
+   "Copyright Statement" [:publication #{:copyright}]})
+
+(defn- stated?
+  "Whether a floor statement of `ss` says the text `t` of a statement of type
+   `label`. A statement of responsibility is made of its own parts only."
+  [ss label t]
+  (when-let [[area evs] (statement-areas label)]
+    (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (:event s)))
+                       (composed-of? t (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
+          ss)))
+
+(defn- text-languages
+  "The codes `record`'s floor gives the language of its text."
+  [record]
+  (into #{} (mapcat #(statements/texts % :text :sung)) (statements/of-area record :language)))
+
+(defn- plain [s] (text/norm (or (events/clean s) (str s))))
+
+(def ^:private labels
+  "Format -> function code -> the label its list gives it."
+  (delay (:labels (edn/read-string (slurp (io/resource "palomar/vocab/functions.edn"))))))
+
+(defn- functions
+  "`#{[name function]}`: the functions `record`'s source gives each agent it
+   names, each by its code and by its label, nil for one it gives none; and
+   `#{[name dates]}`."
+  [record]
+  (let [ms     (filter #(= :agent (:type %)) (mentions/mentions record))
+        labels (get @labels (mentions/source-format record))]
+    {:functions (into #{} (for [m ms
+                                c (or (seq (map str/trim (concat (:relators m) (:roles m) (mentions/attested-relators m)))) [nil])
+                                f (distinct [c (get labels c)])
+                                :when (or f (nil? c))]
+                            [(plain (mentions/full-name record m)) (some-> f text/norm)]))
+     :dates     (into #{} (for [m ms :when (:dates m)] [(plain (mentions/full-name record m)) (get-in m [:dates :text])]))}))
+
+(defn- error [p v reason] {:predicate p :value v :reason reason})
+
+(defn- check
+  "The errors of what an output says, as `{:languages [[own? code]..]
+   :statements [[label text]..] :functions [[name code]..] :dates [[name
+   text]..]}`: a language that is not of the record's own Expression
+   (`own?`) or not the record's; a statement no area of the record says; an
+   agent in a function its source does not give it; dates of another person."
+  [record {:keys [languages dates] ss :statements fs :functions}]
+  (let [floor (statements/occurrences record)
+        langs (text-languages record)
+        src   (functions record)]
+    (distinct
+     (concat
+      (for [[own? c] languages :when (not (and own? (langs c)))] (error :crm/P72_has_language c :language-of-text))
+      (for [[label t] ss :when (not (stated? floor label t))] (error :crm/P67i_is_referred_to_by t :statement))
+      (for [[n c] fs :when (not ((:functions src) [(plain n) (some-> c text/norm)]))]
+        (error :crm/P14_carried_out_by (str n (when c (str " (" c ")"))) :function))
+      (for [[n d] dates :when (not ((:dates src) [(plain n) d]))] (error :crm/P98i_was_born (str n ", " d) :life-dates))))))
+
+(defn- crm [p] (str export/crm-base p))
+
+(defn rdf-errors
+  "The errors (see the ns doc) of the RDF output of `record` whose triples are
+   `facts`, `[s p term]`, a term `[:iri i]` or `[:lit v ..]`; `iri` gives the
+   IRI an entity is written by."
+  [record facts iri]
+  (let [out    (reduce (fn [m [s p [_ o]]] (update m [s p] (fnil conj []) o)) {} facts)
+        get*   (fn [s p] (get out [s (crm p)]))
+        typed  (fn [s] (set (get out [s export/rdf-type])))
+        ids    (fn [n] (for [i (get* n "P1_is_identified_by") :when ((typed i) export/identifier-class) v (get* i "P190_has_symbolic_content")] v))
+        names  (fn [n] (for [i (get* n "P1_is_identified_by") :when (not ((typed i) export/identifier-class)) v (get* i "P190_has_symbolic_content")] v))
+        exprs  (into #{} (map iri) (mapcat #(view/expression-of record (:id %)) (view/manifestations record)))
+        manifs (into #{} (map (comp iri :id)) (view/manifestations record))
+        subjects-of (fn [p] (distinct (for [[s q] (keys out) :when (= q (crm p))] s)))
+        functions-of (fn [e p] (for [t (get* e p) :when (not (contains? #{"Distributing"} (first (names t))))] (or (first (ids t)) (first (names t)))))
+        parts  (into #{} (mapcat #(get* % "P9_consists_of")) (subjects-of "P9_consists_of"))
+        lone   (for [e (subjects-of "P2_has_type") :when (and (not (parts e)) (seq (get* e "P14_carried_out_by")))] e)
+        texts  (for [s (subjects-of "P67i_is_referred_to_by") n (get* s "P67i_is_referred_to_by")]
+                 [s (first (mapcat names (get* n "P2_has_type"))) (first (get* n "P190_has_symbolic_content"))])]
+    (check record
+           {:languages  (for [s (subjects-of "P72_has_language") l (get* s "P72_has_language")
+                               c (distinct (cond->> (ids l) (str/starts-with? l "http") (cons (last (str/split l #"/")))))]
+                          [(contains? exprs s) c])
+            :statements (for [[s label t] texts :when (not= "Life Dates Statement" label)] [(when (manifs s) label) t])
+            :dates      (for [[s label t] texts :when (= "Life Dates Statement" label) n (names s)] [n t])
+            :functions  (concat (for [e (concat parts lone) a (get* e "P14_carried_out_by") n (names a) c (functions-of e "P2_has_type")] [n c])
+                                (for [e (subjects-of "P141_assigned") a (get* e "P141_assigned") n (names a)
+                                      c (or (seq (functions-of e "P177_assigned_property_of_type")) [nil])]
+                                  [n c]))})))
+
+;; --- Linked Art --------------------------------------------------------------
+
+(defn resource-docs
+  "The documents of Linked Art `output` that describe a resource, not a copy."
+  [output]
+  (for [l (str/split-lines (str output)) :when (not (str/blank? l))
+        :let [d (json/read-str l)] :when (not= "HumanMadeObject" (get d "type"))]
+    d))
+
+(defn- class-fits?
+  "Whether Linked Art class `t` is true of a resource made of `contents`
+   (`content/types`): a text is made of text or speech, an image of images and
+   maps, a digital object of programs or data; every resource is a
+   PropositionalObject."
+  [t contents]
+  (case t
+    "LinguisticObject"    (boolean (some contents [:txt :spw]))
+    "VisualItem"          (and (seq contents) (every? #{:sti :cri :tdi} contents))
+    "DigitalObject"       (= #{:software} contents)
+    "PropositionalObject" true
+    false))
+
+(def ^:private activity-kinds
+  "The labels of an Activity's own kinds, which are no agent's function."
+  #{"Publishing" "Producing" "Distributing"})
+
+(defn- type-labels [m] (keep #(get % "_label") (get m "classified_as")))
+
+(defn- actor-names
+  "The agents `m` says, by property `k` or as statements of it."
+  [m k]
+  (concat (keep #(get % "_label") (get m k)) (keep #(get % "content") (get m "referred_to_by"))))
+
+(defn linked-art-claims
+  "What Linked Art document `d` says of its resource, as `check` reads it."
+  [d]
+  (let [stmts (get d "referred_to_by")]
+    {:languages  (concat (for [l (get d "language")] [(= "LinguisticObject" (get d "type")) (last (str/split (str (get l "id")) #"/|\\."))])
+                         (for [s stmts :when (some #{"Language Statement"} (type-labels s))] [true (get s "content")]))
+     :statements (for [s stmts l (type-labels s) :when (statement-areas l)] [l (get s "content")])
+     :functions  (concat (for [p (get-in d ["created_by" "part"]) n (actor-names p "carried_out_by") l (or (seq (type-labels p)) [nil])] [n l])
+                         (for [e (get d "used_for") l (remove activity-kinds (type-labels e)) n (actor-names e "carried_out_by")] [n l])
+                         (for [a (get d "attributed_by") n (actor-names a "assigned")] [n (get a "_label")]))}))
+
+(defn linked-art-errors
+  "The errors (see the ns doc) of the Linked Art `output` of MARC-family
+   `record`: those `check` finds; a class its contents do not fit
+   (`class-fits?`); a name that is an internal IRI."
+  [record output]
+  (when-let [contents (content/types record)]
+    (distinct
+     (for [d (resource-docs output)
+           e (concat (check record (update (linked-art-claims d) :languages
+                                           (partial map (fn [[own? c]] [own? (or (some->> (get d "language") (some #(when (str/ends-with? (str (get % "id")) (str c)) (get % "_label")))) c)]))))
+                     (when-not (class-fits? (get d "type") contents)
+                       [(error :rdf/type (get d "type") :resource-class)])
+                     (when (re-find #"^urn:" (str (get d "_label")))
+                       [(error :rdfs/label (get d "_label") :label)]))]
+       e))))
+
+(defn linked-art-holds?
+  "A predicate on `record`'s facts: true when a document of the Linked Art
+   `output` says the value of a part of a statement within a statement, a
+   name or a label, as words of their own, or of an agent's function by the
+   label of that function on an agent that has it."
+  [record output]
+  (let [docs   (resource-docs output)
+        strs   (into #{} (comp (mapcat #(tree-seq coll? seq %)) (filter map?) (mapcat #(vals (select-keys % ["content" "_label"])))
+                               (filter string?)) docs)
+        words  (into #{} (map text/norm) strs)
+        said   (into #{} (comp (mapcat (comp :functions linked-art-claims)) (map (fn [[n f]] [(plain n) (some-> f text/norm)]))) docs)
+        labels (get @labels (mentions/source-format record))
+        ;; function, by code, term or relator -> the labels that say it of an
+        ;; agent that has it
+        by-fn  (reduce (fn [m [k v]] (update m k (fnil conj #{}) v)) {}
+                       (for [m (mentions/mentions record) :when (= :agent (:type m))
+                             :let [cs (map str/trim (concat (:relators m) (:roles m))) n (plain (mentions/full-name record m))]
+                             c cs f (distinct (concat [c] (mentions/attested-relators m)))]
+                         [(text/norm f) [n (text/norm (get labels c c))]]))]
+    (fn [{:keys [value]}]
+      (let [v (text/norm (str value))]
+        (or (boolean (some said (by-fn v)))
+            ;; one of no letter or digit (\"??\") is looked for as it is
+            (and (str/blank? v) (boolean (some #(str/includes? % (str value)) strs)))
+            (let [re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
+              (and (not (str/blank? v)) (boolean (some #(re-find re %) words)))))))))

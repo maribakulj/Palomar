@@ -36,7 +36,8 @@
    reads back to recover WEMI classes."
   {:lrmoo/F27_Work_Creation          "E65_Creation"
    :lrmoo/F28_Expression_Creation    "E12_Production"
-   :lrmoo/F30_Manifestation_Creation "E12_Production"})
+   :lrmoo/F30_Manifestation_Creation "E12_Production"
+   :lrmoo/F32_Item_Production_Event  "E12_Production"})
 
 (def also-typed
   "The further CRM classes a class of `event-superclass` falls under, which a
@@ -49,7 +50,8 @@
   "The LRMoo event properties (ADR 0036) -> their CIDOC-CRM super-property."
   {:lrmoo/R16_created "P94_has_created"
    :lrmoo/R17_created "P94_has_created"
-   :lrmoo/R24_created "P94_has_created"})
+   :lrmoo/R24_created "P94_has_created"
+   :lrmoo/R27_materialized "P16_used_specific_object"})
 
 (def replaced-classes
   "Every LRMoo class the pure-CRM serialisation writes as its CRM super-class."
@@ -184,7 +186,8 @@
    (`:coerced`)."
   [record]
   (let [generic  (for [kind [:lrmoo/F1_Work :lrmoo/F5_Item :lrmoo/F27_Work_Creation
-                             :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation]
+                             :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation
+                             :lrmoo/F32_Item_Production_Event]
                        :when (has-kind? record kind)]
                    (dx/loss {:category     :under-specified
                              :subject      (:id record)

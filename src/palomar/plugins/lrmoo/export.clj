@@ -23,8 +23,10 @@
             [palomar.identity :as identity]
             [palomar.model :as model]
             [palomar.plugins.agent-ids :as agent-ids]
+            [palomar.plugins.contributions :as contributions]
             [palomar.plugins.lrmoo :as lrmoo]
             [palomar.plugins.export-coverage :as cov]
+            [palomar.plugins.lrmoo.description :as description]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]
@@ -138,7 +140,8 @@
    typed, not just F1–F5)."
   [k]
   (or (lrmoo/entity-kind? k)
-      (contains? #{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation} k)
+      (contains? #{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation
+                   :lrmoo/F32_Item_Production_Event} k)
       (crm-term? k)
       (and (keyword? k) (= "rico" (namespace k)))))
 
@@ -302,6 +305,25 @@
       (for [v (distinct (keep #(when (and (note? %) (not (model/out-of-force? %))) (:value %)) as))]
         [mi has-note {:lit v}]))))
 
+(def text-class
+  "IRI of `E33_Linguistic_Object` (CIDOC CRM): the class of a text."
+  (str crm-base "E33_Linguistic_Object"))
+
+(defn text-nodes
+  "The entities of `record` that are texts of their own (E33 Linguistic
+   Objects). A text is a symbolic object, so its string is its content
+   (P190), not an appellation of it."
+  [record]
+  (into #{} (keep #(when (= :crm/E33_Linguistic_Object (:kind %)) (:id %))) (:entities record)))
+
+(defn- text-triples
+  "Each Expression `as` give a language is a text too: E33 Linguistic Object,
+   the domain of P72 has language, as LRMoo's scope note of F2 says of an
+   Expression that includes spoken or written text (ADR 0198)."
+  [as iri]
+  (for [e (distinct (keep #(when (= :crm/P72_has_language (:predicate %)) (:subject %)) as))]
+    [(iri e) rdf-type {:iri text-class}]))
+
 (def ^:private lang-tag
   "A well-formed BCP 47 tag, by its syntax only (`fr`, `en-GB`, `zh-Hant-TW`):
    what N-Triples and Turtle accept after `@`."
@@ -372,7 +394,8 @@
                                                  ;; the record's own identifiers fix its Manifestation
                                                  (and (= (:id %) (:id (manifestation record)))
                                                       (some (fn [a] (and (= :canon/identifier (:predicate a)) (= (:id record) (:subject a)))) as)))))
-         ctx     (identity/context record)]
+         ctx     (identity/context record)
+         texts   (text-nodes record)]
      (concat
       (for [e ents
             :when (typed-kind? (:kind e))]
@@ -388,12 +411,13 @@
                     (model/reference-value? v)
                     [[(iri (:subject a)) (term-iri (:predicate a)) {:iri (iri (:value/target v))}]]
 
-                    (contains? string-predicates (:predicate a))
+                    (and (contains? string-predicates (:predicate a)) (not (texts (:subject a))))
                     (string-triples (iri (:subject a)) v (get langs v))
 
                     :else
                     [[(iri (:subject a)) (term-iri (:predicate a)) {:lit v}]])))
               view-as)
+      (text-triples view-as iri)
       (identifier-triples record as iri)
       (entity-identifier-triples (filter #(typed-kind? (:kind %)) ents) iri)
       (subject-id-triples record as iri)
@@ -574,8 +598,10 @@
 (def ^:private event-kinds
   "The events the view writes an agent as the actor of (`P14_carried_out_by`):
    the creation of a Work or an Expression (ADR 0069), the publication or
-   production of a Manifestation (ADR 0036)."
-  #{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation})
+   production of a Manifestation (ADR 0036), the making of its copies, and an
+   activity that is a part of one or was done with it (ADR 0199)."
+  #{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation
+    :lrmoo/F32_Item_Production_Event :crm/E7_Activity})
 
 (defn- bare-name
   "A heading without the ISBD punctuation that ends it, as an event's actor is
@@ -584,12 +610,14 @@
   (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") str/trim))
 
 (defn- written-actors
-  "The names of the actors `record`'s events are carried out by: an agent so
-   named is written, in its role, by the view."
+  "The names of the actors `record`'s events are carried out by, or that it
+   relates to its resource (`:crm/P141_assigned`): an agent so named is
+   written, in its role, by the view."
   [record]
   (let [kinds  (into {} (map (juxt :id :kind)) (:entities record))
         as     (:assertions record)
-        actors (into #{} (keep #(when (and (= :crm/P14_carried_out_by (:predicate %)) (event-kinds (kinds (:subject %))))
+        actors (into #{} (keep #(when (or (= :crm/P141_assigned (:predicate %))
+                                            (and (= :crm/P14_carried_out_by (:predicate %)) (event-kinds (kinds (:subject %)))))
                                   (get-in % [:value :value/target])))
                      as)]
     (into #{} (keep #(when (and (actors (:subject %)) (= :crm/P190_has_symbolic_content (:predicate %)) (string? (:value %)))
@@ -646,7 +674,10 @@
    A linked subject's claims are written on its node; an agent the view
    writes as an event's actor (`written-actors`), and its authority and ids
    on that actor's node (`agent-id-triples`); a title on the record's
-   WEMI entities, a date on its time-spans, as the audit looks for them; and
+   WEMI entities, a date on its time-spans, as the audit looks for them; a
+   part of a statement where the description table puts it
+   (`description/places`); an agent's function and dates
+   (`contributions/written?`); and
    a native field through its canonical twin, the fact read from the same
    source field into a field the native is lifted to, of the same value (or
    holding it, for a native joined with others), that the view writes
@@ -660,8 +691,11 @@
         dates   (strings-on record #{:crm/E52_Time-Span})
         note?   (record-note? record (:assertions record))
         actors  (agent-ids/actor-nodes record)
+        stated? (description/written? record :rdf)
+        agent?  (contributions/written? record)
         canon?  (fn [{:keys [predicate value] :as a}]
-                  (or (and (subject-preds predicate)
+                  (or (stated? a) (agent? a)
+                      (and (subject-preds predicate)
                            (or (contains? linked (:subject a)) (contains? linked (get-in a [:value :value/target]))))
                       ;; an agent's ids, on the actor the view writes for it (ADR 0111)
                       (and (#{:canon/agent-authority :canon/agent-id} predicate) (string? value)
@@ -677,7 +711,7 @@
                              false))))
         twin?   (cov/written-through-twin record canon?)]
     (cov/through-fragments record (fn [{:keys [predicate] :as a}]
-                                    (if (= "canon" (namespace predicate)) (canon? a) (twin? a))))))
+                                    (if (= "canon" (namespace predicate)) (canon? a) (or (stated? a) (agent? a) (twin? a)))))))
 
 (defn- unwritten-losses
   [record linked]

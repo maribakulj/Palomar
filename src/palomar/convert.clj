@@ -22,6 +22,7 @@
             [palomar.plugins.eac :as eac]
             [palomar.plugins.ead :as ead]
             [palomar.plugins.lido :as lido]
+            [palomar.plugins.contributions :as contributions]
             [palomar.plugins.creation :as creation]
             [palomar.plugins.relators :as relators]
             [palomar.plugins.agent-ids :as agent-ids]
@@ -43,6 +44,7 @@
             [palomar.plugins.intermarc.wemi :as wemi]
             [palomar.plugins.lrmoo.crm :as crm]
             [palomar.plugins.lrmoo.dataset :as dataset]
+            [palomar.plugins.lrmoo.description :as description]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.linked-art :as linked-art]
             [palomar.plugins.lrmoo.project :as project]
@@ -74,13 +76,16 @@
    (`relators/add-relators`, ADR 0071) and lifting the subjects the record
    states (`subjects/add-subjects`, ADR 0075) and its descriptive areas
    (`statements/add-statements`, ADR 0190), which the projection then
-   links to the record's own Expression (`subjects/add-subject-links`).
+   links to the record's own Expression (`subjects/add-subject-links`). Last
+   come what those areas describe (`description/add-description`, ADR 0198)
+   and every agent with its function (`contributions/add-contributions`,
+   ADR 0199).
    Every spoke normalises to `:canon/*` first (in `to-wemi`)."
-  {:intermarc    (comp creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :intermarc) (partial statements/add-statements :intermarc))
+  {:intermarc    (comp contributions/add-contributions description/add-description creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :intermarc) (partial statements/add-statements :intermarc))
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
-   :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :unimarc) (partial statements/add-statements :unimarc))
+   :unimarc      (comp contributions/add-contributions description/add-description creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :unimarc) (partial statements/add-statements :unimarc))
    :dc           (comp subjects/add-subject-links project/project (partial subjects/add-subjects :dc))
-   :marc21       (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :marc21) (partial statements/add-statements :marc21))
+   :marc21       (comp contributions/add-contributions description/add-description creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :marc21) (partial statements/add-statements :marc21))
    :mods         (comp subjects/add-subject-links project/project (partial subjects/add-subjects :mods))
    :iiif         project/project
    :ead          ead/project

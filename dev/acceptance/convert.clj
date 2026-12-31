@@ -1,12 +1,14 @@
 ;; The same outputs as convert.py, through the same command line core
-;; (`palomar.cli/run`), in one JVM: every page of <workdir>/in to every target.
-;;   clojure -J-Xmx6g -M:sandbox:dev dev/acceptance/convert.clj <workdir> [<page-regex>]
+;; (`palomar.cli/run`), in one JVM: every page of <workdir>/in to every target,
+;; or to those named.
+;;   clojure -J-Xmx6g -M:sandbox:dev dev/acceptance/convert.clj <workdir> [<page-regex> [<target>,...]]
 (require '[clojure.java.io :as io] '[clojure.string :as str] '[palomar.cli :as cli])
-(let [[wd re] *command-line-args*
+(let [[wd re tos] *command-line-args*
       fmt     {"im" "intermarc" "um" "unimarc"}
+      targets (if tos (str/split tos #",") ["dc" "mods" "marc21" "ntriples" "turtle" "linked-art"])
       pages   (->> (.listFiles (io/file wd "in")) (map #(.getPath ^java.io.File %))
                    (filter #(re-find (re-pattern (or re "xml$")) %)) sort)
-      jobs    (for [p pages to ["dc" "mods" "marc21" "ntriples" "turtle" "linked-art"]] [p to])
+      jobs    (for [p pages to targets] [p to])
       pool    (java.util.concurrent.Executors/newFixedThreadPool 3)
       run     (fn [[p to]]
                 (let [base (str/replace (.getName (io/file p)) ".xml" "")

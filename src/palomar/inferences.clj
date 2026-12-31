@@ -54,6 +54,27 @@
      :lrmoo/R17_created
      "the record's creators created the Expression its Manifestation embodies, the record's own, when no Work is stated and no translator named (ADR 0070)"}}
 
+   ;; what a statement of the record says of its resource, each on the entity
+   ;; that has it (ADR 0198)
+   :rule.description/describe
+   {:transcribes #{:crm/P67i_is_referred_to_by :crm/P2_has_type :crm/P16_used_specific_object :lrmoo/R27_materialized
+                   :crm/P4_has_time-span :crm/P14_carried_out_by}
+    :infers
+    {:crm/P72_has_language
+     "the language the record codes for the text of its resource is the one of the record's own Expression"
+     :crm/P7_took_place_at
+     "a distribution or a manufacture took place where its statement says; the country the record codes is that of its one publication or production"}}
+
+   :rule.contributions/contribute
+   {:transcribes #{:crm/P14_carried_out_by :crm/P2_has_type :crm/P16_used_specific_object :lrmoo/R27_materialized
+                   :crm/P140_assigned_attribute_to :crm/P141_assigned :crm/P177_assigned_property_of_type
+                   :crm/P67i_is_referred_to_by :crm/P98i_was_born :crm/P100i_died_in :crm/P4_has_time-span}
+    :infers
+    {:crm/P9_consists_of
+     "a function of making content, on a resource of that content, is a part in the making of its Expression; a publisher's, a part in the record's one publication (ADR 0199)"
+     :lrmoo/R17_created
+     "the Expression the record's Manifestation embodies has one creation, of which its contributors' work is a part"}}
+
    :rule.subjects/link
    {:transcribes #{:crm/P71_lists}
     :infers

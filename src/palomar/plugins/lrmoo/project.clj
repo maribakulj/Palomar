@@ -63,11 +63,11 @@
       (first (filter string? (:value/alternatives (uncertain-title record))))))
 
 (defn- work-title-of
-  "The title that keys the Work/Expression and so decides whether they are minted:
+  "The title that keys the Work/Expression and so decides whether a Work is minted:
    the *uniform* title (`:canon/uniform-title`) when present, the part of it
    that names the work when its field says which (`marcxml/uniform-work-title`:
    not its language or \"Selections\", ADR 0155), else the transcribed
-   `title-of`. The single source of the 'an Expression is minted' condition — the
+   `title-of`. The single source of the 'the Expression has a title' condition — the
    loss accounting (`language-losses`/`ambiguity-losses`) keys on this too, so it
    stays consistent with what `wemi-productions` actually mints."
   [record]
@@ -111,8 +111,9 @@
        distinct))
 
 (defn- wemi-productions
-  "WEMI productions from the canonical floor: Manifestation always; Expression
-   when a title is present (the minimal connector); Work when a creator is too.
+  "WEMI productions from the canonical floor: Manifestation and the Expression
+   it embodies always, a record with no title too; Work when it has a title and
+   a creator.
 
    Uniform-title bridging (the WEMI-derivation recall step, ADR 0003 growth): the
    Manifestation keeps the *transcribed* `:canon/title`, but the Work/Expression
@@ -146,22 +147,22 @@
       ;; the Expression is the record's own (ADR 0041, 0070): which other
       ;; record carries the same one, the floor cannot say; the Work, keyed by
       ;; creator and title, is what clusters editions, proposed
-      work-title (into (let [wkey (when agent [agent (text/norm work-title)])
-                             ;; a single stated language belongs to the Expression,
-                             ;; not the Work: an original and its translation are
-                             ;; one Work, two Expressions
-                             lang (let [ls (distinct-langs record)] (when (= 1 (count ls)) (first ls)))
-                             ekey (cond-> [:record rid (text/norm work-title)] lang (conj lang))
-                             expr (model/mint-entity-id :lrmoo/F2_Expression ekey)
-                             work (when agent (model/mint-entity-id :lrmoo/F1_Work wkey))]
-                         ;; F1 and F2 minted from the same key are distinct ids: the
-                         ;; kind is part of the content hash (`mint-entity-id`).
-                         (cond-> [(entity-prod expr :lrmoo/F2_Expression ekey prov)
-                                  (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)
-                                  (assert-prod expr :lrmoo/R33_has_string expr-title (with-evidence-of prov record ev-title))]
-                           work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
-                                       (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov)
-                                       (assert-prod work :lrmoo/R33_has_string work-title (with-evidence-of prov record ev-title))])))))))
+      :always (into (let [wkey (when (and agent work-title) [agent (text/norm work-title)])
+                          ;; a single stated language belongs to the Expression,
+                          ;; not the Work: an original and its translation are
+                          ;; one Work, two Expressions
+                          lang (when work-title (let [ls (distinct-langs record)] (when (= 1 (count ls)) (first ls))))
+                          ekey (cond-> [:record rid] work-title (conj (text/norm work-title)) lang (conj lang))
+                          expr (model/mint-entity-id :lrmoo/F2_Expression ekey)
+                          work (when wkey (model/mint-entity-id :lrmoo/F1_Work wkey))]
+                      ;; F1 and F2 minted from the same key are distinct ids: the
+                      ;; kind is part of the content hash (`mint-entity-id`).
+                      (cond-> [(entity-prod expr :lrmoo/F2_Expression ekey prov)
+                               (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)]
+                        work-title (conj (assert-prod expr :lrmoo/R33_has_string expr-title (with-evidence-of prov record ev-title)))
+                        work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
+                                    (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov)
+                                    (assert-prod work :lrmoo/R33_has_string work-title (with-evidence-of prov record ev-title))])))))))
 
 (def mapped-source-fields
   "Canonical predicates the WEMI projection represents. Every other `:canon/*`
@@ -211,7 +212,7 @@
   [record]
   (let [n (count (distinct-langs record))]
     (cond
-      (not (work-title-of record)) []   ; no Expression minted -> no language loss to report
+      (not (work-title-of record)) []   ; no title -> no title's language to report
       (>= n 2) [{:kind  :diagnostic
                  :value (dx/loss {:category     :under-specified
                                   :subject      (:id record)
