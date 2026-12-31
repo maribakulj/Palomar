@@ -77,12 +77,13 @@ faithful. The declared losses are the same but for one record, below.
   its own.
 
 On real records harvested on 2026-12-31 (1 000 from the Library of Congress,
-1 000 from the DNB, 1 000 BnF INTERMARC, 1 032 BnF UNIMARC, and 260 of a new
-draw of the V15 lot from the Library of Congress), both audits find every
+1 000 from the DNB, 1 000 BnF INTERMARC, 1 032 BnF UNIMARC, and of the V15
+lot drawn again, 300 DNB and 260 Library of Congress; its BnF part could not
+be drawn, the service having cut the connection), both audits find every
 honest output faithful, once the two faults below are corrected. Alterations
 and seeded faults, on up to 400 records of each, counted where the honest
-output is faithful: the audit by ledger flags all 17 409; the audit by loss
-misses 847, 314 of them a main entry's function dropped (it sees 12 of 326).
+output is faithful: the audit by ledger flags all 21 207; the audit by loss
+misses 1 290, 318 of them a main entry's function dropped (it sees 13 of 331).
 These alterations are ours: they show that the audit sees what we thought to
 break, not that it sees everything.
 
