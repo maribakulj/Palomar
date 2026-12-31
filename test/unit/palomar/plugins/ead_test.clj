@@ -6,8 +6,11 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
+            [palomar.diagnostics :as dx]
+            [palomar.fidelity :as fidelity]
             [palomar.plugins.ead :as ead]
-            [palomar.plugins.lrmoo.view :as view]))
+            [palomar.plugins.lrmoo.view :as view]
+            [palomar.plugins.marc21.archival :as archival]))
 
 (def ^:private ead3 "test/fixtures/documentary/ead/ead3/ead3_multi_level_optimum.xml")
 (def ^:private ead2002 "test/fixtures/documentary/ead/ead2002/tnah_ead_devoir_genero.xml")
@@ -128,3 +131,48 @@
     (let [{:keys [records diagnostics]} (ead/importer {} (mini-ead "A" "B" "A"))
           first-a (:id (second records))]
       (is (some #(and (= first-a (:subject %)) (= :ead/unitid (get-in % [:detail :loss/source-field]))) diagnostics)))))
+
+(defn- did-of
+  "An EAD3 finding aid of one unit whose `did` holds `xml`."
+  [xml]
+  (str "<ead xmlns=\"http://ead3.archivists.org/schema/\"><control><recordid>FA2</recordid></control>"
+       "<archdesc level=\"fonds\"><did>" xml "</did></archdesc></ead>"))
+
+(deftest every-occurrence-of-a-repeated-element-is-read
+  (testing "titles, identifiers, dates and abstracts may each be repeated: none is dropped (ADR 0175)"
+    (let [{:keys [records]} (convert/to-wemi :ead {} (did-of (str "<unitid>A1</unitid><unitid>old 7</unitid><unittitle>Papiers</unittitle><unittitle>Papers</unittitle>"
+                                                                  "<unitdate>1900</unitdate><unitdate>1950</unitdate><abstract>Un</abstract><abstract>Deux</abstract>")))
+          r (first records)]
+      (is (= ["Papiers" "Papers"] (canon r :canon/title)))
+      (is (= ["1900" "1950"] (canon r :canon/date)))
+      (is (= #{"A1" "old 7"} (set (canon r :canon/identifier))))
+      (is (= #{"Un" "Deux"} (set (canon r :canon/note)))))))
+
+(deftest a-unit-s-bulk-dates-are-read
+  (testing "the official EAD3 example: inclusive and bulk dates, each where it is, the bulk one said to be (ADR 0175)"
+    (let [{:keys [records diagnostics]} (ead/importer {} (slurp "test/fixtures/documentary/ead/ead3/ead3_single_level_optimum.xml"))
+          ds (filter #(= :ead/unitdate (:predicate %)) (:assertions (first records)))]
+      (is (= ["1789/1996" "1900/1981"] (map :value ds)))
+      (is (str/ends-with? (get-in (second ds) [:provenance :evidence 0 :selector :value])
+                          "/*[local-name()='unitdatestructured'][2]/*[local-name()='daterange'][1]"))
+      (is (some #(= "1900/1981" (get-in % [:detail :loss/value])) diagnostics))))
+  (testing "a dateset's dates are each read"
+    (let [{:keys [records]} (ead/importer {} (did-of (str "<unitdatestructured><dateset><datesingle>1901</datesingle><daterange><fromdate>1910</fromdate>"
+                                                          "<todate>1912</todate></daterange></dateset></unitdatestructured>")))]
+      (is (= #{"1901" "1910/1912"} (set (keep #(when (= :ead/unitdate (:predicate %)) (:value %)) (:assertions (first records))))))))
+  (testing "dates given in words and in structure are read in words, and the structure is reported"
+    (let [{:keys [records diagnostics]} (ead/importer {} (did-of (str "<unitdate>1901-1905</unitdate><unitdatestructured><daterange><fromdate>1901</fromdate>"
+                                                                      "<todate>1905</todate></daterange></unitdatestructured>")))]
+      (is (= ["1901-1905"] (keep #(when (= :ead/unitdate (:predicate %)) (:value %)) (:assertions (first records)))))
+      (is (some #(= :ead/unitdatestructured (get-in % [:detail :loss/source-field])) diagnostics)))))
+
+(deftest marc21-says-which-title-and-date-its-245-leaves-out
+  (let [src (did-of "<unitid>A</unitid><unittitle>Un</unittitle><unittitle>Deux</unittitle><unitdate>1900</unitdate><unitdate>1950</unitdate>")
+        {:keys [output]} (convert/convert {:from :ead :to :marc21-archival :source src})
+        losses (archival/export-losses (first (:records (convert/to-wemi :ead {} src))))]
+    (is (str/includes? output "<subfield code=\"a\">Un</subfield>"))
+    (is (= [[:canon/title "Deux"] [:canon/date "1950"]]
+           (for [{{:loss/keys [value]} :detail :as l} losses :when value] [(dx/loss-source-field l) value])))
+    (testing "and every target that takes an archival unit writes or reports each"
+      (doseq [to (sort (fidelity/decodable-targets)) :when (convert/accepts? to :archival-unit)]
+        (is (empty? (:unaccounted (fidelity/audit {:from :ead :to to :source src}))) to)))))

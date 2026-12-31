@@ -50,3 +50,30 @@
     (is (not (str/includes? out "F3_Manifestation")) out)
     (is (not (str/includes? out "géographie"))))
   (is (= :faithful (fid/verdict (fid/audit {:from :intermarc :to :ntriples :source intermarc})))))
+
+(defn- marc21 [leader-06]
+  (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000n" leader-06 "  a2200000n  4500</leader>"
+       "<controlfield tag=\"001\">n79091479</controlfield>"
+       "<datafield tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Hugo, Victor,</subfield><subfield code=\"d\">1802-1885</subfield></datafield>"
+       "<datafield tag=\"670\" ind1=\" \" ind2=\" \"><subfield code=\"a\">His Les misérables</subfield></datafield></record>"))
+
+(deftest a-marc21-record-is-of-the-format-its-leader-states
+  (testing "an authority, a classification, a community and a holdings record describe no resource (ADR 0172)"
+    (doseq [[c type] {"z" :marc-authority "w" :marc-other "q" :marc-other "u" :marc-other "v" :marc-other "x" :marc-other "y" :marc-other}]
+      (testing c
+        (let [r (record :marc21 (marc21 c))]
+          (is (= type (convert/resource-type r)))
+          (is (not-any? #(= "lrmoo" (namespace (:predicate %))) (:assertions r)) "no edition is projected"))
+        (doseq [to [:marc21 :mods :dc :linked-art :iiif :marc21-authority]]
+          (is (thrown? clojure.lang.ExceptionInfo (convert/convert {:from :marc21 :to to :source (marc21 c)})) (str to)))
+        (let [out (:output (convert/convert {:from :marc21 :to :ntriples :source (marc21 c)}))]
+          (is (not (str/includes? out "F3_Manifestation")))
+          (is (= :faithful (fid/verdict (fid/audit {:from :marc21 :to :ntriples :source (marc21 c)}))))))))
+  (testing "a bibliographic one is read as before"
+    (is (= :bibliographic (convert/resource-type (record :marc21 (marc21 "a"))))))
+  (testing "a guarded conversion writes the resources of a mixed file, and names the rest"
+    (let [mixed (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\">" (marc21 "z")
+                     (-> (marc21 "a") (str/replace "n79091479" "b1")) "</collection>")
+          {:keys [records quarantine]} (convert/convert {:from :marc21 :to :dc :source mixed :guard? true})]
+      (is (= 1 records))
+      (is (= [:not-described] (:reasons (first quarantine)))))))

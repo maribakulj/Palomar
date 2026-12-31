@@ -35,6 +35,7 @@
    which the INTERMARC spoke reads as a contributor, and its own Dublin
    Core of the same records writes it either way (ADR 0129)."
   (:require [clojure.java.io :as io]
+            [palomar.input :as input]
             [palomar.plugins.marcxml :as marcxml]))
 
 (def manuscript-types
@@ -71,7 +72,7 @@
     (string? source) source
     (map? source)    (case (:source/kind source)
                        :string (:source/value source)
-                       :file   (slurp (io/file (:source/value source)))
+                       :file   (input/text (io/file (:source/value source)))
                        (throw (ex-info "Unsupported source kind for UNIMARC"
                                        {:kind (:source/kind source)})))
     :else (throw (ex-info "UNIMARC importer expects a string or tagged source"

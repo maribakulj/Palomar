@@ -46,6 +46,7 @@
             [palomar.agent-match :as fs]
             [palomar.authority-index :as index]
             [palomar.candidates :as lanes]
+            [palomar.input :as input]
             [palomar.manifest :as manifest]
             [palomar.mentions :as mentions]
             [palomar.model :as model]
@@ -242,7 +243,7 @@
                       {:path path}))
 
       :else
-      (let [s (slurp f)]
+      (let [s (input/text f)]
         {:entries  (:entries (authorities/read-pool (authorities/sniff-format path s) s))
          :manifest (assoc (manifest/fingerprint f) :path path)}))))
 

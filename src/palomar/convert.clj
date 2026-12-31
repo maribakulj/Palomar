@@ -32,6 +32,7 @@
             [palomar.perimeter :as perimeter]
             [palomar.identity :as identity]
             [palomar.identity-check :as identity-check]
+            [palomar.input :as input]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
             [palomar.model :as model]
@@ -143,14 +144,16 @@
 (defn resource-type
   "What kind of resource `record` describes, as the targets see it: an
    archival unit (EAD), an archival authority — a person, a corporate body, a
-   family (EAC-CPF) —, a MARC authority record (INTERMARC, UNIMARC: no
-   target describes it, ADR 0088), a digital presentation (a IIIF manifest)
+   family (EAC-CPF) —, a MARC authority record (no target describes it, ADR
+   0088, 0172), a MARC 21 holdings, classification or community record
+   (likewise), a digital presentation (a IIIF manifest)
    or, for every other spoke, a bibliographic description."
   [record]
   (case (:kind record)
     :archival-unit      :archival-unit
     :archival-authority :authority
-    (:intermarc/authority :unimarc/authority) :marc-authority
+    (:intermarc/authority :unimarc/authority :marc21/authority) :marc-authority
+    (:marc21/holdings :marc21/classification :marc21/community) :marc-other
     :iiif/manifest      :digital
     :lido/object        :object
     :bibliographic))
@@ -169,7 +172,8 @@
 
 (def ^:private resource-names
   {:archival-unit "archival units (EAD)" :authority "authority records (EAC-CPF)"
-   :marc-authority "MARC authority records (INTERMARC, UNIMARC)"
+   :marc-authority "MARC authority records"
+   :marc-other "MARC 21 holdings, classification or community information records"
    :digital "digital presentations (IIIF)" :object "museum objects (LIDO)"
    :bibliographic "bibliographic records"})
 
@@ -274,12 +278,13 @@
 
 (defn source-digest
   "The SHA-256 a batch conversion gives the document at `path` (the digest
-   of its text's UTF-8 bytes, as `slurp` reads it), read in constant memory:
+   of its text's UTF-8 bytes, as `palomar.input` decodes it), read in constant
+   memory:
    what a stream passes as `:source-sha256` so that its provenance names the
    same document as the batch's."
   [path]
   (let [md (java.security.MessageDigest/getInstance "SHA-256")]
-    (with-open [r (io/reader (io/file path))
+    (with-open [r (input/reader (io/file path))
                 w (java.io.OutputStreamWriter. (java.security.DigestOutputStream. (java.io.OutputStream/nullOutputStream) md) "UTF-8")]
       (io/copy r w))
     (.formatHex (java.util.HexFormat/of) (.digest md))))
@@ -340,19 +345,32 @@
 
 (def authority-kinds
   "The record kinds of a MARC authority record (`type=\"Authority\"` in a BnF
-   MARCXChange): it describes an agent or a heading, not a resource, and its
+   MARCXChange, Leader/06 `z` in MARC 21): it describes an agent or a heading, not a resource, and its
    fields have the authority format's meaning, not the bibliographic one (an
    INTERMARC authority 600 is a note, its 605 an address). Its floor is not
    projected as a description, and no bibliographic target writes it
-   (ADR 0088)."
-  #{:intermarc/authority :unimarc/authority})
+   (ADR 0088, 0172)."
+  #{:intermarc/authority :unimarc/authority :marc21/authority})
+
+(def ^:private other-marc-kinds
+  "The record kinds of the other MARC 21 formats, which describe no resource
+   either: a holdings, a classification, a community information record
+   (ADR 0172)."
+  #{:marc21/holdings :marc21/classification :marc21/community})
+
+(defn- no-description?
+  "Whether `record` is a MARC record of a format that describes no resource:
+   it is kept on its floor."
+  [record]
+  (contains? (into authority-kinds other-marc-kinds) (:kind record)))
 
 (defn- pivot-of
   "The projection of spoke `from`'s records (`to-pivots`), but for an
-   authority record, kept on its floor (`authority-kinds`)."
+   authority record or one of another MARC format that describes no
+   resource, kept on its floor (`no-description?`)."
   [from]
   (let [to-pivot (to-pivots from)]
-    (fn [r] (if (contains? authority-kinds (:kind r)) r (to-pivot r)))))
+    (fn [r] (if (no-description? r) r (to-pivot r)))))
 
 (defn- pivot-imported
   "Normalise and project the `records` spoke `from` imported from `source`,

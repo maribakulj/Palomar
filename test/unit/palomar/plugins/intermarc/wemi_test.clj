@@ -3,6 +3,7 @@
    → typed view → RDF export, plus lookup-based clustering and idempotency."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [palomar.convert :as convert]
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.plugins.intermarc :as intermarc]
@@ -29,14 +30,55 @@
         (is (= [e] (view/expression-of r m)))
         (is (= [m] (view/manifestations-of r e)))))))
 
-(deftest clustering-by-the-embedded-expression-id
-  (testing "manifestations sharing f145_3 collapse to ONE Expression and Work (no batch state)"
-    (let [derived (map wemi/derive-wemi (filter has-145? records))
-          exprs   (->> derived (map #(:id (first (view/expressions %)))) distinct)
+(deftest clustering-by-the-linked-work
+  (testing "records sharing a 145 $3 share ONE Work (no batch state), and no Expression (ADR 0171)"
+    (let [linked  (filter has-145? records)
+          derived (map wemi/derive-wemi linked)
+          exprs   (map #(:id (first (view/expressions %))) derived)
           works   (->> derived (keep #(:id (first (view/works %)))) distinct)]
-      (is (<= 20 (count (filter has-145? records))))  ; most of the 30 carry the link
-      (is (= 1 (count exprs)))                          ; ...one Expression (by f145_3)
-      (is (= 1 (count works))))))                       ; ...one Work (by author + title)
+      (is (<= 20 (count linked)))          ; most of the 30 carry the link
+      (is (= 1 (count works)))             ; ...one Work (by f145_3)
+      (is (apply distinct? exprs)))))      ; ...each with the text it carries
+
+(def ^:private bronte "test/fixtures/er-gold/bnf-transcribed/records/bnf-sru-bronte-100.xml")
+
+(deftest an-original-and-its-translations-share-a-work-not-an-expression
+  (testing "the English, French and German editions of Jane Eyre link to one title authority (ADR 0171)"
+    (let [recs   (:records (convert/to-wemi :intermarc {} (slurp bronte)))
+          v      (fn [r p] (some #(when (= p (:predicate %)) (:value %)) (:assertions r)))
+          x3     (v (by-id recs :bnf/cb30165068m) :intermarc/f145_3)     ; an edition in English
+          eyre   (filter #(= x3 (v % :intermarc/f145_3)) recs)
+          expr   #(:id (first (view/expressions %)))
+          work   #(:id (first (view/works %)))
+          makers (fn [r] (set (for [a (:assertions r) :when (= :lrmoo/R17_created (:predicate a))
+                                    p (:assertions r) :when (and (= (:subject a) (:subject p)) (= :crm/P14_carried_out_by (:predicate p)))]
+                                [(get-in a [:value :value/target]) (get-in p [:value :value/target])])))]
+      (is (= #{"anglais" "français" "allemand"} (set (map #(v % :intermarc/f145_m) eyre))))
+      (is (= 1 (count (distinct (map work eyre)))))
+      (is (= (count eyre) (count (distinct (map expr eyre)))))
+      (testing "so a translator makes the text of their own edition, never the original's"
+        (let [english (set (map expr (filter #(= "anglais" (v % :intermarc/f145_m)) eyre)))]
+          (is (some (comp seq makers) eyre) "some edition names its translator")
+          (is (not-any? (comp english first) (mapcat makers eyre)))))
+      (testing "and the author made the Work, stated"
+        (is (every? (fn [r] (some #(and (= :lrmoo/R16_created (:predicate %)) (= (work r) (get-in % [:value :value/target]))
+                                        (= :asserted (:status %)))
+                                  (:assertions r)))
+                    (filter #(v % :intermarc/f100_3) eyre)))))))
+
+(deftest a-link-is-read-with-its-own-title
+  (let [syn (fn [& fs] (model/record
+                        {:id :bnf/two :kind :intermarc/bibliographic
+                         :assertions (vec (for [[p v f] fs]
+                                            (model/assertion {:subject :bnf/two :predicate p :value v
+                                                              :provenance (model/provenance {:pass :ingest :evidence [{:fragment f}]})})))}))
+        r   (wemi/derive-wemi (syn [:intermarc/f145_a "Hernani" :frag/a] [:intermarc/f145_3 "111" :frag/b]
+                                   [:intermarc/f145_a "Ruy Blas" :frag/b] [:intermarc/f145_3 "222" :frag/c]
+                                   [:intermarc/f245_a "Théâtre" :frag/d]))
+        w   (:id (first (view/works r)))]
+    (is (= ["Ruy Blas"] (keep #(when (and (= w (:subject %)) (= :lrmoo/R33_has_string (:predicate %))) (:value %)) (:assertions r))))
+    (testing "a second linked work is reported"
+      (is (some #(and (= :intermarc/f145_3 (dx/loss-source-field %)) (= "222" (get-in % [:detail :loss/value]))) (dx/losses (:diagnostics r)))))))
 
 (deftest work-minted-and-realised-in-expression
   (let [r (wemi/derive-wemi (by-id records :bnf/cb304403926))]
@@ -90,7 +132,7 @@
     (is (every? #(= :projection (get-in % [:detail :loss/edge])) ls))
     (testing "mapped fields are NOT reported as loss, dropped ones are"
       (let [fields (set (map #(get-in % [:detail :loss/source-field]) ls))]
-        (is (not (contains? fields :intermarc/f145_3)))   ; projected -> Expression id
+        (is (not (contains? fields :intermarc/f145_3)))   ; projected -> Work id
         (is (not (contains? fields :intermarc/f145_a)))   ; projected -> R33 title
         (is (contains? fields :intermarc/f100_a))))       ; author name -> dropped (for now)
     (testing "loss-summary is a per-category / per-edge breakdown"
@@ -103,7 +145,7 @@
 
 (deftest coverage-grows-with-the-projection
   (let [c (wemi/coverage (by-id records :bnf/cb304403926))]
-    (is (= 4 (:mapped c)))     ; f145_3, f145_a, f100_3, f245_a (was 2 last slice)
+    (is (= 3 (:mapped c)))     ; f145_3, f145_a, f245_a (f100_3 keys the Work only without a link)
     (is (> (:total c) 10))     ; many INTERMARC fields are present
     (is (< (:pct c) 50))))     ; still partial — the loss report tracks the gap
 
@@ -113,7 +155,7 @@
           lrmoo-as (filter #(= "lrmoo" (namespace (:predicate %))) (:assertions r))]
       (is (seq lrmoo-as))
       (is (every? model/asserted? lrmoo-as))))
-  (testing "145 link but creator only a name string (no 100$3) -> Work claims stay :proposed"
+  (testing "the linked Work is identified by its own authority, whatever its creator is: asserted (ADR 0171)"
     (let [synth (model/record
                  {:id :bnf/synth :kind :intermarc/bibliographic :source "ark:/12148/cbsynth"
                   :assertions [(model/assertion {:subject :bnf/synth :predicate :intermarc/f145_3 :value "999"})
@@ -121,11 +163,9 @@
                                (model/assertion {:subject :bnf/synth :predicate :intermarc/f245_a :value "A Title"})
                                (model/assertion {:subject :bnf/synth :predicate :intermarc/f100_a :value "Anonymous"})]})
           by-pred (group-by :predicate (:assertions (wemi/derive-wemi synth)))]
-      (testing "the R4 link (from 145$3) is asserted"
-        (is (every? model/asserted? (:lrmoo/R4_embodies by-pred))))
-      (testing "the R3 realisation (name-string creator) is proposed"
-        (is (seq (:lrmoo/R3_is_realised_in by-pred)))
-        (is (every? model/proposed? (:lrmoo/R3_is_realised_in by-pred)))))))
+      (doseq [p [:lrmoo/R4_embodies :lrmoo/R3_is_realised_in]]
+        (is (seq (by-pred p)))
+        (is (every? model/asserted? (by-pred p)) (str p))))))
 
 (deftest mints-an-identified-agent-from-the-isni
   (testing "with-identified-agent adds a :crm/E21_Person carrying the ISNI URI (D7-certified id)"
