@@ -118,7 +118,8 @@
             [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.lido-rules :as lido-rules]
             [palomar.plugins.marcxml :as marcxml]
-            [palomar.rules :as rules]))
+            [palomar.rules :as rules]
+            [palomar.text :as text]))
 
 (defn- not-blank [s] (some-> s str/trim not-empty))
 
@@ -401,7 +402,7 @@
                    v (all-of sfs c)
                    :let [org (re-matches #"\(([^)]+)\)\s*(.+)" v)
                          id  (if org
-                               (when-let [f (marc-sources (str/lower-case (second org)))] (f (nth org 2)))
+                               (when-let [f (marc-sources (text/lower (second org)))] (f (nth org 2)))
                                (when (eq/identifier v) v))]]
                [v id])]
     {:ids    (vec (distinct (keep second read)))
@@ -833,7 +834,7 @@
   [m]
   (into (set (:relators m))
         (when (= :marc21 (get-in m [:source :format]))
-          (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
+          (keep #(marc-relator-terms (some-> % text/lower (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
 
 (def relator-equivalents
   "The MARC21 relator code of a UNIMARC or INTERMARC function code, for the
@@ -850,13 +851,13 @@
   "A relator code as attested, trimmed and lowercased; an id.loc.gov relator
    IRI gives its code."
   [s]
-  (some-> s str/trim str/lower-case (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" "") not-empty))
+  (some-> s str/trim text/lower (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" "") not-empty))
 
 (defn- function-term
   "A MARC 21 function term (`$e`, a meeting's `$j`) as `marc-relator-terms`
    keys it: lowercased, its closing punctuation dropped; nil when blank."
   [t]
-  (some-> t str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
+  (some-> t text/lower (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
 
 (defn attested-relators
   "The relators MARC-family occurrence `m` attests, in source order, without
@@ -891,7 +892,7 @@
    values: \"Dumas, Alexandre, $c père\" and \"$c fils\" are two
    persons. A part only one states is no conflict."
   [x y]
-  (let [n #(some-> % str/lower-case (str/replace #"[\s.,;:()]+$" "") (str/replace #"^[\s(]+" "") str/trim)
+  (let [n #(some-> % text/lower (str/replace #"[\s.,;:()]+$" "") (str/replace #"^[\s(]+" "") str/trim)
         a (:name-parts x) b (:name-parts y)]
     (boolean (some (fn [[k v]] (and (contains? b k) (not= (n v) (n (get b k))))) a))))
 

@@ -27,7 +27,8 @@
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.qualified :as qualified]
-            [palomar.plugins.subjects :as subjects]))
+            [palomar.plugins.subjects :as subjects]
+            [palomar.text :as text]))
 
 (def rdf-type "http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
 (def crm-base "http://www.cidoc-crm.org/cidoc-crm/")
@@ -40,7 +41,7 @@
   (apply str (for [ch (str s)]
                (if (re-matches #"[A-Za-z0-9._~!$&'()*+,;=@-]" (str ch))
                  ch
-                 (apply str (map #(format "%%%02X" (bit-and % 0xff)) (.getBytes (str ch) "UTF-8")))))))
+                 (apply str (map #(text/fmt "%%%02X" (bit-and % 0xff)) (.getBytes (str ch) "UTF-8")))))))
 
 (def ^:dynamic *base-iri*
   "The IRI prefix the nodes Palomar mints are named under, or

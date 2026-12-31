@@ -312,7 +312,7 @@
   (when (string? term)
     (let [{:keys [concepts]} (vocab-table table)]
       (for [part (str/split term #";")
-            :let [p (str/lower-case (str/trim part))]
+            :let [p (text/lower (str/trim part))]
             :when (seq p)]
         (set (for [[c {:keys [terms patterns]}] concepts
                    :when (or (contains? terms p) (some #(re-find % p) patterns))]

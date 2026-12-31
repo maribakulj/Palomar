@@ -76,6 +76,7 @@
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.plugins.record-id :as record-id]
+            [palomar.text :as text]
             [palomar.xml :as rx]))
 
 ;; ---------------------------------------------------------------------------
@@ -136,14 +137,14 @@
    (an id.loc.gov relator IRI read as its code), is three letters (ADR 0109)."
   [{:keys [type authority text]}]
   (when (and (= "code" type) (= "marcrelator" authority))
-    (let [c (some-> text str/trim str/lower-case (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" ""))]
+    (let [c (some-> text str/trim text/lower (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" ""))]
       (when (and c (re-matches #"[a-z]{3}" c)) c))))
 
 (defn- creator-term?
   "True for the role term creator: the text `creator`, or the MARC relator
    code `cre` (the Library of Congress MODS → DC stylesheet's test)."
   [{:keys [type text]}]
-  (if (= "code" type) (= "cre" text) (= "creator" (str/lower-case text))))
+  (if (= "code" type) (= "cre" text) (= "creator" (text/lower text))))
 
 (defn- title-string
   "A `titleInfo`'s title with its `nonSort` prefix (\"The\") restored."
@@ -392,7 +393,7 @@
 (defn- name-type
   "The `@type` of a `name` that states a kind (`name-types`), or nil."
   [n]
-  (let [t (some-> (get-in n [:attrs :type]) str/trim str/lower-case)]
+  (let [t (some-> (get-in n [:attrs :type]) str/trim text/lower)]
     (when (contains? name-types t) t)))
 
 (defn- fragmented?
@@ -429,7 +430,7 @@
 (defn- identifier-type
   "An `identifier`'s stated `@type`, trimmed and lower-cased; nil with none."
   [e]
-  (some-> (get-in e [:attrs :type]) str/trim str/lower-case not-empty))
+  (some-> (get-in e [:attrs :type]) str/trim text/lower not-empty))
 
 (defn- identifier-fragments
   "One fragment per `identifier` of a stated `@type`, its locator keeping the
@@ -521,7 +522,7 @@
    (for [[i e] (indexed-children mods "identifier")
          :let [v (text-of e)] :when v]
      (model/assertion {:subject    rid
-                       :predicate  (keyword "mods" (if (= "yes" (some-> (get-in e [:attrs :invalid]) str/trim str/lower-case)) "invalid-identifier" "identifier"))
+                       :predicate  (keyword "mods" (if (= "yes" (some-> (get-in e [:attrs :invalid]) str/trim text/lower)) "invalid-identifier" "identifier"))
                        :value      v
                        :provenance (model/provenance
                                     {:pass     :ingest

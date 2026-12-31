@@ -21,7 +21,8 @@
    Plugins extend the transform stdlib via their plugin map's
    `:transforms` key; pooling and conflict rules live in
    `palomar.plugins/effective-transforms`."
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str]
+            [palomar.text :as text]))
 
 ;; ---------------------------------------------------------------------------
 ;; Core transforms
@@ -50,11 +51,11 @@
 
 (defn- lowercase* [v]
   (when (string? v)
-    (str/lower-case v)))
+    (text/lower v)))
 
 (defn- uppercase* [v]
   (when (string? v)
-    (str/upper-case v)))
+    (text/upper v)))
 
 (defn- parse-int* [v]
   (cond

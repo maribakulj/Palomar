@@ -62,7 +62,8 @@
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.qualified :as qualified]
-            [palomar.plugins.subjects :as subjects]))
+            [palomar.plugins.subjects :as subjects]
+            [palomar.text :as text]))
 
 (def context "https://linked.art/ns/v1/linked-art.json")
 
@@ -105,7 +106,7 @@
   "The Linked Art `Language` of an `xml:lang` tag, by its primary subtag;
    nil when it has no AAT term here."
   [tag]
-  (when-let [[aat label] (aat-languages (str/lower-case (first (str/split (str tag) #"[-_]"))))]
+  (when-let [[aat label] (aat-languages (text/lower (first (str/split (str tag) #"[-_]"))))]
     {"id" aat "type" "Language" "_label" label}))
 
 (def ^:private identifier-kinds
@@ -184,7 +185,7 @@
    (an INTERMARC added entry, which its mapping does not lift) is read from
    the source's occurrence, as the creation reads it."
   [record]
-  (let [key    #(str/lower-case (str/replace (str %) #"[\s:;,/=.]+$" ""))
+  (let [key    #(text/lower (str/replace (str %) #"[\s:;,/=.]+$" ""))
         held   (into #{} (map (comp key :name)) (agents/occurrences record))
         unheld (for [m (mentions/mentions record)
                      :when (and (= :agent (:type m)) (not (held (key (mentions/full-name record m))))
@@ -662,7 +663,7 @@
   "True for a LIDO provenance event (`lido00227`, or so termed)."
   [{:keys [type label]}]
   (boolean (or (some-> type (str/ends-with? "lido00227"))
-               (#{"provenance" "provenienz"} (some-> label str/lower-case)))))
+               (#{"provenance" "provenienz"} (some-> label text/lower)))))
 
 (defn- type-ref [{:keys [uri label]} kind]
   (cond-> {"id" uri "type" kind} label (assoc "_label" label)))
@@ -685,7 +686,7 @@
           (let [last-day (.lengthOfMonth (java.time.YearMonth/of (int year) (int month)))
                 day      (if d (parse-long d) (if end? last-day 1))]
             (when (<= 1 day last-day)
-              (format "%s%04d-%02d-%02dT%s" sign (parse-long y) month day (if end? "23:59:59Z" "00:00:00Z")))))))))
+              (text/fmt "%s%04d-%02d-%02dT%s" sign (parse-long y) month day (if end? "23:59:59Z" "00:00:00Z")))))))))
 
 (defn- before-the-era?
   "True for a LIDO date whose year is negative or zero (`-0200`, `0000`,
@@ -719,8 +720,8 @@
    the node the CIDOC CRM view names (review of 2026-11-09, L4)."
   [rid {:keys [type value unit extent]}]
   (let [v (some-> (lido/number-value value) parse-double)
-        [uid ulabel] (get units (some-> unit str/lower-case))
-        [tid tlabel] (get dimension-types (some-> type str/lower-case))
+        [uid ulabel] (get units (some-> unit text/lower))
+        [tid tlabel] (get dimension-types (some-> type text/lower))
         types (cond-> []
                 tid    (conj (type-obj tid tlabel))
                 extent (conj (type-obj (export/entity-iri (lido/extent-node rid extent)) extent)))]

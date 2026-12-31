@@ -99,7 +99,7 @@
    it (ADR 0114). An abbreviation counts only with its full stops (`S.l.`,
    not `Sl`)."
   [s]
-  (let [letters (-> (java.text.Normalizer/normalize (str/lower-case (str s)) java.text.Normalizer$Form/NFD)
+  (let [letters (-> (java.text.Normalizer/normalize (text/lower (str s)) java.text.Normalizer$Form/NFD)
                     (str/replace #"[^a-z]" ""))]
     (and (contains? unnamed-forms letters)
          (or (< 5 (count letters)) (str/includes? (str s) ".")))))
@@ -122,7 +122,7 @@
    (ADR 0150). An abbreviation counts only with its full stops (`s.d.`,
    `n.d.`, not `sd`)."
   [s]
-  (let [letters (-> (java.text.Normalizer/normalize (str/lower-case (str s)) java.text.Normalizer$Form/NFD)
+  (let [letters (-> (java.text.Normalizer/normalize (text/lower (str s)) java.text.Normalizer$Form/NFD)
                     (str/replace #"[^a-z]" ""))]
     (and (contains? undated-forms letters)
          (not (re-find #"\d" (str s)))

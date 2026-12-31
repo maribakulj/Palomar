@@ -12,7 +12,8 @@
    See ADR 0001 (assertion-based IR), ADR 0003 (vocabulary layering) and
    ADR 0005 (status model)."
   (:require [clojure.string :as str]
-            [malli.core :as m]))
+            [malli.core :as m]
+            [palomar.text :as text]))
 
 ;; ---------------------------------------------------------------------------
 ;; Structural vocabulary
@@ -337,7 +338,7 @@
           (fn [i c]
             (if (re-matches (if (zero? i) #"[A-Za-z]" #"[A-Za-z0-9-]") c)
               c
-              (apply str (map #(format "_%02X" (bit-and (int %) 0xff)) (.getBytes ^String c "UTF-8")))))
+              (apply str (map #(text/fmt "_%02X" (bit-and (int %) 0xff)) (.getBytes ^String c "UTF-8")))))
           (map #(String. (Character/toChars (int %))) (.toArray (.codePoints (str s)))))))
 
 (defn decode-name

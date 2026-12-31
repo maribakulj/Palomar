@@ -24,8 +24,7 @@
      the floor's single Expression `:under-specified` (ADR 0013 graceful
      degradation); an `uncertain` title collapsed to one alternative is
      `:ambiguity-collapsed`. Minted claims default to `:proposed` (ADR 0005)."
-  (:require [clojure.string :as str]
-            [palomar.diagnostics :as dx]
+  (:require [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.marcxml :as marcxml]
@@ -108,7 +107,7 @@
        (mapcat #(qualified/values record % :canon/lang))
        (keep :coord)
        (filter string?)
-       (map str/lower-case)
+       (map text/lower)
        distinct))
 
 (defn- wemi-productions

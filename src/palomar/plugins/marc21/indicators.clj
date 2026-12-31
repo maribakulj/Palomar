@@ -12,7 +12,8 @@
      another value, such as a blank where MARC 21 defines none, and
      `undefined-losses` declares each as a loss."
   (:require [clojure.string :as str]
-            [palomar.diagnostics :as dx]))
+            [palomar.diagnostics :as dx]
+            [palomar.text :as text]))
 
 (def ^:private initial-articles
   "Words that are an initial article in some language (MARC 21's list of
@@ -45,7 +46,7 @@
       (re-find #"^\p{N}" t) "0"
       (nil? w) nil
       (re-find #"[\p{IsArabic}\p{IsHebrew}]" w) nil
-      (contains? initial-articles (str/lower-case w)) nil
+      (contains? initial-articles (text/lower w)) nil
       (re-find #"['’ʼ\-]" after) nil
       :else "0")))
 

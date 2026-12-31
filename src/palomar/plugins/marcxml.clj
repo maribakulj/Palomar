@@ -30,6 +30,7 @@
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.plugins.record-id :as record-id]
+            [palomar.text :as text]
             [palomar.xml :as rx])
   (:import [clojure.data.xml.event EmptyElementEvent EndElementEvent StartElementEvent]))
 
@@ -431,5 +432,5 @@
    :record-id (fn [e] (some-> (attr e "id") record-id-from-ark))
    :no-id     "no ARK in its id attribute"
    :kind      (fn [e] (or (:kind opts)
-                          (keyword ns (str/lower-case (or (attr e "type") "record")))))
+                          (keyword ns (text/lower (or (attr e "type") "record")))))
    :source    (fn [e] (attr e "id"))})

@@ -38,7 +38,8 @@
    Only what the batch holds is read: there is no network lookup and no
    store across batches."
   (:require [clojure.string :as str]
-            [palomar.identity :as identity]))
+            [palomar.identity :as identity]
+            [palomar.text :as text]))
 
 ;; ---------------------------------------------------------------------------
 ;; Identifiers
@@ -56,7 +57,7 @@
    dropped, `x` upper-cased), or nil when they are not 15 digits and a
    digit or X."
   [s]
-  (let [d (-> (str s) str/trim (str/replace #"(?i)^isni[:\s]*" "") (str/replace #"[\s-]" "") str/upper-case)]
+  (let [d (-> (str s) str/trim (str/replace #"(?i)^isni[:\s]*" "") (str/replace #"[\s-]" "") text/upper)]
     (when (re-matches #"\d{15}[\dX]" d) d)))
 
 (defn- isni-identifier
@@ -79,15 +80,15 @@
    [(re-pattern (str "(?i)^(?:https?://)?(?:www\\.)?viaf\\.org/(?:[a-z]{2}/)?viaf/(\\d+)" end))
     (fn [[_ n] _] {:key (str "viaf:" n)})]
    [(re-pattern (str "(?i)^(?:https?://[^/]+/)?ark:/?(\\d+)/([0-9a-z]+)" end))
-    (fn [[_ naan id] _] {:key (str "ark:/" naan "/" (if (= "12148" naan) (str/lower-case id) id))})]
+    (fn [[_ naan id] _] {:key (str "ark:/" naan "/" (if (= "12148" naan) (text/lower id) id))})]
    [(re-pattern (str "(?i)^(?:https?://)?data\\.bnf\\.fr/(?:[a-z]{2}/)?(\\d{8})" end))
     (fn [[_ n] _] {:key (str "bnf-record:" n)})]
    [(re-pattern (str "(?i)^(?:https?://)?(?:d-nb\\.info|lobid\\.org)/gnd/(\\d[0-9X-]*)" end))
-    (fn [[_ n] _] {:key (str "gnd:" (str/upper-case n))})]
+    (fn [[_ n] _] {:key (str "gnd:" (text/upper n))})]
    [(re-pattern (str "(?i)^(?:(?:https?://)?id\\.loc\\.gov/(?:authorities/names|rwo/agents)|info:lc/authorities(?:/names)?)/([a-z]+\\d+)" end))
-    (fn [[_ n] _] {:key (str "lcnaf:" (str/lower-case n))})]
+    (fn [[_ n] _] {:key (str "lcnaf:" (text/lower n))})]
    [(re-pattern (str "(?i)^(?:https?://)?(?:www\\.)?wikidata\\.org/(?:entity/|wiki/(?:Special:EntityPage/)?)(Q\\d+)" end))
-    (fn [[_ n] _] {:key (str "wikidata:" (str/upper-case n))})]])
+    (fn [[_ n] _] {:key (str "wikidata:" (text/upper n))})]])
 
 (defn identifier
   "What `s` names: `{:key k}` (see `identifier-key`), `{:invalid s}` for an
@@ -125,7 +126,7 @@
   (when-let [k (first (own-keys it))]
     (or (second (re-matches #"(ark:/\d+)/.*" k))
         (second (re-matches #"(isni|viaf|gnd|lcnaf|wikidata|bnf-record):.*" k))
-        (some->> (re-find #"^[A-Za-z][A-Za-z0-9+.-]*://([^/#?]+)" k) second str/lower-case)
+        (some->> (re-find #"^[A-Za-z][A-Za-z0-9+.-]*://([^/#?]+)" k) second text/lower)
         k)))
 
 (defn- many [v] (if (or (nil? v) (string? v)) (keep identity [v]) v))
