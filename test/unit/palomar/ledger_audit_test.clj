@@ -132,3 +132,18 @@
       (is (str/includes? out "<subfield code=\"e\">Illustrator</subfield><subfield code=\"4\">ill</subfield>"))
       (is (str/includes? out "<subfield code=\"e\">Künstler</subfield><subfield code=\"4\">art</subfield>"))
       (is (= :faithful (fid/verdict (fid/audit-record :marc21 r)))))))
+
+(deftest a-lost-kind-excuses-no-other-kind
+  (testing "a subject of a kind MARC 21 has no field for is a topic, its kind
+            declared lost; written as a place, it says what the source does not"
+    (let [odd   (-> (convert/to-wemi
+                     :marc21 {}
+                     (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000nam a2200000 i 4500</leader>"
+                          "<controlfield tag=\"001\">x3</controlfield>"
+                          (df "245" "00" "a" "Un titre") (df "650" " 4" "a" "Paris") "</record>"))
+                    :records first
+                    (update :assertions (partial mapv #(cond-> % (= :canon/subject-kind (:predicate %)) (assoc :value :of-no-field)))))
+          f     (original 'subject-field)
+          v     #(fid/verdict (fid/audit-record :marc21 odd))]
+      (is (= :faithful (v)))
+      (is (= :flagged (with-redefs-fn {(ns-resolve 'palomar.plugins.marc21.export 'subject-field) (fn [& xs] (assoc (apply f xs) 0 "651"))} v))))))

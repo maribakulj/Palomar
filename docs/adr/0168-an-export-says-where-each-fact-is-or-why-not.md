@@ -42,6 +42,10 @@ A ledger is a claim, never evidence. The audit
    audit's own, written from the format: a fault the exporter and the reader
    share would pass 2 and 3.
 
+The loss of a subject's kind excuses a topic, a term, or a genre for a form,
+never another kind: read as a place, the subject says what the source does
+not.
+
 A loss of a value's role says the value is written, and accounts for no
 absence. A subfield no fact claims, or a fact read where none claimed there
 states it, is invented.

@@ -188,10 +188,18 @@
   {:contributor 1 :creator 2})
 
 (defn- overstates?
-  "True when coord `c`, `stated` by the record, is `read` as one that says
-   more: a contributor as a creator."
-  [c stated read]
-  (and (= :canon/role c) (role-rank read) (< (get role-rank stated 0) (role-rank read))))
+  "True when coord `c`, `stated` by the record, is `read`, in the context
+   `r`, as one that says another thing or more, which the loss of what the
+   record states does not account for: a contributor as a creator; a subject of
+   a kind the format does not have as one of another kind it has. Such a
+   subject is a topic or a term, which say no more than that it is a subject,
+   or a genre where it is a form."
+  [c stated read r]
+  (case c
+    :canon/role         (boolean (and (role-rank read) (< (get role-rank stated 0) (role-rank read))))
+    :canon/subject-kind (not (or (contains? #{nil :topic :term} read)
+                                 (and (= :genre read) (= :form (:canon/subject-relation r)))))
+    false))
 
 (defn- context-loss
   "The loss among `losses` that says coord `c` of a fact of `predicate` is
@@ -266,7 +274,7 @@
                    (let [ds (diff r) ls (map #(context-loss losses predicate %) ds)]
                      (cond (empty? ds)                                                   {:class :present}
                            (and (every? some? ls)
-                                (not-any? #(overstates? % (mine %) (r %)) ds))           {:class :weakened :loss (first ls)}
+                                (not-any? #(overstates? % (mine %) (r %) r) ds))           {:class :weakened :loss (first ls)}
                            :else                                                         {:class :misread :read r}))))))))
         of
         (fn of [[_ predicate value :as f]]
