@@ -342,6 +342,11 @@ the spoke of its metadata format (ADR 0037). The EAD spoke is experimental
 | A record harvested twice over OAI-PMH, in one response or, through `oai/import-harvest`, in two pages of one harvest, is reported as a warning diagnostic of the record: the two would merge into one. | `palomar.plugins.oai-test/a-record-harvested-twice-is-reported` |
 | On generated LIDO records (random event types, terms in two languages, techniques, roles, attribution qualifiers), every actor the rules place is on an event node the code declared, of one class. | `palomar.lido-rules-property-test/every-actor-is-on-an-event-the-code-declared` |
 | `convert --stream` never destroys an existing `--out` before the new one is in place. | `palomar.cli-test/convert-stream-replaces-existing-out-only-on-success` |
+| Dublin Core and MODS write each part of a MARC record's description (ADR 0192) or declare it lost by its value, both from one table that names every kind of part. | `palomar.plugins.statement-export-test/every-kind-of-part-is-in-both-tables`, `palomar.plugins.statement-export-test/each-part-is-written-or-declared` |
+| In MODS a place stays with its publisher, in the source's order, in the `originInfo` of its event; no title, publisher or date is written twice; a formula for no place, publisher or date is no value in Dublin Core or MODS. | `palomar.plugins.statement-export-test/a-place-goes-with-its-publisher`, `palomar.plugins.statement-export-test/the-event-of-a-statement-is-its-origininfo-s`, `palomar.plugins.statement-export-test/a-formula-is-no-name` |
+| The language of an original is not written as the resource's in Dublin Core or MODS; it is declared lost. | `palomar.plugins.statement-export-test/languages-are-the-resource-s` |
+| A MODS identifier has the type its MARC field states, and a MODS `url` is a URI: another value is declared lost. | `palomar.plugins.statement-export-test/a-standard-number-has-its-type`, `palomar.plugins.statement-export-test/only-a-uri-is-a-url` |
+| A publisher, place, date, extent, language, subtitle, edition or series altered, dropped or put in another element of a Dublin Core or MODS output is flagged by the audit. | `palomar.statement-mutation-test/the-audit-sees-a-statement-written-wrong` |
 
 ## Not guaranteed
 

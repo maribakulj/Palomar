@@ -18,12 +18,16 @@
      `creator` (ADR 0082), every other agent as a bare `<name>`. A bare
      `<name>` does not carry a contributor role, so that distinction (from
      another spoke) is reported as `:under-specified` when present.
-   - **import edge, `:dropped`** — `titleInfo/subTitle` is captured natively
-     (`:mods/subtitle`) but the floor has no home for it, so it never reaches
-     `:canon/*` and does not survive the trip. (The unmodelled top-level elements —
-     subject, language, physicalDescription… — were already reported as loss by the
-     *importer* at ingest; they are not retained as assertions, so they surface
-     there, not here.)
+   - **import edge, `:dropped`** — what the MODS importer does not read is
+     reported there, at ingest, and not here.
+
+   A record of a MARC family states its description area by area
+   (`palomar.plugins.statements`): title, subtitle and parts, responsibility,
+   place with its publisher and date, edition, languages, extent, cartographic
+   data, numbering and series are written from those statements in MODS's own
+   elements, and a part with no element is declared lost, by value, both by
+   `statement-table` (ADR 0192). An identifier has the `@type` its MARC field
+   states, and a `location/url` is a URI or is not written.
 
    Output is a `<mods>` document in the MODS v3 namespace (correct XML escaping),
    re-importable through `palomar.plugins.mods`; `recordInfo/recordIdentifier` is
@@ -35,9 +39,11 @@
             [palomar.mentions :as mentions]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
+            [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.mods :as mods]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.record-id :as record-id]
+            [palomar.plugins.statement-export :as se]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.subjects :as subjects]))
 
@@ -46,6 +52,8 @@
       (str/replace "&" "&amp;")
       (str/replace "<" "&lt;")
       (str/replace ">" "&gt;")))
+
+(defn- attr [k v] (when v (str " " k "=\"" (str/replace (xml-escape v) "\"" "&quot;") "\"")))
 
 (def canon->mods
   "Ordered canonical→MODS `[predicate open-tags close-tags]`. MODS is nested, so
@@ -72,6 +80,180 @@
 
 (defn- element-line [open close value]
   (str "  " open (xml-escape value) close))
+
+(def ^:private no-address "MODS has no element for a publisher's address")
+(def ^:private no-original
+  "`language` is the language the content of the resource is in, and its `objectPart` a part of the resource; the language of the original is neither")
+
+(def statement-table
+  "Where the parts of a record's statements go in MODS 3.7, as the Library of
+   Congress maps MARC 21 to it (`palomar.plugins.statement-export`, ADR
+   0192)."
+  {:title       {:proper "title" :further "title" :other-author "title" :parallel "title" :other "subTitle" :remainder "subTitle"
+                 :part-number "partNumber" :part-name "partName" :medium "form" :responsibility "note"}
+   :edition     {:edition "edition" :additional "edition" :parallel "edition" :responsibility "edition"}
+   :material    {:scale "scale" :projection "projection" :coordinates "coordinates" :resource-type "form" :music-format "note"}
+   :numbering   {:numbering "note" :first "note" :last "note"}
+   :publication {:place "place" :agent "publisher" :date "date" :address (se/none no-address)
+                 :manufacture-place "place" :manufacturer "publisher" :manufacture-date "date" :manufacture-address (se/none no-address)}
+   ;; a publisher of an originInfo of no event is read as the publisher
+   [:publication :unspecified] {:agent (se/none "its field does not say that it published the resource, which a MODS publisher would")}
+   [:publication :copyright]   {:agent (se/none "it names who holds the copyright, which a MODS publisher does not say")}
+   :physical    {:extent "extent" :details "extent" :dimensions "extent" :accompanying "extent"}
+   :series      {:title "title" :parallel "title" :other "subTitle" :responsibility "note" :part-number "partNumber" :part-name "partName"
+                 :number "partNumber" :issn "identifier"}
+   :language    {:text "language" :sung "language" :summary "language" :contents "language" :libretto "language" :accompanying "language"
+                 :subtitles "language" :title-page "language" :title-proper "language"
+                 :original (se/none no-original) :intermediate (se/none no-original)}
+   :country     {:iso-3166 "country" :marc "country"}
+   :coded-date  {:type (se/none "MODS has no element for a type of date") :first "date" :second "date"}})
+
+(def ^:private object-parts
+  "The `language/@objectPart` of a code that is not the text's, in the terms of
+   the Library of Congress's mapping of a MARC 21 041; the two UNIMARC adds
+   (the title page's, the title proper's) in their own."
+  {:sung "sung or spoken text" :summary "summary" :contents "table of contents" :libretto "libretto"
+   :accompanying "accompanying material" :subtitles "subtitle or caption" :title-page "title page" :title-proper "title proper"})
+
+(defn- el
+  "`<tag>text</tag>`, the text escaped, `attrs` written after the tag."
+  ([tag text] (el tag "" text))
+  ([tag attrs text] (str "<" tag attrs ">" (xml-escape text) "</" tag ">")))
+
+(defn- wrap [tag attrs children]
+  (when (seq (remove str/blank? children)) (str "<" tag attrs ">" (apply str children) "</" tag ">")))
+
+(defn- nonfiling
+  "How many characters of the title proper `text` read from the field of
+   `locator` do not file: what the BnF's mark says (`:filing`), or the second
+   indicator of a MARC 21 245. Zero when it says none, or cuts a word."
+  [{:keys [filing tag ind2]} text]
+  (let [n (or filing (when (and (= "245" tag) (nil? filing) (re-matches #"[1-9]" (str ind2))) (parse-long ind2)) 0)]
+    (if (and (< 0 n (count text)) (re-find #"[\s'’\-\[(\"«]$" (subs text 0 n))) n 0)))
+
+(defn- title-info
+  "The `titleInfo` of the title parts `ps` of one title; `skip` characters of
+   the first do not file, and are its `nonSort`."
+  [ps skip]
+  (wrap "titleInfo" (if (= :parallel (:as (first ps))) " type=\"translated\"" "")
+        (for [[i {:keys [at text]}] (map-indexed vector ps)
+              :let [t (se/unmarked text) n (if (and (zero? i) (= "title" at)) skip 0)]]
+          (str (when (pos? n) (el "nonSort" (subs t 0 n))) (el at (subs t n))))))
+
+(defn- title-elements
+  "The elements of title statement `s`: a `titleInfo` per title with its other
+   title information and its parts, a responsibility `note` per title that has
+   one, and the medium as a `form`."
+  [{:keys [locator] :as s}]
+  (let [skip (fn [ps] (if (= 1 (:order (first ps))) (nonfiling locator (se/unmarked (:text (first ps)))) 0))]
+    (concat
+     (mapcat (fn [g]
+               (let [ps (filter #(#{"title" "subTitle" "partNumber" "partName"} (:at %)) g)]
+                 [(title-info ps (skip ps))
+                  (some->> (se/compose :title (filter #(= "note" (:at %)) g)) (el "note" " type=\"statement of responsibility\""))]))
+             (se/title-groups s))
+     (for [p (se/written s "form")]
+       ;; the general material designation is a term of the cataloguing rules MARC 21's 245 $h follows
+       (wrap "physicalDescription" "" [(el "form" (if (= "h" (some (fn [[c v]] (when (= v (:text p)) c)) (:subfields locator))) " authority=\"gmd\"" "") (:text p))])))))
+
+(def ^:private origin-dates
+  "What a publication statement states (`statement-export/nature`) -> the
+   `eventType` of its `originInfo` and the tag and attributes of its date
+   (ADR 0120, 0128, 0136)."
+  {nil           [nil "dateIssued" ""]
+   :publication  ["publication" "dateIssued" ""]
+   :production   ["production" "dateOther" " type=\"production\""]
+   :creation     ["production" "dateCreated" ""]
+   :distribution ["distribution" "dateOther" " type=\"distribution\""]
+   :manufacture  ["manufacture" "dateOther" " type=\"manufacture\""]
+   :copyright    ["copyright" "copyrightDate" ""]
+   :unspecified  [nil "dateOther" ""]})
+
+(defn- origin-info
+  "The `originInfo` of the parts `ps`, in order, of a statement of `event`."
+  [event ps]
+  (let [[event-type date-tag date-attrs] (origin-dates event)]
+    (wrap "originInfo" (attr "eventType" event-type)
+          (for [{:keys [at text]} ps]
+            (case at
+              "place"     (wrap "place" "" [(el "placeTerm" " type=\"text\"" (se/unmarked text))])
+              "publisher" (el "publisher" (se/unmarked text))
+              "date"      (el date-tag date-attrs text))))))
+
+(defn- coded-origin
+  "The `originInfo` of a coded date: a date of no stated event, in its machine
+   form, its two years the ends of a period."
+  [s]
+  (let [ps (se/written s "date")]
+    (wrap "originInfo" ""
+          (for [[p point] (map vector ps ["start" "end"])]
+            (el "dateOther" (str " encoding=\"w3cdtf\"" (when (next ps) (attr "point" point))) (:text p))))))
+
+(defn- cartographics
+  "The `subject/cartographics` of a material statement: one per scale, each
+   with at most one projection, in the schema's order."
+  [s]
+  (let [ps     (se/written s "scale" "projection" "coordinates")
+        groups (reduce (fn [acc p]
+                         (if (and (seq acc) (or (= "coordinates" (:at p)) (not-any? #(= (:at p) (:at %)) (peek acc))))
+                           (conj (pop acc) (conj (peek acc) p))
+                           (conj acc [p])))
+                       [] ps)]
+    (for [g groups]
+      (wrap "subject" ""
+            [(wrap "cartographics" ""
+                   (for [{:keys [at text]} (sort-by #(.indexOf ^java.util.List ["scale" "projection" "coordinates"] (:at %)) g)]
+                     (el at (se/unmarked text))))]))))
+
+(defn- series-element
+  "The `relatedItem` of a series statement."
+  [s]
+  (let [ps     (se/written s "title" "subTitle" "partNumber" "partName")
+        groups (reduce (fn [acc p] (if (or (empty? acc) (= "title" (:at p))) (conj acc [p]) (conj (pop acc) (conj (peek acc) p)))) [] ps)]
+    (wrap "relatedItem" " type=\"series\""
+          (concat (for [g groups] (title-info (map #(assoc % :as (:kind %)) g) 0))
+                  [(some->> (se/compose :series (se/written s "note")) (el "note" " type=\"statement of responsibility\""))]
+                  (for [{:keys [text]} (se/written s "identifier")
+                        :let [v (se/unmarked text)]]
+                    (el "identifier" (when (re-matches #"\d{4}-?\d{3}[\dXx]" v) " type=\"issn\"") v))))))
+
+(defn- language-element
+  "The `language` of the code `text`, of the `objectPart` its kind says; the
+   code's list is ISO 639-2/B unless the field names another (`$2`)."
+  [{:keys [locator]} {:keys [kind text]}]
+  (let [other? (and (= "7" (:ind2 locator)) (some #(= "2" (first %)) (:subfields locator)))]
+    (wrap "language" (attr "objectPart" (object-parts kind))
+          [(el "languageTerm" (str " type=\"code\"" (when-not other? " authority=\"iso639-2b\"")) text)])))
+
+(defn- statement-elements
+  "The MODS elements of statement `s` (`statement-export/placed`)."
+  [{:keys [area] :as s}]
+  (remove str/blank?
+          (case area
+            :title       (title-elements s)
+            :publication (for [ps (partition-by #(se/nature s %) (se/written s))] (origin-info (se/nature s (first ps)) ps))
+            :coded-date  [(coded-origin s)]
+            :edition     [(some->> (se/compose area (se/written s)) (el "edition") vector (wrap "originInfo" ""))]
+            :country     (for [p (se/written s)]
+                           (wrap "originInfo" ""
+                                 [(wrap "place" ""
+                                        [(el "placeTerm" (str " type=\"code\" authority=\"" (if (= :marc (:kind p)) "marccountry" "iso3166") "\"") (:text p))])]))
+            :material    (concat (cartographics s)
+                                 (for [p (se/written s "form")] (wrap "physicalDescription" "" [(el "form" (:text p))]))
+                                 (for [p (se/written s "note")] (wrap "physicalDescription" "" [(el "note" (:text p))])))
+            :numbering   [(some->> (se/compose area (se/written s)) (el "note" " type=\"date/sequential designation\""))]
+            :physical    [(some->> (se/compose area (se/written s)) (el "extent") vector (wrap "physicalDescription" ""))]
+            :series      [(series-element s)]
+            :language    (for [p (se/written s)] (language-element s p))
+            nil)))
+
+(def ^:private area-order [:title :publication :edition :country :coded-date :language :physical :material :numbering :series])
+
+(defn- placed
+  "The statements of `record`, each part where MODS has it
+   (`statement-export/placed`), area by area."
+  [record]
+  (sort-by #(.indexOf ^java.util.List area-order (:area %)) (se/placed statement-table record)))
 
 (def ^:private note-kind->element
   "MODS element for a note of a known `:canon/note-kind`; a general note is `<note>`."
@@ -115,8 +297,6 @@
   "The `nameIdentifier` of each id of an agent (ADR 0110)."
   [ids]
   (apply str (for [v (distinct ids)] (str "<nameIdentifier>" (xml-escape v) "</nameIdentifier>"))))
-
-(defn- attr [k v] (when v (str " " k "=\"" (xml-escape v) "\"")))
 
 (defn- name-type
   "The `@type` of the `name` of an agent read from mention `m` of `record`:
@@ -269,21 +449,58 @@
       (assoc s :kind :genre :subdivisions [])
       (assoc s :kind (if (subject-kind->part kind) kind :topic)))))
 
+(def ^:private number-types
+  "The `identifier/@type` of a publisher's number, by the first indicator of
+   the MARC 21 028 or UNIMARC 071 it was read from, in the terms of the Library
+   of Congress's mapping."
+  {"0" "issue number" "1" "matrix number" "2" "music plate" "3" "music publisher" "4" "videorecording identifier"})
+
+(defn- identifier-elements
+  "`[open close value]` for each of `record`'s identifiers, with the `@type`
+   its MARC field states (`identifiers/occurrences`); one of no stated kind,
+   the record's own number, or of another source than MARC has none."
+  [record open close]
+  (for [{:keys [value kind locator]} (identifiers/occurrences record)
+        :let [type (when (re-matches #"\d{3}" (str (:tag locator)))
+                     (case kind
+                       (:isbn :issn :ismn :ean :lccn) (name kind)
+                       :publisher-number              (when (#{"028" "071"} (:tag locator)) (number-types (:ind1 locator)))
+                       nil))]]
+    [(if type (str/replace open "<identifier>" (str "<identifier type=\"" type "\">")) open) close value]))
+
+(defn- web-address?
+  "Whether `v` is an absolute URI, which a `location/url` is (`xs:anyURI`)."
+  [v]
+  (boolean (and (re-matches #"[A-Za-z][A-Za-z0-9+.\-]*:\S+" v)
+                (try (.isAbsolute (java.net.URI. v)) (catch java.net.URISyntaxException _ (re-matches #"(?i)(https?|ftp)://[^\s<>\"{}|\\^`]+" v))))))
+
+(defn- url-losses
+  "One `:dropped` loss per digital object of `record` that is no URI."
+  [record]
+  (for [v (distinct (canon-literals record :canon/digital-object)) :when (not (web-address? v))]
+    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/digital-object :cause :inexpressible :value v
+              :message (str (pr-str v) " is no URI, which a MODS url is: not written")})))
+
 (defn ->mods-xml
   "Render `record`'s canonical content as a MODS v3 `<mods>` document, or `nil` if
    it carries nothing exportable. `recordInfo/recordIdentifier` comes from `:source`
    (the original record id) for an id-stable round-trip."
   [record]
   (let [rid   (record-id/source-identifier record)
+        ;; what a statement says is written from it, in its own elements
+        said  (mapcat statement-elements (placed record))
+        record (se/uncovered record)
         body  (for [[p open close] canon->mods
                     [open close v] (case p
+                                     :canon/identifier (identifier-elements record open close)
+                                     :canon/digital-object (for [v (canon-literals record p) :when (web-address? v)] [open close v])
                                      :canon/agent (agent-elements record open close)
                                      :canon/date  (date-elements record open close)
                                      :canon/note  (note-elements record open close)
                                      :canon/rights (rights-elements record open close)
                                      (for [v (canon-literals record p)] [open close v]))]
                 (element-line open close v))
-        lines (cond-> (into (vec body) (map subject-element) (subjects/occurrences record))
+        lines (cond-> (-> (mapv #(str "  " %) said) (into body) (into (map subject-element) (subjects/occurrences record)))
                 rid (conj (element-line "<recordInfo><recordIdentifier>"
                                         "</recordIdentifier></recordInfo>" rid)))]
     (when (seq lines)
@@ -337,7 +554,7 @@
   (into #{:canon/role :canon/relator :canon/agent-authority :canon/agent-id :canon/note-kind :canon/rights-scope
           :canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
           :canon/subject-id :canon/subject-source :canon/subject-subdivision}
-        (map first) canon->mods))
+        cat [se/coords (map first canon->mods)]))
 
 (defn- unplaced-note-kinds
   "One `:dropped` loss per note kind MODS has no field for (an attribution):
@@ -358,14 +575,16 @@
   [record]
   (concat
    (cov/unexpressed record written-canon "mods" "MODS")
+   (se/losses record (placed record) "MODS")
+   (url-losses record)
    (unplaced-note-kinds record)
    (relator-losses record)
    (id-losses record)
    (subjects/unwritten-coords record "MODS" subject-read-back)
    (subjects/name-title-losses record "MODS")
-   ;; MODS has a part's number and name (`partNumber`, `partName`); the
-   ;; floor joins them in the title (ADR 0151)
-   (marcxml/title-part-losses record "MODS" (constantly false))
+   ;; MODS has a part's number and name (`partNumber`, `partName`), written
+   ;; from a statement; a title of none joins them (ADR 0151)
+   (marcxml/title-part-losses (se/uncovered record) "MODS" (constantly false))
    (marcxml/uniform-title-losses record "MODS" (constantly false))
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")
