@@ -74,6 +74,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.input :as input]
             [palomar.model :as model]
             [palomar.plugins.record-id :as record-id]
             [palomar.xml :as rx]))
@@ -696,7 +697,7 @@
     (string? source) source
     (map? source)    (case (:source/kind source)
                        :string (:source/value source)
-                       :file   (slurp (io/file (:source/value source)))
+                       :file   (input/text (io/file (:source/value source)))
                        (throw (ex-info "Unsupported source kind for MODS"
                                        {:kind (:source/kind source)})))
     :else (throw (ex-info "MODS importer expects a string or tagged source"

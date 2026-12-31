@@ -47,6 +47,7 @@
   (:require [clojure.data.xml :as xml]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [palomar.input :as input]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.record-id :as record-id]))
 
@@ -275,7 +276,7 @@
     (string? source) source
     (map? source)    (case (:source/kind source)
                        :string (:source/value source)
-                       :file   (slurp (io/file (:source/value source)))
+                       :file   (input/text (io/file (:source/value source)))
                        (throw (ex-info "Unsupported source kind for MARC21"
                                        {:kind (:source/kind source)})))
     :else (throw (ex-info "MARC21 importer expects a string or tagged source"
@@ -291,6 +292,20 @@
 
 (defn- subs-at [s i] (when (< i (count s)) (subs s i (inc i))))
 
+(def ^:private other-formats
+  "MARC 21 Leader/06 types of a record of another MARC 21 format than the
+   bibliographic one, by format: its fields have that format's meaning (an
+   authority 100 is the heading it establishes, no creator). A MARCXML
+   collection may hold any of them (ADR 0172)."
+  {"z" :marc21/authority "w" :marc21/classification "q" :marc21/community
+   "u" :marc21/holdings "v" :marc21/holdings "x" :marc21/holdings "y" :marc21/holdings})
+
+(defn- kind-of
+  "The kind of record element `e`: the format its Leader/06 states, else
+   bibliographic."
+  [e]
+  (get other-formats (some-> (marcxml/leader-of e) (subs-at 6)) :marc21/bibliographic))
+
 (defn- policies
   "The MARCXML family policies for the MARC21 spoke (shared by `ingest`/`stream`)."
   [opts]
@@ -305,7 +320,7 @@
    ;; collection, or an SRU or OAI-PMH envelope that found nothing
    :container? (fn [e] (contains? #{"collection" "searchRetrieveResponse" "OAI-PMH"} (marcxml/local-name e)))
    :label     "MARC21"
-   :kind      (fn [_] (or (:kind opts) :marc21/bibliographic))
+   :kind      (fn [e] (or (:kind opts) (kind-of e)))
    :source    (fn [e] (marcxml/control-value e "001"))
    ;; a resource MARC 21 types as unpublished: its imprint dates its
    ;; creation (ADR 0136)
@@ -314,7 +329,7 @@
 (defn ingest
   "Parse a MARC21slim `xml-string` (a `<collection>` of `<record>`s, or a bare
    `<record>`) into a vector of Records carrying native `:marc21/*` assertions.
-   `opts` may carry `:kind` (default `:marc21/bibliographic`)."
+   `opts` may carry `:kind` (default: the format Leader/06 states, `kind-of`)."
   [xml-string opts]
   (marcxml/parse-records xml-string (policies opts)))
 

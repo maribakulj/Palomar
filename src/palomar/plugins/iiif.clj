@@ -75,6 +75,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.input :as input]
             [palomar.model :as model]
             [palomar.plugins.record-id :as record-id]))
 
@@ -115,10 +116,15 @@
   (some #{"painting"} (as-seq (get anno "motivation"))))
 
 (defn- bodies
-  "The body resources of an Annotation, a `Choice`'s alternatives included."
+  "The body resources of an Annotation, a `Choice`'s alternatives included,
+   each of these with the rank of its Choice in the Annotation as metadata
+   (`::choice`)."
   [anno]
-  (mapcat #(if (= "Choice" (get % "type")) (filter map? (get % "items")) [%])
-          (filter map? (as-seq (get anno "body")))))
+  (apply concat
+         (map-indexed (fn [i b] (if (= "Choice" (get b "type"))
+                                  (map #(vary-meta % assoc ::choice i) (filter map? (get b "items")))
+                                  [b]))
+                      (filter map? (as-seq (get anno "body"))))))
 
 (defn- canvases [m] (filter #(and (map? %) (= "Canvas" (get % "type"))) (get m "items")))
 
@@ -146,16 +152,18 @@
    included. `:width`/`:height` are the Canvas's extent, `:canvas` its id,
    `:region` the painted `xywh` when the annotation targets part of it,
    `:body-rights` the Image body's own `rights` and `:canvas-rights` its
-   Canvas's."
+   Canvas's; `:choice`, the same for the alternatives of one Choice and for
+   no other image of the Canvas, when it is one."
   [m]
   (for [canvas (canvases m)
-        anno   (annotations canvas)
+        [i anno] (map-indexed vector (annotations canvas))
         :when  (painting? anno)
         body   (bodies anno)
         :when  (and (= "Image" (get body "type")) (string? (get body "id")))]
     {:id (get body "id") :width (get canvas "width") :height (get canvas "height")
      :canvas (get canvas "id") :region (target-region anno)
-     :body-rights (rights-of body) :canvas-rights (rights-of canvas)}))
+     :body-rights (rights-of body) :canvas-rights (rights-of canvas)
+     :choice (when-let [c (::choice (meta body))] (str i "-" c))}))
 
 (defn- painted-images
   "The paintings of `painting-occurrences`, first occurrence of an image id
@@ -220,10 +228,11 @@
 
 (defn- image-evidence
   "Where an image is painted (ADR 0031): its canvas, as the selected resource,
-   and the region when only part of the canvas is painted (a W3C media fragment)."
-  [{:keys [canvas region]}]
+   the region when only part of the canvas is painted (a W3C media fragment),
+   and the Choice of the canvas it is an alternative of (ADR 0173)."
+  [{:keys [canvas region choice]}]
   (when (string? canvas)
-    (cond-> {:source {:uri canvas}}
+    (cond-> {:source (cond-> {:uri canvas} choice (assoc :choice choice))}
       region (assoc :selector {:type :fragment :value region
                                :conforms-to "http://www.w3.org/TR/media-frags/"}))))
 
@@ -314,7 +323,7 @@
      (when (some #(= "Choice" (get % "type"))
                  (for [c cs, a (annotations c) :when (painting? a), b (as-seq (get a "body"))] b))
        [(dx/loss {:category :under-specified :subject rid :edge :import :source-field :iiif/image
-                  :message "a Choice's alternatives are carried as separate images; that they are alternatives is not"})])
+                  :message "a Choice's alternatives are carried as separate images; only a IIIF output says that they are alternatives"})])
      (when (some #(and (= "Image" (get % "type")) (not (string? (get % "id"))))
                  (for [c cs, a (annotations c) :when (painting? a), b (bodies a)] b))
        [(loss rid :iiif/image "a painted Image with no id cannot be carried")])
@@ -408,7 +417,7 @@
     (string? source) source
     (map? source)    (case (:source/kind source)
                        :string (:source/value source)
-                       :file   (slurp (io/file (:source/value source)))
+                       :file   (input/text (io/file (:source/value source)))
                        (throw (ex-info "Unsupported source kind for IIIF"
                                        {:kind (:source/kind source)})))
     :else (throw (ex-info "IIIF importer expects a string or tagged source"
