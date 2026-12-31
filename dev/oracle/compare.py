@@ -1537,6 +1537,9 @@ def compare(oracle, pal, out, source=None, known=None):
         # record count it once (aggregate.py)
         "shared-keys": sorted(map(str, shared)),
         "wrong-keys": sorted(map(str, wrong)),
+        # of them, those with an error (`DISAGREEMENTS`), not only a value
+        # to examine
+        "error-keys": sorted(map(str, set().union(*(ks for o, ks in disagree.items() if o in DISAGREEMENTS)))),
         "tally": {"%s|%s" % key: n for key, n in sorted(tally.items())},
         "coverage": {f: {"confirmed": c, "values": t} for f, (c, t) in sorted(cov.items())},
         "examples": {"%s|%s" % key: xs for key, xs in sorted(ex.items())},
