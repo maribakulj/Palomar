@@ -599,6 +599,7 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The format of an INTERMARC authority file was told only when `format` came before `type` in its record element: written the other way round, it was read as RDF/XML. The order of the attributes no longer matters.
 - A subject whose text is only a no-break space, a zero-width space or a format character (a joiner, a direction mark, a soft hyphen) was written as a blank subject; it is no subject, as such a name or note was already no value (ADR 0096), and a value of format characters alone is none in any field.
 - An INTERMARC or UNIMARC record without the BnF's `id` attribute was refused, although its 001 was there, so that no other library's UNIMARC could be converted; and an `id` that is no ARK was taken for one, merging the `rec1` of two files. The id is the ARK's, of the attribute or of a BnF record's 003, else the 001's, qualified by the agency of the 801 (ADR 0182).
 - A UNIMARC 214 was read with the second indicators of a MARC 21 264, so that the graph and Linked Art called a publication (214 #0) a production and a production (214 #1) a publication; and its date reached no other target. Its indicators are its own (0 publication, 1 production), and its `$d` is a date of the event they state in every target (ADR 0181).
