@@ -49,7 +49,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0033](./0033-loss-taxonomy-and-relation-fidelity.md) | Loss aspects, a projection edge, and relation fidelity | Accepted (extended by 0065) |
 | [0034](./0034-library-api-and-edn-ir.md) | A stable library API and the pivot as an EDN file | Accepted (IR version 2 by 0066; `carry-decisions` added by 0067) |
 | [0035](./0035-construct-templates.md) | Graph templates in the rule language: construct, mint, optional, not | Accepted |
-| [0036](./0036-publication-events.md) | Publication and production events | Accepted (the creation of what a record carries added by 0069) |
+| [0036](./0036-publication-events.md) | Publication and production events | Accepted (the creation of what a record carries added by 0069; the values of a UNIMARC 214 amended by 0181) |
 | [0037](./0037-oai-pmh-and-dcmi-terms.md) | OAI-PMH responses and DCMI Terms | Accepted |
 | [0038](./0038-authority-files.md) | Authority files as reconciliation pools | Accepted |
 | [0039](./0039-archival-description.md) | Archival description: EAD units and EAC-CPF authorities | Accepted (amended by 0044) |
@@ -205,3 +205,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0166](./0166-a-function-term-is-read-as-the-source-writes-it.md) | A function term is read as the source writes it | Accepted |
 | [0167](./0167-a-statement-s-agent-and-date-are-of-the-event-it-states.md) | A statement's agent and date are of the event it states | Accepted |
 | [0180](./0180-a-function-palomar-cannot-read-presumes-no-author.md) | A function Palomar cannot read presumes no author | Accepted |
+| [0181](./0181-a-unimarc-214-says-its-event-by-its-own-indicator.md) | A UNIMARC 214 says its event by its own indicator | Accepted |

@@ -17,8 +17,8 @@
    matching form of the name, ADR 0041); saying two are one is an alignment's
    job (ADR 0032), not a key's. The event and its time-span are keyed by the
    Manifestation and the field occurrence. A field states the kind of
-   event by its tag, or by its second indicator (MARC 264, UNIMARC 214: 0
-   production, 1 publication; INTERMARC 260: 1 publication, 2 distribution,
+   event by its tag, or by its second indicator (MARC 264: 0 production, 1
+   publication; UNIMARC 214: 0 publication, 1 production; INTERMARC 260: 1 publication, 2 distribution,
    3 and 4 production); a distribution, manufacture or copyright
    statement is not an F30 and makes no event. The claims are `:asserted`: the
    field states the event, and each claim is scoped to its record, so none
@@ -41,7 +41,7 @@
 (def field-events
   "Native namespace → field tag → how the field states an event: `:kind`, a
    keyword or a map from the second indicator to one (`:else`, any other
-   indicator's; `field-kind`); `:unpublished`, the kind of the field of a
+   indicator's; `field-kind`), of which only `event-kinds` make an event; `:unpublished`, the kind of the field of a
    record that types its resource as unpublished; and the subfield codes
    of the `:place`, `:agent` and `:date`."
   ;; the imprint of a resource MARC 21 types as unpublished records its
@@ -50,7 +50,10 @@
                 "264" {:kind {"0" :production "1" :publication} :place "a" :agent "b" :date "c"}}
    ;; a 210 of second indicator 1 describes a resource not published (ADR 0128)
    "unimarc"   {"210" {:kind {"1" nil :else :publication} :unpublished nil :place "a" :agent "c" :date "d"}
-                "214" {:kind {"0" :production "1" :publication} :place "a" :agent "c" :date "d"}}
+                ;; not the values of a MARC 21 264, whose 0 is the production
+                ;; and 1 the publication (the BnF's UNIMARC (B) manual, ADR 0181)
+                "214" {:kind {"0" :publication "1" :production "2" :distribution "3" :manufacture}
+                       :place "a" :agent "c" :date "d"}}
    ;; an INTERMARC 260 says its event by its second indicator (INTERMARC
    ;; B 11.7): 1 a publication, 2 a distribution, 3 and 4 a production
    ;; (audiovisual, phonographic); of none, the address, as a MARC 21 260

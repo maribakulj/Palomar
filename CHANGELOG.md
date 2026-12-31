@@ -599,6 +599,7 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A UNIMARC 214 was read with the second indicators of a MARC 21 264, so that the graph and Linked Art called a publication (214 #0) a production and a production (214 #1) a publication; and its date reached no other target. Its indicators are its own (0 publication, 1 production), and its `$d` is a date of the event they state in every target (ADR 0181).
 - A BnF main entry (INTERMARC 1XX, UNIMARC 7X0) whose only function code Palomar cannot read (a preface writer, 0550; a performer) was a creator in Dublin Core and MODS and a proposed creator in the graph, with nothing to say the role was a guess: it is a contributor, and reported; only a code the BnF defines as a presumed author's presumes one (ADR 0180).
 - A record of many names took a time cubic in their number (160 names: 41 s): the record's edition events were read again for each name, and all its occurrences for each agent of a creation. Both are read once (160 names: 0.3 s).
 - A conversion read the machine's default locale: under a Turkish one a term in capitals (`$e ILLUSTRATOR.`) was not recognised and its role vanished from MODS and MARC 21, and under one with its own digits Linked Art wrote its timestamps in them. Case folding and formatting are in the root locale (`palomar.text`); the audit (`fidelity`) and the EAD reader still format in the default one.

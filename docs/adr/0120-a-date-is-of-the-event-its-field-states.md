@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-25
+- Amended by: [ADR 0181](./0181-a-unimarc-214-says-its-event-by-its-own-indicator.md) (the UNIMARC 214 is read)
 - Amends: [ADR 0086](./0086-a-marc21-value-of-another-resource.md) (the 264 `$c` read as the date), [ADR 0036](./0036-publication-events.md) (the Linked Art class of an event)
 
 ## Context
