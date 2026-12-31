@@ -96,6 +96,7 @@
     :mapping/where {:parted :absent}}
    {:mapping/id :map/marc21-title-part :mapping/from [:marc21/f245_a :marc21/f245_n :marc21/f245_p] :mapping/to :canon/title
     :mapping/combine [" " " "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f245_n :marc21/f245_p}
+    :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/where {:parted #{"p"}}
     :mapping/doc "A title that names a part (`$n`, `$p`) is the part's: \"Annual report.\" alone names another resource (ADR 0151)."}

@@ -872,6 +872,11 @@
                         (and (contains? kind-targets to) (seq ks))))]
        {:predicate :canon/agent :value v :kind k :expected (vec (sort ks))}))))
 
+(def ^:private written-role-targets
+  "The re-imported targets that write a creator by its field in the role
+   its coded functions give it (`agents/written-role`, ADR 0119, 0153)."
+  #{:dc :mods})
+
 (defn- reimport-audit
   "Read `output` of XML target `to` back, and compare its canonical facts with
    those of `record` (decision 6), as `[field role value]`: a string match
@@ -887,7 +892,10 @@
    its field is not written; else `:unaccounted`: the value is written, under
    the wrong field or role. A role the record does not state is no role: it
    is present only as the target writes no role (`unstated-role`), never
-   under a guessed one (ADR 0082). A fact of the re-import is
+   under a guessed one (ADR 0082). A creator by its field whose coded
+   functions make it no author, read back a creator from a target that
+   writes it a contributor (`written-role-targets`), is `:unaccounted`: the
+   output asserts a creation the record does not (ADR 0163). A fact of the re-import is
    `:invented` when the record states no fact of that field and role with that
    value (a fact read back with no role is explained by the same field and
    value under any role), and so is every value the re-import's reader had to
@@ -946,8 +954,17 @@
                                      (and (seq own) (every? back own)))))
             ;; written in a role that says more than the record's
             stronger?   (fn [f r v] (some (fn [[g q w :as x]] (and (= g f) (= w v) (not (contains? mine x)) (stronger-role? q [r]))) got))
+            ;; the names a creator by its field only, whose coded functions
+            ;; make it no author: a target that names a creator writes it a
+            ;; contributor (ADR 0119, 0153), and one read back a creator
+            ;; asserts a creation the record does not (ADR 0163)
+            no-author  (when (contains? written-role-targets to)
+                         (into #{} (keep (fn [[n os]] (when (every? #(= :contributor (agents/written-role %)) os) n)))
+                               (group-by #(norm (:name %)) (filter #(= :creator (:role %)) (agents/occurrences record)))))
             klass    (group-by (fn [[f r v :as fact]]
-                                 (cond (contains? got fact)                                           :present
+                                 (cond (and (= :canon/agent f) (= :creator r) (contains? no-author v)
+                                            (contains? got fact))                                     :unaccounted
+                                       (contains? got fact)                                           :present
                                        ;; a role the source never stated is no role: written
                                        ;; as the target writes no role, never as a guessed one
                                        (and (nil? r) (contains? got [f (unstated-role to) v]))        :present

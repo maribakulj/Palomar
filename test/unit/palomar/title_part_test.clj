@@ -74,3 +74,13 @@
           losses ((get-in (var-get #'convert/exporters) [to :losses]) r)]
       (is (some #(and (= :canon/title (dx/loss-source-field %)) (str/includes? (str (:message %)) "part")) losses)
           [from to]))))
+
+(deftest a-title-s-parts-are-in-the-field-s-order
+  ;; the name of a part before its number: the record's own order, not the
+  ;; subfield codes' (a series of births, its first volume)
+  (is (= #{"Schleithal. Les naissances. Tome 1. De 1792-1820"}
+         (titles :intermarc (mxc "INTERMARC" ["245" "1" " " "a" "Schleithal" "i" "Les naissances" "h" "Tome 1" "i" "De 1792-1820"]))))
+  (is (= #{"Schleithal. Les naissances. Tome 1. De 1792-1820"}
+         (titles :unimarc (mxc "UNIMARC" ["200" "1" " " "a" "Schleithal" "i" "Les naissances" "h" "Tome 1" "i" "De 1792-1820"]))))
+  (is (= #{"Encyclopédie. Supplément, 2"}
+         (titles :marc21 (marcxml (field "245" "1" "0" "a" "Encyclopédie." "p" "Supplément," "n" "2"))))))

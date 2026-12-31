@@ -268,16 +268,22 @@
   "A Publishing `Activity` of the publishers `names` — the Linked Art pattern
    for an edition's publication (model/document, Creation and Publication):
    a publisher of a group or family mention a `Group`, of a person mention
-   a `Person`, of none a statement (`publisher-parts`)."
+   a `Person`, each its mention's node, of none a statement
+   (`publisher-parts`). A mention types a publisher only when the name is a
+   publisher's alone: an author of the same name is no evidence of what the
+   publisher is, one name being no identity (ADR 0133)."
   [record names]
-  (let [kind (reduce (fn [m x] (cond-> m (:kind x) (update (mentions/full-name record x) (fnil conj #{}) (:kind x))))
-                     {} (mentions/mentions record))
-        type (fn [n] (let [ks (get kind n #{})]
-                       (cond (and (seq ks) (every? #{:group :family} ks)) "Group"
-                             (= #{:person} ks)                           "Person")))]
+  (let [ms    (group-by #(mentions/full-name record %) (filter :kind (mentions/mentions record)))
+        other (into #{} (comp (remove #(= :publisher (:role %))) (map :name)) (agents/occurrences record))
+        type  (fn [n] (let [ks (into #{} (map :kind) (get ms n))
+                            ls (distinct (keep :local (get ms n)))]
+                        (when (and (not (contains? other n)) (= 1 (count ls)))
+                          [(cond (and (seq ks) (every? #{:group :family} ks)) "Group"
+                                 (= #{:person} ks)                           "Person")
+                           (export/entity-iri (first ls))])))]
     (merge {"type"          "Activity"
             "classified_as" [(type-obj aat-publishing "Publishing")]}
-           (publisher-parts (for [n names] [n (type n) nil])))))
+           (publisher-parts (for [n names :let [[t iri] (type n)]] [n t (when t iri)])))))
 
 (defn- event-activity
   "A publication or production event (ADR 0036) as a Linked Art `Activity`,

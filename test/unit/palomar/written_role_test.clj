@@ -61,13 +61,27 @@
     (let [r (rec (marc (apply df "100" "1" "a" "Hugo, Victor" (mapcat (fn [c] ["4" c]) rels)) (df "245" "1" "a" "Odes")))]
       (is (str/includes? (:output (convert/export-records :dc [r] {})) "<dc:creator>Hugo, Victor</dc:creator>") (pr-str rels)))))
 
-(deftest a-dc-output-that-writes-the-editor-a-creator-is-faithful-to-the-field-but-says-more
-  (testing "the audit accepts the reported contributor; a DC output writing dc:creator again is the field's role, not flagged"
-    (let [r (rec editor)]
-      (with-redefs [palomar.convert/exporters
-                    (update-in (var-get #'palomar.convert/exporters) [:dc :render]
-                               (fn [f] (comp #(str/replace % "dc:contributor" "dc:creator") f)))]
-        (is (= :faithful (fid/verdict (fid/audit-record :dc r [] {:with-proposals? false}))))))))
+(defn- as-creator
+  "The audit's verdict of a `to` output of `r` that writes every name a creator."
+  [to r]
+  (let [f (case to
+            :dc   #(str/replace % "dc:contributor" "dc:creator")
+            :mods #(str/replace % #"<name([^>]*)>(.*?)</name>" "<name$1>$2<role><roleTerm type=\"text\">creator</roleTerm></role></name>"))]
+    (with-redefs [palomar.convert/exporters
+                  (update-in (var-get #'palomar.convert/exporters) [to :render] (fn [g] (comp f g)))]
+      (fid/audit-record to r [] {:with-proposals? false}))))
+
+(deftest an-output-that-writes-a-main-entry-of-no-author-a-creator-is-flagged
+  (testing "the record codes no authorship of the name: written a creator, the output asserts a creation the record does not (ADR 0163)"
+    (doseq [[rels nm] [[["edt"] "Bacilly, Bertrand de"] [["pbl"] "J.F. Jarvis"] [["egr"] "Michelin, Jules"]]
+            to [:dc :mods]]
+      (let [r (rec (marc (apply df "100" "1" "a" nm (mapcat (fn [c] ["4" c]) rels)) (df "245" "1" "a" "Airs")))
+            a (as-creator to r)]
+        (is (= :flagged (fid/verdict a)) (str (name to) " " rels))
+        (is (some #(= :creator (:role %)) (get-in a [:roles :unaccounted])) (pr-str (:roles a))))))
+  (testing "an author written a creator stays faithful"
+    (doseq [to [:dc :mods]]
+      (is (= :faithful (fid/verdict (as-creator to (rec (marc (df "100" "1" "a" "Hugo, Victor" "4" "aut") (df "245" "1" "a" "Odes"))))))))))
 
 (defn- intermarc-of [function]
   (str "<srw:searchRetrieveResponse xmlns:srw=\"http://www.loc.gov/zing/srw/\"><srw:records><srw:record><srw:recordData>"

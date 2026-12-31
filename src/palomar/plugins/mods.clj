@@ -22,7 +22,7 @@
 
    | MODS (direct child path)        | canonical            |
    |---------------------------------|----------------------|
-   | `titleInfo/title` (+ nonSort), untyped | `:canon/title` |
+   | `titleInfo/title` (+ nonSort, + `partNumber`, `partName`), untyped | `:canon/title` (ADR 0162) |
    | `titleInfo[@type=uniform]/title`| `:canon/uniform-title` |
    | `name` (joined nameParts)       | `:canon/agent`, `:canon/role :creator` when its `roleTerm` is creator (or `cre`); else no role, its role terms and `usage` reported (ADR 0082); a MARC relator code, a `:canon/relator` of the agent (ADR 0109); its `@valueURI` a `:canon/agent-authority`, each `nameIdentifier` a `:canon/agent-id` (ADR 0110) |
    | `originInfo/publisher`          | `:canon/agent`, `:canon/role :publisher` |
@@ -47,7 +47,8 @@
 
    `titleInfo/subTitle` is captured as native `:mods/subtitle`, its
    `partNumber` and `partName` as `:mods/part-number` and `:mods/part-name`
-   (ADR 0103), and the title
+   (ADR 0103), which the title proper also holds, in document order (ADR
+   0162), and the title
    of a `titleInfo` of another type (`alternative`, `abbreviated`,
    `translated`) as native `:mods/variant-title`; none is mapped (they
    surface as loss downstream). Every rule trims.
@@ -150,6 +151,18 @@
   (let [ns (some-> (child-named title-info "nonSort") text-of str/trim)
         tt (some-> (text-of title-elem) str/trim)]
     (if (and (seq ns) tt) (str ns " " tt) tt)))
+
+(defn- part-title-string
+  "The title proper of an untyped `titleInfo` (`title-string`) with the
+   number and name of the part it names, in document order, joined by
+   \". \" (\"Abbott & Costello cartoons. Two on the isle\"): the title
+   alone names the publication the part belongs to (ADR 0162)."
+  [title-info title-elem]
+  (when-let [t (title-string title-info title-elem)]
+    (reduce (fn [acc p] (str (str/replace acc #"[.\s]+$" "") ". " p))
+            t
+            (keep #(when (contains? #{"partNumber" "partName"} (local-name %)) (some-> (text-of %) str/trim not-empty))
+                  (child-elems title-info)))))
 
 (defn- uniform-title-info?
   "True for a `<titleInfo type=\"uniform\">` — the work's controlled title, kept
@@ -429,7 +442,7 @@
    (for [[i ti] (indexed-children mods "titleInfo")
          :when (nil? (get-in ti [:attrs :type]))
          [j t]  (indexed-children ti "title")
-         :let [v (title-string ti t)] :when v]
+         :let [v (part-title-string ti t)] :when v]
      (assertion rid "title" v (str (step "titleInfo" i) "/" (step "title" j))))
    ;; the work's controlled title — <titleInfo type="uniform"> (the WEMI-derivation key)
    (for [[i ti] (indexed-children mods "titleInfo")
