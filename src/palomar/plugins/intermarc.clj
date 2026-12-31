@@ -115,6 +115,7 @@
     :mapping/where {:parted :absent}}
    {:mapping/id :map/intermarc-title-part :mapping/from [:intermarc/f245_a :intermarc/f245_h :intermarc/f245_i] :mapping/to :canon/title
     :mapping/combine [". " ". "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f245_h :intermarc/f245_i}
+    :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/where {:parted #{"p"}}
     :mapping/doc "A title that names a part (`$h`, `$i`) is the part's, joined as ISBD gives it (ADR 0151)."}

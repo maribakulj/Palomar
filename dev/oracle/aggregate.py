@@ -20,6 +20,10 @@ MIN_SHARED = 100
 # institution -> {level -> [comparison names]}
 GROUPS = {
     "DNB": {"reading": ["dnb-mods", "dnb-rdf", "dnb-dc"], "output": ["dnb-mods-out", "dnb-dc-out"]},
+    # the DNB's MODS and Dublin Core records read as Palomar's source, each
+    # against the DNB's MARC of the same record
+    "DNB MODS": {"reading": ["dnb-marc-of-mods"], "output": ["dnb-marc-of-mods-out"]},
+    "DNB DC": {"reading": ["dnb-marc-of-dc"], "output": []},
     "LoC": {"reading": ["loc-mods-of-marc", "loc-marc-of-mods"], "output": ["loc-mods-of-marc-out"]},
     "BnF INTERMARC": {"reading": ["bnf-dc-intermarc"], "output": ["bnf-dc-intermarc-out"]},
     "BnF UNIMARC": {"reading": ["bnf-dc-unimarc"], "output": ["bnf-dc-unimarc-out"]},
@@ -37,7 +41,7 @@ def key(name, k):
 
 
 def tally(d, names):
-    shared, wrong, seen = set(), set(), []
+    shared, wrong, error, seen = set(), set(), set(), []
     for n in names:
         p = os.path.join(d, n + ".json")
         if not os.path.exists(p):
@@ -46,8 +50,12 @@ def tally(d, names):
         seen.append(n)
         shared |= {key(n, k) for k in r.get("shared-keys", [])}
         wrong |= {key(n, k) for k in r.get("wrong-keys", [])}
+        error |= {key(n, k) for k in r.get("error-keys", [])}
     bound = 1 - 0.05 ** (1.0 / len(shared)) if len(shared) >= MIN_SHARED and not wrong else None
-    return {"comparisons": seen, "records": len(shared), "in-error": len(wrong), "bound-95": bound}
+    # in error: a value to explain or to examine; with an error: one the
+    # oracle contradicts (`compare.DISAGREEMENTS`), not only one to examine
+    return {"comparisons": seen, "records": len(shared), "in-error": len(wrong),
+            "with-error": len(error), "bound-95": bound}
 
 
 def main():
@@ -57,8 +65,8 @@ def main():
         row = {lvl: tally(d, names) for lvl, names in levels.items()}
         row["all"] = tally(d, levels["reading"] + levels["output"])
         out[inst] = row
-    fmt = lambda t: "%5d rec. %3d in error, bound %s" % (
-        t["records"], t["in-error"], "%.3f %%" % (100 * t["bound-95"]) if t["bound-95"] is not None else "none")
+    fmt = lambda t: "%5d rec. %3d in error (%3d with an error), bound %s" % (
+        t["records"], t["in-error"], t["with-error"], "%.3f %%" % (100 * t["bound-95"]) if t["bound-95"] is not None else "none")
     for inst, row in out.items():
         print("%-15s reading: %s | output: %s | all: %s" % (inst, fmt(row["reading"]), fmt(row["output"]), fmt(row["all"])))
     with open(os.path.join(d, "aggregate.json"), "w", encoding="utf-8") as w:

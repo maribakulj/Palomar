@@ -403,6 +403,9 @@ def oai_dc_source(corpus, key=r"([a-z][a-z0-9_]*-\d{8})"):
                     fld = DC_FIELDS.get(el.tag[len(DC):])
                     if fld:
                         by[fld].append(norm(el.text))
+                    if el.tag[len(DC):] in ("creator", "contributor", "publisher"):
+                        # the role the element itself says (`Explainer.role`)
+                        by["role:canon/agent:" + norm(el.text)].append(el.tag[len(DC):])
                     lang = el.get("{http://www.w3.org/XML/1998/namespace}lang")
                     if lang:
                         by["canon/lang"].append(norm(lang))
@@ -748,9 +751,15 @@ def mods_facts(m):
         # with a name of no stated role (`UNSTATED`)
         role = "creator" if nm.get("usage") == "primary" else UNSTATED
         facts.append(("canon/agent", role, forms))
+        # a code, or a term of the Library of Congress's relator list
+        # (loc_relators.json, its labels), as a MARC $e: a relator is its
+        # agent's, under any form of the agent's name
         for rt in nm.findall(".//" + MODS + "roleTerm"):
+            t = re.sub(r"[\s.,;:]+$", "", (rt.text or "").strip().lower())
             if rt.text and rt.get("type") == "code":
-                facts.append(("canon/relator", n, rt.text.strip()))
+                facts.append(("canon/relator", forms, rt.text.strip()))
+            elif t in LOC_RELATORS:
+                facts.append(("canon/relator", forms, LOC_RELATORS[t]))
         # the name's authority record (@valueURI), the agent's ids
         forms = forms + [", ".join(allp), " ".join(allp)]
         if (nm.get("valueURI") or "").strip():
@@ -1451,7 +1460,17 @@ def compare(oracle, pal, out, source=None, known=None):
                 # the role is not contrary, and not confirmed either
                 extra = prs - ors - {UNSTATED}
                 missed = ors - {UNSTATED} - prs
-                if extra and (ors - {UNSTATED}) and hasattr(source, "role") and source.role(k, f, v, prs):
+                # the roles the institution gives the name with a qualifier
+                # Palomar keeps out of it ("Name (Nord)", ADR 0101, 0147)
+                q_roles = set().union(*(o_roles[(f, ov)] for ov in o_of_f.get(f, ())
+                                        if ov != v and unqualified(ov) == bare(v))) if f == "canon/agent" and extra else set()
+                if extra and extra <= q_roles:
+                    note(f, "name-unqualified", k, v, sorted(prs), sorted(ors | q_roles))
+                elif q_roles & extra and extra - q_roles == {"contributor"} and missed <= {"creator", "publisher"}:
+                    # and, besides, a contributor the institution writes a
+                    # publisher: less precise, nothing contrary
+                    note(f, "role-weaker", k, v, sorted(prs), sorted(ors | q_roles))
+                elif extra and (ors - {UNSTATED}) and hasattr(source, "role") and source.role(k, f, v, prs):
                     # the role the source codes, where the institution's
                     # conversion gives another (the DNB's RDF, dcterms:issued
                     # for a manuscript's date of production)
@@ -1484,6 +1503,10 @@ def compare(oracle, pal, out, source=None, known=None):
                 # brackets, which Palomar keeps out of the name and reports
                 # (ADR 0147): it says less, nothing contrary
                 note(f, "name-unqualified", k, v, sorted(ov for ov in o_of_f[f] if bare(v) == unqualified(ov)))
+            elif f == "canon/relator" and any(relator_unqualified(v, ov) for ov in o_of_f.get(f, ())):
+                # the institution's relator, of the name without its dates or
+                # fuller form, as Palomar writes the name (ADR 0147)
+                note(f, "name-unqualified", k, v, sorted(ov for ov in o_of_f[f] if relator_unqualified(v, ov)))
             elif f not in PART_FIELDS_SKIPPED and any(strict_part(v, ov) for ov in o_of_f.get(f, ())):
                 # a strict part of the institution's value: never explained
                 note(f, "sub-part", k, v, sorted(ov for ov in o_of_f[f] if strict_part(v, ov)))
@@ -1537,6 +1560,9 @@ def compare(oracle, pal, out, source=None, known=None):
         # record count it once (aggregate.py)
         "shared-keys": sorted(map(str, shared)),
         "wrong-keys": sorted(map(str, wrong)),
+        # of them, those with an error (`DISAGREEMENTS`), not only a value
+        # to examine
+        "error-keys": sorted(map(str, set().union(*(ks for o, ks in disagree.items() if o in DISAGREEMENTS)))),
         "tally": {"%s|%s" % key: n for key, n in sorted(tally.items())},
         "coverage": {f: {"confirmed": c, "values": t} for f, (c, t) in sorted(cov.items())},
         "examples": {"%s|%s" % key: xs for key, xs in sorted(ex.items())},
@@ -1586,6 +1612,15 @@ def unqualified(s):
     s = re.sub(r"\s*\([^()]*\)", "", norm(s))
     s = re.sub(r"[,\s]+(?:(?:ca|fl|b|d|active|approximately)\.?\s*)?\d[\d\s?\-–.,]*$", "", s)
     return bare(s)
+
+
+def relator_unqualified(v, ov):
+    """Whether relator `v` (a name and its code, "name|code") is relator
+    `ov` of the same code, of the name without its qualifiers
+    (`unqualified`)."""
+    n, _, c = v.rpartition("|")
+    on, _, oc = ov.rpartition("|")
+    return bool(n) and c == oc and bare(n) == unqualified(on)
 
 
 def words(s):

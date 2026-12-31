@@ -92,6 +92,7 @@
     :mapping/where {:parted :absent}}
    {:mapping/id :map/unimarc-title-part :mapping/from [:unimarc/f200_a :unimarc/f200_h :unimarc/f200_i] :mapping/to :canon/title
     :mapping/combine [". " ". "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f200_h :unimarc/f200_i}
+    :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/where {:parted #{"p"}}
     :mapping/doc "A title that names a part (`$h`, `$i`) is the part's, joined as ISBD gives it (ADR 0151)."}

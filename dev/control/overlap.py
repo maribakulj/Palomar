@@ -13,8 +13,8 @@ the object URL a museum-digital record gives as its own link, and a IIIF
 manifest's own id. A record number (MARC 001, MODS recordIdentifier, the
 DNB's IDN in its OAI identifier) is matched whatever the representation. These
 identify the record itself; an identifier a record cites (an authority, a
-related deposit) is not one. Only identifiers are extracted; no record is
-otherwise read.
+related deposit, the recordIdentifier of a MODS relatedItem) is not one.
+Only identifiers are extracted; no record is otherwise read.
 
 A page whose identifier is in the development data is no independent
 observation. With --move, it is moved unread to <excluded-dir>/<corpus>/,
@@ -55,7 +55,22 @@ RECORD_NUMBER = {"marc-001", "mods-recordIdentifier", "dnb-idn"}
 TEXT = (".xml", ".json", ".jsonl", ".nt", ".rdf", ".txt")
 
 
+RELATED = re.compile(r"<(?:\w+:)?relatedItem\b(?:(?!<(?:\w+:)?relatedItem\b).)*?</(?:\w+:)?relatedItem>", re.S)
+"""A MODS relatedItem with none inside it: the series, host or other record
+a record cites, whose recordInfo names that record, not this one."""
+
+
+def own(text):
+    """`text` without its MODS relatedItems, innermost first."""
+    while True:
+        cut = RELATED.sub("", text)
+        if cut == text:
+            return text
+        text = cut
+
+
 def ids_of(text):
+    text = own(text)
     out = set()
     for kind, pat in PATTERNS.items():
         for m in re.finditer(pat, text):

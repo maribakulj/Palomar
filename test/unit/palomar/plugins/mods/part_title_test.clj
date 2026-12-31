@@ -21,6 +21,21 @@
     (is (= #{"Vol. 1"} (v :mods/part-number)))
     (is (= #{"Overtures"} (v :mods/part-name)))))
 
+(deftest a-title-with-a-part-is-the-part-s-title
+  ;; the series' title alone names another resource (ADR 0151, 0162)
+  (let [as (:assertions (first (:records (convert/to-wemi :mods {} source))))]
+    (is (= #{"The sound of the movies. Vol. 1. Overtures"}
+           (set (keep #(when (and (= :canon/title (:predicate %)) (string? (:value %))) (:value %)) as)))))
+  (let [src (str "<modsCollection xmlns=\"http://www.loc.gov/mods/v3\"><mods>"
+                 "<titleInfo><title>Abbott &amp; Costello cartoons</title><partName>Two on the isle</partName></titleInfo>"
+                 "<titleInfo type=\"alternative\"><title>Two on the isle</title></titleInfo>"
+                 "<recordInfo><recordIdentifier>11624669</recordIdentifier></recordInfo></mods></modsCollection>")
+        as  (:assertions (first (:records (convert/to-wemi :mods {} src))))]
+    (is (= #{"Abbott & Costello cartoons. Two on the isle"}
+           (set (keep #(when (and (= :canon/title (:predicate %)) (string? (:value %))) (:value %)) as))))
+    (doseq [to [:dc :mods :marc21 :linked-art]]
+      (is (= :faithful (fid/verdict (fid/audit {:from :mods :to to :source src}))) (name to)))))
+
 (deftest a-target-that-does-not-write-them-reports-them
   (testing "the MODS export reports each as a dropped native"
     (let [rec    (first (:records (convert/to-wemi :mods {} source)))

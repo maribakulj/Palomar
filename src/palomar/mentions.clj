@@ -68,8 +68,9 @@
      730–732, 735–737 (`$a`, `$4`);
    - MARC21: persons 100, 700 (a family when the first indicator is 3)
      (`$a`, `$d`, the roles `$e` else `$4`, the relators `$4`; `$b $c $q`
-     under `:name-parts`), groups 110, 710 (`$e`) and meetings 111, 711
-     (`$j`);
+     under `:name-parts`), groups 110, 710 (`$e`; `$b` under
+     `:name-parts`) and meetings 111, 711 (`$j`; `$q $e` under
+     `:name-parts`);
    - UNIMARC: persons 700–702 (`$a, $b`, `$f`, `$4`), groups 710–712,
      families 720–722; 7X0 the primary responsibility, a creator, 7X1 the
      alternative and 7X2 the secondary, contributors (ADR 0129);
@@ -301,7 +302,7 @@
         m21-pers  (fn [resp & kv] (apply spec :person-or-family resp :family-ind :ind1 :name ["a"] :dates "d"
                                          :role ["e" "4"] :relator "4" :parts ["b" "c" "q"] :ids ["0" "1"] kv))
         m21-group (fn [resp & kv] (apply spec :group resp :name ["a"] :role ["e" "4"] :relator "4" :parts ["b"] :ids ["0" "1"] kv))
-        m21-meet  (fn [resp & kv] (apply spec :group resp :name ["a"] :role ["j" "4"] :relator "4" :parts ["e"] :ids ["0" "1"] kv))
+        m21-meet  (fn [resp & kv] (apply spec :group resp :name ["a"] :role ["j" "4"] :relator "4" :parts ["q" "e"] :ids ["0" "1"] kv))
         um-person (fn [resp & kv] (apply spec :person resp :name ["a" "b"] :dates "f" :role ["4"] :relator "4" :ids ["o"] :control "3" kv))
         um-group  (fn [resp & kv] (apply spec :group resp :name ["a"] :role ["4"] :relator "4" :ids ["o"] :control "3" kv))
         um-family (fn [resp & kv] (apply spec :family resp :name ["a"] :dates "f" :role ["4"] :relator "4" :ids ["o"] :control "3" kv))]

@@ -96,6 +96,7 @@
     :mapping/where {:parted :absent}}
    {:mapping/id :map/marc21-title-part :mapping/from [:marc21/f245_a :marc21/f245_n :marc21/f245_p] :mapping/to :canon/title
     :mapping/combine [" " " "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f245_n :marc21/f245_p}
+    :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/where {:parted #{"p"}}
     :mapping/doc "A title that names a part (`$n`, `$p`) is the part's: \"Annual report.\" alone names another resource (ADR 0151)."}
@@ -113,8 +114,10 @@
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
-   {:mapping/id :map/marc21-meeting-111 :mapping/from :marc21/f111_a :mapping/to :canon/agent
+   {:mapping/id :map/marc21-meeting-111 :mapping/from [:marc21/f111_a :marc21/f111_q :marc21/f111_e] :mapping/to :canon/agent
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim]
+    :mapping/doc "A meeting's name is its entry element, the meeting named after a jurisdiction (`$q`) and its subordinate units (`$e`), in the field's order: \"Paris.\" alone names the city; its number, date and place stay native (ADR 0101, 0164)."
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-added-700 :mapping/from [:marc21/f700_a :marc21/f700_b :marc21/f700_c] :mapping/to :canon/agent
     :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f700_c}
@@ -138,12 +141,14 @@
     :mapping/where {:titled #{"t"} :ind2 #{"2"}}
     :mapping/qualifier {:value :contributor :as :canon/role}
     :mapping/doc "As 700: an analytical name/title entry's name contributed to the resource (ADR 0086)."}
-   {:mapping/id :map/marc21-added-meeting-711 :mapping/from :marc21/f711_a :mapping/to :canon/agent
+   {:mapping/id :map/marc21-added-meeting-711 :mapping/from [:marc21/f711_a :marc21/f711_q :marc21/f711_e] :mapping/to :canon/agent
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}
-    :mapping/doc "An added meeting contributed to the resource, as a 710 does; its name is its `$a`, as a 111's (ADR 0118)."}
-   {:mapping/id :map/marc21-analytic-711 :mapping/from :marc21/f711_a :mapping/to :canon/agent
+    :mapping/doc "An added meeting contributed to the resource, as a 710 does; its name is a 111's (ADR 0118, 0164)."}
+   {:mapping/id :map/marc21-analytic-711 :mapping/from [:marc21/f711_a :marc21/f711_q :marc21/f711_e] :mapping/to :canon/agent
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/where {:titled #{"t"} :ind2 #{"2"}}
     :mapping/qualifier {:value :contributor :as :canon/role}

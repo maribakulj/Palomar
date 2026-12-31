@@ -196,3 +196,8 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0157](./0157-errors-of-reading-are-mutated-and-seen.md) | Errors of reading are mutated and seen | Accepted |
 | [0158](./0158-no-node-is-named-by-an-iri-built-from-an-ark.md) | No node is named by an IRI built from its source record's ARK | Accepted |
 | [0159](./0159-a-name-s-form-is-written-only-where-it-is-established.md) | A name's form is written only where it is established | Accepted |
+| [0160](./0160-a-title-s-parts-are-in-the-field-s-order.md) | A title's parts are in the field's order | Accepted |
+| [0161](./0161-a-publisher-is-typed-by-its-own-mentions.md) | A publisher is typed by its own mentions | Accepted |
+| [0162](./0162-a-mods-title-with-a-part-is-the-part-s-title.md) | A MODS title with a part is the part's title | Accepted |
+| [0163](./0163-a-main-entry-of-no-author-written-a-creator-is-flagged.md) | A main entry of no author written a creator is flagged | Accepted |
+| [0164](./0164-a-meeting-is-named-with-its-parts.md) | A meeting is named with its parts | Accepted |
