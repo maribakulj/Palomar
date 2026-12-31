@@ -65,6 +65,25 @@ class SubPart(unittest.TestCase):
                   {"k": [("canon/agent", None, "Louis")]})
         self.assertEqual(1, res["tally"].get("canon/agent|sub-part"))
 
+    def test_a_role_the_institution_gives_the_name_with_its_qualifier(self):
+        res = run({"k": [("canon/agent", "creator", ["Observatoire de l'enfance (Nord)"]),
+                         ("canon/agent", "publisher", ["Observatoire de l'enfance"])]},
+                  {"k": [("canon/agent", "creator", "Observatoire de l'enfance")]})
+        self.assertEqual(1, res["tally"].get("canon/agent|name-unqualified"))
+        self.assertIsNone(res["tally"].get("canon/agent|role"))
+        res = run({"k": [("canon/agent", "creator", ["Blay-Foldex (Fondettes, Indre-et-Loire)"]),
+                         ("canon/agent", "publisher", ["Blay-Foldex"])]},
+                  {"k": [("canon/agent", "creator", "Blay-Foldex"), ("canon/agent", "contributor", "Blay-Foldex")]})
+        self.assertEqual(1, res["tally"].get("canon/agent|role-weaker"))
+        res = run({"k": [("canon/agent", "publisher", ["Observatoire de l'enfance"])]},
+                  {"k": [("canon/agent", "creator", "Observatoire de l'enfance")]})
+        self.assertEqual(1, res["tally"].get("canon/agent|role"))
+
+    def test_a_relator_of_a_name_without_its_fuller_form_is_less_precise(self):
+        self.assertTrue(compare.relator_unqualified("hughes, david w|aut", "hughes, david w. (david wolstenholme)|aut"))
+        self.assertFalse(compare.relator_unqualified("hughes, david w|ill", "hughes, david w. (david wolstenholme)|aut"))
+        self.assertFalse(compare.relator_unqualified("hughes|aut", "hughes, david w. (david wolstenholme)|aut"))
+
     def test_an_equal_value_agrees(self):
         res = run({"k": [("canon/title", None, "Annual report.")]}, {"k": [("canon/title", None, "Annual report")]})
         self.assertEqual({"exact": 1}, res["classes"])
@@ -144,6 +163,13 @@ class ModsReading(unittest.TestCase):
     def test_the_first_part_of_a_body_is_not_its_name(self):
         fs = self.facts('<name type="corporate"><namePart>United States.</namePart><namePart>Congress.</namePart></name>', "canon/agent")
         self.assertNotIn(compare.norm("United States."), fs)
+
+    def test_a_relator_term_is_its_code(self):
+        _, fs = compare.mods_facts(mods('<name type="personal"><namePart>Hughes, David W. (David Wolstenholme),</namePart>'
+                                        '<namePart type="date">1941-</namePart><role><roleTerm type="text">author</roleTerm></role></name>'))
+        rel = [(r, v) for f, r, v in fs if f == "canon/relator"]
+        self.assertEqual(["aut"], [v for _, v in rel])
+        self.assertIn("Hughes, David W. (David Wolstenholme),", rel[0][0])
 
     def test_an_invalid_identifier_is_not_the_resource_s(self):
         fs = self.facts('<identifier type="isbn" invalid="yes">123</identifier><identifier type="isbn">456</identifier>', "canon/identifier")
@@ -251,6 +277,23 @@ class DnbOfOtherRepresentations(unittest.TestCase):
             open(os.path.join(d, "page-0001.xml"), "w", encoding="utf-8").write(rec)
             got = compare.oai_dc_source(d, r"oai:dnb\.de/dnb/(\w+)$")
         self.assertEqual(["ein titel"], got["1140967452"]["canon/title"])
+
+
+
+class DcSourceRole(unittest.TestCase):
+    def test_a_role_the_dublin_core_states_is_as_in_source(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "page-0001.xml"), "w", encoding="utf-8") as w:
+                w.write('<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><GetRecord><record><header>'
+                        '<identifier>oai:dnb.de/dnb/1082320773</identifier></header><metadata>'
+                        '<oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                        '<dc:creator>Deutsche Multiple Sklerose Gesellschaft</dc:creator></oai_dc:dc></metadata></record>'
+                        '</GetRecord></OAI-PMH>')
+            src = compare.Explainer(compare.oai_dc_source(d, r"oai:dnb\.de/dnb/(\w+)$"))
+        res = run({"1082320773": [("canon/agent", "contributor", "Deutsche Multiple Sklerose Gesellschaft")]},
+                  {"1082320773": [("canon/agent", "creator", "Deutsche Multiple Sklerose Gesellschaft")]}, src)
+        self.assertEqual(1, res["tally"].get("canon/agent|role-as-in-source"))
+        self.assertEqual(0, res["records-to-explain"])
 
 
 if __name__ == "__main__":

@@ -104,7 +104,8 @@
     :date-issued-to-captured #(str/replace % "dateIssued>" "dateCaptured>")
     :drop-one-name #(str/replace-first % #"<name>.*?</name>" "")
     ;; a creator written as a name of no stated role (ADR 0082)
-    :creator-role-dropped #(str/replace % #"<role><roleTerm[^>]*>creator</roleTerm></role>" "")}
+    ;; (its term and its relator code `cre`, either of which says it)
+    :creator-role-dropped #(str/replace % #"<role><roleTerm[^>]*>(?:creator|cre)</roleTerm></role>" "")}
    :ntriples
    {:p14-targets-swapped (partial exchange-objects "P14_carried_out_by")
     :appellations-swapped (partial exchange-objects "P1_is_identified_by")
