@@ -27,6 +27,7 @@
             [palomar.plugins.agents :as agents]
             [palomar.model :as model]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
             [palomar.spokes :as spokes]))
 
@@ -43,6 +44,7 @@
                       {}
                       (mapcat :mapping (vals spokes/plugins)))
               subjects/native-targets
+              statements/native-targets
               agent-ids/native-targets))
 
 (def conditional-natives
@@ -90,7 +92,10 @@
    :canon/subject-scheme      #{:canon/subject}
    :canon/subject-id          #{:canon/subject}
    :canon/subject-source      #{:canon/subject}
-   :canon/subject-subdivision #{:canon/subject}})
+   :canon/subject-subdivision #{:canon/subject}
+   :canon/statement-area      #{:canon/statement}
+   :canon/statement-event     #{:canon/statement}
+   :canon/statement-part      #{:canon/statement}})
 
 (defn coord
   "`predicate` when it is a qualifier coord (`coord-bases`), else nil."

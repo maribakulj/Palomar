@@ -214,3 +214,5 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0180](./0180-a-function-palomar-cannot-read-presumes-no-author.md) | A function Palomar cannot read presumes no author | Accepted |
 | [0181](./0181-a-unimarc-214-says-its-event-by-its-own-indicator.md) | A UNIMARC 214 says its event by its own indicator | Accepted |
 | [0182](./0182-a-marcxchange-record-is-identified-by-its-ark-or-its-001.md) | A MARCXChange record is identified by its ARK, or by its 001 | Accepted |
+| [0190](./0190-the-floor-carries-the-areas-of-the-description.md) | The floor carries the areas of the description | Accepted |
+| [0191](./0191-a-bnf-main-entry-is-the-creator-as-the-bnf-publishes-it.md) | A BnF main entry is the creator, as the BnF publishes it | Accepted |

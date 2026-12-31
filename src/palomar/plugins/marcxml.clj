@@ -59,10 +59,28 @@
    sorting instructions, no text."
   #"[\u0088\u0089\u0098\u009C]")
 
+(def ^:private filing-fields
+  "The title fields where the BnF writes a filing mark, per family."
+  {"unimarc" #{"200"} "intermarc" #{"243" "245"}})
+
+(defn filing-position
+  "Where the text of a title subfield `v` of field `tag` starts filing by the
+   BnF's `*` (`The *Cambridge historical journal`: 4), or nil when it has no
+   such mark: one `*` alone, before a letter or a digit, at the start or after
+   a space, an apostrophe or a bracket (ADR 0190)."
+  [ns tag v]
+  (when (contains? (filing-fields ns) tag)
+    (when-let [[_ skipped] (re-matches #"((?:[^*]*[\s'’\[(])?)\*(?=[\p{L}\p{N}])[^*]*" (str v))]
+      (count skipped))))
+
 (defn read-value
-  "A subfield's text as Palomar reads it: without its non-sorting marks."
-  [v]
-  (some-> v (str/replace non-sorting-mark "")))
+  "A subfield's text as Palomar reads it: without its non-sorting marks and,
+   in a title field `tag` of family `ns`, its filing mark
+   (`filing-position`): they are sorting instructions, no text."
+  [ns tag v]
+  (when v
+    (let [t (str/replace v non-sorting-mark "")]
+      (if-let [n (filing-position ns tag t)] (str (subs t 0 n) (subs t (inc n))) t))))
 
 (defn- non-sorting-losses
   "One import-edge loss per subfield of `elem`'s data fields whose text marks
@@ -72,15 +90,15 @@
   (for [field (:content elem)
         :when (= "datafield" (local-name field))
         sf    (:content field)
-        :let  [code (attr sf "code") v (text-of sf)]
+        :let  [code (attr sf "code") v (text-of sf) tag (attr field "tag")]
         :when (and (= "subfield" (local-name sf)) code v (re-find non-sorting-mark v))]
     (dx/loss {:category     :dropped
               :subject      record-id
               :edge         :import
-              :source-field (keyword ns (str "f" (attr field "tag") "_" code))
+              :source-field (keyword ns (str "f" tag "_" code))
               :aspect       :qualifier
-              :value        (read-value v)
-              :message      (str "the non-sorting part marked in " (pr-str (read-value v))
+              :value        (read-value ns tag v)
+              :message      (str "the non-sorting part marked in " (pr-str (read-value ns tag v))
                                  " is not kept: the value is read without its marks")})))
 
 (defn elements
@@ -135,7 +153,7 @@
          (first
           (reduce (fn [[acc seen] sf]
                     (let [code (attr sf "code")
-                          v    (read-value (text-of sf))
+                          v    (read-value ns tag (text-of sf))
                           k    (inc (get seen code 0))]
                       (if (and (= "subfield" (local-name sf)) code v)
                         [(conj acc (model/assertion
@@ -154,7 +172,7 @@
 (def ^:private part-codes
   "Per MARC family, the title field and the codes of the part it names:
    MARC 21 245 `$n $p`, UNIMARC 200 `$h $i`, INTERMARC 245 `$h $i` (ADR 0151)."
-  {"marc21" {"245" #{"n" "p"}} "unimarc" {"200" #{"h" "i"}} "intermarc" {"245" #{"h" "i"}}})
+  {"marc21" {"245" #{"n" "p"}} "unimarc" {"200" #{"h" "i"}} "intermarc" {"245" #{"h" "i"} "243" #{"h" "i"}}})
 
 (defn parted-titles
   "`[[title locator] …]`: each `:canon/title` of `record` read from a title
@@ -240,7 +258,8 @@
    for a datafield, `:ind1`/`:ind2`, the ordered `:subfields` `[[code value] …]`
    and, when it has a `$3` (materials specified), `:materials`, its first `$3`
    trimmed, when it has a `$t` (a title), `:titled \"t\"`, and when it is a
-   title field that names a part (`part-codes`), `:parted \"p\"`: a mapping
+   title field that names a part (`part-codes`), `:parted \"p\"`, and, when
+   its title marks it, `:filing`, where filing starts: a mapping
    can be restricted by any (`:mapping/where`). A family's `locate` policy adds
    its own keys to a datafield's locator."
   [ns locate record-id field n]
@@ -252,7 +271,7 @@
                  {:tag tag :occurrence n :value (text-of field)}
                  (let [sfs (vec (for [sf (:content field)
                                       :when (= "subfield" (local-name sf))]
-                                  [(attr sf "code") (read-value (text-of sf))]))
+                                  [(attr sf "code") (read-value ns tag (text-of sf))]))
                        m3  (some (fn [[c v]] (when (= "3" c) (some-> v str/trim))) sfs)]
                    (cond-> {:tag        tag
                             :occurrence n
@@ -260,6 +279,9 @@
                             :ind2       (attr field "ind2")
                             :subfields  sfs}
                      m3 (assoc :materials m3)
+                     ;; where its first subfield starts filing, said by its mark
+                     (some->> (:content field) (filter map?) first text-of (filing-position ns tag))
+                     (assoc :filing (filing-position ns tag (text-of (first (filter map? (:content field))))))
                      (some (fn [[c _]] (= "t" c)) sfs) (assoc :titled "t")
                      (when-let [cs (get-in part-codes [ns tag])]
                        (some (fn [[c v]] (and (cs c) (not (str/blank? v)))) sfs)) (assoc :parted "p")

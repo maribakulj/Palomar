@@ -165,6 +165,12 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-issn-011 :mapping/from :unimarc/f011_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
+   {:mapping/id :map/unimarc-ismn-013 :mapping/from :unimarc/f013_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
+   {:mapping/id :map/unimarc-publisher-number-071 :mapping/from :unimarc/f071_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
+   {:mapping/id :map/unimarc-ean-073 :mapping/from :unimarc/f073_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-url-856 :mapping/from :unimarc/f856_u :mapping/to :canon/digital-object
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-note-300 :mapping/from :unimarc/f300_a :mapping/to :canon/note
@@ -176,11 +182,22 @@
     :mapping/transform [:trim]
     :mapping/qualifier {:value :abstract :as :canon/note-kind}}])
 
+(def ^:private note-fields
+  "The general notes on the resource beside 300: on its coded data, its
+   description and responsibility, its edition, publication and physical
+   description, availability, related titles, frequency, users, type of
+   electronic resource and system requirements. 316 to 318 describe a copy."
+  ["302" "303" "304" "305" "306" "307" "308" "310" "311" "312" "313" "314" "315" "320" "322" "323" "324" "326" "333" "336" "337"])
+
 (def mapping
   "UNIMARC→canonical mapping for the bibliographic core (ADR 0009). Several fields
    collapse onto one canonical predicate (the agents, the identifiers, the notes);
    the round-trip exporters report the collapse as loss (ADR 0015)."
-  (into field-mappings date-214-mappings))
+  (-> field-mappings
+      (into date-214-mappings)
+      (into (for [t note-fields]
+              {:mapping/id (keyword "map" (str "unimarc-note-" t)) :mapping/from (keyword "unimarc" (str "f" t "_a")) :mapping/to :canon/note
+               :mapping/transform [:trim]}))))
 
 (def plugin
   "The UNIMARC (BnF MARCXChange) importer plugin (ADR 0007)."

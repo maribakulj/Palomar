@@ -56,6 +56,15 @@
    (`:canon/subject-source`) and, one per subdivision, a structured
    `:canon/subject-subdivision` `{:order :kind :text}`.
 
+   Statements (added 2026-12-31, ADR 0190). `:canon/statement` is
+   documentary: one area of the resource's description as its source divides
+   it (title and responsibility, edition, publication, physical description,
+   series, language…), on a fragment the record references. Its coords say
+   which area (`:canon/statement-area`), what a publication area states
+   (`:canon/statement-event`) and, one per part, a structured
+   `:canon/statement-part` `{:order :kind :text}`. The fields are read by
+   `palomar.plugins.statements`, which holds the values each coord takes.
+
    `:canon/width` and `:canon/height` (added 2026-10-25) qualify a
    `:canon/digital-object` with the extent of the IIIF Canvas it is painted on
    (positive integers). The IIIF importer reads them from the source; a Canvas
@@ -137,6 +146,7 @@
     :canon/relation
     :canon/note
     :canon/subject
+    :canon/statement
     :canon/digital-object
     :canon/loss-marker})
 
@@ -147,7 +157,8 @@
     :canon/image-rights :canon/canvas-rights :canon/agent-id :canon/agent-authority :canon/rights-scope
     :canon/note-label :canon/note-label-lang :canon/relator
     :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id
-    :canon/subject-source :canon/subject-subdivision})
+    :canon/subject-source :canon/subject-subdivision
+    :canon/statement-area :canon/statement-event :canon/statement-part})
 
 (def rights-scopes
   "The values a `:canon/rights-scope` coord takes on a `:canon/rights` fragment:

@@ -18,8 +18,8 @@
    job (ADR 0032), not a key's. The event and its time-span are keyed by the
    Manifestation and the field occurrence. A field states the kind of
    event by its tag, or by its second indicator (MARC 264: 0 production, 1
-   publication; UNIMARC 214: 0 publication, 1 production; INTERMARC 260: 1 publication, 2 distribution,
-   3 and 4 production); a distribution, manufacture or copyright
+   publication; UNIMARC 214: 0 publication, 1 production; INTERMARC 260: 1 publication, 2 and 4
+   distribution); a distribution, manufacture or copyright
    statement is not an F30 and makes no event. The claims are `:asserted`: the
    field states the event, and each claim is scoped to its record, so none
    guesses an identity (ADR 0042, amending ADR 0036, where they were
@@ -54,11 +54,13 @@
                 ;; and 1 the publication (the BnF's UNIMARC (B) manual, ADR 0181)
                 "214" {:kind {"0" :publication "1" :production "2" :distribution "3" :manufacture}
                        :place "a" :agent "c" :date "d"}}
-   ;; an INTERMARC 260 says its event by its second indicator (INTERMARC
-   ;; B 11.7): 1 a publication, 2 a distribution, 3 and 4 a production
-   ;; (audiovisual, phonographic); of none, the address, as a MARC 21 260
-   ;; (ADR 0167)
-   "intermarc" {"260" {:kind {"2" nil "3" :production "4" :production :else :publication} :place "a" :agent "c" :date "d"}}})
+   ;; an INTERMARC 260 says its event by its second indicator: 1 a
+   ;; publication, 2 and 4 a distribution; of none, the address, as a MARC
+   ;; 21 260. 261 is a production, 263 a further address, as the BnF
+   ;; converts each to UNIMARC (ADR 0190)
+   "intermarc" {"260" {:kind {"2" nil "4" nil :else :publication} :place "a" :agent "c" :date "d"}
+                "261" {:kind :production :place "a" :agent "c" :date "d"}
+                "263" {:kind :publication :place "a" :agent "c" :date "d"}}})
 
 (def event-kinds
   "The event kinds that make an F30 Manifestation Creation."

@@ -59,7 +59,10 @@
    `ingest`/`stream`): UNIMARC's, under the `ns` \"intermarc\", with the
    copy's mark on a datafield's locator (`locate`)."
   [opts]
-  (assoc (marcxml/mxc-policies "intermarc" opts) :locate locate))
+  (assoc (marcxml/mxc-policies "intermarc" opts)
+         :locate locate
+         ;; a record of no 245 is named by its 243
+         :record-locate (fn [e] (when-not (some #(= "245" (marcxml/attr % "tag")) (filter map? (:content e))) {:untitled "243"}))))
 
 (defn ingest
   "Parse an InterMARCXChange `xml-string` into a vector of Records carrying native
@@ -95,7 +98,7 @@
   {:records (ingest (source->string source) opts)
    :diagnostics []})
 
-(def mapping
+(def ^:private field-mappings
   "INTERMARC→canonical mapping for the bibliographic core. INTERMARC reaches the
    WEMI pivot through the *enriched* `derive-wemi` rung (the 145 $3 authority link),
    not the floor projection — but populating `:canon/*` too lets the round-trip
@@ -115,6 +118,10 @@
   [{:mapping/id :map/intermarc-title :mapping/from :intermarc/f245_a :mapping/to :canon/title
     :mapping/transform [:trim]
     :mapping/where {:parted :absent}}
+   {:mapping/id :map/intermarc-collective-title :mapping/from :intermarc/f243_a :mapping/to :canon/title
+    :mapping/transform [:trim]
+    :mapping/where {:untitled #{"243"}}
+    :mapping/doc "The title the cataloguer gives a collection of pieces (243) names a record that has no 245, as the BnF's own UNIMARC 200 $a and Dublin Core of the same records do (ADR 0190)."}
    {:mapping/id :map/intermarc-title-part :mapping/from [:intermarc/f245_a :intermarc/f245_h :intermarc/f245_i] :mapping/to :canon/title
     :mapping/combine [". " ". "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f245_h :intermarc/f245_i}
     :mapping/combine-order :source
@@ -173,22 +180,53 @@
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"2" "3" "4"}]}
+    :mapping/where {:ind2 [:not #{"2" "4"}]}
     :mapping/doc "A 260 of a publication (second indicator 1), or of none, the address: its $d is the date of publication (ADR 0167)."}
    {:mapping/id :map/intermarc-distribution-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 #{"2"}}
+    :mapping/where {:ind2 #{"2" "4"}}
     :mapping/qualifier {:value :distribution :as :canon/role}
-    :mapping/doc "A 260 of second indicator 2 is a distribution statement: its $d dates a distribution, no publication (INTERMARC B 11.7, ADR 0167)."}
-   {:mapping/id :map/intermarc-production-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
+    :mapping/doc "A 260 of second indicator 2 or 4 is a distribution statement, which the BnF converts to a UNIMARC 214 #2: its $d dates a distribution, no publication (ADR 0190)."}
+   {:mapping/id :map/intermarc-production-date-261 :mapping/from :intermarc/f261_d :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 #{"3" "4"}}
     :mapping/qualifier {:value :production :as :canon/role}
-    :mapping/doc "A 260 of second indicator 3 or 4 is an audiovisual or phonographic production statement: its $d dates a production, no publication (INTERMARC B 11.7, ADR 0167)."}
+    :mapping/doc "261 is the production of a resource not published, which the BnF converts to a UNIMARC 214 #1 (ADR 0190)."}
+   {:mapping/id :map/intermarc-date-263 :mapping/from :intermarc/f263_d :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/doc "263, a further address of a serial, which the BnF converts to a UNIMARC 210 (ADR 0190)."}
    {:mapping/id :map/intermarc-control :mapping/from :intermarc/f001 :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/intermarc-ark :mapping/from :intermarc/f003 :mapping/to :canon/identifier
-    :mapping/transform [:trim]}])
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-isbn-020 :mapping/from :intermarc/f020_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-issn-022 :mapping/from :intermarc/f022_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-publisher-number-028 :mapping/from :intermarc/f028_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-ean-038 :mapping/from :intermarc/f038_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-url-856 :mapping/from :intermarc/f856_u :mapping/to :canon/digital-object
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-contents-327 :mapping/from :intermarc/f327_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :contents :as :canon/note-kind}}
+   {:mapping/id :map/intermarc-abstract-330 :mapping/from :intermarc/f330_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :abstract :as :canon/note-kind}}])
+
+(def ^:private note-fields
+  "The general notes, which the BnF converts to a UNIMARC note (300, 302 and
+   317 to 300, 350 to 304, 352 to 306, 306 to 336, 310 and 326 to their
+   own). None describes a copy."
+  ["300" "302" "306" "310" "317" "326" "350" "352"])
+
+(def mapping
+  "`field-mappings`, and one general note per field of `note-fields`."
+  (into field-mappings
+        (for [t note-fields]
+          {:mapping/id (keyword "map" (str "intermarc-note-" t)) :mapping/from (keyword "intermarc" (str "f" t "_a")) :mapping/to :canon/note
+           :mapping/transform [:trim]})))
 
 (def plugin
   "The INTERMARC-SRU importer plugin (ADR 0007). Ships `:mapping` (used to populate

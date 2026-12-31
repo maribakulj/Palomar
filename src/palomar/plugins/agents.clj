@@ -34,7 +34,7 @@
     (for [{:keys [subject predicate value]} live
           :when (and (= :canon/agent predicate) (string? value))
           :let  [rs (get rels subject) as (get auth subject) is (get ids subject)]]
-      (cond-> ^{::subject subject} {:name value :role (get role subject)}
+      (cond-> ^{::subject subject ::family (some-> (:kind record) namespace)} {:name value :role (get role subject)}
         (seq rs) (assoc :relators (vec (distinct rs)))
         (seq as) (assoc :authorities (vec (distinct as)))
         (seq is) (assoc :ids (vec (distinct is)))))))
@@ -123,9 +123,14 @@
    author (`creation-unasserted?`), as no target names it a creator. A
    contributor stays one, whatever its function: a contributor is no false statement of a co-author, and a creator would
    be of some (a librettist, a UNIMARC 702 author, for the BnF). The floor
-   keeps the field's role (ADR 0071)."
-  [{:keys [role relators]}]
-  (if (creation-unasserted? role relators) :contributor role))
+   keeps the field's role (ADR 0071). A main entry of a BnF record stays the
+   creator, whatever its function: the BnF's own Dublin Core of the same
+   records names it so (ADR 0191), and the graph, which says who created
+   what, does not (`author?`)."
+  [{:keys [role relators] :as o}]
+  (if (and (creation-unasserted? role relators) (not (contains? #{"intermarc" "unimarc"} (::family (meta o)))))
+    :contributor
+    role))
 
 (defn translator?
   "Whether an occurrence attesting `relators` is a translator (`trl`)."

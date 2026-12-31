@@ -25,6 +25,7 @@
             [palomar.plugins.creation :as creation]
             [palomar.plugins.relators :as relators]
             [palomar.plugins.agent-ids :as agent-ids]
+            [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as export-coverage]
@@ -71,14 +72,15 @@
    and the creation of what each record carries (`creation/add-creation`,
    ADR 0069), after keeping the relators each agent occurrence attests
    (`relators/add-relators`, ADR 0071) and lifting the subjects the record
-   states (`subjects/add-subjects`, ADR 0075), which the projection then
+   states (`subjects/add-subjects`, ADR 0075) and its descriptive areas
+   (`statements/add-statements`, ADR 0190), which the projection then
    links to the record's own Expression (`subjects/add-subject-links`).
    Every spoke normalises to `:canon/*` first (in `to-wemi`)."
-  {:intermarc    (comp creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :intermarc))
+  {:intermarc    (comp creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :intermarc) (partial statements/add-statements :intermarc))
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
-   :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :unimarc))
+   :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :unimarc) (partial statements/add-statements :unimarc))
    :dc           (comp subjects/add-subject-links project/project (partial subjects/add-subjects :dc))
-   :marc21       (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :marc21))
+   :marc21       (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :marc21) (partial statements/add-statements :marc21))
    :mods         (comp subjects/add-subject-links project/project (partial subjects/add-subjects :mods))
    :iiif         project/project
    :ead          ead/project
