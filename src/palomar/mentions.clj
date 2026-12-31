@@ -807,8 +807,11 @@
 (def marc-relator-terms
   "MARC21 relator terms (`$e`, the Library of Congress's MARC Code List for
    Relators) to their codes, for the terms Palomar reads; lowercased, final
-   punctuation dropped. A term not here is a free term: it never
-   conflicts."
+   punctuation dropped. The abbreviations AACR2 prescribes for a heading's
+   designation of function (\"ed.\", \"comp.\", \"tr.\", \"ill.\", \"arr.\", and
+   their \"joint\" forms) are the terms they abbreviate (ADR 0166). A term
+   not here never conflicts, and is a function Palomar cannot read
+   (`attested-relators`)."
   {"actor" "act" "adapter" "adp" "annotator" "ann" "arranger" "arr" "artist" "art" "author" "aut"
    "author of introduction" "aui" "binder" "bnd" "book designer" "bkd" "calligrapher" "cll"
    "cartographer" "ctg" "cinematographer" "cng" "collector" "col" "colorist" "clr" "commentator" "cmm"
@@ -819,7 +822,10 @@
    "instrumentalist" "itr" "interviewee" "ive" "interviewer" "ivr" "librettist" "lbt" "lithographer" "ltg"
    "lyricist" "lyr" "narrator" "nrt" "organizer" "orm" "painter" "pnt" "performer" "prf" "photographer" "pht"
    "printer" "prt" "printmaker" "prm" "producer" "pro" "publisher" "pbl" "reviewer" "rev" "screenwriter" "aus"
-   "sculptor" "scl" "singer" "sng" "speaker" "spk" "translator" "trl" "transcriber" "trc" "writer of preface" "wpr"})
+   "sculptor" "scl" "singer" "sng" "speaker" "spk" "translator" "trl" "transcriber" "trc" "writer of preface" "wpr"
+   "creator" "cre" "editor of compilation" "edc" "joint author" "aut" "author-compiler" "aut"
+   "ed" "edt" "eds" "edt" "joint ed" "edt" "comp" "com" "comps" "com" "joint comp" "com"
+   "tr" "trl" "trans" "trl" "joint tr" "trl" "ill" "ill" "illus" "ill" "joint ill" "ill" "arr" "arr"})
 
 (defn- relator-set
   "The relators an occurrence states: its relator codes, and, for MARC21,
@@ -846,10 +852,17 @@
   [s]
   (some-> s str/trim str/lower-case (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" "") not-empty))
 
+(defn- function-term
+  "A MARC 21 function term (`$e`, a meeting's `$j`) as `marc-relator-terms`
+   keys it: lowercased, its closing punctuation dropped; nil when blank."
+  [t]
+  (some-> t str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
+
 (defn attested-relators
   "The relators MARC-family occurrence `m` attests, in source order, without
-   repeats: a MARC21 occurrence's `$4` codes, then the codes of its `$e`
-   terms that `marc-relator-terms` holds; a UNIMARC or INTERMARC
+   repeats: a MARC21 occurrence's `$4` codes, then its `$e` terms, each the
+   code `marc-relator-terms` gives it, or, a term it does not hold, kept as
+   `\"marc21:<term>\"`, a function Palomar cannot read (ADR 0166); a UNIMARC or INTERMARC
    occurrence's `$4` codes, as their MARC21 code where `relator-equivalents`
    gives one, else as `\"<format>:<code>\"` (`\"unimarc:330\"`), a code of
    that scheme. Empty for any other format: its roles are not MARC
@@ -859,7 +872,10 @@
     (vec (distinct
           (case fmt
             :marc21 (concat (keep relator-code (:relators m))
-                            (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))
+                            (for [t (remove (set (:relators m)) (:roles m))
+                                  :let [k (function-term t)]
+                                  :when k]
+                              (get marc-relator-terms k (str "marc21:" k))))
             (:unimarc :intermarc) (for [c (keep #(some-> % str/trim not-empty) (:relators m))]
                                     (get-in relator-equivalents [fmt c] (str (name fmt) ":" c)))
             nil)))))

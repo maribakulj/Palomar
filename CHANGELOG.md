@@ -599,6 +599,8 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A MARC 21 main entry whose function the source abbreviates as AACR2 does (`$e ed.`, `comp.`, `tr.`) made the editor or the translator the Work's author in every target: the abbreviations are read as their terms, and a function term Palomar does not know makes its agent no author, a contributor in Dublin Core and MODS (ADR 0166).
+- The repeated `$a` of a MARC 21 653 or a UNIMARC 610 were joined into one subject heading that no source states ("Alpha Beta" for `653 $a Alpha $a Beta`): each uncontrolled term is now a subject of its own, in every target (ADR 0165).
 - A MARC 21 meeting entered under a jurisdiction was named by its `$a` alone, the jurisdiction ("Paris." for the Paris Peace Conference): a meeting's name is its `$a`, `$q` and `$e`, in the field's order (ADR 0164).
 - The audit accepted a Dublin Core or MODS output that wrote a creator a main entry whose coded functions make it no author (an editor, a publisher, an engraver), which these targets write a contributor: such an output is now flagged (ADR 0163).
 - A MODS title that names a part (`partNumber`, `partName`) was written as the title of the whole, the series' or the set's: its title proper now holds the part, in document order (ADR 0162).
