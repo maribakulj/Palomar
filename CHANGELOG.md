@@ -599,6 +599,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A MODS `originInfo` of a digitization, a manufacture or a distribution made its `publisher` the resource's publisher; an INTERMARC 260 of a distribution or a production was read as a publication; the MARC 21 export of a meeting wrote its session's `$0` with the series' heading; Linked Art typed ISBN a 020 `$a` holding a qualifier; a conversion that withheld the records of a collision exited 0. Each now says only what its source says, and a collision exits 4 (ADR 0167).
+- A MARC 21 main entry whose function the source abbreviates as AACR2 does (`$e ed.`, `comp.`, `tr.`) made the editor or the translator the Work's author in every target: the abbreviations are read as their terms, and a function term Palomar does not know makes its agent no author, a contributor in Dublin Core and MODS (ADR 0166).
+- The repeated `$a` of a MARC 21 653 or a UNIMARC 610 were joined into one subject heading that no source states ("Alpha Beta" for `653 $a Alpha $a Beta`): each uncontrolled term is now a subject of its own, in every target (ADR 0165).
 - A MARC 21 meeting entered under a jurisdiction was named by its `$a` alone, the jurisdiction ("Paris." for the Paris Peace Conference): a meeting's name is its `$a`, `$q` and `$e`, in the field's order (ADR 0164).
 - The audit accepted a Dublin Core or MODS output that wrote a creator a main entry whose coded functions make it no author (an editor, a publisher, an engraver), which these targets write a contributor: such an output is now flagged (ADR 0163).
 - A MODS title that names a part (`partNumber`, `partName`) was written as the title of the whole, the series' or the set's: its title proper now holds the part, in document order (ADR 0162).

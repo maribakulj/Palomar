@@ -201,3 +201,6 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0162](./0162-a-mods-title-with-a-part-is-the-part-s-title.md) | A MODS title with a part is the part's title | Accepted |
 | [0163](./0163-a-main-entry-of-no-author-written-a-creator-is-flagged.md) | A main entry of no author written a creator is flagged | Accepted |
 | [0164](./0164-a-meeting-is-named-with-its-parts.md) | A meeting is named with its parts | Accepted |
+| [0165](./0165-each-uncontrolled-term-is-a-subject.md) | Each uncontrolled term is a subject | Accepted |
+| [0166](./0166-a-function-term-is-read-as-the-source-writes-it.md) | A function term is read as the source writes it | Accepted |
+| [0167](./0167-a-statement-s-agent-and-date-are-of-the-event-it-states.md) | A statement's agent and date are of the event it states | Accepted |

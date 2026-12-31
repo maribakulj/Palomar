@@ -210,6 +210,56 @@ class MarcReading(unittest.TestCase):
 
 
 
+class ReviewOfV14(unittest.TestCase):
+    """The oracle's own faults the independent review of the V14 control
+    lot found (C1, C2, C4, C5): a meeting read as a person, two subjects
+    agreeing with their join, a main entry made a creator whatever its
+    function, a publisher of any event, and an excuse blind to the role."""
+
+    def marc(self, *fields):
+        body = "".join('<datafield tag="%s" ind1=" " ind2=" ">%s</datafield>' % (t, "".join(
+            '<subfield code="%s">%s</subfield>' % (c, v) for c, v in sfs)) for t, sfs in fields)
+        return compare.marc_facts(ET.fromstring('<record xmlns="%s"><controlfield tag="001">k</controlfield>%s</record>' % (MARC, body)))[1]
+
+    def agents(self, fs):
+        return [(r, compare.norm(x)) for f, r, v in fs if f == "canon/agent" for x in (v if isinstance(v, list) else [v])]
+
+    def test_a_meeting_s_name_is_without_its_number_date_and_place(self):
+        names = [v for _, v in self.agents(self.marc(("111", [("a", "Symposium on Lipids"), ("n", "(3 :"), ("d", "1990 :"), ("c", "Basel)")])))]
+        self.assertIn(compare.norm("Symposium on Lipids"), names)
+
+    def test_two_terms_are_not_their_join(self):
+        res = run({"k": [("canon/subject", None, "Alpha--Beta")]}, {"k": [("canon/subject", None, "Alpha Beta")]})
+        self.assertIsNone(res["tally"].get("canon/subject|agree-but-punctuation"))
+        res = run({"k": [("canon/subject", None, "Alpha -- Beta.")]}, {"k": [("canon/subject", None, "Alpha--Beta")]})
+        self.assertEqual(1, res["tally"].get("canon/subject|agree"))
+
+    def test_an_editor_s_main_entry_is_a_contributor(self):
+        self.assertIn(("contributor", compare.norm("Mitzschke, Gustav Adolf")),
+                      self.agents(self.marc(("100", [("a", "Mitzschke, Gustav Adolf,"), ("e", "ed.")]))))
+        self.assertIn(("creator", compare.norm("Muller, Hans")), self.agents(self.marc(("100", [("a", "Muller, Hans,"), ("e", "author.")]))))
+        self.assertIn(("creator", compare.norm("Muller, Hans")), self.agents(self.marc(("100", [("a", "Muller, Hans,"), ("4", "cmp")]))))
+        self.assertIn((compare.UNSTATED, compare.norm("Muller, Hans")), self.agents(self.marc(("100", [("a", "Muller, Hans,"), ("e", "redactor.")]))))
+        _, fs = compare.mods_facts(mods('<name type="personal" usage="primary"><namePart>Mitzschke, Gustav Adolf</namePart>'
+                                        '<role><roleTerm type="text">ed.</roleTerm></role></name>'))
+        self.assertIn(("contributor", compare.norm("Mitzschke, Gustav Adolf")), self.agents(fs))
+
+    def test_a_publisher_is_the_agent_of_a_publication(self):
+        _, fs = compare.mods_facts(mods('<originInfo eventType="digitization"><publisher>Digitizer</publisher></originInfo>'
+                                        '<originInfo><publisher>Publisher</publisher></originInfo>'))
+        self.assertIn(("publisher", compare.norm("Publisher")), self.agents(fs))
+        self.assertNotIn(("publisher", compare.norm("Digitizer")), self.agents(fs))
+
+    def test_an_excuse_of_the_source_checks_the_role(self):
+        class Src(compare.Explainer):
+            def __init__(self):
+                super().__init__({"k": {"canon/agent": [compare.norm("Muller, Hans")],
+                                        "role:canon/agent:" + compare.norm("Muller, Hans"): ["contributor"]}})
+        res = run({"k": [("canon/agent", "contributor", "Muller, H.")]}, {"k": [("canon/agent", "creator", "Muller, Hans")]}, Src())
+        self.assertEqual(1, res["tally"].get("canon/agent|role-not-in-source"))
+        self.assertIn("error", res["classes"])
+
+
 class ReadingMutations(unittest.TestCase):
     """C3: an error of reading, not of writing, is seen: the oracle compares
     what Palomar reads with what the institution says, field by field and

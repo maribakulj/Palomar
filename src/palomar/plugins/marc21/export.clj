@@ -106,7 +106,7 @@
 (def ^:private group-parts
   "Per source format and field, the subfields of a group's name that follow
    its entry element (`$a`): its subordinate units."
-  {:marc21 {"110" #{"b"} "710" #{"b"} "111" #{"q" "e"} "711" #{"q" "e"}} :intermarc #{"b"} :unimarc #{"b"}})
+  {:marc21 {"110" #{"b"} "710" #{"b"} "111" #{"q" "e" "n" "d" "c"} "711" #{"q" "e" "n" "d" "c"}} :intermarc #{"b"} :unimarc #{"b"}})
 
 (defn- form-of-name
   "The MARC 21 first indicator of a person's name its source subfields `sfs`
@@ -195,8 +195,11 @@
                     {:tag   tag
                      :ind1  ind1
                      :a     a
-                     ;; a MARC 21 meeting's `$q` and `$e` keep their codes (ADR 0164)
-                     :parts (for [[c v] sfs :when (contains? part c)] [(cond (not meeting?) "b" (= "q" c) "q" :else "e") v])}
+                     ;; a MARC 21 meeting's `$q` and `$e` keep their codes
+                     ;; (ADR 0164), and its number, date and place, `$n $d
+                     ;; $c`, which its heading holds and its `$0` names
+                     ;; with it (ADR 0167)
+                     :parts (for [[c v] sfs :when (contains? part c)] [(if meeting? c "b") v])}
                     {:tag tag :ind1 ind1 :a nm}))
         :family {:tag (if main? "100" "700") :ind1 "3" :a nm}
       ;; a person's numeration and titles in their own subfields (ADR 0147)

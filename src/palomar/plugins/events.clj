@@ -18,7 +18,8 @@
    job (ADR 0032), not a key's. The event and its time-span are keyed by the
    Manifestation and the field occurrence. A field states the kind of
    event by its tag, or by its second indicator (MARC 264, UNIMARC 214: 0
-   production, 1 publication); a distribution, manufacture or copyright
+   production, 1 publication; INTERMARC 260: 1 publication, 2 distribution,
+   3 and 4 production); a distribution, manufacture or copyright
    statement is not an F30 and makes no event. The claims are `:asserted`: the
    field states the event, and each claim is scoped to its record, so none
    guesses an identity (ADR 0042, amending ADR 0036, where they were
@@ -50,7 +51,11 @@
    ;; a 210 of second indicator 1 describes a resource not published (ADR 0128)
    "unimarc"   {"210" {:kind {"1" nil :else :publication} :unpublished nil :place "a" :agent "c" :date "d"}
                 "214" {:kind {"0" :production "1" :publication} :place "a" :agent "c" :date "d"}}
-   "intermarc" {"260" {:kind :publication :place "a" :agent "c" :date "d"}}})
+   ;; an INTERMARC 260 says its event by its second indicator (INTERMARC
+   ;; B 11.7): 1 a publication, 2 a distribution, 3 and 4 a production
+   ;; (audiovisual, phonographic); of none, the address, as a MARC 21 260
+   ;; (ADR 0167)
+   "intermarc" {"260" {:kind {"2" nil "3" :production "4" :production :else :publication} :place "a" :agent "c" :date "d"}}})
 
 (def event-kinds
   "The event kinds that make an F30 Manifestation Creation."

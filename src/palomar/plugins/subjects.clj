@@ -19,7 +19,8 @@
    The heading is the field's main part (its subfields that are neither a
    subdivision nor a control subfield, joined: in a well-formed field those
    before the first subdivision) and then each subdivision, joined by
-   ` -- `. Every
+   ` -- `. An uncontrolled term field (MARC 21 653, UNIMARC 610) states one
+   subject per main subfield, never their join (ADR 0165). Every
    claim is asserted and evidenced by the field it was read in. A subject
    field is never an agent occurrence of the record (`palomar.mentions` reads
    no subject field)."
@@ -84,8 +85,10 @@
             "648" {:kind :period}
             "650" {:kind :topic}
             "651" {:kind :place}
+            ;; each `$a` is an index term of its own (ADR 0165)
             "653" {:kind (fn [{:keys [ind2]}] (get marc21-653-kinds ind2 :term))
-                   :scheme (constantly nil)}
+                   :scheme (constantly nil)
+                   :each   true}
             "655" {:kind :genre :relation :form}})
      :unimarc
      (into {}
@@ -99,15 +102,17 @@
             "607" {:kind :place}
             "608" {:kind :genre :relation :form}
             ;; an uncontrolled term: the BnF's, its INTERMARC 619 converted,
-            ;; state no type (ADR 0084)
-            "610" {:kind :term :scheme (constantly nil)}})}))
+            ;; state no type (ADR 0084); each `$a` is a term of its own
+            ;; (ADR 0165)
+            "610" {:kind :term :scheme (constantly nil) :each true}})}))
 
 (defn- text [s] (some-> s str/trim not-empty))
 
 (defn read-field
   "The subject the field at `locator` states, read by `spec` (an entry of
    `fields`): `{:heading :kind :relation :scheme :id :source :subdivisions}`,
-   or nil when it names nothing."
+   or nil when it names nothing. A field whose spec says `:each` (an
+   uncontrolled term field) states no single subject: see `read-subjects`."
   [spec {:keys [subfields] :as locator}]
   (let [{:keys [subdivisions control scheme id source join relation kind]} spec
         sfs   (keep (fn [[c v]] (when-let [t (text v)] [c t])) subfields)
@@ -127,6 +132,22 @@
        :id           (when id (first-of id))
        :source       (when source (first-of source))
        :subdivisions subs})))
+
+(defn read-subjects
+  "The subjects the field at `locator` states, read by `spec` (an entry of
+   `fields`), in order: one, read by `read-field`, or, for a field whose spec
+   says `:each` (MARC 21 653, UNIMARC 610: each `$a` is an index term of its
+   own, ADR 0165), one per main subfield, never their join."
+  [spec {:keys [subfields] :as locator}]
+  (if (:each spec)
+    (let [{:keys [control subdivisions]} spec
+          ctl (filter (fn [[c _]] (contains? control c)) subfields)]
+      (vec (for [[c v] subfields
+                 :when (not (or (contains? control c) (contains? subdivisions c)))
+                 :let  [s (read-field spec (assoc locator :subfields (cons [c v] ctl)))]
+                 :when s]
+             s)))
+    (vec (keep identity [(read-field spec locator)]))))
 
 ;; --- INTERMARC ---------------------------------------------------------------
 
@@ -259,38 +280,38 @@
     {:heading t :kind :term :relation :about :lang (some-> lang str/trim not-empty) :subdivisions []}))
 
 (defn- reader
-  "Format `fmt` -> a function of a native fragment to `[subject xpath]`, or
-   nil when the fragment holds no subject."
+  "Format `fmt` -> a function of a native fragment to the `[subject xpath]`
+   of each subject it holds, in order."
   [fmt]
   (case fmt
     :mods
     (fn [{:keys [tag occurrence] :as loc}]
       (when (#{"subject" "genre"} tag)
         (when-let [s (read-mods loc)]
-          [s (str "*[local-name()='" tag "'][" (inc occurrence) "]")])))
+          [[s (str "*[local-name()='" tag "'][" (inc occurrence) "]")]])))
     :dc
     (fn [{:keys [tag ns occurrence] :as loc}]
       (when (= "subject" tag)
         (when-let [s (read-dc loc)]
-          [s (str "*[local-name()='subject' and namespace-uri()='" ns "'][" (inc occurrence) "]")])))
+          [[s (str "*[local-name()='subject' and namespace-uri()='" ns "'][" (inc occurrence) "]")]])))
     :intermarc
     (fn [{:keys [tag occurrence] :as loc}]
       (when-let [spec (get intermarc-fields tag)]
         (when-let [s (read-intermarc spec loc)]
-          [s (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")])))
+          [[s (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")]])))
     (let [specs (get fields fmt)]
       (fn [{:keys [tag occurrence] :as loc}]
         (when-let [spec (get specs tag)]
-          (when-let [s (read-field spec loc)]
-            [s (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")]))))))
+          (let [xp (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")]
+            (map (fn [s] [s xp]) (read-subjects spec loc))))))))
 
 (defn- runner
   "One canonical subject fragment per subject the native fragments of
    `record` hold, read by `read-subject` (`reader`)."
   [read-subject record]
   (let [rid (:id record)
-        found (keep (fn [{fid :id loc :locator}] (when loc (when-let [[s xp] (read-subject loc)] [fid s xp])))
-                    (:fragments record))]
+        found (mapcat (fn [{fid :id loc :locator}] (when loc (for [[s xp] (read-subject loc)] [fid s xp])))
+                      (:fragments record))]
     (vec
      (apply concat
             (map-indexed

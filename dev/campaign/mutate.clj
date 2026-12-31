@@ -71,7 +71,10 @@
     :contributor-to-creator #(str/replace % "dc:contributor>" "dc:creator>")
     :title-to-description #(str/replace % "dc:title" "dc:description")
     :date-to-coverage #(str/replace % "dc:date" "dc:coverage")
-    :drop-one-creator #(str/replace-first % #"<dc:creator>[^<]*</dc:creator>" "")}
+    :drop-one-creator #(str/replace-first % #"<dc:creator>[^<]*</dc:creator>" "")
+    ;; reading (V14 review, E4): two subjects written as one, their join
+    :subjects-merged #(str/replace-first % #"<dc:subject>([^<]+)</dc:subject>(\s*)<dc:subject>([^<]+)</dc:subject>"
+                                         "<dc:subject>$1 $3</dc:subject>")}
    :marc21
    {:main-entry-to-added #(str/replace % "tag=\"100\"" "tag=\"700\"")
     ;; an author whose every added entry is themself (a name-title entry of
@@ -93,7 +96,13 @@
     ;; its entry element, a place or publisher no source names
     :body-to-person #(-> % (str/replace "tag=\"110\"" "tag=\"100\"") (str/replace "tag=\"710\"" "tag=\"700\""))
     :body-name-truncated #(str/replace-first % #"(<datafield tag=\"[17]10\"[^>]*>(?:<subfield code=\"[^b]\">[^<]*</subfield>)*?<subfield code=\"a\">[^<]*</subfield>)<subfield code=\"b\">[^<]*</subfield>" "$1")
-    :publisher-invented #(insert-before % "</record>" "  <datafield tag=\"260\" ind1=\" \" ind2=\" \"><subfield code=\"b\">Zyxwv Press</subfield></datafield>\n")}
+    :publisher-invented #(insert-before % "</record>" "  <datafield tag=\"260\" ind1=\" \" ind2=\" \"><subfield code=\"b\">Zyxwv Press</subfield></datafield>\n")
+    ;; reading (V14 review, E4): a main entry's function dropped, when it is
+    ;; no author's, so that the field reads as the author's
+    :main-function-dropped #(if-let [f (grab #"(<datafield tag=\"1[01]0\"[^>]*>.*?</datafield>)" %)]
+                              (let [g (str/replace f #"\s*<subfield code=\"4\">(?!aut<|cre<)[^<]*</subfield>" "")]
+                                (if (= f g) % (str/replace-first % f g)))
+                              %)}
    :mods
    ;; an author's name: a top-level <name>, never a subject's
    {:author-also-subject #(if-let [n (grab #"(?m)^  <name>.*?<namePart>([^<]+)</namePart>" %)]
@@ -109,8 +118,11 @@
    :ntriples
    {:p14-targets-swapped (partial exchange-objects "P14_carried_out_by")
     :appellations-swapped (partial exchange-objects "P1_is_identified_by")
-    :realisation-reversed #(str/replace % #"(<[^>]+>) <http://iflastandards.info/ns/lrm/lrmoo/R3_is_realised_in> (<[^>]+>)"
-                                        "$2 <http://iflastandards.info/ns/lrm/lrmoo/R3_is_realised_in> $1")
+    ;; each R3 triple, its subject and its object IRIs exchanged: a line of
+    ;; its own, anchored, so that no IRI of another triple of the line
+    ;; before it is taken for its subject
+    :realisation-reversed #(str/replace % #"(?m)^(<[^>\s]+>) <http://iflastandards.info/ns/lrm/lrmoo/R3_is_realised_in> (<[^>\s]+>) \.$"
+                                        "$2 <http://iflastandards.info/ns/lrm/lrmoo/R3_is_realised_in> $1 .")
     :drop-one-relation #(str/replace-first % #"(?m)^<[^>]+> <http://iflastandards.info/ns/lrm/lrmoo/R4_embodies> <[^>]+> \.\n?" "")
     ;; value and kind (V9, R1): a group typed a person, an actor of no stated
     ;; kind typed a person, an actor's name cut at its first full stop, an

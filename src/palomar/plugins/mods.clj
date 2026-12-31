@@ -230,6 +230,12 @@
 
 (defn- step [local i] (str "*[local-name()='" local "'][" (inc i) "]"))
 
+(defn- publication-origin?
+  "Whether `originInfo` `oi` states a publication: its `eventType` is
+   publication, or it states none (MODS 3.5, ADR 0167)."
+  [oi]
+  (contains? #{nil "publication"} (get-in oi [:attrs :eventType])))
+
 (defn- indexed-children
   "`[[i child] …]` for the children of `e` named `nm`, `i` their 0-based position
    among them."
@@ -473,7 +479,11 @@
    (for [[i n] (indexed-children mods "name")
          :let [nm (name-string n)] :when (and (seq nm) (not (fragmented? n)))]
      (assertion rid (name-predicate n) nm (step "name" i)))
+   ;; the publisher of an `originInfo` of a publication, or of no stated
+   ;; event: a digitizer's, a manufacturer's or a distributor's is no
+   ;; publisher, and is reported (`origin-losses`, ADR 0167)
    (for [[i oi] (indexed-children mods "originInfo")
+         :when (publication-origin? oi)
          [j p]  (indexed-children oi "publisher")
          :let [v (text-of p)] :when v]
      (assertion rid "publisher" v (str (step "originInfo" i) "/" (step "publisher" j))))
@@ -590,7 +600,7 @@
   [ev oi c]
   (let [nm (local-name c)]
     (case nm
-      "publisher" true
+      "publisher" (publication-origin? oi)
       ("dateIssued" "dateCreated") (if (nil? (get-in c [:attrs :encoding]))
                                      (read-plain-date? oi nm c)
                                      (not-any? #(nil? (get-in % [:attrs :encoding])) (children-named oi nm)))

@@ -7,7 +7,8 @@
    whose source does not leaves a plain literal with no role. Consumers read
    both shapes through this namespace, so the choice of *which* agent counts as
    a creator lives in one place."
-  (:require [palomar.identity :as identity]
+  (:require [clojure.string :as str]
+            [palomar.identity :as identity]
             [palomar.model :as model]))
 
 (defn occurrences
@@ -78,14 +79,22 @@
     (boolean (some author-relators relators))
     (= :creator role)))
 
+(defn- unread-term?
+  "Whether relator `code` is a MARC 21 function term Palomar cannot read,
+   kept as the source writes it (`marc21:redactor-in-chief`, ADR 0166)."
+  [code]
+  (str/starts-with? (str code) "marc21:"))
+
 (defn presumed-author?
   "Whether an occurrence of responsibility `role` attesting `relators` is a
    presumed author (ADR 0072): the record names it its creator (a main
    entry) and every relator it attests is a code of another scheme, which
    Palomar keeps but does not read (`unimarc:330`). Its creation is
-   proposed, not stated."
+   proposed, not stated. A MARC 21 function term Palomar cannot read is no
+   such code: it states a function, which may be no author's, so its agent
+   is neither an author nor a presumed one (ADR 0166)."
   [role relators]
-  (and (= :creator role) (seq relators) (not-any? marc21-code? relators)))
+  (and (= :creator role) (seq relators) (not-any? #(or (marc21-code? %) (unread-term? %)) relators)))
 
 (def non-creation-relators
   "The MARC21 relator codes that say an agent made none of the content of
@@ -117,7 +126,8 @@
    author (`presumed-author?`), ADR 0153, or every function says it made
    none of the content (`non-creation-relators`) or that its part is only
    presumed or alleged (`uncertain-creation-codes`), ADR 0119. A 100 of an
-   editor, an illustrator, an engraver, a presumed author of the BnF."
+   editor, an illustrator, an engraver, a presumed author of the BnF, or of
+   a function term Palomar cannot read (ADR 0166)."
   [role relators]
   (boolean (and (= :creator role) (seq relators)
                 (or (every? #(or (non-creation-relators %) (uncertain-creation-codes %)) relators)

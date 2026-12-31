@@ -125,12 +125,12 @@
         (is (= [[1 2]] (mapv :at (:collisions r)))))))
   (testing "the CLI names them, in batch and in stream from a file"
     (let [{:keys [exit out err]} (cli/run ["convert" (temp twins) "--from" "marc21" "--to" "ntriples"])]
-      (is (= 0 exit))
+      (is (= 4 exit) "the others are written, and the collision is an error a pipeline sees (ADR 0167)")
       (is (str/includes? out "Third"))
       (is (not (str/includes? out "First")))
       (is (str/includes? err "records 1 and 2 of the document have one identifier")))
     (let [{:keys [exit err file]} (streamed-file twins)]
-      (is (= 0 exit))
+      (is (= 4 exit))
       (is (str/includes? file "Third"))
       (is (not (str/includes? file "First")))
       (is (not (str/includes? file "Second")))
