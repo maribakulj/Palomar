@@ -135,7 +135,8 @@
         known  (into {} (for [{:keys [id name via]} (agents/identified record)
                               :when (and name (= :source via))]
                           [(text/norm (or (events/clean name) name)) id]))
-        ids    (set (map :id (:entities record)))]
+        ids    (set (map :id (:entities record)))
+        local  (mentions/local-agents record)]
     (concat
      [(entity event kind ekey)
       (claim (if (every? :presumed? cs) :proposed status) event link (model/reference target) nil)]
@@ -144,7 +145,7 @@
                  (if-let [id (known (text/norm n))]
                    [(claim st event :crm/P14_carried_out_by (model/reference id) ev)
                     (claim st id :crm/P190_has_symbolic_content n ev)]
-                   (when-let [{:keys [id] lk :kind lkey :key} (mentions/local-agent record (:name m) {:mention (:id m) :kind (:kind m)})]
+                   (when-let [{:keys [id] lk :kind lkey :key} (local (:name m) {:mention (:id m) :kind (:kind m)})]
                      (cond-> [(claim st event :crm/P14_carried_out_by (model/reference id) ev)
                               (claim st id :crm/P190_has_symbolic_content n ev)]
                        (not (ids id)) (conj (entity id lk lkey)))))))

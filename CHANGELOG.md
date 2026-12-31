@@ -599,6 +599,7 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A record of many names took a time cubic in their number (160 names: 41 s): the record's edition events were read again for each name, and all its occurrences for each agent of a creation. Both are read once (160 names: 0.3 s).
 - A conversion read the machine's default locale: under a Turkish one a term in capitals (`$e ILLUSTRATOR.`) was not recognised and its role vanished from MODS and MARC 21, and under one with its own digits Linked Art wrote its timestamps in them. Case folding and formatting are in the root locale (`palomar.text`); the audit (`fidelity`) and the EAD reader still format in the default one.
 - A MODS `originInfo` of a digitization, a manufacture or a distribution made its `publisher` the resource's publisher; an INTERMARC 260 of a distribution or a production was read as a publication; the MARC 21 export of a meeting wrote its session's `$0` with the series' heading; Linked Art typed ISBN a 020 `$a` holding a qualifier; a conversion that withheld the records of a collision exited 0. Each now says only what its source says, and a collision exits 4 (ADR 0167).
 - A MARC 21 main entry whose function the source abbreviates as AACR2 does (`$e ed.`, `comp.`, `tr.`) made the editor or the translator the Work's author in every target: the abbreviations are read as their terms, and a function term Palomar does not know makes its agent no author, a contributor in Dublin Core and MODS (ADR 0166).
