@@ -151,6 +151,11 @@ def sample_sru(key, n, seed, out):
         if len(re.findall(c["record"], body)) != 1:
             print("  no record", y, pos, file=sys.stderr)
             continue
+        if re.search(rb"<(?:\w+:)?diagnostic\b", body):
+            # the catalogue's diagnostic in the record's place (the BnF's
+            # "erreur de traitement", info:srw/diagnostic/1/131): no record
+            print("  diagnostic", y, pos, file=sys.stderr)
+            continue
         w.page(url, body, {"year": y, "position": pos})
         print("  %s %d/%d" % (key, len(w.meta["pages"]), n), file=sys.stderr)
         time.sleep(PAUSE)
