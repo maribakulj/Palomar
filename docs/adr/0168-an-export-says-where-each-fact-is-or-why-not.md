@@ -72,6 +72,11 @@ faithful. The declared losses are the same but for one record, below.
   holds the same number. `export-coverage/unlifted` now looks for a native's
   canonical value among those read from the same field.
 
+- On 1 000 DNB records it flags one the audit by loss accepted, rightly
+  (1419939270): a name with two added entries, an illustrator's and an
+  artist's, had "Illustrator" as the function term of both. Each now keeps
+  its own.
+
 What this does not see: a misreading of the source, since the audit starts
 from the record as Palomar read it. The oracles and the independent reviews
 remain necessary. The record's type (Leader/06, 07) is still compared with

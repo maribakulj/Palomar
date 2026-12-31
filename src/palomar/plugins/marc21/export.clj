@@ -123,14 +123,21 @@
 (defn- repeat-relators
   "The subfields a 7XX that repeats the main entry's name `nm` carries after
    its `$a`, so the two fields say which is which: from a
-   MARC21 source, the `$e` of the occurrence it is (`palomar.mentions`,
-   the first agent occurrence of that name and `role` past the main entry);
+   MARC21 source, the `$e` of the occurrence it is (`palomar.mentions`, the
+   one read from the same field: a name may have several added entries, each
+   with its function);
    then the `$4` of each relator occurrence `o` attests. With neither, none:
    the tag says which is which, and a `$e` naming the floor's role would come
    back as a relator no source attests."
   [record nm role o]
-  (let [ms (filter #(and (= :agent (:type %)) (= nm (:name %)) (= role (:responsibility %))) (mentions/mentions record))
-        m  (first ms)
+  (let [own (into #{} (for [a (:assertions record)
+                            :when (and (= (agents/subject o) (:subject a)) (= :canon/agent (:predicate a)))
+                            e (model/evidence-of a) :when (:fragment e)]
+                        (:fragment e)))
+        m  (some #(when (and (= :agent (:type %)) (= nm (:name %)) (= role (:responsibility %))
+                             (some (comp own :fragment) (get-in % [:source :evidence])))
+                    %)
+                 (mentions/mentions record))
         sf (get-in m [:source :subfields])
         es (when (and m (= :marc21 (get-in m [:source :format])))
              (for [[c v] sf :when (and (= "e" c) (not (str/blank? v)))]

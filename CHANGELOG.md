@@ -605,6 +605,7 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A MARC 21 name with several added entries was written with the function term of the first in each (an artist's 700 said "Illustrator"): each keeps its own.
 - A native value on no canonical field was not declared lost when another field of the record held the same value (the authority number of an INTERMARC 600's subdivision, also a 607's) (ADR 0168).
 - A MODS `originInfo` of a digitization, a manufacture or a distribution made its `publisher` the resource's publisher; an INTERMARC 260 of a distribution or a production was read as a publication; the MARC 21 export of a meeting wrote its session's `$0` with the series' heading; Linked Art typed ISBN a 020 `$a` holding a qualifier; a conversion that withheld the records of a collision exited 0. Each now says only what its source says, and a collision exits 4 (ADR 0167).
 - A MARC 21 main entry whose function the source abbreviates as AACR2 does (`$e ed.`, `comp.`, `tr.`) made the editor or the translator the Work's author in every target: the abbreviations are read as their terms, and a function term Palomar does not know makes its agent no author, a contributor in Dublin Core and MODS (ADR 0166).

@@ -114,3 +114,21 @@
       (is (some #(and (= :intermarc/f600_3 (get-in % [:detail :loss/source-field])) (= "11932770" (get-in % [:detail :loss/value])))
                 (mex/export-losses r)))
       (is (= :faithful (fid/verdict (fid/audit-record :marc21 r)))))))
+
+(deftest each-added-entry-of-one-name-keeps-its-own-function-term
+  (testing "an author who is also illustrator and artist, in two 700s (DNB
+            1419939270): the artist's was written with the illustrator's term"
+    (let [r   (-> (convert/to-wemi
+                   :marc21 {}
+                   (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000nam a2200000 i 4500</leader>"
+                        "<controlfield tag=\"001\">x2</controlfield>"
+                        (df "100" "1 " "a" "Hultsch, Nina" "e" "Verfasser" "4" "aut")
+                        (df "245" "10" "a" "Un titre")
+                        (df "700" "1 " "a" "Hultsch, Nina" "e" "Illustrator" "4" "ill")
+                        (df "700" "1 " "a" "Hultsch, Nina" "e" "Künstler" "4" "art")
+                        "</record>"))
+                  :records first)
+          out (mex/->marcxml r)]
+      (is (str/includes? out "<subfield code=\"e\">Illustrator</subfield><subfield code=\"4\">ill</subfield>"))
+      (is (str/includes? out "<subfield code=\"e\">Künstler</subfield><subfield code=\"4\">art</subfield>"))
+      (is (= :faithful (fid/verdict (fid/audit-record :marc21 r)))))))
