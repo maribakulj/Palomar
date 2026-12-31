@@ -178,3 +178,24 @@ première famille est établie par le code seul, sans lecture du lot. Toute
 lecture ou correction qui en sortirait fait du lot V15 une donnée de
 développement, et un nouveau lot doit être tiré pour mesurer le code
 corrigé.
+
+## Rectificatif (2026-12-31, après lecture du lot)
+
+Le texte ci-dessus reste tel qu'il a été écrit à l'aveugle. Sa section
+« Lecture » conclut à tort à une régression de Palomar. Après lecture de
+notices, les deux familles qui font l'essentiel des 266 notices DNB MARC21
+en erreur viennent de l'oracle (`dev/oracle/compare.py`) :
+
+- les fonctions `marc21:<terme>` (« Verfasser », « Mitwirkender ») sont
+  écrites dans la notice : Palomar garde le terme tel quel quand il n'est pas
+  dans la table (ADR 0166). L'oracle ne lit que les termes de la liste de la
+  Library of Congress, et compte les autres comme inventés ;
+- l'oracle joint encore les mots-clés répétés d'un 653, que Palomar sépare
+  depuis l'ADR 0165.
+
+Les autres erreurs n'ont pas été instruites. L'oracle n'est pas encore
+corrigé. Le lot V15 a été lu : il est une donnée de développement, et le code
+final devra être mesuré sur un nouveau lot.
+
+L'angle mort de l'audit sur la fonction d'une vedette principale (26
+altérations manquées) est traité par l'ADR 0168.

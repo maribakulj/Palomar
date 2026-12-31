@@ -12,7 +12,8 @@
   "Every in-force `pred` literal of `record`, in assertion order, as a map with
    the literal under `:value` and, for each coord in `coords`, its value on the
    literal's subject under the coord's own key (absent when there is none: a
-   flat literal, or a fragment without that coord)."
+   flat literal, or a fragment without that coord). `subject` gives the
+   literal's subject."
   [record pred coords]
   (let [live  (remove model/out-of-force? (:assertions record))
         want  (set coords)
@@ -23,10 +24,22 @@
                       {} live)]
     (for [a live
           :when (and (= pred (:predicate a)) (string? (:value a)))]
-      (assoc (get by-s (:subject a)) :value (:value a)))))
+      (with-meta (assoc (get by-s (:subject a)) :value (:value a)) {::subject (:subject a)}))))
+
+(defn subject
+  "The subject of the literal occurrence `o` (`occurrences`) was read from.
+   It is metadata: two occurrences of one value and coords are equal."
+  [o]
+  (::subject (meta o)))
+
+(defn by-value
+  "`[value occurrences]` for each distinct value of occurrences `os`, in
+   order."
+  [os]
+  (let [g (group-by :value os)] (for [v (distinct (map :value os))] [v (g v)])))
 
 (defn values
   "`occurrences` of `pred` with the one `coord`, as `{:value v :coord c}`."
   [record pred coord]
   (for [o (occurrences record pred [coord])]
-    {:value (:value o) :coord (get o coord)}))
+    (with-meta {:value (:value o) :coord (get o coord)} (meta o))))

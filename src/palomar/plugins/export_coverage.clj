@@ -21,6 +21,7 @@
    not source content and are not reported here: the projection accounts for them."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.ledger :as ledger]
             [palomar.mentions :as mentions]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
@@ -91,6 +92,11 @@
    :canon/subject-source      #{:canon/subject}
    :canon/subject-subdivision #{:canon/subject}})
 
+(defn coord
+  "`predicate` when it is a qualifier coord (`coord-bases`), else nil."
+  [predicate]
+  (when (contains? coord-bases predicate) predicate))
+
 (def structured-derived
   "Fields of a structured native that its importer computed rather than read
    from the source: a rank, an event's kind, an actor's responsibility, the
@@ -160,26 +166,35 @@
                               (some->> (:selector e) (vector :selector)))))
         (model/evidence-of a)))
 
-(defn written-through-twin
-  "A predicate on `record`'s native string facts: true when the fact's
-   value is written through its canonical twin, a fact `written?` accepts
-   that was read from the same source field (`source-keys`) into a field the native is
-   lifted to (`native-targets`), of the same value, or holding it as a
-   word for a native joined with others (`combined-natives`) (ADR 0092)."
+(defn twins
+  "A function of a native string fact of `record` to the canonical facts
+   that write its value: those `written?` accepts, read from the same source
+   field (`source-keys`) into a field the native is lifted to
+   (`native-targets`), of the same value, or holding it as a word for a
+   native joined with others (`combined-natives`) (ADR 0092)."
   [record written?]
   (let [by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (source-keys a)))
                         {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (written? %))
                                    (:assertions record)))]
     (fn [{:keys [predicate value] :as a}]
-      (boolean
-       (when-let [to-fields (and (string? value) (native-targets predicate))]
-         (let [v (twin-text value)
-               word (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
-           (some (fn [c]
-                   (and (contains? to-fields (:predicate c))
-                        (let [w (twin-text (:value c))]
-                          (or (= w v) (and (contains? combined-natives predicate) (re-find word w))))))
-                 (mapcat by-frag (source-keys a)))))))))
+      (when-let [to-fields (and (string? value) (native-targets predicate))]
+        ;; a heading's BnF coded value is written as its label
+        (let [v (twin-text (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label))
+              word (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
+          (distinct
+           (filter (fn [c]
+                     (and (contains? to-fields (:predicate c))
+                          (let [w (twin-text (:value c))]
+                            (or (= w v) (and (contains? combined-natives predicate) (re-find word w))))))
+                   (mapcat by-frag (source-keys a)))))))))
+
+(defn written-through-twin
+  "A predicate on `record`'s native string facts: true when the fact's
+   value is written through a canonical twin (`twins`) that `written?`
+   accepts (ADR 0092)."
+  [record written?]
+  (let [of (twins record written?)]
+    (fn [a] (boolean (seq (of a))))))
 
 (defn through-fragments
   "`written?` extended to a reference to a fragment (a DC or MODS title,
@@ -215,7 +230,9 @@
    (`expressed?`): the value is not written."
   [record written own-ns target]
   (let [live   (remove model/out-of-force? (:assertions record))
-        canon  (into #{} (keep #(when (string? (:value %)) [(:predicate %) (str/trim (:value %))])) live)
+        canon  (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
+                               k (source-keys a)]
+                           [(:predicate a) k (str/trim (:value a))]))
         ;; a joined native is held by a canonical value read from its field
         by-key (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
                                k (source-keys a)]
@@ -223,19 +240,23 @@
         held?  (fn [a p v]
                  (if (contains? combined-natives p)
                    (some (fn [f] (some #(contains? by-key [f %]) (source-keys a))) (native-targets p))
-                   (some #(contains? canon [% (str/trim v)]) (native-targets p))))]
+                   ;; read from that very field: the same value in another
+                   ;; field (one authority number of two headings) is not it
+                   (some (fn [f] (some #(contains? canon [f % (str/trim v)]) (source-keys a))) (native-targets p))))]
     (for [a live
           :let [p (:predicate a) v (:value a)]
           :when (and (contains? conditional-natives p) (string? v) (not (str/blank? v)) (not (derived? a))
                      (expressed? written own-ns p)
                      (not (held? a p v)))]
-      (dx/loss {:category     :dropped
-                :subject      (:id record)
-                :edge         :export
-                :source-field p
-                :value        v
-                :cause        :unimplemented
-                :message      (str (pr-str p) " " (pr-str v) " is on no canonical field (its mapping's condition left it out): not written by the " target " export")}))))
+      (ledger/about
+       (dx/loss {:category     :dropped
+                 :subject      (:id record)
+                 :edge         :export
+                 :source-field p
+                 :value        v
+                 :cause        :unimplemented
+                 :message      (str (pr-str p) " " (pr-str v) " is on no canonical field (its mapping's condition left it out): not written by the " target " export")})
+       [(ledger/fact a)]))))
 
 (defn unexpressed
   "One `:dropped` export loss per distinct predicate of `record` with a literal
@@ -248,19 +269,23 @@
   ([record written target] (unexpressed record written nil target))
   ([record written own-ns target]
    (concat
-    (for [p (->> (:assertions record)
-                 (remove #(model/reference-value? (:value %)))
-                 (remove derived?)
-                 (map :predicate)
-                 distinct
-                 (remove #(= :canon/loss-marker %))
-                 (remove #(expressed? written own-ns %)))]
-      (dx/loss {:category     :dropped
-                :subject      (:id record)
-                :edge         :export
-                :source-field p
-                :cause        :unimplemented
-                :message      (str (pr-str p) " is not written by the " target " export")}))
+    (let [literals (->> (:assertions record)
+                        (remove #(model/reference-value? (:value %)))
+                        (remove derived?))
+          facts    (group-by :predicate literals)]
+      (for [p (->> literals
+                   (map :predicate)
+                   distinct
+                   (remove #(= :canon/loss-marker %))
+                   (remove #(expressed? written own-ns %)))]
+        (ledger/about
+         (dx/loss {:category     :dropped
+                   :subject      (:id record)
+                   :edge         :export
+                   :source-field p
+                   :cause        :unimplemented
+                   :message      (str (pr-str p) " is not written by the " target " export")})
+         (map ledger/fact (facts p)))))
     ;; a native lifted only under a condition: the values it left out
     (unlifted record written own-ns target))))
 
@@ -269,11 +294,13 @@
    :provider`): DC, MODS and MARC21 have no agent element that does not state a
    role in the work, so it is not written."
   [record target]
-  (for [nm (distinct (keep #(when (= :provider (:coord %)) (:value %)) (qualified/values record :canon/agent :canon/role)))]
-    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/agent :value nm
-              :cause :inexpressible
-              :message (str "the provider " (pr-str nm) " of the digital surrogate has no " target
-                            " element that does not state a role in the work; not written")})))
+  (for [[nm os] (qualified/by-value (filter #(= :provider (:canon/role %)) (qualified/occurrences record :canon/agent [:canon/role])))]
+    (ledger/about
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/agent :value nm
+               :cause :inexpressible
+               :message (str "the provider " (pr-str nm) " of the digital surrogate has no " target
+                             " element that does not state a role in the work; not written")})
+     (map #(vector (qualified/subject %) :canon/agent nm) os))))
 
 (defn occurrence-losses
   "One `:ambiguity-collapsed` export loss per name and role the source gives
@@ -328,3 +355,37 @@
     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/rights-scope
               :value (:value o) :aspect :qualifier :cause :inexpressible
               :message (str "rights " (pr-str (:value o)) " hold for the digital surrogate only; " target " writes them as the resource's")})))
+
+(defn complete
+  "`ledger` (`palomar.ledger/ledger`) of an export of `record`, with an entry
+   for each fact that has none of its own because another answers for it:
+
+   - a coord (`coord-bases`: a language, a relator) of a value that is not
+     written goes with that value: its entry has the value's losses;
+   - a native field read into a canonical fact is written, or lost,
+     `:through` it (`twins`);
+   - a native its own reader left out of the floor, saying so of that very
+     value (an import loss the record carries, ADR 0080), has that loss.
+
+   A fact that fits none of these is left without an entry."
+  [record ledger]
+  (let [live    (remove #(or (model/out-of-force? %) (model/reference-value? (:value %))) (:assertions record))
+        by-subj (group-by :subject live)
+        coord   (fn [{:keys [subject predicate]}]
+                  (when-let [bases (coord-bases predicate)]
+                    (let [es (map (comp ledger ledger/fact) (filter #(contains? bases (:predicate %)) (by-subj subject)))]
+                      (when (and (seq es) (every? #(and (seq (:losses %)) (empty? (:at %))) es))
+                        {:losses (vec (distinct (mapcat :losses es)))}))))
+        of      (twins record (constantly true))
+        carried (group-by (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))
+                          (filter #(= :import (dx/loss-edge %)) (dx/losses (:diagnostics record))))]
+    (reduce (fn [m a]
+              (let [f (ledger/fact a)]
+                (if (contains? m f)
+                  m
+                  (if-let [e (or (coord a)
+                                 (when-let [ts (seq (of a))] {:through (mapv ledger/fact ts)})
+                                 (when-let [ls (carried [(:predicate a) (:value a)])] {:losses (vec ls)}))]
+                    (assoc m f e)
+                    m))))
+            ledger live)))

@@ -34,6 +34,9 @@ What each measure means (review of 2026-12-20):
   record), as `palomar.fidelity/audit` reckons it; an empty output whose
   every value is reported lost is `:empty`, counted apart and never
   faithful (V9);
+- **the two audits of the MARC 21 export** (`ledger_compare.clj`, ADR 0168):
+  the audit by ledger against the audit by loss, on a corpus's records, on
+  altered outputs and on seeded faults of the exporter itself.
 - **value and kind mutations** (`mutate.clj`, V9): besides moving a field
   or a role, an operator changes a value or a kind (a body written as a
   person, a name cut to its entry element, a place or a publisher no

@@ -204,3 +204,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0165](./0165-each-uncontrolled-term-is-a-subject.md) | Each uncontrolled term is a subject | Accepted |
 | [0166](./0166-a-function-term-is-read-as-the-source-writes-it.md) | A function term is read as the source writes it | Accepted |
 | [0167](./0167-a-statement-s-agent-and-date-are-of-the-event-it-states.md) | A statement's agent and date are of the event it states | Accepted |
+| [0168](./0168-an-export-says-where-each-fact-is-or-why-not.md) | An export says, fact by fact, where it is written or why not | Accepted |
