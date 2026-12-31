@@ -1,0 +1,158 @@
+"""Read an RDF output (N-Triples, or Turtle through rdflib) into claims per record, and check its structure."""
+import re
+from collections import defaultdict
+from source import norm, ARK, fold
+from outputs import Doc
+import tables as T
+TR = re.compile(r'^(<[^>]*>|_:\S+)\s+<([^>]*)>\s+(<[^>]*>|_:\S+|"(?:[^"\\]|\\.)*"(?:\^\^<[^>]*>|@[\w-]+)?)\s*\.\s*$')
+ESC = re.compile(r'\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)')
+def unesc(s): return ESC.sub(lambda m: chr(int(m.group(1)[1:], 16)) if m.group(1)[0] in "uU" and len(m.group(1)) > 1 else {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f"}.get(m.group(1), m.group(1)), s)
+def lit(o):
+    m = re.match(r'"((?:[^"\\]|\\.)*)"', o, re.S); return unesc(m.group(1)) if m else None
+def nt(path):
+    out, bad = set(), []
+    for n, l in enumerate(open(path, encoding="utf-8")):
+        if not l.strip() or l.startswith("#"): continue
+        m = TR.match(l)
+        if m: out.add((m.group(1), m.group(2), m.group(3)))
+        else: bad.append("line %d: %s" % (n + 1, l.strip()[:160]))
+    return out, bad
+def turtle(path):
+    import logging; logging.disable(logging.CRITICAL)
+    import rdflib
+    g = rdflib.Graph(); g.parse(path, format="turtle")
+    return {(s.n3(), str(p), o.n3() if not isinstance(o, rdflib.Literal) else '"%s"' % str(o).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + (("^^<%s>" % o.datatype) if o.datatype else "") + (("@" + o.language) if o.language else "")) for s, p, o in g}
+def short(u): return re.sub(r"[<>]", "", u).split("/")[-1].split("#")[-1]
+
+class Graph:
+    def __init__(self, triples):
+        self.t = triples; self.o = defaultdict(lambda: defaultdict(list)); self.r = defaultdict(lambda: defaultdict(list)); self.ty = defaultdict(set)
+        for s, p, o in sorted(triples):
+            q = short(p); self.o[s][q].append(o); self.r[o][q].append(s)
+            if p == T.RDF_TYPE: self.ty[s].add(short(o))
+    def out(self, s, p): return self.o[s][p] if s in self.o and p in self.o[s] else []
+    def inn(self, o, p): return self.r[o][p] if o in self.r and p in self.r[o] else []
+    def names(self, n): return [lit(v) for a in self.out(n, "P1_is_identified_by") if "E42_Identifier" not in self.ty[a] for v in self.out(a, "P190_has_symbolic_content") + self.out(a, "R33_has_string")] + [lit(v) for v in self.out(n, "label") if lit(v) is not None]
+    def ids(self, n): return [lit(v) for a in self.out(n, "P1_is_identified_by") if "E42_Identifier" in self.ty[a] for v in self.out(a, "P190_has_symbolic_content")]
+
+HANDLED = {"type", "label", "P1_is_identified_by", "R4_embodies", "P3_has_note", "R3_is_realised_in", "R17_created", "R16_created", "R24_created", "R19_created_a_realisation_of", "P14_carried_out_by", "P7_took_place_at", "P4_has_time-span", "P129_is_about", "P2_has_type", "P72_has_language", "P102_has_title"}
+def docs(g):
+    out = []
+    for m in sorted(s for s in g.ty if "F3_Manifestation" in g.ty[s]):
+        ids = g.ids(m); arks = {x.group(1) for i in ids for x in [ARK.search(i or "")] if x}
+        d = Doc(sorted(arks)[0] if arks else None, m); d.arks = arks; d.nodes = {}; out.append(d)
+        for i in ids: d.add("id", i, "F3 P1 E42")
+        for x in g.names(m): d.add("title", x, "F3 P1 E41")
+        for x in g.out(m, "P3_has_note"): d.add("note", lit(x), "F3 P3")
+        for x in g.out(m, "P2_has_type"): [d.add("type", n, "F3 P2") for n in g.names(x)]
+        for c in g.inn(m, "R24_created"): event(g, d, c, "F30", "manifestation")
+        es = g.out(m, "R4_embodies"); d.F2 = es; d.F1 = []
+        for e in es:
+            for x in g.names(e): d.add("title", x, "F2 P1 E41")
+            for x in g.out(e, "P3_has_note"): d.add("note", lit(x), "F2 P3")
+            for x in g.out(e, "P72_has_language"): [d.add("lang", n, "F2 P72") for n in (g.names(x) or [short(x)])]
+            for x in g.out(e, "P2_has_type"): [d.add("genre", n, "F2 P2") for n in g.names(x)]
+            for x in g.out(e, "P129_is_about"): subj(g, d, x, "F2 P129")
+            f28 = g.inn(e, "R17_created")
+            for c in f28: event(g, d, c, "F28", "expression")
+            ws = set(g.inn(e, "R3_is_realised_in")) | {w for c in f28 for w in g.out(c, "R19_created_a_realisation_of")}; d.F1 += sorted(ws)
+            for w in ws:
+                for x in g.names(w): d.add("uniform", x, "F1 P1 E41")
+                for x in g.out(w, "P129_is_about"): subj(g, d, x, "F1 P129")
+                for x in g.out(w, "P2_has_type"): [d.add("genre", n, "F1 P2") for n in g.names(x)]
+                for c in g.inn(w, "R16_created"): event(g, d, c, "F27", "work")
+                extra(g, d, w, "F1")
+            extra(g, d, e, "F2")
+        extra(g, d, m, "F3")
+    return out
+def extra(g, d, n, lab):
+    for p, vs in g.o[n].items():
+        if p not in HANDLED:
+            for v in vs: d.add("unknown", lit(v) if lit(v) is not None else " ".join(g.names(v)), "%s %s" % (lab, p))
+def subj(g, d, x, p):
+    ns = g.names(x); k = next(iter(sorted(g.ty[x])), None)
+    for n in ns: d.add("subject", n, p, vals=[n], kind={"E53_Place": "geo", "E21_Person": "name", "E74_Group": "corp"}.get(k), ids=g.ids(x), node=x)
+def event(g, d, c, lab, lvl):
+    for a in g.out(c, "P14_carried_out_by"):
+        d.nodes[a] = lab
+        for n in g.names(a)[:1] or [""]:
+            if lvl == "manifestation": d.add("publisher", n, "F30 P14", node=a, ids=g.ids(a), texts=[])
+            else: d.add("agent", n, lab + " P14", name=n, codes=[], texts=[], ids=g.ids(a), as_=None, lvl=lvl, node=a, kind={"E21_Person": "personal", "E74_Group": "corporate"}.get(next(iter(sorted(g.ty[a])), None)))
+    for a in g.out(c, "P7_took_place_at"):
+        for n in g.names(a)[:1]: d.add("place" if lab == "F30" else "prod_place", n, lab + " P7", node=a)
+    for a in g.out(c, "P4_has_time-span"):
+        for p in ("P82_at_some_time_within", "P82a_begin_of_the_begin", "P82b_end_of_the_end", "P81_ongoing_throughout"):
+            for v in g.out(a, p): d.add(("date" if p.startswith("P82_") else "date_bound") if lab == "F30" else "prod_date", lit(v), lab + " P4 " + p.split("_")[0])
+        for n in g.names(a): d.add("date" if lab == "F30" else "prod_date", n, lab + " P4 E41")
+    extra(g, d, c, lab)
+
+class Vocab:
+    """CIDOC CRM classes and properties with their domain and range, from a term table (see README)."""
+    def __init__(self, tsv):
+        self.sup, self.prop = {}, {}
+        if tsv:
+            for l in open(tsv, encoding="utf-8").read().splitlines()[1:]:
+                c = l.split("\t")
+                if c[1] == "class": self.sup[c[0]] = [x for x in c[5].split("|") if x]
+                elif c[1] == "property": self.prop[c[0]] = (c[6], c[7])
+            for a, b in (("E22_Man-Made_Object", "E22_Human-Made_Object"), ("E24_Physical_Man-Made_Thing", "E24_Physical_Human-Made_Thing"), ("E71_Man-Made_Thing", "E71_Human-Made_Thing")):
+                if a in self.sup and b not in self.sup: self.sup[b] = self.sup[a]
+        self.ok = bool(self.sup); 
+        for c, s in T.LRM_CLASS.items(): self.sup[c] = [s]
+        self.lrm = T.LRM_PROP
+    def isa(self, c, d):
+        seen, q = set(), [c]
+        while q:
+            x = q.pop()
+            if x == d: return True
+            if x not in seen: seen.add(x); q += self.sup.get(x, [])
+        return False
+def structure(g, v):
+    """(level, family, detail, node) for what is wrong in the graph itself."""
+    f = []
+    seen = defaultdict(lambda: [0, None])
+    def bad(fam, k, node):
+        x = seen[(fam, k)]; x[0] += 1; x[1] = x[1] or node
+    for s, p, o in g.t:
+        q = short(p)
+        if p == T.RDF_TYPE:
+            ns, c = o.strip("<>").rsplit("/", 1)[0] + "/", short(o)
+            if ns == T.LRM and c not in T.LRM_CLASS: bad("RDF term does not exist", "LRMoo 1.0 has no class " + c, s)
+            elif ns == T.CRM and v.ok and c not in v.sup: bad("RDF term does not exist", "CIDOC CRM has no class " + c, s)
+            elif ns == T.CRM and c.split("_")[0] in T.CRM_GONE: bad("RDF term does not exist", "CIDOC CRM 7.1 no longer has " + c, s)
+            continue
+        inv = re.match(r"([RP]\d+)i_", q)
+        if p.startswith(T.LRM):
+            if q not in v.lrm and not (inv and any(k.startswith(inv.group(1) + "_") for k in v.lrm)): bad("RDF term does not exist", "LRMoo 1.0 has no property " + q, s); continue
+            dr = v.lrm.get(q)
+        elif p.startswith(T.CRM):
+            if v.ok and q not in v.prop and not re.match(r"P8[12][ab]_", q) and not re.match(r"P(19\d|177)", q): bad("RDF term does not exist", "CIDOC CRM has no property " + q, s); continue
+            dr = v.prop.get(q)
+        else: continue
+        if dr and v.ok:
+            d, r = dr
+            if d and not any(v.isa(c, d) for c in g.ty.get(s, [])): bad("RDF domain violated", "%s expects %s, subject is %s" % (q, d, "/".join(sorted(g.ty.get(s, ["untyped"])))), s)
+            if r and r[0] in "EF" and not any(v.isa(c, r) for c in g.ty.get(o, [])): bad("RDF range violated", "%s expects %s, object is %s" % (q, r, "/".join(sorted(g.ty.get(o, []))) or "untyped/literal"), s)
+    nowork = []
+    for (fam, k), (n, node) in seen.items(): f.append(("confirmed", fam, "%s (×%d)" % (k, n), node, n))
+    for n, ty in list(g.ty.items()):
+        if "F3_Manifestation" in ty:
+            arks = {x.group(1) for i in g.ids(n) for x in [ARK.search(i or "")] if x}
+            if len(arks) > 1: f.append(("confirmed", "two records merged in one Manifestation", " ".join(sorted(arks)), n, 1))
+            if not arks: f.append(("confirmed", "Manifestation without its ARK", n, n, 1))
+            if not g.out(n, "R4_embodies"): f.append(("confirmed", "Manifestation that embodies no Expression", " ".join("ark:/12148/" + a for a in sorted(arks)), n, 1))
+        if ty & {"E21_Person", "E74_Group", "E39_Actor"}:
+            num = {i for i in g.ids(n) if re.fullmatch(r"\d{8}", i or "")}
+            if len(num) > 1: f.append(("confirmed", "one actor carries two authority records", "%s: %s %s" % (n, g.names(n), sorted(num)), n, 1))
+        for ev, pr, tgt in (("F27_Work_Creation", "R16_created", "F1_Work"), ("F28_Expression_Creation", "R17_created", "F2_Expression"), ("F30_Manifestation_Creation", "R24_created", "F3_Manifestation")):
+            if ev in ty and len(g.out(n, pr)) != 1: f.append(("confirmed", "creation event with %s %s" % ("no" if not g.out(n, pr) else "several", tgt), n, n, 1))
+        if "F2_Expression" in ty and not g.inn(n, "R3_is_realised_in") and not any(g.out(c, "R19_created_a_realisation_of") for c in g.inn(n, "R17_created")): nowork.append(n)
+    if nowork: f.append(("read", "Expression that realises no Work (LRMoo: every F2 realises an F1)", "%d Expressions of %d" % (len(nowork), sum("F2_Expression" in t for t in g.ty.values())), nowork[0], len(nowork)))
+    ids = defaultdict(set)
+    for n, ty in g.ty.items():
+        if ty & {"E21_Person", "E74_Group"}:
+            for i in g.ids(n):
+                if re.fullmatch(r"\d{8}", i or ""): ids[i].add(n)
+    for i, ns in ids.items():
+        if len(ns) > 1: f.append(("read", "one authority record, several actor nodes", "%s: %s" % (i, " / ".join(str(g.names(x)) for x in sorted(ns))), sorted(ns)[0], 1))
+    return f
