@@ -38,13 +38,19 @@
    `str/trim` keeps), the zero-width space and the byte-order mark."
   #"^[\s\p{Z}\x{200B}\x{FEFF}]+|[\s\p{Z}\x{200B}\x{FEFF}]+$")
 
+(def ^:private nothing-written
+  "A string of white space (`edge-space`) and of format characters only, which
+   write nothing by themselves: a joiner, a direction mark, a soft hyphen."
+  #"[\s\p{Z}\p{Cf}]*")
+
 (defn strip-space
   "`s` without the white space at its edges (`edge-space`), or nil when
-   nothing else is left: a value of white space only is no value
-   (ADR 0096)."
+   nothing visible is left (`nothing-written`): a value of white space only
+   is no value (ADR 0096). A format character beside a visible one is the
+   value's, and stays."
   [s]
-  (when (string? s)
-    (not-empty (str/replace s edge-space ""))))
+  (when (and (string? s) (not (re-matches nothing-written s)))
+    (str/replace s edge-space "")))
 
 (defn- trim* [v]
   (strip-space v))

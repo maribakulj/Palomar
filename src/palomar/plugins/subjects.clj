@@ -29,6 +29,7 @@
             [palomar.model :as model]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.view :as view]
+            [palomar.plugins.transforms :as tx]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]))
 
@@ -106,7 +107,11 @@
             ;; (ADR 0165)
             "610" {:kind :term :scheme (constantly nil) :each true}})}))
 
-(defn- text [s] (some-> s str/trim not-empty))
+(defn- text
+  "A source string as a part of a subject: without the white space of any kind
+   at its edges, nil when it has nothing else (ADR 0096)."
+  [s]
+  (some-> s str tx/strip-space))
 
 (defn read-field
   "The subject the field at `locator` states, read by `spec` (an entry of
@@ -195,7 +200,7 @@
    date `+* 1601......- 1700......+:XVIIe siècle:` gives `XVIIe siècle`, a
    coded number `:XIV:+14+` gives `XIV`."
   [v]
-  (or (some-> (or (re-matches #"\+\*.*\+:(.*):" v) (re-matches #":(.+):\+.*\+" v)) second str/trim not-empty)
+  (or (some-> (or (re-matches #"\+\*.*\+:(.*):" v) (re-matches #":(.+):\+.*\+" v)) second tx/strip-space)
       v))
 
 (defn- dated? [v]
@@ -276,7 +281,7 @@
    with its language; DC says no kind (a `:term`, ADR 0084), scheme or
    subdivision (ADR 0077)."
   [{:keys [text lang]}]
-  (when-let [t (some-> text str/trim not-empty)]
+  (when-let [t (tx/strip-space text)]
     {:heading t :kind :term :relation :about :lang (some-> lang str/trim not-empty) :subdivisions []}))
 
 (defn- reader
