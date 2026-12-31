@@ -128,7 +128,8 @@
     "                each other record is quarantined, not written, and the report names it with its reasons (ADR 0090)"
     "                convert writes no record that states no identifier, and names it by its place; it exits 3,"
     "                publishing nothing, when it writes no record at all (ADR 0122)"
-    "                nor any of the different records that share one identifier (an error naming their places);"
+    "                nor any of the different records that share one identifier (an error naming their places,"
+    "                exit 4 when it writes the others);"
     "                a record repeated identically is written once (ADR 0127)"
     "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
     "                provenance; without it, the loss report counts such facts"
@@ -526,9 +527,10 @@ error: nothing is read")}}
             :else
             (if-let [err (publish! o out m mpath)]
               {:exit 2 :out "" :err err}
-              (if out
-                {:exit 0 :out "" :err (str "wrote " out "\n" report)}
-                {:exit 0 :out (:output result) :err report}))))
+              (let [x (if (seq (:collisions result)) 4 0)]
+                (if out
+                  {:exit x :out "" :err (str "wrote " out "\n" report)}
+                  {:exit x :out (:output result) :err report})))))
         (catch clojure.lang.ExceptionInfo e
           (refused-or-error e))
         (catch Exception e
@@ -718,7 +720,7 @@ error: nothing is read")}}
                                                                       from input))}
               (if-let [err (publish! @o out @m (get flags "manifest"))]
                 {:exit 2 :out "" :err err}
-                {:exit 0 :out ""
+                {:exit (if (seq (:collisions res)) 4 0) :out ""
                  :err  (str "wrote " out " — " (:records res) " record" (when (not= 1 (:records res)) "s")
                             " streamed (bounded memory)\n" report)}))))
         (catch clojure.lang.ExceptionInfo e

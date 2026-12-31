@@ -170,7 +170,19 @@
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
-    :mapping/transform [:trim]}
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 [:not #{"2" "3" "4"}]}
+    :mapping/doc "A 260 of a publication (second indicator 1), or of none, the address: its $d is the date of publication (ADR 0167)."}
+   {:mapping/id :map/intermarc-distribution-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 #{"2"}}
+    :mapping/qualifier {:value :distribution :as :canon/role}
+    :mapping/doc "A 260 of second indicator 2 is a distribution statement: its $d dates a distribution, no publication (INTERMARC B 11.7, ADR 0167)."}
+   {:mapping/id :map/intermarc-production-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 #{"3" "4"}}
+    :mapping/qualifier {:value :production :as :canon/role}
+    :mapping/doc "A 260 of second indicator 3 or 4 is an audiovisual or phonographic production statement: its $d dates a production, no publication (INTERMARC B 11.7, ADR 0167)."}
    {:mapping/id :map/intermarc-control :mapping/from :intermarc/f001 :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/intermarc-ark :mapping/from :intermarc/f003 :mapping/to :canon/identifier

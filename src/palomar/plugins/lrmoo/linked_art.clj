@@ -133,8 +133,21 @@
         ks    (set (map #(get-in identifier-kinds [fam (or (:type %) (:tag %))]) locs))]
     (when (= 1 (count ks)) (first ks))))
 
+(defn- of-its-kind?
+  "Whether `content` has the form of the identifier `label` names: an ISBN
+   of ten or thirteen digits (the last of ten an X), an ISSN of eight, with
+   hyphens or spaces between; any other kind, any content. A 020 `$a` of
+   AACR2 holds a qualifier and ISBD punctuation (\"1856979253 (lib. bdg.)
+   :\"): its content is no ISBN, and is not typed one (ADR 0167)."
+  [label content]
+  (let [ds (str/replace (str content) #"[\s-]" "")]
+    (case label
+      "ISBN" (boolean (re-matches #"\d{9}[\dXx]|\d{13}" ds))
+      "ISSN" (boolean (re-matches #"\d{7}[\dXx]" ds))
+      true)))
+
 (defn- identifier-obj [record content]
-  (let [[aat label] (identifier-kind record content)]
+  (let [[aat label] (let [k (identifier-kind record content)] (when (and k (of-its-kind? (second k) content)) k))]
     (cond-> {"type" "Identifier" "content" content}
       aat (assoc "classified_as" [(type-obj aat label)]))))
 (defn- note-obj [content] {"type" "LinguisticObject"
