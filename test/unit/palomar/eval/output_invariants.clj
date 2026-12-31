@@ -162,7 +162,12 @@
       [(str "not well-formed JSON: " docs)]
       (vec (take 5 (for [d docs
                          :let [ctx (get d "@context")
+                               shared (when (= :iiif to)
+                                        (first (for [[id n] (frequencies (for [x (tree-seq coll? seq d) :when (and (map? x) (#{"Canvas" "AnnotationPage" "Annotation"} (get x "type")))]
+                                                                           (get x "id")))
+                                                     :when (< 1 n)] id)))
                                err (cond (not (map? d)) "a document that is not an object"
+                                         shared (str "several resources of one id " shared)
                                          (not (if (string? ctx) (= ctx (json-contexts to)) (some #{(json-contexts to)} ctx)))
                                          (str "a document without the context " (json-contexts to))
                                          (not (string? (get d "id"))) "a document without an id"

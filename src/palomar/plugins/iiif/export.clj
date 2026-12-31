@@ -39,7 +39,8 @@
    `id` is the first HTTP(S) URI among `:source` (the original manifest URI) and
    the identifiers, so the trip is id-stable.
    A Canvas keeps the id of the one the source painted the image on, and its
-   painting annotation targets it, with the region painted (ADR 0134); the
+   painting annotations target it, with the region painted (ADR 0134): the
+   images of one Canvas are written on one Canvas (ADR 0173); the
    AnnotationPage and Annotation ids are derived from the Canvas's, and are
    ignored by the importer (which reads only the `Image` body ids), so the
    trip is idempotent.
@@ -99,55 +100,85 @@
 (defn- http-uri? [s] (and (string? s) (boolean (re-matches #"(?i)https?://\S+" s))))
 
 (defn- painted-on
-  "`{subject {:canvas uri :region xywh}}`: where the source painted each image
-   of `record` (ADR 0031), from the evidence its fragment's values carry: the
-   Canvas's id, and the region when only part of it is painted."
+  "`{subject {:canvas uri :region xywh :choice c}}`: where the source painted
+   each image of `record` (ADR 0031), from the evidence its fragment's values
+   carry: the Canvas's id, the region when only part of it is painted, and
+   the Choice of the Canvas it is an alternative of."
   [record]
   (into {} (for [a (:assertions record)
                  ev (get-in a [:provenance :evidence])
                  :let [uri (get-in ev [:source :uri])]
                  :when (http-uri? uri)]
-             [(:subject a) {:canvas uri :region (when (= :fragment (get-in ev [:selector :type])) (get-in ev [:selector :value]))}])))
+             [(:subject a) {:canvas uri :choice (get-in ev [:source :choice]) :region (when (= :fragment (get-in ev [:selector :type])) (get-in ev [:selector :value]))}])))
 
 (defn- digital-objects
   "The `:canon/digital-object` occurrences of `record`, each with where the
-   source painted it (`painted-on`) under `::canvas` and `::region`."
+   source painted it (`painted-on`) under `::canvas`, `::region` and
+   `::choice`."
   [record]
   (let [on   (painted-on record)
         live (remove model/out-of-force? (:assertions record))
         subj (map :subject (filter #(and (= :canon/digital-object (:predicate %)) (string? (:value %))) live))]
-    (map (fn [o s] (let [{:keys [canvas region]} (get on s)] (cond-> o canvas (assoc ::canvas canvas) region (assoc ::region region))))
+    (map (fn [o s] (let [{:keys [canvas region choice]} (get on s)]
+                     (cond-> o canvas (assoc ::canvas canvas) region (assoc ::region region) choice (assoc ::choice choice))))
          (occurrences record :canon/digital-object) subj)))
 
+(defn- image-body [{image-id :value rights :canon/image-rights}]
+  (cond-> (array-map "id" image-id "type" "Image")
+    (http-uri? rights) (assoc "rights" rights)))
+
+(defn- paintings
+  "The images of one Canvas grouped by the Annotation that paints them, in
+   order: the alternatives of one Choice together, any other image alone."
+  [images]
+  (let [k (fn [i img] (if-let [c (::choice img)] [:choice c] [:image i]))
+        ks (map-indexed k images)
+        by (group-by first (map vector ks images))]
+    (for [g (distinct ks)] (map second (by g)))))
+
 (defn- canvas
-  "A Canvas painting one image: the Canvas's `rights` (`:canon/canvas-rights`)
-   on the Canvas, the Image's own (`:canon/image-rights`) on its body. The
-   Canvas has the id of the one the source painted the image on, and the
+  "The Canvas `images` are painted on (`by-canvas`): one, with one Annotation
+   per painting (`paintings`), its `rights` (`:canon/canvas-rights`) on the
+   Canvas, each Image's own (`:canon/image-rights`) on its body. The Canvas
+   has the id of the one the source painted the images on, and each
    annotation targets it, with the region painted; an id is made from
-   `base` only for an image whose source gave none (ADR 0134)."
-  [base i {image-id :value width :canon/width height :canon/height
-           rights :canon/image-rights canvas-rights :canon/canvas-rights
-           cid ::canvas region ::region}]
-  (let [cid (or cid (str base "/canvas/" i))]
+   `base` only for an image whose source gave none (ADR 0134, 0173)."
+  [base i images]
+  (let [{width :canon/width height :canon/height cid ::canvas} (first images)
+        cid    (or cid (str base "/canvas/" i))
+        rights (some #(when (http-uri? (:canon/canvas-rights %)) (:canon/canvas-rights %)) images)
+        anno   (fn [n imgs]
+                 (let [region (::region (first imgs))]
+                   (array-map
+                    ;; the first keeps the id a Canvas of one image has
+                    "id"         (str cid "/annotation" (when (pos? n) (str "/" (inc n))))
+                    "type"       "Annotation"
+                    "motivation" "painting"
+                    "body"       (if (next imgs)
+                                   (array-map "type" "Choice" "items" (mapv image-body imgs))
+                                   (image-body (first imgs)))
+                    "target"     (cond-> cid region (str "#" region)))))]
     (cond->
      (array-map
       "id"     cid
       "type"   "Canvas"
       "height" height
       "width"  width)
-      (http-uri? canvas-rights) (assoc "rights" canvas-rights)
+      rights (assoc "rights" rights)
       :always
       (assoc
        "items"  [(array-map
                   "id"    (str cid "/page")
                   "type"  "AnnotationPage"
-                  "items" [(array-map
-                            "id"         (str cid "/annotation")
-                            "type"       "Annotation"
-                            "motivation" "painting"
-                            "body"       (cond-> (array-map "id" image-id "type" "Image")
-                                           (http-uri? rights) (assoc "rights" rights))
-                            "target"     (cond-> cid region (str "#" region)))])]))))
+                  "items" (vec (map-indexed anno (paintings images))))]))))
+
+(defn- by-canvas
+  "`images` grouped by the Canvas the source painted them on, in the order
+   of each Canvas's first image; an image of no stated Canvas has its own."
+  [images]
+  (let [ks (map-indexed (fn [i img] (or (::canvas img) i)) images)
+        by (group-by first (map vector ks images))]
+    (for [k (distinct ks)] (map second (by k)))))
 
 (defn- manifest-id
   "The manifest `id`: the first HTTP(S) URI among `:source` (the original
@@ -226,7 +257,7 @@
                rts         (conj "rights" rts)
                attrib      (conj "requiredStatement" (required-statement attrib))
                (seq provs) (conj "provider" provs)
-               :always     (conj "items" (vec (map-indexed (fn [i img] (canvas base (inc i) img)) images))))))))
+               :always     (conj "items" (vec (map-indexed (fn [i imgs] (canvas base (inc i) imgs)) (by-canvas images)))))))))
 
 (defn ->json
   "Render `record`'s canonical content as a IIIF Presentation 3.0 manifest JSON

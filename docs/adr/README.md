@@ -29,7 +29,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0013](./0013-lrmoo-rich-pivot.md) | LRMoo as the rich pivot vocabulary, via a derived typed view | Accepted (partially implemented — see ADR; the floor's Expression amended by 0070) |
 | [0014](./0014-runtime-entity-minting.md) | Runtime entity minting (amends 0011) | Accepted |
 | [0015](./0015-loss-model.md) | Loss model: unit, edges, categories, metric | Accepted (partially implemented — see ADR; extended by 0024, 0033 and 0068) |
-| [0016](./0016-wemi-derivation.md) | WEMI derivation under LRMoo: synthesizing entities, identity, and reconciliation | Accepted (partially implemented; scale layer in 0018; id width amended by 0066; a record without a Work link amended by 0070) |
+| [0016](./0016-wemi-derivation.md) | WEMI derivation under LRMoo: synthesizing entities, identity, and reconciliation | Accepted (partially implemented; scale layer in 0018; id width amended by 0066; a record without a Work link amended by 0070; the 145 link amended by 0171) |
 | [0017](./0017-entity-representation.md) | Synthesized entity representation (entities on records) | Accepted (`:key` added by 0066) |
 | [0018](./0018-entity-resolution-at-scale.md) | Entity resolution at scale: reconcile-to-authority, equivalence as assertion, revisability | Accepted (partially implemented — see ADR; §2 amended by 0032) |
 | [0019](./0019-conversion-directionality.md) | Conversion directionality: spokes bidirectional, hub a target, CRM→LRM a downcast | Accepted (partially implemented — see ADR; partially superseded by 0022) |
@@ -44,7 +44,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0028](./0028-curation-decisions-as-annotations.md) | Curation decisions are kept on the record and written to PROV-O | Accepted |
 | [0029](./0029-named-graph-datasets.md) | Facts, proposals, history and provenance in separate named graphs | Accepted |
 | [0030](./0030-run-manifest.md) | A conversion can write a manifest of everything its output depends on | Accepted |
-| [0031](./0031-source-evidence.md) | Every value keeps where it was read in its source | Accepted |
+| [0031](./0031-source-evidence.md) | Every value keeps where it was read in its source | Accepted (the images of one Canvas amended by 0173) |
 | [0032](./0032-graded-alignments.md) | Alignments are graded SKOS mapping claims, never owl:sameAs | Accepted |
 | [0033](./0033-loss-taxonomy-and-relation-fidelity.md) | Loss aspects, a projection edge, and relation fidelity | Accepted (extended by 0065) |
 | [0034](./0034-library-api-and-edn-ir.md) | A stable library API and the pivot as an EDN file | Accepted (IR version 2 by 0066; `carry-decisions` added by 0067) |
@@ -52,7 +52,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0036](./0036-publication-events.md) | Publication and production events | Accepted (the creation of what a record carries added by 0069) |
 | [0037](./0037-oai-pmh-and-dcmi-terms.md) | OAI-PMH responses and DCMI Terms | Accepted |
 | [0038](./0038-authority-files.md) | Authority files as reconciliation pools | Accepted |
-| [0039](./0039-archival-description.md) | Archival description: EAD units and EAC-CPF authorities | Accepted (amended by 0044) |
+| [0039](./0039-archival-description.md) | Archival description: EAD units and EAC-CPF authorities | Accepted (amended by 0044; repeated elements amended by 0175) |
 | [0040](./0040-tuple-keys.md) | Identity keys are tuples, never joined strings | Accepted |
 | [0041](./0041-resemblance-identity-shared-node.md) | Resemblance is not identity, and identity alone shares a node | Accepted (amended by 0063) |
 | [0042](./0042-facts-only-by-default.md) | A target that states facts states only facts, by default | Accepted |
@@ -83,7 +83,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0067](./0067-decisions-survive-a-reimport.md) | A curation decision survives a re-import: it is carried by the claim's fingerprint | Accepted |
 | [0068](./0068-retention-and-the-causes-of-loss.md) | The audit measures retention and names the cause of each loss | Accepted |
 | [0069](./0069-the-creator-is-the-actor-of-a-creation.md) | The creator is the actor of the creation of what the record carries | Accepted (target and status amended by 0070; who creates, by the attested relator, amended by 0071) |
-| [0070](./0070-the-record-s-own-expression-is-stated.md) | The Expression a record carries is its own, and stated | Accepted (the translator and the migration of its ids amended by 0071) |
+| [0070](./0070-the-record-s-own-expression-is-stated.md) | The Expression a record carries is its own, and stated | Accepted (the translator and the migration of its ids amended by 0071; the 145 link amended by 0171) |
 | [0071](./0071-the-attested-responsibility-is-kept-apart-from-its-interpretation.md) | The responsibility a source attests is kept apart from its interpretation | Accepted (who is an author amended by 0072) |
 | [0072](./0072-a-creator-s-relator-is-read-or-presumed.md) | A creator's relator is read, or the creation is presumed | Accepted (the creator relators and the BnF codes amended by 0073) |
 | [0073](./0073-bnf-function-codes-are-read-through-the-published-lists.md) | The BnF's function codes are read through the published lists | Accepted (the engraver settled by 0074) |
@@ -101,7 +101,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0085](./0085-a-loss-accounts-only-for-what-it-names.md) | A loss accounts only for what it names | Accepted |
 | [0086](./0086-a-marc21-value-of-another-resource.md) | A MARC 21 value of another resource is not the record's | Accepted |
 | [0087](./0087-a-form-is-a-dc-type.md) | Dublin Core writes a form as `dc:type` | Accepted |
-| [0088](./0088-an-authority-record-is-no-description.md) | A MARC authority record is not a bibliographic description | Accepted |
+| [0088](./0088-an-authority-record-is-no-description.md) | A MARC authority record is not a bibliographic description | Accepted (extended to MARC 21 by 0172) |
 | [0089](./0089-an-occurrence-accounts-for-no-other.md) | An occurrence of a value accounts for no other | Accepted |
 | [0090](./0090-a-guarded-conversion.md) | A guarded conversion writes only what the audit vouches for | Accepted |
 | [0091](./0091-the-record-s-own-fields.md) | The record's own fields, and descriptive retention | Accepted |
@@ -170,7 +170,7 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0131](./0131-a-record-the-target-cannot-write-is-counted-refused.md) | A record the target cannot write is counted refused | Accepted |
 | [0132](./0132-a-marc-21-indicator-is-never-guessed.md) | A MARC 21 indicator is never guessed | Accepted |
 | [0133](./0133-a-linked-art-actor-is-referenced-by-its-record-s-own-node.md) | A Linked Art actor is referenced by its record's own node | Accepted |
-| [0134](./0134-an-output-states-no-identifier-or-event-kind-its-source-does-not.md) | An output states no identifier or event kind its source does not | Accepted |
+| [0134](./0134-an-output-states-no-identifier-or-event-kind-its-source-does-not.md) | An output states no identifier or event kind its source does not | Accepted (the images of one Canvas amended by 0173) |
 | [0135](./0135-a-qualifier-loss-accounts-only-for-a-value-read-back-in-its-field.md) | A qualifier loss accounts only for a value read back in its field | Accepted |
 | [0136](./0136-the-imprint-of-an-unpublished-resource-dates-its-creation.md) | The imprint of an unpublished resource dates its creation | Accepted |
 | [0137](./0137-a-manuscript-is-not-published.md) | A manuscript is not published, and a publication stays one | Accepted |
@@ -205,3 +205,9 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0166](./0166-a-function-term-is-read-as-the-source-writes-it.md) | A function term is read as the source writes it | Accepted |
 | [0167](./0167-a-statement-s-agent-and-date-are-of-the-event-it-states.md) | A statement's agent and date are of the event it states | Accepted |
 | [0168](./0168-an-export-says-where-each-fact-is-or-why-not.md) | An export says, fact by fact, where it is written or why not | Accepted |
+| [0170](./0170-a-document-is-read-in-the-encoding-it-states.md) | A document is read in the encoding it states | Accepted |
+| [0171](./0171-a-145-link-names-the-work.md) | A 145 link names the Work | Accepted |
+| [0172](./0172-a-marc21-record-is-of-the-format-its-leader-states.md) | A MARC 21 record is of the format its Leader states | Accepted |
+| [0173](./0173-the-images-of-one-canvas-stay-on-it.md) | The images of one Canvas stay on it | Accepted |
+| [0174](./0174-an-option-a-command-does-not-take-is-refused.md) | An option a command does not take is refused | Accepted |
+| [0175](./0175-every-occurrence-of-an-archival-element-is-read.md) | Every occurrence of an archival element is read | Accepted |

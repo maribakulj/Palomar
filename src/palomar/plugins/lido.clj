@@ -40,6 +40,7 @@
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.digest-set :as digest-set]
+            [palomar.input :as input]
             [palomar.model :as model]
             [palomar.plugins.lido-rules :as lido-rules]
             [palomar.plugins.lido-schema :as lido-schema]
@@ -771,7 +772,7 @@
    `:validate?` is false in `opts`: a record that is not valid carries an
    `:error` diagnostic, `:lido/schema-invalid`."
   [opts source]
-  (let [s     (if (string? source) source (slurp source))
+  (let [s     (if (string? source) source (input/text source))
         root  (rx/parse-str s)
         rn    (local (:tag root))
         _     (when-not (#{"lido" "lidoWrap"} rn)

@@ -36,6 +36,7 @@
    (ADR 0039)."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.input :as input]
             [palomar.model :as model]
             [palomar.runtime :as runtime]
             [palomar.rules :as rules]
@@ -88,19 +89,56 @@
 
 (defn- step [nm i] (str "/*[local-name()='" nm "'][" (inc i) "]"))
 
-(defn- unit-date
-  "The unit's date and the path, under its `did`, to the element it was read
-   from: `unitdate`, or a `unitdatestructured` range (`from/to`) or single date."
+(defn- texts
+  "`[text path]` for each child `nm` of `did` that has a text."
+  [did nm]
+  (keep-indexed (fn [i el] (when-let [t (text el)] [t (step nm i)])) (children did nm)))
+
+(defn- structured-dates
+  "`[text path type]` for each date of a `unitdatestructured`, alone or in
+   its `dateset`: a range (`from/to`) or a single date, with the
+   `unitdatetype` it states; its whole text when it holds neither."
   [did]
-  (if-let [t (text (child did "unitdate"))]
-    [t (step "unitdate" 0)]
-    (when-let [s (child did "unitdatestructured")]
-      (let [r  (child s "daterange")
-            sx (step "unitdatestructured" 0)]
-        (or (when-let [v (when r (not-empty (str/join "/" (keep #(text (child r %)) ["fromdate" "todate"]))))]
-              [v (str sx (step "daterange" 0))])
-            (when-let [v (text (child s "datesingle"))] [v (str sx (step "datesingle" 0))])
-            (when-let [v (text s)] [v sx]))))))
+  (apply concat
+         (map-indexed
+          (fn [i s]
+            (let [sx     (step "unitdatestructured" i)
+                  ty     (attr s "unitdatetype")
+                  ranges (fn [el x] (keep-indexed (fn [j r] (when-let [v (not-empty (str/join "/" (keep #(text (child r %)) ["fromdate" "todate"])))]
+                                                              [v (str x (step "daterange" j)) ty]))
+                                                  (children el "daterange")))
+                  single (fn [el x] (keep-indexed (fn [j d] (when-let [v (text d)] [v (str x (step "datesingle" j)) ty]))
+                                                  (children el "datesingle")))
+                  in     (fn [el x] (concat (ranges el x) (single el x)))]
+              (or (seq (concat (in s sx)
+                               (apply concat (map-indexed (fn [j ds] (in ds (str sx (step "dateset" j)))) (children s "dateset")))))
+                  (when-let [v (text s)] [[v sx ty]]))))
+          (children did "unitdatestructured"))))
+
+(defn- unit-dates
+  "`[text path type]` for each date the unit states: its `unitdate`s, each
+   with its `type` (EAD 2002) or `unitdatetype` (EAD3), else its
+   `unitdatestructured`s. A unit that has both states its dates twice, in
+   words and in structure: the words are read (`date-losses`)."
+  [did]
+  (or (seq (keep-indexed (fn [i el] (when-let [t (text el)]
+                                      [t (step "unitdate" i) (or (attr el "type") (attr el "unitdatetype"))]))
+                         (children did "unitdate")))
+      (structured-dates did)))
+
+(defn- date-losses
+  "What the dates of unit `rid` lose at import: that one is a bulk date (the
+   floor has no such date), and the structured form of dates also given in
+   words."
+  [rid did]
+  (concat
+   (for [[v _ ty] (unit-dates did) :when (= "bulk" ty)]
+     (dx/loss {:category :under-specified :subject rid :edge :import :source-field :ead/unitdate :value v :aspect :qualifier
+               :message (str "the date " (pr-str v) " is the unit's bulk date; it is carried as a date, not as the bulk one")}))
+   (when (some text (children did "unitdate"))
+     (for [[v] (structured-dates did)]
+       (dx/loss {:category :dropped :subject rid :edge :import :source-field :ead/unitdatestructured :value v
+                 :message (str "the structured date " (pr-str v) " is not carried: the unit also states its dates in words, which are")})))))
 
 (defn- dao-hrefs
   "`[href path]` for each digital object of `did`, the path to its `@href`."
@@ -152,11 +190,12 @@
         names  (first-at first typed)
         as     (remove nil?
                        (concat
-                        [(nat :ead/unittitle (text (child did "unittitle")) (str did-x "/*[local-name()='unittitle'][1]"))
-                         (let [[v sub] (unit-date did)] (nat :ead/unitdate v (str did-x sub)))
-                         (nat :ead/unitid (text (child did "unitid")) (str did-x "/*[local-name()='unitid'][1]"))
-                         (nat :ead/abstract (text (child did "abstract")) (str did-x "/*[local-name()='abstract'][1]"))
-                         (nat :ead/level (attr el "level") "/@level")
+                        ;; each occurrence: every one of these may be repeated
+                        (for [[v sub] (texts did "unittitle")] (nat :ead/unittitle v (str did-x sub)))
+                        (for [[v sub] (unit-dates did)] (nat :ead/unitdate v (str did-x sub)))
+                        (for [[v sub] (texts did "unitid")] (nat :ead/unitid v (str did-x sub)))
+                        (for [[v sub] (texts did "abstract")] (nat :ead/abstract v (str did-x sub)))
+                        [(nat :ead/level (attr el "level") "/@level")
                          (when parent (model/assertion {:subject rid :predicate :ead/parent :value parent
                                                         :provenance (model/provenance {:pass :ingest})}))]
                         (map (fn [[t _ x]] (nat :ead/origination t x)) names)
@@ -179,9 +218,11 @@
                                          (map (comp local :tag) (children did)))))]
     {:record (model/record {:id rid :kind :archival-unit :source (name rid)
                             :assertions (vec as)})
-     :losses (for [u (sort unread)]
-               (dx/loss {:category :dropped :subject rid :edge :import :source-field (keyword "ead" u)
-                         :message (str u " is not read by the EAD importer (ADR 0039)")}))}))
+     :losses (concat
+              (date-losses rid did)
+              (for [u (sort unread)]
+                (dx/loss {:category :dropped :subject rid :edge :import :source-field (keyword "ead" u)
+                          :message (str u " is not read by the EAD importer (ADR 0039)")})))}))
 
 (defn- finding-aid-id
   "The finding aid's own identity, `[agency id]`: its maintenance agency code
@@ -229,7 +270,7 @@
   "ADR 0007 importer: `(fn [opts source] -> {:records [...] :diagnostics [...]})`,
    one record per unit of the finding aid `source` (see the ns doc)."
   [_opts source]
-  (let [s       (if (string? source) source (slurp source))
+  (let [s       (if (string? source) source (input/text source))
         root    (rx/parse-str s)
         _       (when-not (= "ead" (local (:tag root)))
                   (throw (ex-info "ead: not an EAD document" {:root (local (:tag root))})))

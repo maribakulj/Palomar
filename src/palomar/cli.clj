@@ -63,6 +63,7 @@
             [palomar.fidelity :as fidelity]
             [palomar.authority-index :as index]
             [palomar.ids :as ids]
+            [palomar.input :as input]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
             [palomar.manifest :as manifest]
@@ -163,29 +164,31 @@
     "apply-repairs curates the inferred :proposed claims (ADR 0005) and writes the outcome to stdout;"
     "conformance reports profile diagnostics to stderr and exits non-zero under the acceptance policy."]))
 
+(def ^:private switches
+  "The options that take no value; any other takes one."
+  #{"stream" "facts-only" "with-proposals" "fail-on-invalid" "require-provenance" "guard" "same-as" "migrate" "by-record"})
+
 (defn- parse-args
-  "Parse `args` into {:command :positional [..] :flags {str str} :help?}.
-   `--flag value` pairs become flags; the first bare token is the command, the
-   rest positionals."
+  "Parse `args` into {:command :positional [..] :flags {name value} :help?
+   :no-value [name ..]}. A `--name` is an option: a switch (`switches`), true
+   in `:flags`, or one with the value that follows. One that no value follows
+   (the arguments end, or another option comes) is in `:no-value`. The first
+   bare token is the command, the rest positionals. Which options a command
+   takes is checked by `usage-problem`."
   [args]
   (loop [as args m {:flags {}}]
     (if (empty? as)
       m
-      (let [a (first as)]
+      (let [[a v] as
+            nm    (when (str/starts-with? a "--") (subs a 2))]
         (cond
-          (#{"--help" "-h"} a)      (recur (rest as) (assoc m :help? true))
-          (#{"--stream"} a)         (recur (rest as) (assoc-in m [:flags "stream"] true)) ; boolean
-          (#{"--facts-only"} a)     (recur (rest as) (assoc-in m [:flags "facts-only"] true)) ; boolean, now the default
-          (#{"--with-proposals"} a) (recur (rest as) (assoc-in m [:flags "with-proposals"] true)) ; boolean
-          (#{"--fail-on-invalid"} a) (recur (rest as) (assoc-in m [:flags "fail-on-invalid"] true)) ; boolean
-          (#{"--require-provenance"} a) (recur (rest as) (assoc-in m [:flags "require-provenance"] true)) ; boolean
-          (#{"--guard"} a)          (recur (rest as) (assoc-in m [:flags "guard"] true)) ; boolean
-          (#{"--same-as"} a)        (recur (rest as) (assoc-in m [:flags "same-as"] true)) ; boolean
-          (#{"--migrate"} a)        (recur (rest as) (assoc-in m [:flags "migrate"] true)) ; boolean
-          (#{"--by-record"} a)      (recur (rest as) (assoc-in m [:flags "by-record"] true)) ; boolean
-          (str/starts-with? a "--") (recur (drop 2 as) (assoc-in m [:flags (subs a 2)] (second as)))
-          (:command m)              (recur (rest as) (update m :positional (fnil conj []) a))
-          :else                     (recur (rest as) (assoc m :command a)))))))
+          (#{"--help" "-h"} a) (recur (rest as) (assoc m :help? true))
+          (switches nm)        (recur (rest as) (assoc-in m [:flags nm] true))
+          (and nm (or (nil? v) (str/starts-with? v "--")))
+          (recur (rest as) (-> m (assoc-in [:flags nm] nil) (update :no-value (fnil conj []) nm)))
+          nm                   (recur (drop 2 as) (assoc-in m [:flags nm] v))
+          (:command m)         (recur (rest as) (update m :positional (fnil conj []) a))
+          :else                (recur (rest as) (assoc m :command a)))))))
 
 (defn- ->record-id
   "The `--record-id` as a keyword. It must be `ns/name` with no `.`: fragments
@@ -484,7 +487,7 @@ error: nothing is read")}}
                        (get flags "metadata-prefix") (assoc :metadata-prefix (get flags "metadata-prefix")))
               result (convert/convert {:from   (keyword from)
                                        :to     (keyword to)
-                                       :source (slurp (io/file input))
+                                       :source (input/text (io/file input))
                                        :with-proposals? (boolean with-proposals)
                                        :fail-on-invalid? (boolean (get flags "fail-on-invalid"))
                                        :require-provenance? (boolean (get flags "require-provenance"))
@@ -554,7 +557,7 @@ error: nothing is read")}}
             pol (if policy (keyword policy) :errors-only)
             {:keys [records diagnostics summary failed?]}
             (validate/validate {:from   (keyword from)
-                                :source (slurp (io/file input))
+                                :source (input/text (io/file input))
                                 :opts   (cond-> {} rid (assoc :record-id rid))
                                 :policy pol})
             verdict (str (if failed? "INVALID" "VALID")
@@ -590,9 +593,11 @@ error: nothing is read")}}
     (let [rid (cond record-id    (->record-id record-id)
                     (= from "dc") (keyword "doc" (file-stem input))
                     :else         nil)]
-      {:from   (keyword from)
-       :source (slurp (io/file input))
-       :opts   (cond-> {} rid (assoc :record-id rid))})))
+      (try {:from   (keyword from)
+            :source (input/text (io/file input))
+            :opts   (cond-> {} rid (assoc :record-id rid))}
+           ;; bytes that are no character of the document's encoding
+           (catch clojure.lang.ExceptionInfo e {:err (str "error: " (.getMessage e))})))))
 
 (defn- guard
   "Run `thunk`, mapping the two expected exception shapes to an exit-2 result —
@@ -659,15 +664,15 @@ error: nothing is read")}}
     ;; the `finally` deletes the temp in every failure path (on success it was renamed away).
     (let [fromk (keyword from)
           opts  (cond-> {} record-id (assoc :record-id (->record-id record-id)))
-          sha   (when (.isFile (java.io.File. ^String input)) (convert/source-digest (io/file input)))
           started (java.util.Date.)
           o     (atom nil)
           m     (atom nil)
           held  (atom [])]
       (try
         (reset! o (staging out "palomar-stream-"))
-        (let [[open close] (convert/collection (keyword to))
-              res (with-open [r (io/reader (io/file input))
+        (let [sha (when (.isFile (java.io.File. ^String input)) (convert/source-digest (io/file input)))
+              [open close] (convert/collection (keyword to))
+              res (with-open [r (input/reader (io/file input))
                               w (io/writer (:tmp @o))]
                     (when open (.write w open) (.write w "\n"))
                     (let [res (convert/convert-stream
@@ -687,7 +692,7 @@ error: nothing is read")}}
                                 ;; none of them is written, as in batch (ADR
                                 ;; 0127); a pipe cannot be
                                 :census (when sha
-                                          (with-open [r2 (io/reader (io/file input))]
+                                          (with-open [r2 (input/reader (io/file input))]
                                             (convert/identity-census (convert/stream-source fromk opts r2))))
                                 :records (convert/stream-source fromk opts r)}
                                (fn [doc] (.write w doc) (.write w "\n")))]
@@ -1138,8 +1143,11 @@ error: nothing is read")}}
    refusal. `run` checks the roles of every command before it runs
    it, so no command reads or writes before its paths are known to be
    distinct, and a command that declares no roles is not run. A command
-   that reads or writes another file declares it here."
-  {"formats"       {:roles no-files
+   that reads or writes another file declares it here. `:options` are the
+   options it takes and `:files` how many bare arguments at most (or a
+   function of them that says so): `run`
+   refuses any other (ADR 0174)."
+  {"formats"       {:options #{} :files 0 :roles no-files
                     :run   (fn [_ _] {:exit 0 :out ""
                                       :err (str (fmt-line "from: " (convert/source-formats)) "\n"
                                                 (fmt-line "to:   " (convert/target-formats)) "\n"
@@ -1148,49 +1156,79 @@ error: nothing is read")}}
                                                 " (and oai of these); to: "
                                                 (str/join " " (sort (map name perimeter/targets)))
                                                 "; any other conversion is experimental")})}
-   "ir-schema"     {:roles no-files
+   "ir-schema"     {:options #{} :files 0 :roles no-files
                     :run   (fn [_ _] {:exit 0 :out (ir/schema-edn) :err ""})}
-   "convert"       {:roles (fn [{:strs [out manifest]} positional]
+   "convert"       {:options #{"from" "to" "record-id" "out" "manifest" "metadata-prefix" "base-iri" "stream" "guard"
+                               "facts-only" "with-proposals" "fail-on-invalid" "require-provenance"}
+                    :files 1
+                    :roles (fn [{:strs [out manifest]} positional]
                              {:reads  [["the input file" (first positional)]]
                               :writes [["--out" out] ["--manifest" manifest]]})
                     :run   (fn [flags positional]
                              (if (get flags "stream")
                                (do-convert-stream flags (first positional))
                                (do-convert flags (first positional))))}
-   "validate"      {:roles input-only :run (fn [flags positional] (do-validate flags (first positional)))}
-   "report"        {:roles input-only :run (fn [flags positional] (do-report flags (first positional)))}
-   "audit"         {:roles input-only :run (fn [flags positional] (do-audit flags (first positional)))}
-   "carry-decisions" {:roles (fn [_ [old new]] {:reads [["the curated IR file" old] ["the re-imported IR file" new]] :writes []})
+   "validate"      {:options #{"from" "policy" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-validate flags (first positional)))}
+   "report"        {:options #{"from" "to" "format" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-report flags (first positional)))}
+   "audit"         {:options #{"from" "to" "with-proposals" "facts-only" "base-iri" "format" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-audit flags (first positional)))}
+   "carry-decisions" {:options #{} :files 2
+                      :roles (fn [_ [old new]] {:reads [["the curated IR file" old] ["the re-imported IR file" new]] :writes []})
                       :run   (fn [flags positional] (do-carry-decisions flags positional))}
-   "ids-map"       {:roles (fn [_ [old new]] {:reads [["the IR file" old] ["the new IR file" new]] :writes []})
+   "ids-map"       {:options #{"same-as" "base-iri" "migrate" "by-record"} :files 2
+                    :roles (fn [_ [old new]] {:reads [["the IR file" old] ["the new IR file" new]] :writes []})
                     :run   (fn [flags positional] (do-ids-map flags positional))}
-   "inspect"       {:roles input-only :run (fn [flags positional] (do-inspect flags (first positional)))}
-   "reconcile"     {:roles (fn [{:strs [authorities model manifest]} positional]
+   "inspect"       {:options #{"from" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-inspect flags (first positional)))}
+   "reconcile"     {:options #{"from" "authorities" "engine" "lanes" "model" "format" "manifest" "mention" "record-id"}
+                    ;; a subcommand comes before the file
+                    :files (fn [[sub]] (if (reconcile-subcommands sub) 2 1))
+                    :roles (fn [{:strs [authorities model manifest]} positional]
                              (let [[sub input] (reconcile-args positional)]
                                {:label  (str "reconcile" (when sub (str " " sub)))
                                 :reads  [["the input file" input] ["--authorities" authorities] ["--model" model]]
                                 :writes [["--manifest" manifest]]}))
                     :run   do-reconcile}
-   "authorities"   {:roles (fn [{:strs [out]} [sub dump]]
+   "authorities"   {:options #{"out" "built"} :files 2
+                    :roles (fn [{:strs [out]} [sub dump]]
                              (if (= "index" sub)
                                {:label "authorities index" :reads [["the dump" dump]] :writes [["--out" out]]}
                                {:reads [] :writes []}))
                     :run   do-authorities}
-   "apply-repairs" {:roles input-only :run (fn [flags positional] (do-apply-repairs flags (first positional)))}
-   "conformance"   {:roles input-only :run (fn [flags positional] (do-conformance flags (first positional)))}})
+   "apply-repairs" {:options #{"from" "to" "policy" "by" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-apply-repairs flags (first positional)))}
+   "conformance"   {:options #{"from" "profile" "policy" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-conformance flags (first positional)))}})
+
+(defn- usage-problem
+  "Why `command` cannot run as typed, or nil: an option it does not take
+   (an option ignored is one the user believes in, `--gaurd`), an option
+   with no value, or a bare argument too many."
+  [command {:keys [options files]} {:keys [flags no-value positional]}]
+  (let [dashed  (fn [ns] (str/join ", " (map #(str "--" %) (sort ns))))
+        unknown (remove options (keys flags))
+        files   (if (fn? files) (files positional) files)
+        takes   (when (seq options) (str " (it takes " (dashed options) ")"))]
+    (cond
+      (seq unknown)
+      (str command ": unknown option " (dashed unknown) takes)
+
+      (seq no-value)
+      (str command ": " (dashed (distinct no-value)) " needs a value")
+
+      (< files (count positional))
+      (str command ": unexpected argument " (str/join " " (map pr-str (drop files positional)))))))
 
 (defn run
   "Pure CLI core: parse `args`, run the command, return `{:exit :out :err}`.
-   Never prints, never exits. Before the command reads or writes a file,
-   its declared roles are checked: a written path that names the same file
-   as another of its paths is refused, exit 2."
+   Never prints, never exits. An option the command does not take, or a
+   bare argument too many, is refused, exit 2 (`usage-problem`). Before the
+   command reads or writes a file, its declared roles are checked: a written
+   path that names the same file as another of its paths is refused, exit 2."
   [args]
-  (let [{:keys [command help? flags positional]} (parse-args args)
+  (let [{:keys [command help? flags positional] :as parsed} (parse-args args)
         {:keys [roles] :as cmd} (get commands command)]
     (cond
       (or help? (nil? command)) {:exit 0 :out "" :err usage}
       (nil? cmd)                {:exit 2 :out "" :err (str "unknown command: " command "\n\n" usage)}
       (not (fn? roles))         {:exit 2 :out "" :err (str command ": declares no file roles; not run")}
+      (usage-problem command cmd parsed) {:exit 2 :out "" :err (str (usage-problem command cmd parsed) "; see palomar --help")}
       :else
       (let [{:keys [refusal checked]}
             (try (let [r (roles flags positional)] (check-paths (or (:label r) command) r))

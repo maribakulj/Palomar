@@ -807,9 +807,12 @@
                                  (not (lifted? predicate v))
                                  (not (contains? own [predicate v])))]
                   [predicate nil v])
-        ;; a reader that drops a whole element names it without its value
+        ;; a reader that drops a whole element names it without its value; one
+        ;; that carried it less precisely (a IIIF Choice's images, ADR 0173)
+        ;; dropped no element
         dropped (keep (fn [l] (let [v (get-in l [:detail :loss/value])]
-                                [(dx/loss-source-field l) nil (if (string? v) (norm v) :unread)]))
+                                (cond (string? v) [(dx/loss-source-field l) nil (norm v)]
+                                      (not= :under-specified (dx/loss-category l)) [(dx/loss-source-field l) nil :unread])))
                       (:ingest back))]
     (into #{} (concat native dropped))))
 
