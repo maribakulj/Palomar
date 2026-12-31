@@ -5,9 +5,10 @@
    The wire shape is the same MARCXChange XML the BnF SRU returns for INTERMARC
    (`format=\"UNIMARC\"`), so the field/subfield parse is the shared
    `palomar.plugins.marcxml` core; this namespace supplies only the UNIMARC
-   policies (a record is an `<mxc:record>` carrying the `id` ARK; its id is
-   `:bnf/<cb-number>`) and the UNIMARC→canonical mapping. UNIMARC tag semantics
-   differ from MARC21/INTERMARC:
+   policies (a record is an `<mxc:record>`; its id is its ARK's,
+   `:bnf/<cb-number>`, else its 001's, ADR 0182) and the UNIMARC→canonical
+   mapping. UNIMARC tag semantics differ from
+   MARC21/INTERMARC:
 
    | UNIMARC                                  | canonical               |
    |------------------------------------------|-------------------------|

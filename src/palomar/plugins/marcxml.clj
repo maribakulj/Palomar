@@ -415,22 +415,59 @@
            (some #(contains? #{"leader" "controlfield" "datafield"} (local-name %))
                  (filter map? (:content elem))))))
 
-(defn- record-id-from-ark
-  "`:bnf/<cb-number>` from an ARK like \"ark:/12148/cb304403926\"."
-  [ark]
-  (keyword "bnf" (last (str/split ark #"/"))))
+(def ^:private ark
+  "An ARK, whole or at the end of an IRI: its naming authority and its name."
+  #"(?:^|/)(ark:/?(\d{5})/(\S+))$")
+
+(defn- identifier-of
+  "Where a MARCXChange record element of family `ns` states what identifies
+   it, as `{:id record-id :source text}`, or nil when it states nothing
+   (ADR 0182). In this order:
+   - the ARK of its `id` attribute: `:bnf/<name>` for a BnF ARK (12148),
+     else an id of the whole ARK. An `id` that is no ARK is the document's
+     own, and identifies nothing outside it;
+   - the ARK of its 003, when that is a BnF ARK and its 001 a BnF number
+     (`FRBNF…`): the BnF writes in the 003 the ARK it gives the `id`
+     attribute. A 003 beside another library's 001 names the record it was
+     copied from;
+   - its 001, qualified by the agency of its 801 `$b` when it has one: a
+     control number is unique only within the agency that issued it. Of
+     several 801s, the one of the last function (second indicator: 3 issuing,
+     2 modifying, 1 transcribing, 0 original cataloguing)."
+  [ns elem]
+  (let [read-ark (fn [s] (when-let [[_ whole naan nm] (some->> s str/trim (re-find ark))]
+                           {:naan naan :name nm :source whole}))
+        bnf?     #(and (= "12148" (:naan %)) (re-matches #"[A-Za-z0-9]+" (:name %)))
+        named    (fn [a] {:id     (if (bnf? a) (keyword "bnf" (:name a)) (record-id/from-identifier ns "a" (:source a)))
+                          :source (:source a)})
+        own      (read-ark (attr elem "id"))
+        n001     (some-> (control-value elem "001") str/trim not-empty)
+        n003     (read-ark (control-value elem "003"))]
+    (cond
+      own                                                               (named own)
+      (and n001 n003 (bnf? n003) (str/starts-with? n001 "FRBNF"))       (named n003)
+      n001 (let [agency (->> (:content elem)
+                             (filter #(and (= "datafield" (local-name %)) (= "801" (attr % "tag"))))
+                             (keep (fn [f] (when-let [b (some #(when (= "b" (attr % "code")) (some-> (text-of %) str/trim not-empty))
+                                                              (filter map? (:content f)))]
+                                             [(str (attr f "ind2")) b])))
+                             (sort-by first) last second)]
+             {:id     (if agency
+                        (record-id/from-qualified-identifier ns "o" agency n001)
+                        (record-id/from-identifier ns "r" n001))
+              :source n001}))))
 
 (defn mxc-policies
   "The `parse-records`/`stream-records` policies for a BnF MARCXChange spoke under
-   predicate/kind namespace `ns` (a string): a record is an `<mxc:record>`, its id is
-   `:bnf/<cb-number>` from the ARK, its `:kind` is `(keyword ns (lower-case type))`
-   (or `opts`'s `:kind`), and its `:source` is the ARK. INTERMARC and UNIMARC differ
-   only in `ns`."
+   predicate/kind namespace `ns` (a string): a record is an `<mxc:record>`, its
+   id and its `:source` what its ARK or its 001 states (`identifier-of`), and
+   its `:kind` `(keyword ns (lower-case type))` (or `opts`'s `:kind`).
+   INTERMARC and UNIMARC differ only in `ns`."
   [ns opts]
   {:ns        ns
    :record?   mxc-record?
-   :record-id (fn [e] (some-> (attr e "id") record-id-from-ark))
-   :no-id     "no ARK in its id attribute"
+   :record-id (fn [e] (:id (identifier-of ns e)))
+   :no-id     "no ARK in its id attribute, and no 001"
    :kind      (fn [e] (or (:kind opts)
                           (keyword ns (text/lower (or (attr e "type") "record")))))
-   :source    (fn [e] (attr e "id"))})
+   :source    (fn [e] (:source (identifier-of ns e)))})

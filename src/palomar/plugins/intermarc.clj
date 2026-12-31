@@ -6,7 +6,8 @@
    (the structure is regular and known) rather than the generic shape adapter.
 
    Mapping:
-   - one `<mxc:record>` → one Record, id `:bnf/<cb-number>` from its ARK,
+   - one `<mxc:record>` → one Record, id `:bnf/<cb-number>` from its ARK
+     (else from its 001, ADR 0182),
      `:kind :intermarc/<type>` (e.g. `:intermarc/bibliographic`);
    - each `<controlfield tag=\"T\">` → `:intermarc/fT` = text;
    - each `<subfield code=\"C\">` of `<datafield tag=\"T\">` →
@@ -25,7 +26,7 @@
    The MARCXML field/subfield parse lives in `palomar.plugins.marcxml` (shared
    with the MARC21 spoke); this namespace supplies only the INTERMARC policies:
    a record is an `<mxc:record>` (a `record` carrying the `id` ARK, vs the SRU
-   `<srw:record>` wrapper that has none), its id is `:bnf/<cb-number>`, and its
+   `<srw:record>` wrapper that has none), its id is its ARK's or its 001's, and its
    `:kind` comes from the `type` attribute."
   (:require [clojure.java.io :as io]
             [clojure.string]

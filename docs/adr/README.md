@@ -158,7 +158,7 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0119](./0119-a-coded-function-that-does-not-assert-creation-wins.md) | A coded function that does not assert creation wins over the field | Accepted |
 | [0120](./0120-a-date-is-of-the-event-its-field-states.md) | A date is of the event its field states | Accepted |
 | [0121](./0121-a-link-to-a-part-is-not-the-resource-s-object.md) | A link to a part is not the resource's digital object | Accepted |
-| [0122](./0122-one-record-does-not-decide-the-batch.md) | One record does not decide the fate of the batch | Accepted |
+| [0122](./0122-one-record-does-not-decide-the-batch.md) | One record does not decide the fate of the batch | Accepted (a MARCXChange record with no ARK amended by 0182) |
 | [0123](./0123-a-built-value-is-not-a-stated-one.md) | A built value is not a stated one, and a heading is typed whole | Accepted |
 | [0124](./0124-the-marc21-export-writes-the-indicators-a-source-states.md) | The MARC21 export writes the indicators a source states | Accepted |
 | [0125](./0125-a-subject-is-checked-by-the-kind-its-field-states.md) | A subject is checked by the kind its field states | Accepted |
@@ -206,3 +206,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0167](./0167-a-statement-s-agent-and-date-are-of-the-event-it-states.md) | A statement's agent and date are of the event it states | Accepted |
 | [0180](./0180-a-function-palomar-cannot-read-presumes-no-author.md) | A function Palomar cannot read presumes no author | Accepted |
 | [0181](./0181-a-unimarc-214-says-its-event-by-its-own-indicator.md) | A UNIMARC 214 says its event by its own indicator | Accepted |
+| [0182](./0182-a-marcxchange-record-is-identified-by-its-ark-or-its-001.md) | A MARCXChange record is identified by its ARK, or by its 001 | Accepted |
