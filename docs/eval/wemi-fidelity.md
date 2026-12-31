@@ -70,8 +70,11 @@ monographs, periodicals, youth, music recordings, two analytic sets):
 | **showcase** (Bovary) |      30 |             28 |          28 |     1 |
 | **off-showcase** (8)  |     220 |              0 |           0 |     0 |
 
-Outside the showcase, **0 / 220** records carry the link, so WEMI derivation degrades
-to a **bare F3_Manifestation** — no Expression, no Work. Across all committed
+(The Works are the ones a link states. Since ADR 0070 every titled record also
+has an Expression of its own, and a Work proposed from its author and title;
+since ADR 0171 the link names the Work, no longer an Expression.)
+
+Outside the showcase, **0 / 220** records carry the link, so no Work is stated. Across all committed
 bibliographic fixtures, projection beyond a Manifestation reaches **28 / 250 ≈
 11.2 %** of records, and every one of those belongs to the *single* showcase Work.
 

@@ -6,19 +6,22 @@
 
    This slice models the link the data carries directly:
 
-     <mxc:record>                              -> F3_Manifestation (id from ARK)
-     f145 ($m language, $3 authority id)       -> F2_Expression    (id from f145_3)
-     R4_embodies                               Manifestation -> Expression
+     <mxc:record>                 -> F3_Manifestation (id from ARK)
+     its own text                 -> F2_Expression    (id from the record, ADR 0070)
+     145 $3 (title authority)     -> F1_Work          (id from f145_3, ADR 0171)
+     R4_embodies                  Manifestation -> Expression
+     R3_is_realised_in            Work -> Expression
 
-   So manifestations sharing an `f145_3` collapse to one Expression by id alone
-   (ADR 0008) — lookup-based clustering, no batch state. A record without
-   `f145` embodies an Expression of its own, stated (ADR 0070): every
-   Manifestation embodies one; its Work, keyed by the author and the
-   transcribed title, is proposed.
+   So records sharing a 145 `$3` share one Work by id alone (ADR 0008):
+   lookup-based clustering, no batch state. They share no Expression: the
+   link is to the authority of the title, whose record is the work's, and an
+   original and its translations carry the same one (ADR 0171). A record
+   without `f145` realises a Work keyed by the author and the transcribed
+   title, proposed.
    Commit policy (ADR 0014/0016): claims resting on a determinate identifier
-   (the ARK, the `145 $3` link) are `:asserted` (certified); the Work whose
-   creator is only a name string stays `:proposed`. The string-key floor
-   projection (`lrmoo.project`) proposes everything.
+   (the ARK, the `145 $3` link) are `:asserted` (certified); the Work of the
+   author and the title stays `:proposed`. The string-key floor projection
+   (`lrmoo.project`) proposes every Work.
 
    A `compiled-rule` (not a data rule): it computes content-derived ids, which
    the data DSL deliberately cannot express (the mapping compiler does the same)."
@@ -53,69 +56,76 @@
     :value (model/assertion {:subject subject :predicate predicate :value value
                              :status status :provenance prov})}))
 
-(defn- wemi-productions
-  "WEMI entity and link productions for one INTERMARC record (see ns doc).
-   Manifestation always; Expression + Work when the embedded link is present;
-   without it, an Expression of the record's own and a proposed Work.
+(defn- work-link
+  "The title authority `record`'s 145 links to: `{:id $3 :title $a}`, both of
+   one field, the first that has a `$3` (`:title` nil when it has no `$a`);
+   nil when none has."
+  [record]
+  (let [in-field #(set (keep :fragment (model/evidence-of %)))
+        of       (fn [p] (filter #(= p (:predicate %)) (:assertions record)))]
+    (when-let [link (first (of :intermarc/f145_3))]
+      {:id    (:value link)
+       :title (some #(when (= (in-field link) (in-field %)) (:value %)) (of :intermarc/f145_a))})))
 
-   Commit policy (ADR 0014/0016): everything here rests on a determinate
-   identifier — the Manifestation is the record itself (ARK), the Expression and
-   R4 come from the `145 $3` authority link — so it is `:asserted` (certified).
-   The one exception is the Work whose creator is only a name string (`100 $a`,
-   no `100 $3` authority id): its key is partly fuzzy, so it stays `:proposed`."
+(defn- wemi-productions
+  "WEMI entity and link productions for one INTERMARC record (see ns doc): its
+   Manifestation, the Expression it embodies, its own, and the Work this
+   realises, the one its 145 `$3` names, else one of its author and title.
+
+   Commit policy (ADR 0014/0016): what rests on a determinate identifier is
+   `:asserted` (certified): the Manifestation and its Expression are the
+   record's (ARK), the linked Work is its authority's (`145 $3`). The Work of
+   an author and a transcribed title is a guess, and stays `:proposed`."
   [record]
   (let [rid   (:id record)
         prov  (model/provenance {:pass :infer :rule :rule.intermarc/derive-wemi :derivation [rid]})
         mkey  [(str rid)]
         manif (model/mint-entity-id :lrmoo/F3_Manifestation mkey)
-        x3    (field record :intermarc/f145_3)
+        link  (work-link record)
         ;; the title as the floor reads it: a part's title is the part's
         ;; (ADR 0151)
-        m245  (or (field record :canon/title) (field record :intermarc/f245_a))]
+        m245  (or (field record :canon/title) (field record :intermarc/f245_a))
+        title (or m245 (:title link))
+        auth  (or (field record :intermarc/f100_3) (field record :intermarc/f100_a))
+        ;; the Work: [key title status]
+        [wkey wttl wst] (cond
+                          link            [(:id link) (:title link) :asserted]
+                          (and m245 auth) [[auth (text/norm m245)] m245 :proposed])]
     ;; the Manifestation is Palomar's node: the data.bnf.fr IRI its ARK
     ;; would give names the BnF's description of it, a `skos:Concept`
     ;; (ADR 0158); the record's 003 states the ARK, an identifier of it
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov)]
       m245 (conj (assert-prod manif :lrmoo/R33_has_string m245 prov :asserted))
-      ;; no 145 link: the Manifestation still embodies an Expression, its own
-      ;; (ADR 0070), keyed as the floor projection keys it; the Work, keyed by
-      ;; author and transcribed title, is a guess
-      (and m245 (not x3))
-      (into (let [ekey [:record rid (text/norm m245)]
+      ;; the Manifestation embodies an Expression, its own (ADR 0070), keyed
+      ;; as the floor projection keys it
+      (or title link)
+      (into (let [ekey (cond-> [:record rid] title (conj (text/norm title)))
                   expr (model/mint-entity-id :lrmoo/F2_Expression ekey)
-                  auth (or (field record :intermarc/f100_3) (field record :intermarc/f100_a))
-                  wkey (when auth [auth (text/norm m245)])
                   work (when wkey (model/mint-entity-id :lrmoo/F1_Work wkey))]
               (cond-> [(entity-prod expr :lrmoo/F2_Expression ekey prov)
                        (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)]
-                work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
-                            (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov)
-                            (assert-prod work :lrmoo/R33_has_string m245 prov)]))))
-      x3   (into (let [expr (model/mint-entity-id :lrmoo/F2_Expression x3)
-                       ttl  (field record :intermarc/f145_a)
-                       a3   (field record :intermarc/f100_3)
-                       auth (or a3 (field record :intermarc/f100_a))
-                       wst  (if a3 :asserted :proposed)   ; authority-backed creator?
-                       wkey (when (and auth ttl) [auth (text/norm ttl)])
-                       work (when wkey (model/mint-entity-id :lrmoo/F1_Work wkey))]
-                   (cond-> [(entity-prod expr :lrmoo/F2_Expression x3 prov)
-                            (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)]
-                     ttl  (conj (assert-prod expr :lrmoo/R33_has_string ttl prov :asserted))
-                     work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
-                                 (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov wst)
-                                 (assert-prod work :lrmoo/R33_has_string ttl prov wst)])))))))
+                work          (into [(entity-prod work :lrmoo/F1_Work wkey prov)
+                                     (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov wst)])
+                (and work wttl) (conj (assert-prod work :lrmoo/R33_has_string wttl prov wst))))))))
 
 (def mapped-source-fields
   "INTERMARC fields the current LRMoo projection represents. Every other
    `:intermarc/*` field a record carries is reported as loss (ADR 0015); as
    WEMI derivation grows (agents, more attributes, …) this set grows and loss
    shrinks — the loss report tracks the improvement."
-  #{:intermarc/f145_3   ; -> F2_Expression id
-    :intermarc/f145_a   ; -> Expression / Work title
-    :intermarc/f100_3   ; -> F1_Work key (author authority)
+  #{:intermarc/f145_3   ; -> F1_Work id
+    :intermarc/f145_a   ; -> F1_Work title
+    :intermarc/f100_3   ; -> F1_Work key (author authority), with no 145 $3
     :intermarc/f245_a   ; -> Manifestation title
     :intermarc/f245_h   ; -> its part's number (ADR 0151)
     :intermarc/f245_i}) ; -> its part's title
+
+(defn- mapped?
+  "Whether the projection represents `record`'s field `p`. The author's
+   authority keys the Work only when no 145 names it."
+  [record p]
+  (and (contains? mapped-source-fields p)
+       (not (and (= :intermarc/f100_3 p) (work-link record)))))
 
 (defn- source-fields [record]
   (->> (:assertions record)
@@ -127,7 +137,7 @@
   "A loss diagnostic (ADR 0015) for each source field the projection drops."
   [record]
   (for [p (source-fields record)
-        :when (not (contains? mapped-source-fields p))]
+        :when (not (mapped? record p))]
     {:kind  :diagnostic
      :value (dx/loss {:category     :dropped
                       :subject      (:id record)
@@ -135,12 +145,22 @@
                       :source-field p
                       :message      (str (name p) " not represented in the LRMoo view")})}))
 
+(defn- further-link-losses
+  "A loss for each title authority `record` links to beyond the first
+   (`work-link`): a resource that carries several works realises, in this
+   view, one."
+  [record]
+  (for [v (rest (distinct (keep #(when (= :intermarc/f145_3 (:predicate %)) (:value %)) (:assertions record))))]
+    {:kind  :diagnostic
+     :value (dx/loss {:category :dropped :subject (:id record) :edge :projection :source-field :intermarc/f145_3 :value v
+                      :message  (str "the record links to several title authorities; the Work of " v " is not projected")})}))
+
 (defn coverage
   "How much of a record's INTERMARC fields the LRMoo projection represents:
    `{:mapped M :total T :pct P}`."
   [record]
   (let [fs (source-fields record)
-        m  (count (filter mapped-source-fields fs))
+        m  (count (filter (partial mapped? record) fs))
         t  (count fs)]
     {:mapped m :total t :pct (if (pos? t) (quot (* 100 m) t) 0)}))
 
@@ -148,7 +168,7 @@
   "WEMI-derivation productions for one record: the WEMI projection plus a loss
    diagnostic per dropped source field (ADR 0015 / 0016)."
   [record]
-  (into (wemi-productions record) (loss-productions record)))
+  (-> (wemi-productions record) (into (loss-productions record)) (into (further-link-losses record))))
 
 (def rule
   "Compiled `:infer` WEMI-derivation rule (ADR 0016)."

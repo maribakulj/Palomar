@@ -23,6 +23,7 @@
    as the EAD ids are (`model/encode-name`, ADR 0044)."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.input :as input]
             [palomar.model :as model]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.rules :as rules]
@@ -54,7 +55,7 @@
 (defn importer
   "ADR 0007 importer: one record per EAC-CPF document (see the ns doc)."
   [_opts source]
-  (let [s       (if (string? source) source (slurp source))
+  (let [s       (if (string? source) source (input/text source))
         root    (rx/parse-str s)
         _       (when-not (#{"eac" "eac-cpf"} (local (:tag root)))
                   (throw (ex-info "eac: not an EAC-CPF document" {:root (local (:tag root))})))

@@ -72,9 +72,9 @@
    :rule.intermarc/derive-wemi
    {:infers
     {:lrmoo/R3_is_realised_in
-     "the Work is Palomar's, minted from the author's authority (100 $3) and the uniform title (145): the record identifies no Work, it realises one"
+     "the Work is the one whose title authority the record's 145 $3 names (ADR 0171), else Palomar's, minted from the author and the transcribed title, and proposed: the record's Expression, its own, realises it"
      :lrmoo/R4_embodies
-     "the record's manifestation embodies the one expression of the Work its 145 names (ADR 0013), else an expression of its own (ADR 0070)"}}})
+     "the record's manifestation embodies an expression, its own, not identified with another record's (ADR 0070, 0171)"}}})
 
 (def declared
   "Rule → `{:transcribes #{predicate…} :infers {predicate reason}}`: the

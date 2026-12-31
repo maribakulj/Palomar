@@ -599,6 +599,25 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- Every input was decoded as UTF-8 whatever it declared: an ISO-8859-1
+  document lost its accented letters to U+FFFD with no error, and one with a
+  byte-order mark was refused. A document is read in the encoding it states,
+  and bytes that are no character of it are an error (ADR 0170).
+- An INTERMARC 145 `$3`, the authority of the title, was read as an
+  Expression every linked record shared: an original and its translations were
+  stated to be one Expression. It names the Work, and each record has its own
+  Expression. **The published ids of the Works and Expressions of INTERMARC
+  records with a 145 link change** (`ids-map --by-record`) (ADR 0171).
+- A MARC 21 authority record was converted as a description, its heading as
+  the resource's creator. It is read as INTERMARC's and UNIMARC's are, and so
+  are holdings, classification and community information records (ADR 0172).
+- A IIIF Canvas with several images, or a `Choice`, was exported as several
+  Canvases of one id. It is one Canvas, and the `Choice` a `Choice`
+  (ADR 0173).
+- The CLI ignored an option it does not know (`--gaurd`), an option without
+  its value and an argument too many: each is refused, exit 2 (ADR 0174).
+- The EAD reader kept the first title, identifier, date and abstract of a
+  unit and reported nothing of the others: each is read (ADR 0175).
 - A MODS `originInfo` of a digitization, a manufacture or a distribution made its `publisher` the resource's publisher; an INTERMARC 260 of a distribution or a production was read as a publication; the MARC 21 export of a meeting wrote its session's `$0` with the series' heading; Linked Art typed ISBN a 020 `$a` holding a qualifier; a conversion that withheld the records of a collision exited 0. Each now says only what its source says, and a collision exits 4 (ADR 0167).
 - A MARC 21 main entry whose function the source abbreviates as AACR2 does (`$e ed.`, `comp.`, `tr.`) made the editor or the translator the Work's author in every target: the abbreviations are read as their terms, and a function term Palomar does not know makes its agent no author, a contributor in Dublin Core and MODS (ADR 0166).
 - The repeated `$a` of a MARC 21 653 or a UNIMARC 610 were joined into one subject heading that no source states ("Alpha Beta" for `653 $a Alpha $a Beta`): each uncontrolled term is now a subject of its own, in every target (ADR 0165).

@@ -118,6 +118,12 @@
                            (:assertions record)))]
      (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
                :message (str (pr-str p) " has no field in the MARC21 archival profile (ADR 0050)")}))
+   ;; one 245, with one $a and one $f. The loss names the floor's field, and
+   ;; the value: it accounts for the EAD one lifted to it too
+   (for [[p field what] [[:ead/unittitle :canon/title "title"] [:ead/unitdate :canon/date "date"]]
+         v        (rest (strings record p))]
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field field :value v
+               :message (str "the unit's further " what " " (pr-str v) " is not written: its 245 has one")}))
    (for [[n el] (creators record) :when (= "720" (first (name-field el false)))]
      (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :ead/creator
                :aspect :qualifier :cause :inexpressible :value n
