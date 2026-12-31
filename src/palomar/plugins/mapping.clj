@@ -289,13 +289,20 @@
 ;; coord, not the qualifier).
 ;; ---------------------------------------------------------------------------
 
+(def ^:private numeral
+  "A part that is a Roman numeral, up to 39, and its closing mark."
+  #"(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3})[.,]?")
+
 (defn- join-parts
   "`parts` joined by `sep`, whose leading mark is not doubled: a part that
    already ends with it (\"Indiana.\", as a source that punctuates gives
    it) is followed by the rest of `sep` alone (ADR 0101). `parts` are
    strings, or `[sep part]` pairs where a part brings its own separator
    (ADR 0147). A comma does not open a part in parentheses: it follows a
-   space (\"Caretaker (Musician)\"). A part's closing comma gives way to a
+   space (\"Caretaker (Musician)\"). Nor does it open a numeral: MARC 21
+   writes in `$c` the numeration of a name entered under a surname, and the
+   name is \"Le Blond, Jean II\" as it is where the numeral has its own
+   subfield (ADR 0159). A part's closing comma gives way to a
    full stop (\"Peace Conference,\" before its subordinate unit, the date
    between them not part of the name, ADR 0164)."
   [sep parts]
@@ -304,7 +311,7 @@
         pair    (fn [p] (if (vector? p) p [sep p]))]
     (reduce (fn [acc p]
               (let [[s v] (pair p)
-                    s     (if (and (= "," (mark-of s)) (str/starts-with? v "(")) " " s)
+                    s     (if (and (= "," (mark-of s)) (or (str/starts-with? v "(") (re-matches numeral v))) " " s)
                     mark  (mark-of s)]
                 (str (if (and (= "." mark) (str/ends-with? acc ",")) (subs acc 0 (dec (count acc))) acc)
                      (if (and mark (str/ends-with? acc mark)) (subs s 1) s) v)))

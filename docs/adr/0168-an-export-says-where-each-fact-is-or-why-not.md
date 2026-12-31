@@ -47,9 +47,8 @@ absence. A subfield no fact claims, or a fact read where none claimed there
 states it, is invented.
 
 MARC 21 is the first target. The others keep the audit by loss
-(`audit-by-loss`) until the two are compared on the campaign corpora
-(`dev/campaign/ledger_compare.clj`); they follow only if this one is better
-there.
+(`audit-by-loss`) until each has a ledger; the comparison on real records
+(`dev/campaign/ledger_compare.clj`, below) says they should.
 
 ## Consequences
 
@@ -76,6 +75,21 @@ faithful. The declared losses are the same but for one record, below.
   (1419939270): a name with two added entries, an illustrator's and an
   artist's, had "Illustrator" as the function term of both. Each now keeps
   its own.
+
+On real records harvested on 2026-12-31 (1 000 from the Library of Congress,
+1 000 from the DNB, 1 000 BnF INTERMARC, 1 032 BnF UNIMARC, and 260 of a new
+draw of the V15 lot from the Library of Congress), both audits find every
+honest output faithful, once the two faults below are corrected. Alterations
+and seeded faults, on up to 400 records of each, counted where the honest
+output is faithful: the audit by ledger flags all 17 409; the audit by loss
+misses 847, 314 of them a main entry's function dropped (it sees 12 of 326).
+These alterations are ours: they show that the audit sees what we thought to
+break, not that it sees everything.
+
+- Both audits flagged 82 of the BnF UNIMARC records, rightly: `Le Blond,
+  Jean $d II`, written `$a Le Blond, Jean $c II` (ADR 0159), was read back
+  as "Le Blond, Jean, II", another name. A comma no longer opens a Roman
+  numeral when a heading's parts are joined.
 
 What this does not see: a misreading of the source, since the audit starts
 from the record as Palomar read it. The oracles and the independent reviews

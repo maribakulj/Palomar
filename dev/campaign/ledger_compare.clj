@@ -13,7 +13,8 @@
 ;;   ledger that merely agreed with its document would be fooled.
 ;;
 ;; Each is given as how many records it applies to (output, or declared
-;; losses, changed) and how many of them each audit flags.
+;; losses, changed), among those whose honest output both find faithful, and
+;; how many of them each audit flags.
 
 (require '[clojure.data.json :as json]
          '[clojure.java.io :as io]
@@ -105,11 +106,14 @@
                 (take (if mx (parse-long mx) 300))
                 (mapv model/without-out-of-force))
       outs (vec (pmap #(let [o (:output (export %))] (when-not (str/blank? o) o)) recs))
-      wrote (keep (fn [[r o]] (when o [r o])) (map vector recs outs))
+      honest (mapv vector (judge-all by-ledger recs) (judge-all by-loss recs))
+      ;; a fault is sought where both find the honest output faithful: one
+      ;; already flagged would count as caught
+      wrote (keep (fn [[r o v]] (when (and o (= [:faithful :faithful] v)) [r o])) (map vector recs outs honest))
       kept [(mapv first wrote) (mapv second wrote)]
       result {:corpus  dir
               :records (count recs)
-              :honest  (frequencies (map (fn [l o] {:ledger l :loss o}) (judge-all by-ledger recs) (judge-all by-loss recs)))
+              :honest  (frequencies (map (fn [[l o]] {:ledger l :loss o}) honest))
               :output  (apply output-scores kept)
               :bugs    (apply bug-scores kept)}]
   (println dir (:records result) "records;" (pr-str (:honest result)))

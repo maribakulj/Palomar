@@ -104,6 +104,13 @@
                      "Thomas, Aquinas, Saint,")))
     (testing "a repeated `$a` does not say which is the name"
       (is (empty? (names :marc21 (marcxml (field "100" "1" " " "a" "Martin," "a" "Buschjan," "c" "Dr."))))))
+    (testing "a numeral after a surname, which MARC 21 writes in `$c`, reads as its own subfield does elsewhere"
+      (is (contains? (names :marc21 (marcxml (field "700" "1" " " "a" "Le Blond, Jean" "c" "II"))) "Le Blond, Jean II"))
+      (is (contains? (names :marc21 (marcxml (field "700" "1" " " "a" "Wainwright, Loudon," "c" "III,"))) "Wainwright, Loudon, III,"))
+      (is (contains? (names :marc21 (marcxml (field "700" "1" " " "a" "Martin, Jean" "c" "Dr."))) "Martin, Jean, Dr."))
+      (doseq [from [:intermarc :unimarc]
+              :let [out (:output (convert/convert {:from from :to :marc21 :source (first (sources from))}))]]
+        (is (contains? (names :marc21 out) "Le Blond, Jean II") (name from))))
     (testing "a part's own spaces are no part of the name"
       (is (contains? (names :unimarc (mxc "UNIMARC" ["702" " " "1" "a" "Cuinet" "b" "J.-N. " "c" "copiste" "4" "700"]))
                      "Cuinet, J.-N., copiste")))))
