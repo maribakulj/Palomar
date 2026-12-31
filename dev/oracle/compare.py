@@ -81,6 +81,14 @@ def bare(s):
     return re.sub(r"[\W_]+", "", norm(s))
 
 
+def shape(s):
+    """`s`'s bare form, part by part of a subject heading ("--"): two values
+    of one shape differ only by punctuation, and a separator of
+    subdivision is no punctuation. "A--B" is no "A B": two terms are not
+    one."""
+    return "|".join(bare(p) for p in norm(s).split("--"))
+
+
 def sru_records(path):
     """The recordData children of an SRU response file."""
     root = ET.parse(path).getroot()
@@ -442,17 +450,29 @@ def dnb_marc_source(d):
                                 # titles ($c): its entry element alone is not
                                 # the name (MARC 21 X00)
                                 v = " ".join(x for cb, x in subs if cb in "abc")
+                            elif tag in ("111", "711"):
+                                # a meeting's name, a meeting's under a
+                                # jurisdiction ($q) and its units ($e)
+                                v = " ".join(x for cb, x in subs if cb in "aqe")
                             # the non-sorting marks (NSB/NSE) are no text
                             n = norm(re.sub("[\u0098\u009c]", "", v))
                             by["canon/agent"].append(n)
+                            # the role the field states: an added entry a
+                            # contributor's, a main entry by its function
+                            # (`main_entry_role`)
+                            fterm = "j" if tag in ("111", "711") else "e"
+                            fns = [x.strip() for cx, x in subs if cx == "4" and x.strip()] + \
+                                [RELATOR_TERMS.get(t, "?") for cx, x in subs if cx == fterm
+                                 for t in [re.sub(r"[\s.,;:]+$", "", x.strip().lower())] if t]
+                            by["role:canon/agent:" + n].append(main_entry_role(fns) if tag[0] == "1" else "contributor")
                             by["canon/relator"] += ["%s|%s" % (n, v4.strip()) for c4, v4 in subs if c4 == "4"]
                             # a relator term of the Library of Congress's list
                             # (loc_relators.json, its labels), as for the LoC:
                             # "$4 oth $e Interviewer" names an interviewer; a
                             # meeting's term is its $j ($e a subordinate unit)
                             term = "j" if tag in ("111", "711") else "e"
-                            by["canon/relator"] += ["%s|%s" % (n, LOC_RELATORS[t]) for ce, e in subs if ce == term
-                                                    for t in [re.sub(r"[\s.,;:]+$", "", e.strip().lower())] if t in LOC_RELATORS]
+                            by["canon/relator"] += ["%s|%s" % (n, RELATOR_TERMS[t]) for ce, e in subs if ce == term
+                                                    for t in [re.sub(r"[\s.,;:]+$", "", e.strip().lower())] if t in RELATOR_TERMS]
                             for c0, v0 in subs:
                                 mm = re.match(r"\(DE-588\)(\S+)", v0) if c0 == "0" else None
                                 if mm:
@@ -491,6 +511,12 @@ class Explainer:
     def __init__(self, by, fields=None):
         self.by = by
         self.fields = fields
+
+    def agent_roles(self, k, v):
+        """The roles the source's fields state of the agent named `v`
+        (`role:canon/agent:`), or None when this reading states none."""
+        rs = self.by.get(k, {}).get("role:canon/agent:" + v)
+        return set(rs) if rs else None
 
     def roles_by_id(self, k, v):
         """The roles the oracle states of the agent named `v`, by the GND
@@ -542,6 +568,36 @@ CTRL = re.compile("[\u0080-\u009f]")
 
 
 LOC_RELATORS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "loc_relators.json"), encoding="utf-8"))
+
+AACR2_TERMS = {"ed": "edt", "eds": "edt", "joint ed": "edt", "comp": "com", "comps": "com", "joint comp": "com",
+               "tr": "trl", "trans": "trl", "joint tr": "trl", "ill": "ill", "illus": "ill", "joint ill": "ill",
+               "arr": "arr", "joint author": "aut", "author-compiler": "aut"}
+"""The designations of function AACR2 abbreviates in a heading (21.0D,
+and the "joint" forms of AACR1), as the relator terms they abbreviate."""
+
+RELATOR_TERMS = {**AACR2_TERMS, **LOC_RELATORS}
+"""A relator term, lowercased and without its closing punctuation, ->
+its code: a label of the Library of Congress's list, or an abbreviation of
+AACR2."""
+
+NON_CREATOR_CODES = {"edt", "edc", "trl", "ill", "arr", "ctb", "pbl", "prt", "dst", "aui", "aft", "ann",
+                     "wpr", "trc", "own", "fmo", "dnr", "pat", "red", "isb"}
+"""Functions that do not create the resource (RDA's contributors and the
+LoC list's agents of a manifestation or an item): an editor, a translator,
+an illustrator, an arranger, a publisher, a printer, a writer of a preface."""
+
+
+def main_entry_role(functions):
+    """The role a main entry (MARC 1XX, MODS `usage="primary"`) states, by
+    the functions its field states (codes; "?" a term the oracle does not
+    know): a creator when it states none, or one not in
+    `NON_CREATOR_CODES`; a contributor when every one is; otherwise, an
+    unknown term among contributors' functions, none (`UNSTATED`). The main
+    entry of an editor does not say the editor created the resource."""
+    fs = set(functions)
+    if not fs or fs - NON_CREATOR_CODES - {"?"}:
+        return "creator"
+    return UNSTATED if "?" in fs else "contributor"
 
 
 def edge(v):
@@ -625,11 +681,26 @@ def marc_facts(rec):
             # order ($a $k $l: "Poems. Selections. English")
             facts.append(("canon/uniform-title", None, " ".join(v.strip() for c, v in subs if not c.isdigit() and v.strip())))
         elif tag in ("100", "110", "111", "700", "710", "711", "720"):
-            role = "creator" if tag[0] == "1" else "contributor"
+            # a main entry is a creator unless its function says otherwise
+            # (`main_entry_role`): its $4 codes and its terms ($e, a
+            # meeting's $j), a term the oracle does not know a function
+            # all the same
+            fterm = "j" if tag in ("111", "711") else "e"
+            functions = [c4.strip().rsplit("/", 1)[-1] for c, c4 in subs if c == "4" and c4.strip()] + \
+                [RELATOR_TERMS.get(t, "?") for c, e in subs if c == fterm
+                 for t in [re.sub(r"[\s.,;:]+$", "", e.strip().lower())] if t]
+            role = main_entry_role(functions) if tag[0] == "1" else "contributor"
             for v in a:
                 if tag in ("110", "710"):
                     # a body with its subordinate units ($b), in order
                     forms = [" ".join([v] + [x for c, x in subs if c == "b"])]
+                elif tag in ("111", "711"):
+                    # a meeting: its name, the name of a meeting entered
+                    # under a jurisdiction ($q) and its subordinate units
+                    # ($e), in order; its number, date and place ($n $d $c)
+                    # are no part of its name, and a heading may give them
+                    # (MARC 21 X11)
+                    forms = [" ".join(x for c, x in subs if c in "aqe"), " ".join(x for c, x in subs if c in "aqendc")]
                 else:
                     # a name with its numeration ($b), titles ($c) and fuller
                     # form ($q), in order, with its dates ($d) or without:
@@ -643,8 +714,8 @@ def marc_facts(rec):
                 facts += [("canon/relator", forms, c4.strip().rsplit("/", 1)[-1]) for c, c4 in subs if c == "4"]
                 # a meeting's relator term is its $j ($e is a subordinate unit)
                 term = "j" if tag in ("111", "711") else "e"
-                facts += [("canon/relator", forms, LOC_RELATORS[t]) for c, e in subs if c == term
-                          for t in [re.sub(r"[\s.,;:]+$", "", e.strip().lower())] if t in LOC_RELATORS]
+                facts += [("canon/relator", forms, RELATOR_TERMS[t]) for c, e in subs if c == term
+                          for t in [re.sub(r"[\s.,;:]+$", "", e.strip().lower())] if t in RELATOR_TERMS]
                 # $0 the authority record of the name, $1 the agent itself;
                 # a name/title entry's identify the work
                 if not any(c == "t" for c, _ in subs):
@@ -749,7 +820,12 @@ def mods_facts(m):
         # corpus has it), and the LoC's own Dublin Core of the same records
         # writes every name, main or added, a dc:creator. Any role agrees
         # with a name of no stated role (`UNSTATED`)
-        role = "creator" if nm.get("usage") == "primary" else UNSTATED
+        # A main entry of a stated function is a creator only if that
+        # function is an author's (`main_entry_role`)
+        terms = [rt for rt in nm.findall(".//" + MODS + "roleTerm") if (rt.text or "").strip()]
+        functions = [rt.text.strip() if rt.get("type") == "code" else
+                     RELATOR_TERMS.get(re.sub(r"[\s.,;:]+$", "", rt.text.strip().lower()), "?") for rt in terms]
+        role = main_entry_role(functions) if nm.get("usage") == "primary" else UNSTATED
         facts.append(("canon/agent", role, forms))
         # a code, or a term of the Library of Congress's relator list
         # (loc_relators.json, its labels), as a MARC $e: a relator is its
@@ -758,8 +834,8 @@ def mods_facts(m):
             t = re.sub(r"[\s.,;:]+$", "", (rt.text or "").strip().lower())
             if rt.text and rt.get("type") == "code":
                 facts.append(("canon/relator", forms, rt.text.strip()))
-            elif t in LOC_RELATORS:
-                facts.append(("canon/relator", forms, LOC_RELATORS[t]))
+            elif t in RELATOR_TERMS:
+                facts.append(("canon/relator", forms, RELATOR_TERMS[t]))
         # the name's authority record (@valueURI), the agent's ids
         forms = forms + [", ".join(allp), " ".join(allp)]
         if (nm.get("valueURI") or "").strip():
@@ -776,7 +852,13 @@ def mods_facts(m):
             if forms:
                 facts.append(("canon/agent", "contributor", forms))
     for oi in m.findall(MODS + "originInfo"):
-        facts += [("canon/agent", "publisher", e.text) for e in oi.findall(MODS + "publisher") if e.text]
+        # the `publisher` of an originInfo is the agent of its event: a
+        # publication's when it names none (MODS 3.5 `eventType`), else
+        # the event's (a printer of a manufacture), or of no role the
+        # oracle reads (a digitization's)
+        ev = oi.get("eventType")
+        prole = "publisher" if ev in (None, "publication") else AGENT_OF_EVENT.get(ev, UNSTATED)
+        facts += [("canon/agent", prole, e.text) for e in oi.findall(MODS + "publisher") if e.text]
         # MODS 3.8 writes a 260 or 264 $b as an `agent` of the originInfo
         # (LoC 11801860: `<agent><namePart>Northwest Wisconsin History
         # Center</namePart></agent>`), a publisher unless its role, or the
@@ -1439,7 +1521,7 @@ def compare(oracle, pal, out, source=None, known=None):
         p_by_v = collections.defaultdict(set)
         for f, v in p:
             p_by_v[v].add(f)
-        o_bare = {(f, bare(v)) for f, v in o}
+        o_bare = {(f, shape(v)) for f, v in o}
         p_bare = {(f, bare(v)) for f, v in p}
         o_by_v = collections.defaultdict(set)
         o_of_f = collections.defaultdict(set)
@@ -1495,7 +1577,7 @@ def compare(oracle, pal, out, source=None, known=None):
                 else:
                     cov[f][0] += 1
                     note(f, "agree", k, v)
-            elif (f, bare(v)) in o_bare and bare(v):
+            elif (f, shape(v)) in o_bare and bare(v):
                 cov[f][0] += 1
                 note(f, "agree-but-punctuation", k, v)
             elif f == "canon/agent" and any(bare(v) == unqualified(ov) for ov in o_of_f.get(f, ())):
@@ -1518,7 +1600,15 @@ def compare(oracle, pal, out, source=None, known=None):
                 whole = source is not None and source.palomar(k, f, v) in ("as-in-source", "as-in-source-but-punctuation")
                 note(f, "institution-part" if whole else "super-part", k, v, sorted(ov for ov in o_of_f[f] if strict_part(ov, v)))
             elif source is not None and source.palomar(k, f, v):
-                note(f, source.palomar(k, f, v), k, v)
+                # the value as the source gives it; for an agent, under a role
+                # the source's field states: a creator of an added entry is
+                # no reading of the source
+                srs = source.agent_roles(k, v) if f == "canon/agent" else None
+                bad = (p_roles[(f, v)] - srs - {"contributor", UNSTATED}) if srs is not None and UNSTATED not in srs else set()
+                if bad:
+                    note(f, "role-not-in-source", k, v, sorted(p_roles[(f, v)]), sorted(srs))
+                else:
+                    note(f, source.palomar(k, f, v), k, v)
             elif o_by_v.get(v):
                 note(f, "elsewhere", k, v, sorted(o_by_v[v]))
             else:
@@ -1587,7 +1677,7 @@ UNSTATED = "unstated"
 """The role of an agent whose institution's conversion does not say it: any
 role Palomar states agrees with it."""
 
-DISAGREEMENTS = {"palomar-only", "role", "elsewhere", "in-source-other-field"}
+DISAGREEMENTS = {"palomar-only", "role", "elsewhere", "in-source-other-field", "role-not-in-source"}
 
 TO_EXAMINE = {"sub-part", "super-part", "sub-part-of-source", "reordered-in-source"}
 """The outcomes of a value that is a strict part of the institution's
