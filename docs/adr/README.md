@@ -85,7 +85,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0069](./0069-the-creator-is-the-actor-of-a-creation.md) | The creator is the actor of the creation of what the record carries | Accepted (target and status amended by 0070; who creates, by the attested relator, amended by 0071) |
 | [0070](./0070-the-record-s-own-expression-is-stated.md) | The Expression a record carries is its own, and stated | Accepted (the translator and the migration of its ids amended by 0071) |
 | [0071](./0071-the-attested-responsibility-is-kept-apart-from-its-interpretation.md) | The responsibility a source attests is kept apart from its interpretation | Accepted (who is an author amended by 0072) |
-| [0072](./0072-a-creator-s-relator-is-read-or-presumed.md) | A creator's relator is read, or the creation is presumed | Accepted (the creator relators and the BnF codes amended by 0073) |
+| [0072](./0072-a-creator-s-relator-is-read-or-presumed.md) | A creator's relator is read, or the creation is presumed | Accepted (the creator relators and the BnF codes amended by 0073; decision 2 partially superseded by 0180) |
 | [0073](./0073-bnf-function-codes-are-read-through-the-published-lists.md) | The BnF's function codes are read through the published lists | Accepted (the engraver settled by 0074) |
 | [0074](./0074-a-print-s-engraver-is-a-contributor.md) | A print's engraver is a contributor | Accepted |
 | [0075](./0075-a-subject-is-a-qualified-indexing-assertion.md) | A subject is a qualified indexing assertion on the floor | Accepted (its views detailed by 0076; its language and Dublin Core by 0077; INTERMARC by 0078; a term of no stated type amended by 0084) |
@@ -204,3 +204,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0165](./0165-each-uncontrolled-term-is-a-subject.md) | Each uncontrolled term is a subject | Accepted |
 | [0166](./0166-a-function-term-is-read-as-the-source-writes-it.md) | A function term is read as the source writes it | Accepted |
 | [0167](./0167-a-statement-s-agent-and-date-are-of-the-event-it-states.md) | A statement's agent and date are of the event it states | Accepted |
+| [0180](./0180-a-function-palomar-cannot-read-presumes-no-author.md) | A function Palomar cannot read presumes no author | Accepted |

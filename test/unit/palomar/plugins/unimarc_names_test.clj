@@ -49,7 +49,7 @@
       (is (= #{["Gluck, Christoph Willibald von" :creator] ["Moline, Pierre-Louis" :contributor]
                ["Congrès de musique" :contributor]}
              (agents r))))
-    (let [out (:output (convert/convert {:from :unimarc :to :dc :source (unimarc ["700" "a" "Gluck" "b" "C." "4" "570"]
+    (let [out (:output (convert/convert {:from :unimarc :to :dc :source (unimarc ["700" "a" "Gluck" "b" "C." "4" "230"]
                                                                                  ["701" "a" "Moline" "b" "P." "4" "570"])}))]
       (is (str/includes? out "<dc:creator>Gluck, C.</dc:creator>") out)
       (is (str/includes? out "<dc:contributor>Moline, P.</dc:contributor>") out))))

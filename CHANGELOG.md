@@ -599,6 +599,7 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A BnF main entry (INTERMARC 1XX, UNIMARC 7X0) whose only function code Palomar cannot read (a preface writer, 0550; a performer) was a creator in Dublin Core and MODS and a proposed creator in the graph, with nothing to say the role was a guess: it is a contributor, and reported; only a code the BnF defines as a presumed author's presumes one (ADR 0180).
 - A record of many names took a time cubic in their number (160 names: 41 s): the record's edition events were read again for each name, and all its occurrences for each agent of a creation. Both are read once (160 names: 0.3 s).
 - A conversion read the machine's default locale: under a Turkish one a term in capitals (`$e ILLUSTRATOR.`) was not recognised and its role vanished from MODS and MARC 21, and under one with its own digits Linked Art wrote its timestamps in them. Case folding and formatting are in the root locale (`palomar.text`); the audit (`fidelity`) and the EAD reader still format in the default one.
 - A MODS `originInfo` of a digitization, a manufacture or a distribution made its `publisher` the resource's publisher; an INTERMARC 260 of a distribution or a production was read as a publication; the MARC 21 export of a meeting wrote its session's `$0` with the series' heading; Linked Art typed ISBN a 020 `$a` holding a qualifier; a conversion that withheld the records of a collision exited 0. Each now says only what its source says, and a collision exits 4 (ADR 0167).

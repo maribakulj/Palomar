@@ -17,10 +17,10 @@
    100) attesting none; a translator is one attesting `trl`; an occurrence
    attesting any other MARC21 relator (an editor, an illustrator) carries
    out no creation, its relator staying on the floor
-   (`palomar.plugins.relators`). A creator's occurrence attesting only codes
-   of another scheme, which Palomar keeps but does not read (`unimarc:330`),
-   is a presumed author: it carries out the authors' creation, proposed
-   (`agents/presumed-author?`). A translated text is
+   (`palomar.plugins.relators`). A creator's occurrence the BnF codes as a
+   presumed author (`unimarc:330`) carries out the authors' creation,
+   proposed (`agents/presumed-author?`); one attesting only a function
+   Palomar cannot read carries out none (ADR 0180). A translated text is
    its translator's Expression: its authors created the Work. An agent is
    the one the source identifies under that name (the INTERMARC ISNI
    Person, ADR 0046), else the occurrence's local agent (ADR 0063), the node
