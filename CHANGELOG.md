@@ -599,6 +599,7 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- The Spanish formulas for no place, no publisher and no date (`[Lugar de publicación no identificado]`, `[editor no identificado]`, `[s.f.]`) and more English ones (`undated`, `publisher unknown`) made a Place, an actor and a time-span in the graph and Linked Art: they name nothing, as the others do (ADR 0114, 0150).
 - The format of an INTERMARC authority file was told only when `format` came before `type` in its record element: written the other way round, it was read as RDF/XML. The order of the attributes no longer matters.
 - A subject whose text is only a no-break space, a zero-width space or a format character (a joiner, a direction mark, a soft hyphen) was written as a blank subject; it is no subject, as such a name or note was already no value (ADR 0096), and a value of format characters alone is none in any field.
 - An INTERMARC or UNIMARC record without the BnF's `id` attribute was refused, although its 001 was there, so that no other library's UNIMARC could be converted; and an `id` that is no ARK was taken for one, merging the `rec1` of two files. The id is the ARK's, of the attribute or of a BnF record's 003, else the 001's, qualified by the agency of the 801 (ADR 0182).

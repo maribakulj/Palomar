@@ -94,7 +94,13 @@
     "lieudepublicationnonidentifie" "lieudeproductionnonidentifie" "lieudediffusionnonidentifie"
     "lieudefabricationnonidentifie" "lieunonidentifie" "editeurnonidentifie" "nomdelediteurnonidentifie"
     "producteurnonidentifie" "diffuseurnonidentifie" "fabricantnonidentifie" "sansnom" "sanslieu"
-    "verlagsortnichtermittelbar" "verlagnichtermittelbar" "erscheinungsortnichtermittelbar"})
+    "verlagsortnichtermittelbar" "verlagnichtermittelbar" "erscheinungsortnichtermittelbar"
+    "placenotidentified" "placeofpublicationunknown" "placeunknown" "noplaceofpublication" "nopublisher"
+    "publisherunknown" "nopublishernamed"
+    "lugardepublicacionnoidentificado" "lugardeproduccionnoidentificado" "lugardedistribucionnoidentificado"
+    "lugardefabricacionnoidentificado" "lugarnoidentificado" "sinlugar" "editornoidentificado"
+    "editorialnoidentificada" "nombredeleditornoidentificado" "productornoidentificado"
+    "distribuidornoidentificado" "fabricantenoidentificado" "sineditor" "sineditorial" "sinnombre"})
 
 (defn unnamed?
   "True when the transcribed value `s` says the resource names no place or
@@ -117,6 +123,9 @@
     "dateofpublicationnotidentified" "dateofproductionnotidentified" "dateofdistributionnotidentified"
     "dateofmanufacturenotidentified" "datedepublicationnonidentifiee" "datedepublicationnonidentifie"
     "datedeproductionnonidentifiee" "datedediffusionnonidentifiee" "datedefabricationnonidentifiee"
+    "undated" "datenotidentified" "dateunknown" "dateofpublicationunknown" "sf" "sinfecha" "sinano"
+    "fechadepublicacionnoidentificada" "fechadeproduccionnoidentificada" "fechadedistribucionnoidentificada"
+    "fechadefabricacionnoidentificada" "fechanoidentificada"
     "datenonidentifiee" "erscheinungsjahrnichtermittelbar" "erscheinungsdatumnichtermittelbar"})
 
 (defn undated?
