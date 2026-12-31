@@ -31,12 +31,16 @@
   (is (agents/creation-unasserted? :creator ["egr"]) "an engraver is no author (ADR 0153)")
   (is (agents/creation-unasserted? :creator ["ill"]) "nor an illustrator")
   (is (not (agents/creation-unasserted? :creator ["cmp"])) "a composer is one")
-  (is (not (agents/creation-unasserted? :creator ["unimarc:999"])) "a code Palomar cannot read: a presumed author, the field says")
+  (is (agents/creation-unasserted? :creator ["unimarc:999"]) "a code Palomar cannot read states a function, which may be no author's (ADR 0180)")
   (is (not (agents/creation-unasserted? :creator [])) "no function coded: the field says")
   (is (not (agents/creation-unasserted? :contributor ["edt"])))
   (is (agents/creation-unasserted? :creator ["intermarc:0071"]) "a presumed author of the text")
   (is (agents/creation-unasserted? :creator ["unimarc:330" "edt"]))
-  (is (not (agents/creation-unasserted? :creator ["intermarc:0070"])) "a code not read as uncertain"))
+  (is (agents/creation-unasserted? :creator ["intermarc:0071" "intermarc:0550"]) "a presumed author is stated a creator nowhere")
+  (is (agents/presumed-author? :creator ["intermarc:0071" "intermarc:0550"]))
+  (is (not (agents/presumed-author? :creator ["intermarc:0550"])) "a function not read presumes nothing")
+  (is (not (agents/presumed-author? :creator ["intermarc:0411"])) "nor does a presumed engraver presume an author")
+  (is (not (agents/presumed-author? :contributor ["intermarc:0071"]))))
 
 (deftest a-main-entry-of-an-editor-is-written-a-contributor
   (let [r (rec editor)]
@@ -104,6 +108,23 @@
   (testing "INTERMARC 0070, Auteur du texte, stays a creator"
     (let [r (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0070"))))]
       (is (str/includes? (:output (convert/export-records :dc [r] {})) "<dc:creator>Maréchal, Sylvain</dc:creator>")))))
+
+(deftest a-main-entry-of-a-function-palomar-cannot-read-is-a-creator-in-no-target
+  (testing "INTERMARC 0550, a preface writer (ADR 0180): the function may be no author's"
+    (let [r (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0550"))))]
+      (is (= [:creator] (map :role (agents/occurrences r))) "the floor keeps the field's role")
+      (is (= ["intermarc:0550"] (:relators (first (agents/occurrences r)))) "and the function")
+      (doseq [to [:dc :mods] :let [{:keys [output loss]} (convert/export-records to [r] {})]]
+        (is (str/includes? output "Maréchal") (name to))
+        (is (not (str/includes? output "creator")) (str (name to) output))
+        (is (some #(str/includes? (str (:message %)) "writes it as a contributor") loss) (name to))
+        (is (some #(re-find #"0550|:canon/relator" (str (:message %))) loss) (str (name to) ": the function is reported")))
+      (doseq [p? [false true]]
+        (is (not (str/includes? (:output (convert/export-records :ntriples [r] {:with-proposals? p?})) "P14_carried_out_by"))
+            "no creation, not even proposed"))
+      (is (not (str/includes? (:output (convert/export-records :linked-art [r] {})) "Maréchal")))
+      (doseq [to [:dc :mods :marc21 :linked-art :ntriples]]
+        (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to))))))
 
 (def ^:private illustrator
   (marc (df "100" "1" "a" "Roe, Richard," "4" "ill") (df "245" "1" "a" "Pictures /")

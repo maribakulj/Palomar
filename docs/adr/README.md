@@ -49,7 +49,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0033](./0033-loss-taxonomy-and-relation-fidelity.md) | Loss aspects, a projection edge, and relation fidelity | Accepted (extended by 0065) |
 | [0034](./0034-library-api-and-edn-ir.md) | A stable library API and the pivot as an EDN file | Accepted (IR version 2 by 0066; `carry-decisions` added by 0067) |
 | [0035](./0035-construct-templates.md) | Graph templates in the rule language: construct, mint, optional, not | Accepted |
-| [0036](./0036-publication-events.md) | Publication and production events | Accepted (the creation of what a record carries added by 0069) |
+| [0036](./0036-publication-events.md) | Publication and production events | Accepted (the creation of what a record carries added by 0069; the values of a UNIMARC 214 amended by 0181) |
 | [0037](./0037-oai-pmh-and-dcmi-terms.md) | OAI-PMH responses and DCMI Terms | Accepted |
 | [0038](./0038-authority-files.md) | Authority files as reconciliation pools | Accepted |
 | [0039](./0039-archival-description.md) | Archival description: EAD units and EAC-CPF authorities | Accepted (amended by 0044; repeated elements amended by 0175) |
@@ -85,7 +85,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0069](./0069-the-creator-is-the-actor-of-a-creation.md) | The creator is the actor of the creation of what the record carries | Accepted (target and status amended by 0070; who creates, by the attested relator, amended by 0071) |
 | [0070](./0070-the-record-s-own-expression-is-stated.md) | The Expression a record carries is its own, and stated | Accepted (the translator and the migration of its ids amended by 0071; the 145 link amended by 0171) |
 | [0071](./0071-the-attested-responsibility-is-kept-apart-from-its-interpretation.md) | The responsibility a source attests is kept apart from its interpretation | Accepted (who is an author amended by 0072) |
-| [0072](./0072-a-creator-s-relator-is-read-or-presumed.md) | A creator's relator is read, or the creation is presumed | Accepted (the creator relators and the BnF codes amended by 0073) |
+| [0072](./0072-a-creator-s-relator-is-read-or-presumed.md) | A creator's relator is read, or the creation is presumed | Accepted (the creator relators and the BnF codes amended by 0073; decision 2 partially superseded by 0180) |
 | [0073](./0073-bnf-function-codes-are-read-through-the-published-lists.md) | The BnF's function codes are read through the published lists | Accepted (the engraver settled by 0074) |
 | [0074](./0074-a-print-s-engraver-is-a-contributor.md) | A print's engraver is a contributor | Accepted |
 | [0075](./0075-a-subject-is-a-qualified-indexing-assertion.md) | A subject is a qualified indexing assertion on the floor | Accepted (its views detailed by 0076; its language and Dublin Core by 0077; INTERMARC by 0078; a term of no stated type amended by 0084) |
@@ -158,7 +158,7 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0119](./0119-a-coded-function-that-does-not-assert-creation-wins.md) | A coded function that does not assert creation wins over the field | Accepted |
 | [0120](./0120-a-date-is-of-the-event-its-field-states.md) | A date is of the event its field states | Accepted |
 | [0121](./0121-a-link-to-a-part-is-not-the-resource-s-object.md) | A link to a part is not the resource's digital object | Accepted |
-| [0122](./0122-one-record-does-not-decide-the-batch.md) | One record does not decide the fate of the batch | Accepted |
+| [0122](./0122-one-record-does-not-decide-the-batch.md) | One record does not decide the fate of the batch | Accepted (a MARCXChange record with no ARK amended by 0182) |
 | [0123](./0123-a-built-value-is-not-a-stated-one.md) | A built value is not a stated one, and a heading is typed whole | Accepted |
 | [0124](./0124-the-marc21-export-writes-the-indicators-a-source-states.md) | The MARC21 export writes the indicators a source states | Accepted |
 | [0125](./0125-a-subject-is-checked-by-the-kind-its-field-states.md) | A subject is checked by the kind its field states | Accepted |
@@ -211,3 +211,6 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0173](./0173-the-images-of-one-canvas-stay-on-it.md) | The images of one Canvas stay on it | Accepted |
 | [0174](./0174-an-option-a-command-does-not-take-is-refused.md) | An option a command does not take is refused | Accepted |
 | [0175](./0175-every-occurrence-of-an-archival-element-is-read.md) | Every occurrence of an archival element is read | Accepted |
+| [0180](./0180-a-function-palomar-cannot-read-presumes-no-author.md) | A function Palomar cannot read presumes no author | Accepted |
+| [0181](./0181-a-unimarc-214-says-its-event-by-its-own-indicator.md) | A UNIMARC 214 says its event by its own indicator | Accepted |
+| [0182](./0182-a-marcxchange-record-is-identified-by-its-ark-or-its-001.md) | A MARCXChange record is identified by its ARK, or by its 001 | Accepted |

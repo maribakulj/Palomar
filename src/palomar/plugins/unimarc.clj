@@ -5,9 +5,10 @@
    The wire shape is the same MARCXChange XML the BnF SRU returns for INTERMARC
    (`format=\"UNIMARC\"`), so the field/subfield parse is the shared
    `palomar.plugins.marcxml` core; this namespace supplies only the UNIMARC
-   policies (a record is an `<mxc:record>` carrying the `id` ARK; its id is
-   `:bnf/<cb-number>`) and the UNIMARC→canonical mapping. UNIMARC tag semantics
-   differ from MARC21/INTERMARC:
+   policies (a record is an `<mxc:record>`; its id is its ARK's,
+   `:bnf/<cb-number>`, else its 001's, ADR 0182) and the UNIMARC→canonical
+   mapping. UNIMARC tag semantics differ from
+   MARC21/INTERMARC:
 
    | UNIMARC                                  | canonical               |
    |------------------------------------------|-------------------------|
@@ -16,6 +17,7 @@
    | `700 $a, $b`, `710 $a` (principale)      | `:canon/agent`, `:canon/role :creator` |
    | `701/702 $a, $b`, `711/712 $a` (alternative, secondaire) | `:canon/agent`, `:canon/role :contributor` |
    | `210 $d` (date de publication; d'un événement non dit, indicateur 2 `1` ou notice d'un manuscrit, ADR 0137) | `:canon/date` |
+   | `214 $d` (date de l'événement que dit l'indicateur 2, ADR 0181) | `:canon/date`, `:canon/role` cet événement (aucun : une publication) |
    | `001`, `003` (the BnF's ARK), `010 $a` ISBN, `011 $a` ISSN | `:canon/identifier` |
    | `856 $u`                                 | `:canon/digital-object` |
    | `300/327/330 $a` (notes / contents / abstract) | `:canon/note`     |
@@ -36,6 +38,7 @@
    Core of the same records writes it either way (ADR 0129)."
   (:require [clojure.java.io :as io]
             [palomar.input :as input]
+            [palomar.plugins.events :as events]
             [palomar.plugins.marcxml :as marcxml]))
 
 (def manuscript-types
@@ -84,10 +87,25 @@
   {:records     (ingest (source->string source) opts)
    :diagnostics []})
 
-(def mapping
-  "UNIMARC→canonical mapping for the bibliographic core (ADR 0009). Several fields
-   collapse onto one canonical predicate (the agents, the identifiers, the notes);
-   the round-trip exporters report the collapse as loss (ADR 0015)."
+(def ^:private date-214-mappings
+  "One mapping per event a 214 states by its second indicator
+   (`events/field-events`, the table its RDF event is made from), its `$d` the
+   date of that event, a publication's having no role (ADR 0120); one for an
+   indicator that states none, `:unspecified` (ADR 0128). A 4 is a copyright
+   notice, whose `$d` is no date of the resource (ADR 0086)."
+  (let [kinds (get-in events/field-events ["unimarc" "214" :kind])
+        rule  (fn [event where]
+                (cond-> {:mapping/id        (keyword "map" (str "unimarc-" (name event) "-date-214"))
+                         :mapping/from      :unimarc/f214_d
+                         :mapping/to        :canon/date
+                         :mapping/transform [:trim]
+                         :mapping/where     {:ind2 where}}
+                  (not= :publication event) (assoc :mapping/qualifier {:value event :as :canon/role})))]
+    (conj (mapv (fn [[ind2 event]] (rule event #{ind2})) (sort kinds))
+          (rule :unspecified [:not (conj (set (keys kinds)) "4")]))))
+
+(def ^:private field-mappings
+  "The mappings of every field but the 214 (`date-214-mappings`)."
   [{:mapping/id :map/unimarc-title :mapping/from :unimarc/f200_a :mapping/to :canon/title
     :mapping/transform [:trim]
     :mapping/where {:parted :absent}}
@@ -157,6 +175,12 @@
    {:mapping/id :map/unimarc-abstract-330 :mapping/from :unimarc/f330_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :abstract :as :canon/note-kind}}])
+
+(def mapping
+  "UNIMARC→canonical mapping for the bibliographic core (ADR 0009). Several fields
+   collapse onto one canonical predicate (the agents, the identifiers, the notes);
+   the round-trip exporters report the collapse as loss (ADR 0015)."
+  (into field-mappings date-214-mappings))
 
 (def plugin
   "The UNIMARC (BnF MARCXChange) importer plugin (ADR 0007)."

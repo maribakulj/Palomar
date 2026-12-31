@@ -52,7 +52,8 @@
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.authorities :as authorities]
-            [palomar.reconcile :as reconcile]))
+            [palomar.reconcile :as reconcile]
+            [palomar.text :as text]))
 
 (def engines
   "The engines a reconciliation runs with."
@@ -432,8 +433,6 @@
 ;; Explaining one mention
 ;; ---------------------------------------------------------------------------
 
-(defn- fmt [pattern & args] (String/format java.util.Locale/ROOT pattern (to-array args)))
-
 (defn- dates-text [p]
   (or (:text p)
       (some->> (for [role [:birth :death :active] :let [t (:text (get p role))] :when t] (str (name role) " " t))
@@ -444,25 +443,25 @@
   [{:keys [propose review gap]} competing {:keys [decision score reason review-reason evidence]}]
   (case (or reason decision)
     :propose  (if gap
-                (fmt "posterior %.4f is at or above the propose threshold %s, and no other candidate of the mention at or above the review threshold %s is within %s bits of it"
-                     score propose review gap)
-                (fmt "posterior %.4f is at or above the propose threshold %s, and no other candidate of the mention is at or above the review threshold %s"
-                     score propose review))
+                (text/fmt "posterior %.4f is at or above the propose threshold %s, and no other candidate of the mention at or above the review threshold %s is within %s bits of it"
+                          score propose review gap)
+                (text/fmt "posterior %.4f is at or above the propose threshold %s, and no other candidate of the mention is at or above the review threshold %s"
+                          score propose review))
     :review   (case review-reason
                 :competing
                 (if gap
-                  (fmt "posterior %.4f is at or above the review threshold %s, but %d candidates of the mention are, within %s bits of the top one: all go to review"
-                       score review competing gap)
-                  (fmt "posterior %.4f is at or above the review threshold %s, but %d candidates of the mention are: all go to review"
-                       score review competing))
+                  (text/fmt "posterior %.4f is at or above the review threshold %s, but %d candidates of the mention are, within %s bits of the top one: all go to review"
+                            score review competing gap)
+                  (text/fmt "posterior %.4f is at or above the review threshold %s, but %d candidates of the mention are: all go to review"
+                            score review competing))
                 :outranked
-                (fmt "posterior %.4f is at or above the propose threshold %s, but another candidate of the mention weighs %s bits or more above it: outranked, for review"
-                     score propose gap)
+                (text/fmt "posterior %.4f is at or above the propose threshold %s, but another candidate of the mention weighs %s bits or more above it: outranked, for review"
+                          score propose gap)
                 :no-name-agreement
-                (fmt "posterior %.4f is at or above the propose threshold %s, but no name agrees: a candidate a lane other than the name brought is for review at most"
-                     score propose)
-                (fmt "posterior %.4f is between the review threshold %s and the propose threshold %s" score review propose))
-    :abstain  (fmt "posterior %.4f is below the review threshold %s: abstained, no claim" score review)
+                (text/fmt "posterior %.4f is at or above the propose threshold %s, but no name agrees: a candidate a lane other than the name brought is for review at most"
+                          score propose)
+                (text/fmt "posterior %.4f is between the review threshold %s and the propose threshold %s" score review propose))
+    :abstain  (text/fmt "posterior %.4f is below the review threshold %s: abstained, no claim" score review)
     :incompatible-dates
     (str "its dates (" (or (dates-text (get-in evidence [:dates :candidate])) "?") ") cannot be the mention's ("
          (or (dates-text (get-in evidence [:dates :mention])) "?") "): rejected, never weighed")
@@ -543,7 +542,7 @@
          :decision     d
          :why          (case d
                          (:propose :review) (:why (first all))
-                         :abstain  (fmt "every candidate's posterior is below the review threshold %s" (:review th))
+                         :abstain  (text/fmt "every candidate's posterior is below the review threshold %s" (:review th))
                          :rejected "every candidate was rejected: for its kind, its dates or the mention's events"
                          :none     (if (seq (entries-of pool))
                                      "no entry of the pool comes near its name (every name level is none)"
@@ -659,8 +658,8 @@
 (defn- proposal-line [{:keys [authority-id authority-label decision score match-weight review-reason confidence]}]
   (str "      → " (pr-str authority-label) " <" authority-id ">  " (name decision)
        (when review-reason (str " (" (name review-reason) ")"))
-       (fmt "  p %.4f  w %.3f" score match-weight)
-       (when confidence (fmt "  confidence %.4f" confidence))))
+       (text/fmt "  p %.4f  w %.3f" score match-weight)
+       (when confidence (text/fmt "  confidence %.4f" confidence))))
 
 (defn- format-decisions [{:keys [model pool? decisions floor-names]}]
   (if-not pool?
@@ -706,8 +705,8 @@
   [{:keys [levels weights]}]
   (str/join ", " (concat
                   (for [[f label] [[:name "name"] [:form "form"] [:dates "dates"]]]
-                    (str label " " (name (get levels f :none)) (when weights (fmt " %+.3f" (double (get weights f 0.0))))))
-                  (when weights [(fmt "surname frequency %+.3f" (double (:tf weights 0.0)))]))))
+                    (str label " " (name (get levels f :none)) (when weights (text/fmt " %+.3f" (double (get weights f 0.0))))))
+                  (when weights [(text/fmt "surname frequency %+.3f" (double (:tf weights 0.0)))]))))
 
 (defn format-explanation
   "The text of an `explain` result."
@@ -721,8 +720,8 @@
             (when (:field src) (str ", " (some-> (:format src) name) " " (:field src) " #" (:occurrence src)))
             (when-let [t (dates-text (:dates mention))] (str ", dates " t))
             (when (seq (:roles mention)) (str ", roles " (str/join " " (:roles mention)))))
-       (str "Model " (model-label model) (fmt " — prior %.4f (weight %+.3f); propose at %s, review at %s"
-                                              prior prior-weight (str (:propose thresholds)) (str (:review thresholds))))
+       (str "Model " (model-label model) (text/fmt " — prior %.4f (weight %+.3f); propose at %s, review at %s"
+                                                   prior prior-weight (str (:propose thresholds)) (str (:review thresholds))))
        (str "Decision: " (name decision) " — " why)
        (if calibrated?
          "Confidence: the model is calibrated on this pool; a proposal states its posterior as its confidence where its proof holds."
@@ -733,8 +732,8 @@
                 (concat
                  [(str "  " (pr-str authority-label) " <" authority-id ">")]
                  (when (seq (:levels c)) [(str "      " (weights-line c))])
-                 (when total [(fmt "      total %+.3f; with the prior's %+.3f, %+.3f → posterior %.4f  %s"
-                                   total prior-weight (+ total prior-weight) posterior (name (:decision c)))])
+                 (when total [(text/fmt "      total %+.3f; with the prior's %+.3f, %+.3f → posterior %.4f  %s"
+                                        total prior-weight (+ total prior-weight) posterior (name (:decision c)))])
                  (when reason [(str "      rejected: " (name reason))])
                  (when-let [g (seq (:generated-by c))]
                    [(str "      found by: " (str/join "; " (for [{:keys [lane keys]} g]
@@ -759,12 +758,12 @@
                (for [m mentions
                      :let [l (first (filter #(= (:id m) (:mention %)) links))]]
                  (str "    " (pr-str (:id m)) " " (pr-str (:name m))
-                      (when l (str "  " (name (:basis l)) (when (:weight l) (fmt " w %.3f" (:weight l)))))))))
+                      (when l (str "  " (name (:basis l)) (when (:weight l) (text/fmt " w %.3f" (:weight l)))))))))
             clusters)
     (when (seq candidates)
       (cons "  For review:"
             (for [l candidates]
-              (str "    " (pr-str (:mention l)) " ~ <" (:authority l) ">" (when (:weight l) (fmt "  w %.3f" (:weight l)))))))
+              (str "    " (pr-str (:mention l)) " ~ <" (:authority l) ">" (when (:weight l) (text/fmt "  w %.3f" (:weight l)))))))
     (when (seq refused)
       (cons "  Refused:"
             (for [l refused]

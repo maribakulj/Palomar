@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-20
+- Partially superseded by: [ADR 0180](./0180-a-function-palomar-cannot-read-presumes-no-author.md) (decision 2, the presumption of a code Palomar does not read)
 - Amends: [ADR 0071](./0071-the-attested-responsibility-is-kept-apart-from-its-interpretation.md)
   (decision 2, who is an author)
 - Follows: the E1 campaign of the review of 2026-12-20

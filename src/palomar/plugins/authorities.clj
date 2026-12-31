@@ -356,6 +356,12 @@
      (throw (ex-info (str "authorities: cannot read " (pr-str format) " (rdfxml, ntriples, eac-cpf or intermarc)")
                      {:format format})))))
 
+(def ^:private intermarc-authority
+  "The start tag of a MARCXChange record of format INTERMARC, in any case, and
+   type Authority, its attributes in any order: their order means nothing in
+   XML."
+  #"<(?:\w+:)?record(?=\s)(?=[^>]*\sformat=[\"'](?i:intermarc)[\"'])(?=[^>]*\stype=[\"'](?i:authority)[\"'])")
+
 (defn sniff-format
   "The format of authority file `s` named `path`: N-Triples by its `.nt`
    extension, EAC-CPF by its root element, INTERMARC authority records by a
@@ -365,5 +371,5 @@
     (cond
       (str/ends-with? (str path) ".nt")                                    :ntriples
       (re-find #"<(eac|eac-cpf)[\s>]" head)                                :eac-cpf
-      (re-find #"<(?:\w+:)?record\b[^>]*format=\"INTERMARC\"[^>]*type=\"Authority\"" s) :intermarc
+      (re-find intermarc-authority s)                                      :intermarc
       :else                                                                :rdfxml)))

@@ -47,6 +47,7 @@
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
+            [palomar.text :as text]
             [palomar.xml :as rx])
   (:import [clojure.data.xml.event EmptyElementEvent EndElementEvent StartElementEvent]))
 
@@ -81,7 +82,7 @@
   (delay
     (let [{:keys [schemes]} (edn/read-string (slurp (io/resource "palomar/vocab/lido/id-sources.edn")))]
       (into {} (for [{:keys [names uris prefix code]} schemes
-                     k (concat names (map str/lower-case uris))]
+                     k (concat names (map text/lower uris))]
                  [k {:prefix prefix :code (re-pattern code)}])))))
 
 (defn- normal-iri
@@ -105,7 +106,7 @@
   (when-let [v (some-> (text n) normal-iri)]
     (if (nil? (nt/iri-problem v))
       v
-      (let [src (some-> (attr n "source") str/trim str/lower-case (str/replace #"/+$" ""))
+      (let [src (some-> (attr n "source") str/trim text/lower (str/replace #"/+$" ""))
             {:keys [prefix code]} (get @id-schemes src)]
         (when (and prefix (re-find code v)) (str prefix v))))))
 
@@ -248,7 +249,7 @@
 
 (defn- event-kind [c terms]
   (or (some-> (:uri c) term-name event-kinds)
-      (some #(get kind-labels (str/lower-case (str/trim %))) (remove nil? (cons (:label c) terms)))
+      (some #(get kind-labels (text/lower (str/trim %))) (remove nil? (cons (:label c) terms)))
       :event))
 
 (defn- activity-type?
@@ -463,7 +464,7 @@
                  :let [es     (keep #(when-let [t (some-> % text str/trim not-empty)] [t (lang %)]) (kids om "extentMeasurements"))
                        ;; as the measurement type: the English term first (L4 review)
                        extent (or (some (fn [[t l]] (when (= "en" l) t)) es) (ffirst es))
-                       extent (when-not (some-> extent str/lower-case placeholder-extents) extent)]
+                       extent (when-not (some-> extent text/lower placeholder-extents) extent)]
                  s (kids om "measurementsSet")
                  :let [types (kids s "measurementType")
                        t     (or (some #(when (= "en" (lang %)) (text %)) types) (some text types))

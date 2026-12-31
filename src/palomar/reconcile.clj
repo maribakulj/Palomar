@@ -41,7 +41,8 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
-            [palomar.plugins.lrmoo.ntriples :as nt]))
+            [palomar.plugins.lrmoo.ntriples :as nt]
+            [palomar.text :as text]))
 
 (def agent-kinds
   "The CRM classes of an identified agent: a Person, a Group — a corporate
@@ -542,7 +543,7 @@
               (cons (str "Authority proposals: " (count proposals))
                     (for [{:keys [name authority-id authority-label score] :as p} proposals]
                       (str "  " (pr-str name) " → " (pr-str authority-label) " <" authority-id ">"
-                           (format "  %.2f" (double score))
+                           (text/fmt "  %.2f" (double score))
                            (if (exact? p) "  exact" "  close")))))))
 
 (defn- exact?

@@ -17,7 +17,8 @@
 
 (def ^:private spaces
   {"ASCII spaces" "  " "an em space" "\u2003" "a no-break space" "\u00a0"
-   "a zero-width space" "\u200b" "a narrow no-break space and a tab" "\u202f\t"})
+   "a zero-width space" "\u200b" "a zero-width joiner" "\u200d" "a direction mark" "\u200e"
+   "a word joiner" "\u2060" "a byte-order mark" "\ufeff" "a soft hyphen and a space" "\u00ad " "a narrow no-break space and a tab" "\u202f\t"})
 
 (defn- canonical [record p]
   (keep #(when (and (= p (:predicate %)) (string? (:value %))) (:value %)) (:assertions record)))
@@ -37,12 +38,30 @@
       (is (= :faithful (fid/verdict (fid/audit {:from :dc :opts {:record-id :rec/x1} :to to
                                                 :source (dc space) :export {:with-proposals? false}})))))))
 
+(defn- marc [space]
+  (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000nam a2200000 a 4500</leader><controlfield tag=\"001\">x1</controlfield>"
+       "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\"><subfield code=\"a\">T</subfield></datafield>"
+       "<datafield tag=\"650\" ind1=\" \" ind2=\"0\"><subfield code=\"a\">" space "</subfield></datafield>"
+       "<datafield tag=\"650\" ind1=\" \" ind2=\"0\"><subfield code=\"a\">Cats</subfield><subfield code=\"x\">" space "</subfield></datafield>"
+       "<datafield tag=\"653\" ind1=\" \" ind2=\" \"><subfield code=\"a\">" space "</subfield></datafield></record>"))
+
+(deftest a-blank-subject-field-is-no-subject
+  (doseq [[label space] spaces]
+    (testing label
+      (is (= ["Cats"] (canonical (first (:records (convert/to-wemi :marc21 {} (marc space)))) :canon/subject)))
+      (is (= 1 (count (re-seq #"<topic>" (:output (convert/convert {:from :marc21 :to :mods :source (marc space)}))))))
+      (is (= 1 (count (re-seq #"tag=\"65[03]\"" (:output (convert/convert {:from :marc21 :to :marc21 :source (marc space)}))))))
+      (doseq [to [:mods :dc :marc21 :ntriples :linked-art]]
+        (is (= :faithful (fid/verdict (fid/audit {:from :marc21 :to to :source (marc space) :export {:with-proposals? false}})))
+            (name to))))))
+
 (deftest trim-takes-every-kind-of-space-from-the-edges
   (let [trim (:trim tx/core-transforms)]
     (is (= "Marchand d'Amiens" (trim "\u200bMarchand d'Amiens\u200b")))
     (is (= "a\u00a0b" (trim "\u00a0a\u00a0b\u202f")))
     (is (nil? (trim "\u00a0")))
-    (is (nil? (trim "   ")))))
+    (is (nil? (trim "   ")))
+    (is (= "\u200eשלום\u200f" (trim "\u200eשלום\u200f ")) "a direction mark beside text is the text's")))
 
 (deftest a-value-with-a-no-break-space-at-its-edge-stays-faithful
   (let [src (str "<oai_dc:dc xmlns:oai_dc=\"http://www.openarchives.org/OAI/2.0/oai_dc/\""

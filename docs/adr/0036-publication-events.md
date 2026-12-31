@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-25
+- Amended by: [ADR 0181](./0181-a-unimarc-214-says-its-event-by-its-own-indicator.md) (the second indicators of a UNIMARC 214)
 - Extends: [ADR 0009](./0009-mapping-schema.md) (the mapping DSL: `:mapping/where`)
 
 ## Context

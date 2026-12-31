@@ -17,10 +17,10 @@
    100) attesting none; a translator is one attesting `trl`; an occurrence
    attesting any other MARC21 relator (an editor, an illustrator) carries
    out no creation, its relator staying on the floor
-   (`palomar.plugins.relators`). A creator's occurrence attesting only codes
-   of another scheme, which Palomar keeps but does not read (`unimarc:330`),
-   is a presumed author: it carries out the authors' creation, proposed
-   (`agents/presumed-author?`). A translated text is
+   (`palomar.plugins.relators`). A creator's occurrence the BnF codes as a
+   presumed author (`unimarc:330`) carries out the authors' creation,
+   proposed (`agents/presumed-author?`); one attesting only a function
+   Palomar cannot read carries out none (ADR 0180). A translated text is
    its translator's Expression: its authors created the Work. An agent is
    the one the source identifies under that name (the INTERMARC ISNI
    Person, ADR 0046), else the occurrence's local agent (ADR 0063), the node
@@ -135,7 +135,8 @@
         known  (into {} (for [{:keys [id name via]} (agents/identified record)
                               :when (and name (= :source via))]
                           [(text/norm (or (events/clean name) name)) id]))
-        ids    (set (map :id (:entities record)))]
+        ids    (set (map :id (:entities record)))
+        local  (mentions/local-agents record)]
     (concat
      [(entity event kind ekey)
       (claim (if (every? :presumed? cs) :proposed status) event link (model/reference target) nil)]
@@ -144,7 +145,7 @@
                  (if-let [id (known (text/norm n))]
                    [(claim st event :crm/P14_carried_out_by (model/reference id) ev)
                     (claim st id :crm/P190_has_symbolic_content n ev)]
-                   (when-let [{:keys [id] lk :kind lkey :key} (mentions/local-agent record (:name m) {:mention (:id m) :kind (:kind m)})]
+                   (when-let [{:keys [id] lk :kind lkey :key} (local (:name m) {:mention (:id m) :kind (:kind m)})]
                      (cond-> [(claim st event :crm/P14_carried_out_by (model/reference id) ev)
                               (claim st id :crm/P190_has_symbolic_content n ev)]
                        (not (ids id)) (conj (entity id lk lkey)))))))

@@ -7,8 +7,7 @@
    whose source does not leaves a plain literal with no role. Consumers read
    both shapes through this namespace, so the choice of *which* agent counts as
    a creator lives in one place."
-  (:require [clojure.string :as str]
-            [palomar.identity :as identity]
+  (:require [palomar.identity :as identity]
             [palomar.model :as model]))
 
 (defn occurrences
@@ -77,74 +76,52 @@
   "Whether an agent occurrence of responsibility `role` (its `:canon/role`)
    attesting `relators` is an author, the creator of the Work (ADR 0071 and
    0072): it attests an author relator, or it is a creator and attests none.
-   A creator attesting only another MARC21 relator (an editor, a translator
-   in a 100) is not; one attesting only codes Palomar cannot read is a
-   presumed author (`presumed-author?`)."
+   A creator attesting any other function (an editor, a translator in a 100;
+   a function Palomar cannot read, ADR 0180) is not; one the BnF codes as
+   presumed is a presumed author (`presumed-author?`)."
   [role relators]
   (if (seq relators)
     (boolean (some author-relators relators))
     (= :creator role)))
 
-(defn- unread-term?
-  "Whether relator `code` is a MARC 21 function term Palomar cannot read,
-   kept as the source writes it (`marc21:redactor-in-chief`, ADR 0166)."
-  [code]
-  (str/starts-with? (str code) "marc21:"))
+(def presumed-author-codes
+  "The BnF function codes, kept in their scheme (ADR 0072), that say an agent
+   is presumed or alleged to be an author, with the label the BnF's own
+   Dublin Core of the same records gives each: INTERMARC 0071 (Auteur présumé
+   du texte), 0073 (Auteur prétendu du texte), 0151 (Cartographe présumé),
+   0221 (Compositeur présumé), 0223 (Compositeur prétendu) and 0471
+   (Librettiste présumé), each the presumed form of a function
+   `author-relators` holds; UNIMARC 330 (Auteur présumé), to which the BnF
+   converts 0071 and 0073. The presumed form of another function (a
+   presumed engraver, 0411) presumes no author, and is not here."
+  #{"intermarc:0071" "intermarc:0073" "intermarc:0151" "intermarc:0221" "intermarc:0223"
+    "intermarc:0471" "unimarc:330"})
 
 (defn presumed-author?
   "Whether an occurrence of responsibility `role` attesting `relators` is a
-   presumed author (ADR 0072): the record names it its creator (a main
-   entry) and every relator it attests is a code of another scheme, which
-   Palomar keeps but does not read (`unimarc:330`). Its creation is
-   proposed, not stated. A MARC 21 function term Palomar cannot read is no
-   such code: it states a function, which may be no author's, so its agent
-   is neither an author nor a presumed one (ADR 0166)."
+   presumed author (ADR 0072, 0180): the record names it its creator (a main
+   entry), one of its functions says it is presumed an author
+   (`presumed-author-codes`), and none is a MARC21 relator. Its creation is
+   proposed, not stated. A code Palomar cannot read is no presumption: it
+   states a function, which may be no author's (a preface writer's), so its
+   agent is neither an author nor a presumed one."
   [role relators]
-  (and (= :creator role) (seq relators) (not-any? #(or (marc21-code? %) (unread-term? %)) relators)))
-
-(def non-creation-relators
-  "The MARC21 relator codes that say an agent made none of the content of
-   the resource described (ADR 0119): an editor, a translator, a publishing
-   director, a publisher, a printer, a distributor, a bookseller, an owner,
-   a former owner, a donor. An illustrator, an engraver, a performer, an
-   arranger make some of it, and are not among them; as no author, their
-   main entry is written a contributor all the same (ADR 0153)."
-  #{"edt" "trl" "pbd" "pbl" "prt" "dst" "bsl" "own" "fmo" "dnr"})
-
-(def uncertain-creation-codes
-  "The BnF function codes, kept in their scheme (ADR 0072), that say an
-   agent's part is presumed or alleged, not established (ADR 0119), with
-   the label the BnF's own Dublin Core of the same records gives each:
-   INTERMARC 0051 (Arrangeur présumé), 0071 (Auteur présumé du texte), 0073
-   (Auteur prétendu du texte), 0151 (Cartographe présumé), 0221
-   (Compositeur présumé), 0223 (Compositeur prétendu), 0271 (Copiste
-   présumé), 0311 (Dessinateur présumé), 0411 (Graveur présumé), 0471
-   (Librettiste présumé), 0BE1 (Graveur présumé, of the manifestation);
-   UNIMARC 330, to which the BnF converts 0071 and 0073. A code not here
-   is not read as uncertain."
-  #{"intermarc:0051" "intermarc:0071" "intermarc:0073" "intermarc:0151" "intermarc:0221" "intermarc:0223"
-    "intermarc:0271" "intermarc:0311" "intermarc:0411" "intermarc:0471" "intermarc:0BE1" "unimarc:330"})
+  (boolean (and (= :creator role) (some presumed-author-codes relators) (not-any? marc21-code? relators))))
 
 (defn creation-unasserted?
   "Whether an occurrence of responsibility `role` attesting `relators` is a
-   creator by its field (a main entry) that codes a function and is no
-   author: no function is an author's (`author?`) and it is no presumed
-   author (`presumed-author?`), ADR 0153, or every function says it made
-   none of the content (`non-creation-relators`) or that its part is only
-   presumed or alleged (`uncertain-creation-codes`), ADR 0119. A 100 of an
-   editor, an illustrator, an engraver, a presumed author of the BnF, or of
-   a function term Palomar cannot read (ADR 0166)."
+   creator by its field (a main entry) that codes a function and is no author
+   (`author?`; ADR 0119, 0153, 0180): a 100 of an editor, an illustrator, a
+   presumed author of the BnF, or of a function Palomar cannot read."
   [role relators]
-  (boolean (and (= :creator role) (seq relators)
-                (or (every? #(or (non-creation-relators %) (uncertain-creation-codes %)) relators)
-                    (not (or (author? role relators) (presumed-author? role relators)))))))
+  (boolean (and (= :creator role) (seq relators) (not (author? role relators)))))
 
 (defn written-role
   "The role a target that says creator or contributor (Dublin Core, MODS)
    writes occurrence `o` (`occurrences`) in (ADR 0119, 0153): its `:role`,
    but a contributor for a creator whose coded functions do not make it an
-   author (`creation-unasserted?`), as no target names it a creator. A contributor stays one, whatever its function: a
-   contributor is no false statement of a co-author, and a creator would
+   author (`creation-unasserted?`), as no target names it a creator. A
+   contributor stays one, whatever its function: a contributor is no false statement of a co-author, and a creator would
    be of some (a librettist, a UNIMARC 702 author, for the BnF). The floor
    keeps the field's role (ADR 0071)."
   [{:keys [role relators]}]
