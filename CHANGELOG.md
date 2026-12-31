@@ -599,6 +599,7 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A MARC 21 meeting entered under a jurisdiction was named by its `$a` alone, the jurisdiction ("Paris." for the Paris Peace Conference): a meeting's name is its `$a`, `$q` and `$e`, in the field's order (ADR 0164).
 - The audit accepted a Dublin Core or MODS output that wrote a creator a main entry whose coded functions make it no author (an editor, a publisher, an engraver), which these targets write a contributor: such an output is now flagged (ADR 0163).
 - A MODS title that names a part (`partNumber`, `partName`) was written as the title of the whole, the series' or the set's: its title proper now holds the part, in document order (ADR 0162).
 - Linked Art typed a publisher of no stated kind by an author of the same name, and wrote it with no `id`, which the Linked Art schema refuses: a publisher is typed only by its own mentions, with their node, else is a statement (ADR 0161).

@@ -200,3 +200,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0161](./0161-a-publisher-is-typed-by-its-own-mentions.md) | A publisher is typed by its own mentions | Accepted |
 | [0162](./0162-a-mods-title-with-a-part-is-the-part-s-title.md) | A MODS title with a part is the part's title | Accepted |
 | [0163](./0163-a-main-entry-of-no-author-written-a-creator-is-flagged.md) | A main entry of no author written a creator is flagged | Accepted |
+| [0164](./0164-a-meeting-is-named-with-its-parts.md) | A meeting is named with its parts | Accepted |

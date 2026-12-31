@@ -295,7 +295,9 @@
    it) is followed by the rest of `sep` alone (ADR 0101). `parts` are
    strings, or `[sep part]` pairs where a part brings its own separator
    (ADR 0147). A comma does not open a part in parentheses: it follows a
-   space (\"Caretaker (Musician)\")."
+   space (\"Caretaker (Musician)\"). A part's closing comma gives way to a
+   full stop (\"Peace Conference,\" before its subordinate unit, the date
+   between them not part of the name, ADR 0164)."
   [sep parts]
   (let [mark-of (fn [^String s] (when (and (seq s) (not (Character/isLetterOrDigit (.charAt s 0))) (not= \space (.charAt s 0)))
                                   (subs s 0 1)))
@@ -304,7 +306,8 @@
               (let [[s v] (pair p)
                     s     (if (and (= "," (mark-of s)) (str/starts-with? v "(")) " " s)
                     mark  (mark-of s)]
-                (str acc (if (and mark (str/ends-with? acc mark)) (subs s 1) s) v)))
+                (str (if (and (= "." mark) (str/ends-with? acc ",")) (subs acc 0 (dec (count acc))) acc)
+                     (if (and mark (str/ends-with? acc mark)) (subs s 1) s) v)))
             (second (pair (first parts)))
             (rest parts))))
 

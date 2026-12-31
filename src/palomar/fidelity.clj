@@ -262,7 +262,8 @@
 (defn- present?
   "True when `value` of `predicate` is among the decoded strings `seen`. A
    combined native is written only as a part of the joined value, so for one any
-   decoded string containing it counts (`export-coverage/combined-natives`); a
+   decoded string containing it counts (`export-coverage/combined-natives`),
+   without its closing punctuation; a
    heading (`subjects/joined-fields`) is written in pieces, so it counts
    when its parts fall into runs each seen (`written-in-pieces?`); a part of
    a heading that is a BnF coded value is written as its label
@@ -272,8 +273,11 @@
     (or (contains? seen v)
         (and (contains? subjects/joined-fields predicate)
              (written-in-pieces? seen v))
+        ;; without the mark that closes it before a part the join leaves
+        ;; out (\"Peace Conference,\" before a date, ADR 0164)
         (and (contains? cov/combined-natives predicate)
-             (some #(str/includes? % v) seen)))))
+             (let [b (str/replace v #"[\s:;,/=]+$" "")]
+               (and (seq b) (some #(str/includes? % b) seen)))))))
 
 ;; --- what the audited export states -------------------------------------------
 
