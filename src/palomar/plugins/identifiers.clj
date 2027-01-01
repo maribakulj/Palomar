@@ -24,16 +24,25 @@
                 "027" :publisher-number "028" :publisher-number "038" :ean}
    "mods"      {"isbn" :isbn "issn" :issn}})
 
+(defn- upc?
+  "Whether `ds` is a Universal Product Code: twelve digits, the last the check
+   digit of the others."
+  [ds]
+  (and (re-matches #"\d{12}" ds)
+       (zero? (mod (reduce + (map * (cycle [3 1]) (map #(Character/digit (char %) 10) ds))) 10))))
+
 (defn- well-formed?
   "Whether `v` has the form of its `kind`: an ISBN of ten or thirteen digits,
    an ISSN of eight (the last of ten or eight an X), an EAN of eight or
-   thirteen, with hyphens or spaces between; any other kind, any content."
+   thirteen, or the twelve of a UPC, an EAN whose leading zero is not written
+   (twelve that are no UPC lack a digit), with hyphens or spaces between; any
+   other kind, any content."
   [kind v]
   (let [ds (str/replace (str v) #"[\s\p{Pd}]" "")]
     (case kind
       :isbn (boolean (re-matches #"\d{9}[\dXx]|\d{13}" ds))
       :issn (boolean (re-matches #"\d{7}[\dXx]" ds))
-      :ean  (boolean (re-matches #"\d{8}|\d{13}" ds))
+      :ean  (boolean (or (re-matches #"\d{8}|\d{13}" ds) (upc? ds)))
       true)))
 
 (def value-codes

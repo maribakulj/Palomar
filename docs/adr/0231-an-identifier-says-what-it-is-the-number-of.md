@@ -32,7 +32,9 @@ or host).
 
 **A number without the form of its kind is kept, and is no number of that
 kind.** "Without the form" is a claim on its digits only: nine or twelve
-digits and a check character, and not that the check is right. MARC 21 writes
+digits and a check character, and not that the check is right. An EAN of twelve digits is a UPC,
+whose leading zero is not written, when its check digit is right, and
+otherwise a number that lacks a digit (`978233287708`). MARC 21 writes
 it in 020 `$z`, 022 `$y` or 024 `$z`; MODS with the `@type` its field states
 and `invalid="yes"`. Dublin Core, RDF and Linked Art write it as an identifier
 of no kind. Neither `$z` nor `invalid` is read back as an identifier: there

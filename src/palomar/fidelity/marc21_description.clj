@@ -162,7 +162,11 @@
         formed?   (case (str want i1)
                     "020"  (re-matches #"(\d{9}|\d{12})[\dXx]" digits)
                     "022"  (re-matches #"\d{7}[\dXx]" digits)
-                    "0243" (re-matches #"\d{8}|\d{13}" digits)
+                    ;; twelve digits are a UPC, or an EAN that lacks one: their sum says
+                    "0243" (or (re-matches #"\d{8}|\d{13}" digits)
+                               (and (re-matches #"\d{12}" digits)
+                                    (let [[odd even] (apply map + (partition 2 (map #(- (int %) 48) digits)))]
+                                      (zero? (rem (+ (* 3 odd) even) 10)))))
                     true)]
     (cond
       (nil? want)      (= [tag ind1] ["024" "8"])

@@ -70,6 +70,12 @@
     (is (= :flagged (verdict :mods r #(-> % (str/replace "<relatedItem type=\"constituent\"><part><text>vol. 1</text></part>" "") (str/replace "84-313-0561-4</identifier></relatedItem>" "84-313-0561-4</identifier>")))))
     (is (= :flagged (verdict :mods r #(str/replace % "<text>vol. 1</text>" "<text>vol. 3</text>"))))))
 
+(deftest a-product-code-of-twelve-digits-is-well-formed
+  (let [r (pivot :intermarc (mxc :intermarc ["038" "  " "a" "807297458817"]))]
+    (is (re-find #"tag=\"024\" ind1=\"3\"[^>]*>\s*<subfield code=\"a\">807297458817<" (out :marc21 r)))
+    (is (not (str/includes? (out :mods r) "invalid")))
+    (doseq [to targets] (is (= :faithful (verdict to r)) to))))
+
 (deftest a-malformed-number-is-kept-and-is-no-isbn
   (doseq [[fmt src] {:intermarc (mxc :intermarc ["038" "  " "a" "978233287708"] ["020" "  " "a" "ISBN2708004735"] ["022" "  " "a" "1234-56"])
                      :unimarc   (mxc :unimarc ["073" " 0" "a" "978233287708"] ["010" "  " "a" "ISBN2708004735"] ["011" "  " "a" "1234-56"])}
