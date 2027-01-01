@@ -7,7 +7,6 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
-            [palomar.diagnostics :as dx]
             [palomar.fidelity :as fid]))
 
 (defn- marcxml [& fields]
