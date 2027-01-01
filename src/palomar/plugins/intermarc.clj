@@ -320,13 +320,13 @@
     :mapping/where {:ind1 #{"2"}}
     :mapping/transform [:trim]
     :mapping/doc "314 of first indicator 2, the place and dates of the recording, which the BnF converts to a UNIMARC 305 opened by the same words. Of 3 the BnF writes \"Tournage\", a filming, of still images and of a print of 1714 too, and of another nothing: neither is read (ADR 0233)."}
-   {:mapping/id :map/intermarc-performance-315 :mapping/label "Représentation : "
+   {:mapping/id :map/intermarc-performance-315 :mapping/label "Première représentation : "
     :mapping/from [:intermarc/f315_p :intermarc/f315_a :intermarc/f315_c :intermarc/f315_d] :mapping/to :canon/note
     :mapping/combine-anchor :any
     :mapping/combine event-marks :mapping/combine-within :field :mapping/combine-repeated {:intermarc/f315_d " - "} :mapping/combine-order :source
     :mapping/where {:ind1 #{"1"}}
     :mapping/transform [:trim]
-    :mapping/doc "315 of first indicator 1, the place and date of a performance, as the BnF's Dublin Core of the record words it."}
+    :mapping/doc "315 of first indicator 1, the place and date of the first performance of the work (the opera's, the ballet's), which is not the one a record describes (265): worded as the first broadcast of a 316 is (ADR 0255)."}
    {:mapping/id :map/intermarc-first-broadcast-316 :mapping/label "Première diffusion : "
     :mapping/from [:intermarc/f316_p :intermarc/f316_a :intermarc/f316_c :intermarc/f316_d] :mapping/to :canon/note
     :mapping/combine-anchor :any

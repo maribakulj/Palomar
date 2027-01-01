@@ -120,12 +120,13 @@
   "`statement-table`'s entries for the record of a performance, an event and no
    edition: an `originInfo` would say that it was issued or made. Where and when
    it was given is a `venue` note, the Library of Congress's own for a MARC 21
-   518 (date, time and place of an event), and what it was a performance of (a
+   518 (date, time and place of an event); the year it codes, in its machine
+   form, the date of a performance and of no issue; and what it was a performance of (a
    revival, a first night) a `version identification` note."
   (let [origin (se/none "the country of an originInfo is that of a publication, and the resource is a performance")]
     {:country     {:iso-3166 origin :marc origin}
      :edition     {:edition "version" :additional "version" :parallel "version" :responsibility "version"}
-     :coded-date  {:type (se/none "MODS has no element for a type of date") :first "venue" :second "venue"}}))
+     :coded-date  {:type (se/none "MODS has no element for a type of date") :first "performance date" :second "performance date"}}))
 
 (def ^:private object-parts
   "The `language/@objectPart` of a code that is not the text's, in the terms of
@@ -152,9 +153,10 @@
 
 (defn- title-info
   "The `titleInfo` of the title parts `ps` of one title; `skip` characters of
-   the first do not file, and are its `nonSort`."
-  [ps skip]
-  (wrap "titleInfo" (if (= :parallel (:as (first ps))) " type=\"translated\"" "")
+   the first do not file, and are its `nonSort`. `supplied?` says that the
+   cataloguer made it, and not the resource."
+  [ps skip supplied?]
+  (wrap "titleInfo" (str (when (= :parallel (:as (first ps))) " type=\"translated\"") (when supplied? " supplied=\"yes\""))
         (for [[i {:keys [at text]}] (map-indexed vector ps)
               :let [t (se/unmarked text) n (if (and (zero? i) (= "title" at)) skip 0)]]
           (str (when (pos? n) (el "nonSort" (subs t 0 n))) (el at (subs t n))))))
@@ -168,7 +170,7 @@
     (concat
      (mapcat (fn [g]
                (let [ps (filter #(#{"title" "subTitle" "partNumber" "partName"} (:at %)) g)]
-                 [(title-info ps (skip ps))
+                 [(title-info ps (skip ps) (or (statements/supplied? s) (boolean (re-matches #"\[[^\[\]]*\]" (str (:text (first ps)))))))
                   (some->> (se/compose :title (filter #(= "note" (:at %)) g)) (el "note" " type=\"statement of responsibility\""))]))
              (se/title-groups s))
      (for [p (se/written s "form")]
@@ -200,13 +202,14 @@
               "date"      (el date-tag date-attrs text))))))
 
 (defn- coded-origin
-  "The `originInfo` of a coded date: a date of no stated event, in its machine
-   form, its two years the ends of a period."
+  "The `originInfo` of a coded date: a date of no stated event, or that of the
+   performance the record describes, by its `type`, in its machine form, its two
+   years the ends of a period."
   [s]
-  (let [ps (se/written s "date")]
+  (let [ps (se/written s "date" "performance date")]
     (wrap "originInfo" ""
           (for [[p point] (map vector ps ["start" "end"])]
-            (el "dateOther" (str " encoding=\"w3cdtf\"" (when (next ps) (attr "point" point))) (:text p))))))
+            (el "dateOther" (str (when (= "performance date" (:at p)) " type=\"performance\"") " encoding=\"w3cdtf\"" (when (next ps) (attr "point" point))) (:text p))))))
 
 (defn- cartographics
   "The `subject/cartographics` of a material statement: one per scale, each
@@ -248,7 +251,7 @@
   (let [ps     (se/written s "title" "subTitle" "partNumber" "partName")
         groups (reduce (fn [acc p] (if (or (empty? acc) (= "title" (:at p))) (conj acc [p]) (conj (pop acc) (conj (peek acc) p)))) [] ps)]
     (wrap "relatedItem" " type=\"series\""
-          (concat (for [g groups] (title-info (map #(assoc % :as (:kind %)) g) 0))
+          (concat (for [g groups] (title-info (map #(assoc % :as (:kind %)) g) 0 false))
                   [(some->> (se/compose :series (se/written s "note")) (el "note" " type=\"statement of responsibility\""))]
                   (for [{:keys [text]} (se/written s "identifier")] (issn-element text))))))
 
@@ -268,9 +271,7 @@
             :title       (title-elements s)
             :publication (for [ps (se/publisher-groups s)] (origin-info (se/nature s (first ps)) ps))
             :performance [(some->> (se/performance-text s) (el "note" " type=\"venue\""))]
-            :coded-date  [(if-let [ps (seq (se/written s "venue"))]
-                            (el "note" " type=\"venue\"" (str "Représentation : " (str/join "-" (map :text ps))))
-                            (coded-origin s))]
+            :coded-date  [(coded-origin s)]
             :edition     (if (seq (se/written s "version"))
                            [(some->> (se/compose area (se/written s)) (el "note" " type=\"version identification\""))]
                            [(some->> (se/compose area (se/written s)) (el "edition") vector (wrap "originInfo" ""))])
@@ -530,7 +531,7 @@
    resource's own."
   [record open close]
   (let [fmt (marc-fields/source-format record)]
-    (for [{:keys [value kind misfit qualifier qualifies part? locator] :as i} (identifiers/occurrences record)
+    (for [{:keys [value kind misfit qualifier qualifies part? locator] :as i} (remove :none? (identifiers/occurrences record))
           :let [type  (when (marc-source? i)
                         (case (or kind misfit)
                           (:isbn :issn :ismn :ean :lccn) (name (or kind misfit))
@@ -547,7 +548,7 @@
   "`losses` of `record` without those of the qualifiers its identifiers are
    written with (`identifier-elements`)."
   [record losses]
-  (let [told (into #{} (mapcat :qualifies) (identifiers/occurrences record))]
+  (let [told (into #{} (comp (remove :none?) (mapcat :qualifies)) (identifiers/occurrences record))]
     (keep (fn [l]
             (let [fs (ledger/facts-of l)]
               (if (some told fs)
@@ -667,6 +668,7 @@
            (qualifier-written record (cov/unexpressed record written-canon "mods" "MODS")))
    (se/losses record (placed record) "MODS")
    (url-losses record)
+   (identifiers/unnumbered-losses record "MODS")
    (unplaced-note-kinds record)
    (relator-losses record)
    (id-losses record)

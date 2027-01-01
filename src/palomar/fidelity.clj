@@ -48,6 +48,7 @@
             [palomar.fidelity.ledger-audit :as ledger-audit]
             [palomar.fidelity.rdf-standard :as rdf-standard]
             [palomar.fidelity.statement-audit :as statement-audit]
+            [palomar.fidelity.wording :as wording]
             [palomar.identity :as identity]
             [palomar.inferences :as inferences]
             [palomar.ledger :as ledger]
@@ -430,7 +431,7 @@
     (let [mi (iri (:id m))]
       (for [a as
             :when (and (= :canon/identifier (:predicate a)) (= (:id record) (:subject a))
-                       (string? (:value a)) (not (str/blank? (:value a))))
+                       (string? (:value a)) (not (str/blank? (:value a))) (not (wording/no-number? (:value a))))
             :let [n (rdf-standard/identifier-iri export/*base-iri* mi (:value a))]
             t [[mi rdf-standard/identified-by [:iri n]]
                [n rdf-standard/rdf-type [:iri rdf-standard/identifier-class]]
@@ -1868,7 +1869,7 @@
         ;; place there: no loss accounts for it (ADR 0176)
         placed? (fn [{:keys [subject predicate value] :as a}]
                   (and facts manif-iri (string? value) (not (str/blank? value))
-                       (or (note? a) (and (= :canon/identifier predicate) (= (:id record) subject)))))
+                       (or (note? a) (and (= :canon/identifier predicate) (= (:id record) subject) (not (wording/no-number? value))))))
         here?   (fn [{:keys [subject predicate value] :as a}]
                   (if-let [alts (seq (forms to view-iri langs texts a))]
                     (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
@@ -2012,6 +2013,8 @@
                                                                                           ;; a name or place an event writes as the events
                                                                                           ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
                                                                                                                           (cleaned-seen? seen %)
+                                                                                                                          ;; a title the cataloguer made, in brackets
+                                                                                                                          (and (= :linked-art to) (= :canon/title (:predicate %)) (contains? seen (norm (str "[" (:value %) "]"))))
                                                                                                                           (la-said? %))))) :present
                                  (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                  (placed? %)                                                  :unaccounted
@@ -2043,11 +2046,13 @@
 (defn- audit-record*
   [to record losses export-opts]
   (if-let [decode (decoders to)]
-    (let [{:keys [output loss]} (convert/export-records to [record] export-opts)]
-      (if-let [ledger (convert/ledger-of to)]
-        (let [stated (model/filter-assertions record *stated?*)]
-          (audit-by-ledger to stated output (ledger stated) (concat loss losses (dx/losses (:diagnostics record)))))
-        (audit-by-loss to record output loss losses decode)))
+    (let [{:keys [output loss]} (convert/export-records to [record] export-opts)
+          misread (wording/errors to record output)]
+      (cond-> (if-let [ledger (convert/ledger-of to)]
+                (let [stated (model/filter-assertions record *stated?*)]
+                  (audit-by-ledger to stated output (ledger stated) (concat loss losses (dx/losses (:diagnostics record)))))
+                (audit-by-loss to record output loss losses decode))
+        (seq misread) (update :misattributed (fnil into []) misread)))
     {:target to :unchecked true}))
 
 (defn audit

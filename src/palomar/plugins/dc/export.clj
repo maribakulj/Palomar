@@ -48,6 +48,7 @@
             [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.statement-export :as se]
+            [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
             [palomar.retention :as retention]))
 
@@ -126,13 +127,15 @@
 
 (defn- group-titles
   "The titles of placed title statement `s`, as `[\"title\" text]`: its own,
-   each with its other title information and its parts, joined as ISBD does; a
-   parallel title is a title of its own."
+   each with its other title information and its parts, joined as ISBD does, in
+   square brackets when the cataloguer made it (`statements/supplied?`), as the
+   BnF writes it; a parallel title is a title of its own."
   [s]
   (let [parallel? (fn [g] (= :parallel (:as (first g))))
         gs        (map (fn [g] (filter #(= "title" (:at %)) g)) (se/title-groups s))]
-    (for [ps (cons (mapcat identity (remove parallel? gs)) (filter parallel? gs))]
-      ["title" (se/compose :title ps)])))
+    (for [ps (cons (mapcat identity (remove parallel? gs)) (filter parallel? gs))
+          :let [t (se/compose :title ps)]]
+      ["title" (cond-> t (and t (statements/supplied? s)) statements/bracketed)])))
 
 (defn- statement-values
   "Element -> the values the statements `ss` (`placed`) give it, in order."

@@ -108,8 +108,6 @@
     (and after-resp? (contains? #{:proper :further} kind))             "."
     :else                                                              (title-marks kind)))
 
-(defn- bracketed [t] (if (re-matches #"\[.*\]" t) t (str "[" t "]")))
-
 (defn- title-subfields
   "`{:laid :lost}` of the parts `ps` of a title statement, `of` giving the
    facts of each, in a 245: the title proper is `$a`; the number and the name
@@ -126,7 +124,7 @@
          (fn [[laid prev] {:keys [kind text] :as p}]
            (let [codes (set (map :code laid))
                  c?    (codes "c")
-                 mark  (mark-for (title-mark kind prev c?) text)
+                 mark  (when-not (and (= :remainder kind) (re-find #"^[.,;:=/]" text)) (mark-for (title-mark kind prev c?) text))
                  facts (of p)
                  code  (case kind :part-number "n" :part-name "p" :responsibility "c" "b")]
              [(cond
@@ -140,7 +138,7 @@
              laid
              (let [end (when (pos? lead) (:end (laid (dec lead))))]
                (-> (cond-> laid (pos? lead) (update (dec lead) dissoc :end))
-                   (as-> l (into (subvec l 0 lead) (cons {:code "h" :value (bracketed (:text (first same))) :facts (vec (mapcat of same)) :end end}
+                   (as-> l (into (subvec l 0 lead) (cons {:code "h" :value (statements/bracketed (:text (first same))) :facts (vec (mapcat of same)) :end end}
                                                          (subvec l lead)))))))
      :lost other}))
 
@@ -154,6 +152,14 @@
 
 (defn- latin? [s] (boolean (re-find #"\p{IsLatin}" (str/join " " (map :text (remove #(= :medium (:kind %)) (:parts s)))))))
 
+(defn- shown
+  "`[parts of]`: the parts of title statement `s` as a 245 gives them, the title
+   proper in square brackets when the cataloguer made it, and the function of
+   each to its facts."
+  [s of]
+  [(for [p (:parts s)] (if (and (statements/supplied? s) (= :proper (:kind p))) (assoc p :text (statements/bracketed (:text p)) ::of p) p))
+   (fn [p] (of (or (::of p) p)))])
+
 (defn- title-fields
   "`{:fields :losses}` of the title statements `ss`. The first is the 245,
    the one field of its tag. A title field its source repeats for another
@@ -165,10 +171,13 @@
         others (remove #(identical? main %) ss)
         script? (fn [s] (and (= (:tag (:locator s)) (:tag (:locator main))) (not= (latin? s) (latin? main))))
         alts   (filter script? others)
-        lay    (fn [s] (title-subfields (:parts s) (of s)))
+        lay    (fn [s] (apply title-subfields (shown s (of s))))
         sfs    (pieces-of (:laid (lay main)))
         first-a (fn [sfs] (some #(when (= "a" (:code %)) (:value %)) sfs))
-        filing (fn [s] (get-in s [:locator :filing]))
+        filing (fn [s] (when-let [n (get-in s [:locator :filing])]
+                         ;; the bracket before an article does not file either
+                         (cond-> n (and (pos? n) (statements/supplied? s)
+                                        (not-any? #(and (= :proper (:kind %)) (str/starts-with? (:text %) "[")) (:parts s))) inc)))
         digit  (fn [s sfs] (:digit (ind/filing (or (first-a sfs) (:value (first sfs))) (filing s))))
         filed  (fn [s tag] (let [sfs (pieces-of (:laid (lay s)))] (ind/filing-loss (:id record) tag (or (first-a sfs) (:value (first sfs))) (filing s))))
         ind1   (if main? "1" "0")

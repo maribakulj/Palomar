@@ -68,7 +68,15 @@
   "INTERMARC's: `$b` a further title of a resource without a collective one,
    `$j` the performers, which the BnF converts to UNIMARC 200 `$f` or `$g`."
   {"a" :proper "b" :further "c" :other-author "d" :medium "e" :other "f" :responsibility "g" :responsibility
-   "j" :responsibility "h" :part-number "i" :part-name})
+   "j" :responsibility "h" :part-number "i" :part-name
+   ;; the end of a title cut before its author's name, as it stands
+   "r" :remainder})
+
+(def ^:private title-243
+  "The title a cataloguer gives a resource that has none: a 245's subfields,
+   but that `$c` says what the thing is (`accessoire de mode`), another
+   author's title having no place in it."
+  (assoc (dissoc title-245 "r") "c" :other))
 
 (def ^:private physical-acde {"a" :extent "c" :details "d" :dimensions "e" :accompanying})
 
@@ -117,7 +125,7 @@
    :intermarc
    {;; the key title of a serial, of a record that has no other (ADR 0242)
     "222" {:area :title :parts {"a" :proper} :where {:untitled #{"222"}}}
-    "243" {:area :title :parts title-245}
+    "243" {:area :title :parts title-243}
     "245" {:area :title :parts title-245}
     "250" {:area :edition :parts {"a" :edition "m" :edition "b" :additional}}
     "255" {:area :numbering :parts {"a" :first "b" :last "r" :numbering}}
@@ -386,7 +394,9 @@
                    (let [mark (cond (and (= :responsibility kind) (seen :responsibility)) " ; "
                                     (and (= :part-name kind) (= :part-number (:last seen))) ", "
                                     :else (get-in punctuation [area kind] " "))
-                         own? (str/starts-with? text (str/triml mark))
+                         own? (or (str/starts-with? text (str/triml mark))
+                                  ;; the end of a title brings its own mark
+                                  (and (= :remainder kind) (boolean (re-find #"^[.,;:=/]" text))))
                          base (str/replace acc (if (= :accompanying kind) #"\s*[/:;=,]\s*$|\s+\+\s*$" #"\s*[/:;=,]\s*$") "")]
                      [(cond (str/blank? acc) text
                             own?             (str base " " text)
@@ -396,6 +406,17 @@
                       (assoc seen kind true :last kind)]))
                  ["" {}] ps))
         (if (= :physical area) #"\s+\+\s*$" #"\z") "")))))
+
+(defn supplied?
+  "Whether title statement `s` is one the cataloguer made, which the resource
+   does not bear: an INTERMARC 243."
+  [{:keys [area locator]}]
+  (and (= :title area) (= "243" (:tag locator))))
+
+(defn bracketed
+  "`t` in the square brackets ISBD puts what the cataloguer supplies in, once."
+  [t]
+  (if (re-matches #"(?s)\[[^\[\]]*\]" (str t)) t (str "[" t "]")))
 
 (def ^:private native-ns {:marc21 "marc21" :unimarc "unimarc" :intermarc "intermarc"})
 

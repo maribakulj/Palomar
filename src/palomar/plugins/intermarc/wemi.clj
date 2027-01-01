@@ -33,6 +33,7 @@
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.content :as content]
+            [palomar.plugins.statements :as statements]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
             [palomar.text :as text]))
@@ -103,6 +104,9 @@
         link  (work-link record)
         ;; the title as the floor reads it: a part's title is the part's
         ;; (ADR 0151)
+        ;; the title the resource has in the view: in brackets when the
+        ;; cataloguer made it
+        shown (fn [t] (cond-> t (some statements/supplied? (statements/of-area record :title)) statements/bracketed))
         m245  (or (field record :canon/title) (field record :intermarc/f245_a))
         title (or m245 (:title link))
         auth  (or (field record :intermarc/f100_3) (agents/work-key record) (field record :intermarc/f100_a))
@@ -114,7 +118,7 @@
     ;; would give names the BnF's description of it, a `skos:Concept`
     ;; (ADR 0158); the record's 003 states the ARK, an identifier of it
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov)]
-      m245 (conj (assert-prod manif :lrmoo/R33_has_string m245 prov :asserted))
+      m245 (conj (assert-prod manif :lrmoo/R33_has_string (shown m245) prov :asserted))
       ;; the Manifestation embodies an Expression, its own (ADR 0070), keyed
       ;; as the floor projection keys it, a record with no title too
       :always

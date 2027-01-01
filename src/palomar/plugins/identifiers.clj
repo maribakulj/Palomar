@@ -45,6 +45,19 @@
       :ean  (boolean (or (re-matches #"\d{8}|\d{13}" ds) (upc? ds)))
       true)))
 
+(def ^:private no-number-forms
+  "The formulas a cataloguer writes where the resource bears no number (a
+   recording's `[sans réf.]`), as their letters alone, lower-cased and
+   unaccented."
+  #{"sansref" "sansreference" "sansnumero" "sansnum" "sansno"})
+
+(defn no-number?
+  "Whether `v` says that there is no number: a formula of `no-number-forms`,
+   which identifies nothing."
+  [v]
+  (let [plain (str/replace (java.text.Normalizer/normalize (text/lower (str v)) java.text.Normalizer$Form/NFD) #"\p{M}" "")]
+    (and (not (re-find #"\d" plain)) (contains? no-number-forms (str/replace plain #"[^a-z]" "")))))
+
 (def value-codes
   "Family -> tag -> the subfields that hold a number; `$a` for a tag not
    listed (an INTERMARC 027 has its matrix numbers in `$m`)."
@@ -100,12 +113,13 @@
 
 (defn occurrences
   "`record`'s identifiers, in order: `{:value :kind :misfit :qualifier :part?
-   :locator}`. `:kind` is nil when the field states none or the value has not
+   :none? :locator}`. `:kind` is nil when the field states none or the value has not
    its form; `:misfit` is then the kind whose form it lacks, unless a number of
    that form begins it (a MARC 21 020 `$a` with its qualifier in
    parentheses). `:qualifier` is what the source says the number is of, in its
    words, and `:qualifies` the facts that say it; `:part?` is true when that is
-   a numbered part and the record does not describe the part of that number."
+   a numbered part and the record does not describe the part of that number;
+   `:none?`, when the value says that there is no number (`no-number?`)."
   [record]
   (let [frags (into {} (map (juxt :id :locator)) (:fragments record))
         fam   (some #(let [ns (some-> (:predicate %) namespace)] (when (kinds ns) ns)) (:assertions record))
@@ -124,28 +138,43 @@
                 n   (some->> q (re-find part-number) second text/lower)]]
       {:value v :kind (when fit k) :misfit (when (and k (not fit) (not lead?)) k)
        :qualifier q :qualifies (vec (native-facts record fam loc qs))
+       :none? (no-number? v)
        :part? (boolean (and n (not (contains? @own (first (digits n))))))
        :fact (ledger/fact a) :locator loc})))
 
 (defn of-resource?
   "A predicate on the identifier values of `record`: false for one its source
-   gives for a numbered part of the resource only."
+   gives for a numbered part of the resource only, and for one that says that
+   there is no number."
   [record]
   (let [by (group-by :value (occurrences record))]
-    (fn [v] (or (empty? (by v)) (boolean (some (complement :part?) (by v)))))))
+    (fn [v] (and (not (no-number? v)) (or (empty? (by v)) (boolean (some (complement :part?) (by v))))))))
+
+(defn unnumbered-losses
+  "One `:dropped` loss per value of `record` that says that there is no number,
+   where `target` would read an identifier."
+  [record target]
+  (for [{:keys [value none? fact]} (occurrences record) :when none?]
+    (ledger/about
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/identifier :value value :cause :inexpressible
+               :message (str (pr-str value) " says that the resource bears no number: no identifier in " target)})
+     [fact])))
 
 (defn part-losses
   "One `:dropped` loss per identifier of `record` its source gives for a part
    of the resource, which `target` has no place for: written, it would say
-   that it identifies the whole."
+   that it identifies the whole; and per value that is no identifier
+   (`unnumbered-losses`)."
   [record target]
   (let [own? (of-resource? record)]
-    (for [{:keys [value qualifier fact]} (occurrences record) :when (not (own? value))]
-      (ledger/about
-       (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/identifier :value value :cause :inexpressible
-                 :message (str (pr-str value) " is the number of a part (" qualifier "), and " target
-                               " would say that it identifies the whole resource: not written")})
-       [fact]))))
+    (concat
+     (unnumbered-losses record target)
+     (for [{:keys [value qualifier none? fact]} (occurrences record) :when (not (or none? (own? value)))]
+       (ledger/about
+        (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/identifier :value value :cause :inexpressible
+                  :message (str (pr-str value) " is the number of a part (" qualifier "), and " target
+                                " would say that it identifies the whole resource: not written")})
+        [fact])))))
 
 (defn number-type
   "What a publisher's number of source format `fmt` read at `loc` is, in the

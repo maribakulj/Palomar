@@ -166,12 +166,12 @@
 (defn full-title
   "The title of title statement `s` with all that follows it (another title
    of the same resource, its complement, the part's number and title), as one
-   string, without a mark of punctuation left at its end; nil when it has no
-   title proper."
+   string, without a mark of punctuation left at its end, in square brackets
+   when the cataloguer made it; nil when it has no title proper."
   [s]
   (let [kinds (into #{} (keep (fn [[k p]] (when (= :title (:rdf p)) k))) (places :title))]
     (when (seq (statements/texts s :proper))
-      (unmarked (statements/compose s kinds)))))
+      (cond-> (unmarked (statements/compose s kinds)) (statements/supplied? s) statements/bracketed))))
 
 (defn- claims
   "The production makers of `record` for a rule: `{:entity :claim}`."

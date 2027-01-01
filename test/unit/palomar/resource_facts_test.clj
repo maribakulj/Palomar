@@ -118,8 +118,7 @@
 
 (deftest a-performance-of-no-stated-day-has-its-coded-year
   (let [r (record :intermarc im-show ["008" "960101s 1995                 frfre     b  001 "] ["245" "1 " "a" "Un spectacle"]) m (out :mods r)]
-    (is (not (str/includes? m "originInfo")) m)
-    (is (str/includes? m "<note type=\"venue\">Représentation : 1995</note>") m)
+    (is (= ["<originInfo><dateOther type=\"performance\" encoding=\"w3cdtf\">1995</dateOther></originInfo>"] (re-seq #"<originInfo.*?</originInfo>" m)) m)
     (faithful? r :dc :mods)))
 
 ;; --- who published, where -------------------------------------------------------

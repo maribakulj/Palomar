@@ -91,7 +91,8 @@
                   "accompanying material" #{:accompanying} "subtitle or caption" #{:subtitles} "title page" #{:title-page} "title proper" #{:title-proper}}]
     (merge
      {[:dc "performance"] [:performance shown]
-      [:mods "note" "venue"] [#{:performance :coded-date} (into shown [:first :second])]
+      [:mods "note" "venue"] [:performance shown]
+      [:mods "originInfo" "dateOther" "performance"] [:coded-date #{:first :second}]
       [:mods "note" "version identification"] [:edition #{:edition :additional :parallel :responsibility}]
       [:dc "title"]       [:title (into title [:parallel :other :part-number :part-name])]
       [:dc "type"]        [:title #{:medium}]
@@ -220,6 +221,11 @@
             ;; series its responsibility and number after its title
             free? (or (= "subject" (local e)) (and (= "relatedItem" (local e)) (#{"note" "identifier"} (get place 2))))
             ps    (if free? ps (filter #(< from (:order %)) ps))
+            ;; a title the cataloguer made is in the brackets ISBD has for it
+            made? (and (= [:dc "title"] place) (= "243" (get-in s [:locator :tag])))
+            bare  (fn [v] (cond-> v made? (-> norm (str/replace #"^\[(.*)\]$" "$1"))))
+            t     (bare t)
+            ps    (map #(update % :text bare) ps)
             got   (take-parts t ps (boolean (some one-part place)))]
         (when got (recur (rest leaves) (if free? from (long (:order (peek got)))) (into acc (map :order) got))))
       (seq acc))))
