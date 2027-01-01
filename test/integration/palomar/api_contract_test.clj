@@ -113,6 +113,25 @@
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"cannot be written as EDN"
                           (api/->edn [r])))))
 
+(deftest an-ir-line-reads-back-equal-or-is-not-written
+  (let [rec  (fn [basis] (model/record {:id :rec/one :kind :test
+                                        :assertions [(model/assertion {:subject :rec/one :predicate :x/y :status :proposed
+                                                                       :value (model/uncertain ["a"] basis)})]}))
+        back (fn [r] (first (api/read-edn (api/->edn [r]))))
+        ms   #inst "2026-01-01T10:20:30.123Z"]
+    (testing "a decision dated by any instant class reads back, to the millisecond"
+      (doseq [at [(java.time.Instant/parse "2026-01-01T10:20:30.123456789Z")
+                  (java.sql.Timestamp/from (java.time.Instant/parse "2026-01-01T10:20:30.123456789Z")) ms]
+              :let [cur (first (:records (api/curate [(rec "b")] api/accept-all {:by "me" :at at})))]]
+        (is (= ms (:at (first (api/history (back cur) (first (:assertions cur)))))))))
+    (testing "what EDN cannot give back equal is refused, and named"
+      (doseq [[v shown] [[(java.io.File. "x") #"File"] [#"re" #"cannot be written"] [##NaN #"NaN"] ["a\ud800b" #"cannot be written"]]]
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"cannot be written as EDN and read back" (api/->edn [(rec v)])))
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo shown (api/->edn [(rec v)])))))
+    (testing "values EDN holds are"
+      (let [r (rec {:a #{1 "1" :b} :c nil :d 1/2 :e 1.0M :f \a :g -0.0})]
+        (is (= r (back r)))))))
+
 (deftest result-shapes-are-stable
   (let [src    (slurp (fixtures :marc21))
         result (api/convert {:from :marc21 :to :ntriples :source src})
