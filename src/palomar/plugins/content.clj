@@ -1,0 +1,62 @@
+(ns palomar.plugins.content
+  "What a MARC-family record says its resource is made of: text, notated
+   music, a map, a still or a moving image, music, speech, another sound, an
+   object, a program or data.
+
+   It is read from the coded content type (INTERMARC 051 `$a`; UNIMARC 181
+   `$c` and MARC 21 336 `$b`, whose `$2` is `rdacontent`), and only when the
+   record codes none, from the leader's type of record (INTERMARC position
+   22, UNIMARC and MARC 21 position 6). A leader that names a mixture (a kit,
+   a mixed archive), or a performance, names no content here."
+  (:require [clojure.string :as str]
+            [palomar.model :as model]))
+
+(def ^:private codes
+  "A coded content type -> the content it names. `cop`, `cod` and the BnF's
+   `mm9` (a multimedia program) are programs and data; `tct` and `tcm` are
+   text and notated music for touch; `si3` is the BnF's three-dimensional
+   still image."
+  {"txt" :txt "tct" :txt "ntm" :ntm "tcm" :ntm "cri" :cri "crm" :cri "sti" :sti "si3" :sti "tci" :sti
+   "tdi" :tdi "tdm" :tdi "prm" :prm "spw" :spw "snd" :snd "tdf" :tdf "tcf" :tdf
+   "cop" :software "cod" :software "crd" :software "mm9" :software})
+
+(def ^:private leader-types
+  "Format -> the leader's position of the type of record, and the content
+   each type names."
+  {:intermarc [22 {\a :txt \t :txt \c :ntm \e :cri \g :snd \h :tdi \i :sti \o :tdf \s :software}]
+   :unimarc   [6  {\a :txt \b :txt \c :ntm \d :ntm \e :cri \f :cri \g :tdi \i :spw \j :prm \k :sti \l :software \r :tdf}]
+   :marc21    [6  {\a :txt \t :txt \c :ntm \d :ntm \e :cri \f :cri \i :spw \j :prm \k :sti \m :software \r :tdf}]})
+
+(defn- format-of [record]
+  (some #(#{:intermarc :unimarc :marc21} (some-> (:predicate %) namespace keyword)) (:assertions record)))
+
+(defn- leader-char [record position]
+  (let [l (some #(when (and (= "leader" (some-> (:predicate %) name)) (string? (:value %))) (:value %)) (:assertions record))]
+    (when (and l position (< position (count l))) (nth l position))))
+
+(defn- coded
+  "The content types `record`, of format `fmt`, codes, in order."
+  [fmt record]
+  (if (= :intermarc fmt)
+    (keep #(when (and (= :intermarc/f051_a (:predicate %)) (string? (:value %)) (not (model/out-of-force? %)))
+             (codes (str/trim (:value %))))
+          (:assertions record))
+    (let [[tag code] ({:unimarc ["181" "c"] :marc21 ["336" "b"]} fmt)]
+      (for [{{t :tag sfs :subfields} :locator} (:fragments record)
+            :when (and (= tag t) (some #(= ["2" "rdacontent"] (update % 1 str/trim)) sfs))
+            [c v] sfs :when (= code c)
+            :let [k (codes (str/trim v))] :when k]
+        k))))
+
+(defn leader-type
+  "The content the leader's type of record names, or nil."
+  [record]
+  (when-let [[position types] (leader-types (format-of record))]
+    (types (leader-char record position))))
+
+(defn types
+  "The set of contents of `record`'s resource (see the ns doc), empty when it
+   states none, nil for a record of no MARC-family format."
+  [record]
+  (when-let [fmt (format-of record)]
+    (into #{} (or (seq (coded fmt record)) (keep identity [(leader-type record)])))))

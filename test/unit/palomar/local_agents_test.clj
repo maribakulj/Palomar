@@ -174,7 +174,7 @@
     (is (= "Martin, Jean" (get-in c [:provenance :bindings '?name])))
     (testing "both local agents are in the record, each with its name"
       (is (every? (set (map :id (:entities r'))) [(:local a) (:local b)]))
-      (is (= #{(:local a) (:local b)} (set (for [x (:assertions r') :when (= :crm/P190_has_symbolic_content (:predicate x))] (:subject x))))))
+      (is (= #{(:local a) (:local b)} (set (for [x (:assertions r') :when (and (= :crm/P190_has_symbolic_content (:predicate x)) (= "Martin, Jean" (:value x)))] (:subject x))))))
     (testing "a proposal is never a fact: a plain export holds none of it, and it is never owl:sameAs"
       (let [nt (:output (api/export :ntriples [r']))]
         (is (not (str/includes? nt "sameAgentAs")))

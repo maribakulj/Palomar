@@ -220,3 +220,6 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0195](./0195-the-marc-21-type-of-a-bnf-record-is-the-bnf-s-own.md) | The MARC 21 type of a BnF record is the one the BnF gives it | Accepted |
 | [0196](./0196-a-marc-21-coded-field-says-what-the-source-codes.md) | A MARC 21 coded field says what its source codes, and a number is in its field | Accepted |
 | [0197](./0197-the-marc-21-description-is-its-source-s-areas.md) | The MARC 21 description is written from its source's areas | Accepted |
+| [0198](./0198-the-graph-says-what-the-record-describes.md) | The graph says what the record describes | Accepted |
+| [0199](./0199-every-named-agent-is-stated-in-its-function.md) | Every named agent is stated, in its function | Accepted |
+| [0200](./0200-linked-art-types-a-document-by-what-it-holds.md) | Linked Art types a document by what it holds | Accepted |

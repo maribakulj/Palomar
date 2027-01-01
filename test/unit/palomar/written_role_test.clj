@@ -6,7 +6,8 @@
    the change is reported; the floor and MARC21 keep the field's role. A BnF
    record's main entry is the creator there whatever its function, as the
    BnF's own Dublin Core writes it (ADR 0191)."
-  (:require [clojure.string :as str]
+  (:require [clojure.data.json :as json]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
             [palomar.fidelity :as fid]
@@ -120,10 +121,14 @@
         (is (re-find (if (= :dc to) #"<dc:creator>Maréchal" #"Maréchal, Sylvain</namePart><role><roleTerm[^>]*>creator<") output) (str (name to) output))
         (is (not-any? #(str/includes? (str (:message %)) "writes it as a contributor") loss) (name to))
         (is (some #(re-find #"0550|:canon/relator" (str (:message %))) loss) (str (name to) ": the function is reported")))
-      (doseq [p? [false true]]
-        (is (not (str/includes? (:output (convert/export-records :ntriples [r] {:with-proposals? p?})) "P14_carried_out_by"))
-            "no creation, not even proposed"))
-      (is (not (str/includes? (:output (convert/export-records :linked-art [r] {})) "Maréchal")))
+      (doseq [p? [false true]
+              :let [nt (:output (convert/export-records :ntriples [r] {:with-proposals? p?}))]]
+        (is (not (re-find #"F2[78]_[A-Za-z_]+\.[0-9a-f]+> <[^>]*P14_carried_out_by" nt))
+            "no creation, not even proposed")
+        (is (str/includes? nt "P14_carried_out_by") "a part of it, in the function (ADR 0199)"))
+      (let [created (get (json/read-str (:output (convert/export-records :linked-art [r] {}))) "created_by")]
+        (is (nil? (get created "carried_out_by")))
+        (is (= ["Préfacier"] (for [p (get created "part") t (get p "classified_as")] (get t "_label")))))
       (doseq [to [:dc :mods :marc21 :linked-art :ntriples]]
         (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to))))))
 
@@ -140,7 +145,9 @@
         (is (some #(str/includes? (str (:message %)) "writes it as a contributor") loss)))
       (let [out (:output (convert/export-records :mods [r] {}))]
         (is (not (re-find #"Roe[\s\S]*?>creator</roleTerm>[\s\S]*?</name>" (first (str/split out #"Poe")))) out))
-      (is (not (str/includes? (:output (convert/export-records :linked-art [r] {})) "\"Roe, Richard\"")))
+      (let [docs    (map json/read-str (str/split-lines (:output (convert/export-records :linked-art [r] {}))))
+            creates (for [d docs e (cons d (get d "used_for")) a (get-in e ["created_by" "carried_out_by"])] (get a "_label"))]
+        (is (not-any? #{"Roe, Richard"} creates) "its illustrator has a part in the creation, and carries it not out"))
       (doseq [to [:dc :mods :marc21 :linked-art :ntriples]]
         (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to))))))
 

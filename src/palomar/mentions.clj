@@ -258,11 +258,26 @@
                :mods   (= "conference" (:name-type loc))
                false))))
 
+(defn- intermarc-name
+  "The name of an INTERMARC agent field that is no main or added entry the
+   mapping lifts (72X, 73X), composed as the mapping composes those: a person
+   \"Surname, Forename number, qualification\", a body with the units it
+   names; nil for any other field."
+  [{:keys [tag subfields]}]
+  (when-let [[_ g] (re-matches #"7([23])\d" (str tag))]
+    (let [of (fn [c] (keep (fn [[k v]] (when (and (= c k) (string? v)) (not-empty (str/trim v)))) subfields))
+          a  (first (of "a"))]
+      (when a
+        (if (= "2" g)
+          (str (str/join ", " (cons a (take 1 (of "m")))) (str/join (map #(str " " %) (take 1 (of "h")))) (str/join (map #(str ", " %) (of "e"))))
+          (str/join ". " (cons a (of "b"))))))))
+
 (defn full-name
   "The whole name of mention `m` of `record`: the floor's `:canon/agent`
    read from the same source field, which keeps a corporate body's
-   subordinate units (ADR 0101), else the mention's own name (its entry
-   element, for a body; ADR 0113)."
+   subordinate units (ADR 0101), else, in a field the INTERMARC mapping does
+   not lift (72X, 73X), the name its subfields make (`intermarc-name`), else
+   the mention's own name (its entry element, for a body; ADR 0113)."
   [record m]
   (let [f (:fragment (first (or (:evidence m) (get-in m [:source :evidence]))))]
     (or (when f
@@ -270,6 +285,8 @@
                             (some (fn [e] (= f (:fragment e))) (model/evidence-of %)))
                    (:value %))
                 (:assertions record)))
+        (when (and f (= :agent (:type m)) (= :intermarc (get-in m [:source :format])))
+          (some #(when (= f (:id %)) (intermarc-name (:locator %))) (:fragments record)))
         (:name m))))
 
 (defn local-node

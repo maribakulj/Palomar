@@ -64,7 +64,7 @@
     (testing (str label " -> " (name to))
       (let [[out verdict] (audited from src to)]
         (is (not (re-find #"E53_Place|E39_Actor|E74_Group|\"Place\"|\"Group\"" out)) out)
-        (is (not (re-find #"(?i)s\.\s?[ln]\b" out)) out)
+        (is (not (re-find #"(?i)\"[(\[]?s\.\s?[ln]\.?[)\]]?\"" out)) "the formula alone names nothing; it stands in the transcribed statement")
         (is (= :faithful verdict))))))
 
 (deftest a-named-place-and-publisher-stay

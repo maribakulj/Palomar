@@ -209,16 +209,17 @@
       (let [facts (:output (convert/export-records :ntriples [r] {:with-proposals? false}))
             props (:output (convert/export-records :ntriples [r] {:with-proposals? true}))]
         (is (not (str/includes? facts "P14_carried_out_by")))
+        (is (str/includes? facts "P141_assigned") "the record assigns him the resource, as its presumed author (ADR 0199)")
         (is (str/includes? props "P14_carried_out_by")))
       (doseq [to [:ntriples :crm :linked-art]]
         (let [a (audit to r)]
           (is (empty? (:misattributed a)) (str to))
           (is (= :faithful (fidelity/verdict a)) (str to)))))
-    (testing "Linked Art states no uncertain creation, and says so"
-      (is (some #(and (= :canon/agent (get-in % [:detail :loss/source-field]))
-                      (str/includes? (str (:message %)) "presumed author"))
-                (:loss (convert/export-records :linked-art [r] {}))))
-      (is (some? nm)))))
+    (testing "Linked Art states no uncertain creation, and attributes the resource to him in that function"
+      (let [doc (json/read-str (:output (convert/export-records :linked-art [r] {})))]
+        (is (nil? (get doc "created_by")))
+        (is (= [["330" [nm]]]
+               (for [a (get doc "attributed_by")] [(get a "_label") (map #(get % "_label") (get a "assigned"))])))))))
 
 ;; --- the BnF's function codes, read through the published lists (ADR 0073) ---
 

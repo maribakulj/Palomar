@@ -44,6 +44,7 @@
             [clojure.string :as str]
             [palomar.convert :as convert]
             [palomar.diagnostics :as dx]
+            [palomar.fidelity.description :as description]
             [palomar.fidelity.ledger-audit :as ledger-audit]
             [palomar.fidelity.statement-audit :as statement-audit]
             [palomar.identity :as identity]
@@ -63,6 +64,7 @@
             [palomar.plugins.lrmoo.rdf-read :as rr]
             [palomar.plugins.marc21.export :as marc21-export]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.transforms :as tx]
             [palomar.spokes :as spokes]
@@ -409,17 +411,18 @@
    not from the exporter: a seq of alternatives, each the triples `[s p term]`
    that together say it. A reference is `s —p→ o`, `p` any IRI the predicate
    may be written as (`predicate-iris`); an entity's string hangs on its
-   appellation, in the language `langs` gives that string; any other value is
+   appellation, in the language `langs` gives that string, but a text's (an
+   E33 of `texts`), which is its own; any other value is
    `s —p→ \"v\"`, with no language and no datatype. Empty for an assertion
    the view does not express."
-  [iri langs {:keys [subject predicate value]}]
+  [iri langs texts {:keys [subject predicate value]}]
   (when (export/viewable-predicate? predicate)
     (let [s (iri subject)]
       (cond
         (model/reference-value? value)
         (for [p (predicate-iris predicate)] [[s p [:iri (iri (:value/target value))]]])
 
-        (and (string? value) (string-predicates predicate))
+        (and (string? value) (string-predicates predicate) (not (contains? texts subject)))
         (let [n (export/appellation-iri s value)]
           [[[s export/identified-by [:iri n]]
             [n export/rdf-type [:iri export/appellation-class]]
@@ -503,9 +506,12 @@
    `note-forms`), and each entity typed by one of its classes."
   [record as]
   (let [iri   (iri-of record)
-        langs (string-languages record)]
+        langs (string-languages record)
+        texts (export/text-nodes record)]
     (-> (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
-        (into (comp (mapcat #(forms iri langs %)) cat) as)
+        (into (comp (mapcat #(forms iri langs texts %)) cat) as)
+        ;; an Expression with a language is a text (ADR 0198)
+        (into (keep #(when (= :crm/P72_has_language (:predicate %)) [(iri (:subject %)) export/rdf-type [:iri export/text-class]])) as)
         (into (identifier-forms record iri as))
         (into (entity-identifier-forms record iri))
         (into (subject-id-forms record iri as))
@@ -1161,24 +1167,24 @@
       {})))
 
 (defn- linked-art-text-roles
-  "What the `LinguisticObject`s of a Linked Art `output` say of the text a
-   bibliographic record describes: its forms (`classified_as`) and what it
-   is about (`about`), labels normalised (ADR 0089)."
+  "What a Linked Art `output` says of the resource a bibliographic record
+   describes: its forms and its medium (`classified_as`) and what it is about
+   (`about`), labels normalised (ADR 0089, 0198)."
   [output]
-  (let [los (for [l (str/split-lines (str output)) :when (not (str/blank? l))
-                  :let [d (json/read-str l)] :when (= "LinguisticObject" (get d "type"))]
-              d)]
+  (let [los (description/resource-docs output)]
     {:classified-as (into #{} (comp (mapcat #(la-labels (get % "classified_as"))) (map norm)) los)
      :about         (into #{} (comp (mapcat #(la-labels (get % "about"))) (map norm)) los)}))
 
 (defn- record-text-roles
   "The headings of the subjects `record`'s text is linked to
-   (`subjects/linked-fragments`): its forms, and what it is about."
+   (`subjects/linked-fragments`): its forms, with the designations of its
+   medium, and what it is about."
   [record]
   (let [linked (subjects/linked-fragments record)
         ss     (filter #(contains? linked (:fragment %)) (subjects/occurrences record))
         hs     (fn [form?] (into #{} (comp (filter #(= form? (= :form (:relation %)))) (map (comp norm :heading))) ss))]
-    {:classified-as (hs true) :about (hs false)}))
+    {:classified-as (into (hs true) (comp (mapcat #(statements/texts % :medium)) (map norm)) (statements/of-area record :title))
+     :about (hs false)}))
 
 (def ^:private la-role-paths
   "Each Linked Art role as a path of CIDOC-CRM properties from the object to a
@@ -1318,10 +1324,11 @@
 
 (def ^:private creation-classes
   "The classes of the events an agent is written as the actor of: LRMoo's F27,
-   F28 and F30, or the CRM classes a pure-CRM view writes for them."
+   F28, F30 and F32 and the activities that are a part of one, or the CRM
+   classes a pure-CRM view writes for them."
   #{(export/term-iri :lrmoo/F27_Work_Creation) (export/term-iri :lrmoo/F28_Expression_Creation)
-    (export/term-iri :lrmoo/F30_Manifestation_Creation)
-    (str crm/crm-base "E65_Creation") (str crm/crm-base "E12_Production")})
+    (export/term-iri :lrmoo/F30_Manifestation_Creation) (export/term-iri :lrmoo/F32_Item_Production_Event)
+    (str crm/crm-base "E7_Activity") (str crm/crm-base "E65_Creation") (str crm/crm-base "E12_Production")})
 
 (defn- identifier-nodes
   "The nodes RDF triples `facts` type E42 Identifier: what identifies a node
@@ -1333,13 +1340,15 @@
   "The names (`bare`) of the actors of the creations and publications an RDF
    output states, from its triples `facts` (`[s p term]`): `c —P14→ a`, `c`
    typed one (`creation-classes`), `a —P1→ n —P190→ \"name\"`, `n` no
-   E42 Identifier (an agent's id, ADR 0111). An agent so named is written as
+   E42 Identifier (an agent's id, ADR 0111); and those of the agents it
+   relates to a resource (`P141`, ADR 0199). An agent so named is written as
    an event's actor; which event is not checked."
   [facts]
   (let [p14   (str crm/crm-base "P14_carried_out_by")
         ids   (identifier-nodes facts)
         made  (into #{} (keep (fn [[s p [k o]]] (when (and (= export/rdf-type p) (= :iri k) (creation-classes o)) s))) facts)
-        acts  (into #{} (keep (fn [[s p [k o]]] (when (and (= p14 p) (= :iri k) (made s)) o))) facts)
+        p141  (str crm/crm-base "P141_assigned")
+        acts  (into #{} (keep (fn [[s p [k o]]] (when (and (= :iri k) (or (= p141 p) (and (= p14 p) (made s)))) o))) facts)
         apps  (into {} (keep (fn [[s p [k o]]] (when (and (acts s) (= export/identified-by p) (= :iri k) (not (ids o))) [o s]))) facts)]
     (into #{} (keep (fn [[s p [k o]]] (when (and (apps s) (= export/symbolic-content p) (= :lit k)) (bare o)))) facts)))
 
@@ -1381,12 +1390,11 @@
 
 (defn- linked-art-text-creators
   "The labels (`bare`) of the actors a Linked Art `output` says created a
-   text (a LinguisticObject's `created_by`): `{:expression #{…}}`, the text
-   being the Expression the profile folds into it."
+   resource (its `created_by`, not a part of it): `{:expression #{…}}`, the
+   resource being the Expression the profile folds into it."
   [output]
-  (let [docs (for [l (str/split-lines (str output)) :when (not (str/blank? l))] (json/read-str l))]
-    {:expression (into #{} (comp (filter #(= "LinguisticObject" (get % "type")))
-                                 (mapcat #(la-labels (get-in % ["created_by" "carried_out_by"])))
+  (let [docs (description/resource-docs output)]
+    {:expression (into #{} (comp (mapcat #(la-labels (get-in % ["created_by" "carried_out_by"])))
                                  (map bare))
                        docs)}))
 
@@ -1437,7 +1445,8 @@
        {:predicate :rdf/type :value t :expected (vec (sort ts)) :name l :reason :actor-class}))))
 
 (defn- actor-errors
-  "The actors of `record`'s events (`:crm/P14_carried_out_by` targets) that
+  "The actors of `record`'s events (`:crm/P14_carried_out_by` targets, and
+   those it relates to its resource, `:crm/P141_assigned`) that
    its inference does not state as the source reads them (ADR 0113): a
    name (`:crm/P190_has_symbolic_content`) that is not the floor's name of
    the agent read in the same source field (`:canon/agent`: the whole
@@ -1453,7 +1462,7 @@
   [record]
   (let [stated  (filter *stated?* (:assertions record))
         kinds   (into {} (map (juxt :id :kind)) (:entities record))
-        actors  (into #{} (keep #(when (= :crm/P14_carried_out_by (:predicate %)) (get-in % [:value :value/target])))
+        actors  (into #{} (keep #(when (#{:crm/P14_carried_out_by :crm/P141_assigned} (:predicate %)) (get-in % [:value :value/target])))
                       stated)
         frags   (fn [a] (into #{} (keep :fragment) (model/evidence-of a)))
         floor   (reduce (fn [m a] (if (and (= :canon/agent (:predicate a)) (string? (:value a)))
@@ -1537,6 +1546,32 @@
     (vec (for [[k names] (sort-by key actors) n (sort names)
                :when (not (fits? n (allowed k)))]
            {:predicate :crm/P14_carried_out_by :value n :created k}))))
+
+(def ^:private described-natives
+  "The native subfields read into claims about the resource that no canonical
+   string repeats: the parts of its statements but the languages of other
+   texts, and the names, functions and dates of its agents (ADR 0198, 0199)."
+  (into (set (for [p (list* :marc21/f111_j :marc21/f711_j (keys statements/native-targets))
+                   :let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name p))]
+                   :when (or (not (#{"041" "101"} tag))
+                             (#{:text :sung} (statements/kind-of (keyword (namespace p)) tag code)))]
+               p))
+        (for [[fmt codes] {:intermarc "ambhe4d" :unimarc "ab4f" :marc21 "ab4ed"}
+              tag (keys (mentions/field-specs fmt)) :when (#{\1 \7} (first tag)) c codes]
+          (keyword (name fmt) (str "f" tag "_" c)))))
+
+(defn- unmarked
+  "`v` without the mark of punctuation its subfield leaves at its end, before
+   the next one; `marks`, those it may be."
+  ([v] (unmarked v ",;:/="))
+  ([v marks] (str/replace v (re-pattern (str "\\s*[" marks "]$")) "")))
+
+(defn- attests?
+  "Whether function `code`, a code or a term of `record`'s format, attests
+   `relator` (`mentions/attested-relators`)."
+  [record code relator]
+  (let [fmt (mentions/source-format record)]
+    (some #{relator} (cons code (mentions/attested-relators {:source {:format fmt} :relators (when-not (= :marc21 fmt) [code]) :roles [code]})))))
 
 (defn- checked-facts
   "The facts of `record` an audit of target `to` looks for, distinct, as
@@ -1696,6 +1731,7 @@
                   (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) ((relation-parsers to) output)))
         view-iri (iri-of record)
         langs   (string-languages record)
+        texts   (export/text-nodes record)
            ;; an agent is written as the actor of a creation or a publication
            ;; (an F27, F28 or F30, or the CRM class it is written as): its name
            ;; on the actor's appellation, without its ISBD punctuation (ADR 0069)
@@ -1720,7 +1756,7 @@
         manif-iri (some->> (export/manifestation record) :id view-iri)
         note?   (when (and facts manif-iri) (export/record-note? record (:assertions record)))
         here?   (fn [{:keys [subject predicate value] :as a}]
-                  (if-let [alts (seq (forms view-iri langs a))]
+                  (if-let [alts (seq (forms view-iri langs texts a))]
                     (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
                     (or (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))
                         (and (= :canon/agent predicate) (string? value) (heads? makers (bare value)))
@@ -1766,7 +1802,8 @@
         twin?   (fn [{:keys [subject predicate value]}]
                   (when-let [to-fields (and on (string? value) (not= "canon" (namespace predicate))
                                             (cov/native-targets predicate))]
-                    (let [v (norm value) b (bare value)]
+                    (let [text (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label)
+                          v (norm text) b (bare text)]
                       (some (fn [c]
                               (and (contains? to-fields (:predicate c))
                                    (let [w (norm (:value c))]
@@ -1775,6 +1812,37 @@
                                               (re-find (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])")) w))))
                                    (here? c)))
                             (mapcat by-frag (get frags [subject predicate value]))))))
+          ;; a native a claim about the resource was read with (a statement,
+          ;; an agent's function, a date): the claim, read from the same
+          ;; source field, is written, and holds the value, or the node it
+          ;; points at does (ADR 0198, 0199)
+        claimed (when on
+                  (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (cov/source-keys a)))
+                          {} (filter #(and (= :infer (get-in % [:provenance :pass])) (*stated?* %)) (:assertions record))))
+        holds?  (fn [re c]
+                  (if (model/reference-value? (:value c))
+                    (some #(re-find re %) (get on (view-iri (:value/target (:value c)))))
+                    (and (string? (:value c)) (re-find re (norm (:value c))))))
+        ;; the relator an agent's function attests is the type of what it did,
+        ;; whose code its source gives (ADR 0199)
+        code?   (fn [{:keys [subject predicate value]}]
+                  (when (and on (= :canon/relator predicate))
+                    (some (fn [c] (and (#{:crm/P2_has_type :crm/P177_assigned_property_of_type} (:predicate c)) (here? c)
+                                       (some #(attests? record % value) (get on (view-iri (:value/target (:value c)))))))
+                          (mapcat claimed (get frags [subject predicate value])))))
+        said?   (fn [{:keys [subject predicate value]}]
+                  (when (and on (string? value) (contains? described-natives predicate))
+                    ;; a term of function (MARC 21 $e, $j) may end with a full stop too
+                    (every? (fn [v] (let [v  (unmarked (norm v) (if (re-find #"_[ej]$" (name predicate)) ".,;:/=" ",;:/="))
+                                          re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
+                                      (some #(and (holds? re %) (here? %)) (mapcat claimed (get frags [subject predicate value])))))
+                            (if (str/ends-with? (name predicate) "041_a") (re-seq #"[a-z]{3}" value) [value]))))
+        ;; the same in Linked Art's documents, read by their structure
+        la-said? (if-let [f (when (= :linked-art to) (description/linked-art-holds? record output))]
+                   (fn [{:keys [predicate value] :as a}]
+                     (and (string? value) (or (= :canon/relator predicate) (contains? described-natives predicate))
+                          (every? #(f (assoc a :value %)) (if (str/ends-with? (name predicate) "041_a") (re-seq #"[a-z]{3}" value) [value]))))
+                   (constantly false))
           ;; the import-edge losses the record carries (what its reading
           ;; left out, ADR 0080) account for an absent source value as the
           ;; importer's do; its projection diagnostics still do not
@@ -1792,7 +1860,7 @@
            ;; word of its own: \"1634\" in \"1634-1693\", not in \"16345\"; a
            ;; number padded or not (\"850\" in \"0850-12-31\", F7 review)
         part-in (fn [{:keys [predicate value whole]}]
-                  (let [v  (norm value)
+                  (let [v  (cond-> (norm value) (= :canon/statement-part predicate) unmarked)
                         re (re-pattern (str "(?<![\\p{L}\\p{N}])" (when (re-matches #"\d+" v) "0*")
                                             (java.util.regex.Pattern/quote v)
                                                ;; a date may go on as an xsd:dateTime (\"1924-01-01T00:00:00Z\")
@@ -1812,12 +1880,13 @@
                        (contains? attribs subject) (contains? attribution-predicates predicate)))
         klass   (group-by #(cond (judged %) (:class (judged %))
                                  (if (paired? %) (contains? pairs (attribs (:subject %)))
-                                     (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %)) (or (present? seen (:predicate %) (:value %))
+                                     (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %) (said? %) (code? %)) (or (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
-                                                                                                      (contains? seen (bare (:value %)))
+                                                                                                                          (contains? seen (bare (:value %)))
                                                                                           ;; a name or place an event writes as the events
                                                                                           ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
-                                                                                                      (cleaned-seen? seen %))))) :present
+                                                                                                                          (cleaned-seen? seen %)
+                                                                                                                          (la-said? %))))) :present
                                  (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                  (reported? all (:id record) %)                               :reported
                                  :else                                                        :unaccounted)
@@ -1829,11 +1898,13 @@
     (cond-> (tally to checked klass lost)
       (relation-parsers to) (assoc :relations (relation-audit to record output all)
                                    :invented (invention-audit to record output)
-                                   :misattributed (into (misattributed record (if facts (creation-actors facts) {}))
-                                                        (actor-errors record)))
+                                   :misattributed (-> (misattributed record (if facts (creation-actors facts) {}))
+                                                      (into (actor-errors record))
+                                                      (into (description/rdf-errors record facts view-iri))))
       (= :linked-art to)    (assoc :misattributed (-> (misattributed record (linked-art-text-creators output))
                                                       (into (actor-errors record))
-                                                      (into (linked-art-kind-errors record output))))
+                                                      (into (linked-art-kind-errors record output))
+                                                      (into (description/linked-art-errors record output))))
       (reimport-opts to)    (merge (if stated
                                      (reimport-audit to (update record :assertions (fn [as] (vec (remove (:said? stated) as)))) (:rest stated) seen all)
                                      (reimport-audit to record output seen all)))

@@ -86,7 +86,8 @@
 
 (defn actor-nodes
   "Canonical agent fragment -> the actors the view states for it, as a
-   fact: the entity an event is carried out by (`:crm/P14_carried_out_by`)
+   fact: the entity an event is carried out by (`:crm/P14_carried_out_by`),
+   or the record relates to its resource (`:crm/P141_assigned`, ADR 0199),
    whose name was read from the same source field as the fragment's agent,
    both claims in force. The RDF view writes the agent's authority and ids
    on that node (ADR 0111); a proposed actor (a presumed author) is not
@@ -94,7 +95,7 @@
   [record]
   (let [live   (remove model/out-of-force? (:assertions record))
         facts  (filter model/in-force? live)
-        actors (into #{} (keep #(when (= :crm/P14_carried_out_by (:predicate %)) (get-in % [:value :value/target]))) facts)
+        actors (into #{} (keep #(when (#{:crm/P14_carried_out_by :crm/P141_assigned} (:predicate %)) (get-in % [:value :value/target]))) facts)
         by-key (reduce (fn [m a]
                          (if (and (actors (:subject a)) (= :crm/P190_has_symbolic_content (:predicate a)))
                            (reduce #(update %1 %2 (fnil conj #{}) (:subject a)) m (source-keys a))

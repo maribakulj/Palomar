@@ -149,15 +149,17 @@
       (is (nil? (get pub "carried_out_by")))
       (is (= ["Gallimard"] (map #(get % "content") (get pub "referred_to_by"))))
       (is (empty? dropped))))
-  (testing "a contributor is neither creator nor publisher: export loss"
+  (testing "a contributor of no stated function is neither creator nor publisher: the record relates it to the resource (ADR 0199)"
     (let [rec*    (dc->wemi (str "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
                                  "<dc:title>Les Misérables</dc:title>"
                                  "<dc:creator>Victor Hugo</dc:creator>"
                                  "<dc:contributor>Gustave Brion</dc:contributor></metadata>"))
+          doc     (json/read-str (la/->jsonld rec*))
           dropped (filter #(= :canon/agent (get-in % [:detail :loss/source-field]))
                           (la/export-losses rec*))]
-      (is (= 1 (count dropped)))
-      (is (str/includes? (:message (first dropped)) "Gustave Brion"))))
+      (is (empty? dropped))
+      (is (= ["Victor Hugo"] (map #(get % "content") (get-in doc ["created_by" "referred_to_by"]))))
+      (is (= ["Gustave Brion"] (for [a (get doc "attributed_by") s (get a "referred_to_by")] (get s "content"))))))
   (testing "a publisher alone: no created_by, no Work (audit test 1)"
     (let [rec* (dc->wemi (str "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
                               "<dc:title>Les Misérables</dc:title>"

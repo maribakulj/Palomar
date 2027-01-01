@@ -97,8 +97,8 @@
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov)]
       m245 (conj (assert-prod manif :lrmoo/R33_has_string m245 prov :asserted))
       ;; the Manifestation embodies an Expression, its own (ADR 0070), keyed
-      ;; as the floor projection keys it
-      (or title link)
+      ;; as the floor projection keys it, a record with no title too
+      :always
       (into (let [ekey (cond-> [:record rid] title (conj (text/norm title)))
                   expr (model/mint-entity-id :lrmoo/F2_Expression ekey)
                   work (when wkey (model/mint-entity-id :lrmoo/F1_Work wkey))]

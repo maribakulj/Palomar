@@ -332,3 +332,11 @@
 (def coords
   "The coords only a statement has."
   #{:canon/statement-area :canon/statement-event :canon/statement-part})
+
+(defn kind-of
+  "The kind of the part native subfield `code` of field `tag` of format `fmt`
+   is, or nil when no statement reads it."
+  [fmt tag code]
+  (or (get-in fields [fmt tag :parts code])
+      (let [[t codes] (language-fields fmt)] (when (= t tag) (codes code)))
+      (when (and (= :unimarc fmt) (= ["102" "a"] [tag code])) :iso-3166)))

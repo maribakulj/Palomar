@@ -36,6 +36,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   edition, scale, numbering and typed identifiers. What a target has no
   element for is declared lost part by part, from the table the writer uses.
   The fidelity audit checks each part in the element that is for it.
+- **The RDF view and Linked Art say what the record describes** (ADR 0198). A
+  MARC record's language is its Expression's; its subtitle, responsibility,
+  edition, extent, series, scale and numbering are statements that refer to its
+  Manifestation; a distribution and a manufacture are events of their own. The
+  language of an original is declared lost. No id of an existing node changes.
+- **Every named agent reaches the RDF view and Linked Art, in its function**
+  (ADR 0199): a part in the creation, the publication or the manufacture, or
+  an attribute assignment where the function claims no more. A person's dates
+  are in the RDF view, a birth or a death only for a year given for certain.
 - **The MARC 21 export keeps a ledger, and the audit checks it** (ADR 0168).
   For each fact of a record the exporter says where it wrote it or which loss
   accounts for it, in the pass that writes; the audit reads the document at
@@ -626,6 +635,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 - **MODS**: a part's number and title are `partNumber` and `partName`, no
   longer merged in the title; a `location/url` that is no URI is declared
   lost, no longer written against the schema.
+- **A Linked Art document of an image, a recording or a program is no
+  `LinguisticObject`** (ADR 0200): its class is its content's. A record with no
+  title is labelled "[no title in its source]", no longer by an internal
+  URN, and its Manifestation embodies an Expression.
+- **An INTERMARC added entry of a body keeps its subordinate units**: a 73X
+  `$a France $b Dépôt de la guerre` was read "France".
+- **The IIIF export declares the statements of the description it does not
+  write.**
 - **A numeral after a surname reads as part of the name** (ADR 0168). MARC 21
   `700 $a Le Blond, Jean $c II` was read "Le Blond, Jean, II", not the "Le
   Blond, Jean II" of INTERMARC and UNIMARC: 82 of 1 032 BnF UNIMARC records
