@@ -33,11 +33,9 @@
    vital dates are no life), nor has a LIDO actor whose dates read as none.
    A mention is a plain map: it can be passed as is to
    `reconcile/agent-candidates`, which reads its `:name`, `:dates`,
-   `:record`, `:events` and `:kind` (and, with anchors, its `:id` and
-   `:role`).
+   `:record`, `:events` and `:kind`.
 
-   **The local node** is `local-agent`'s, the one rule
-   `reconcile/align-agents` uses too: one local agent per occurrence (ADR 0063);
+   **The local node** is `local-agent`'s: one local agent per occurrence (ADR 0063);
    for a MARC field, DC or MODS, the first occurrence of a
    name keeps the record and the name (ADR 0041), a later one its
    occurrence id (`local-key`), of the class the mention's kind states,
@@ -45,13 +43,7 @@
    `node-class`); for a LIDO actor, the
    rules' and Linked Art's node (`lido-rules/agent-node`); for EAC-CPF, the
    projection's agent (`eac/agent-node`). A mention's `:local` is computed
-   with no authority: where it states no kind (DC, MODS, a LIDO actor of no
-   type), an authority typed a corporate body makes `align-agents` mint the
-   Group node instead. `align-agents` reaches a record's agents only through
-   the canonical floor's names: an INTERMARC 7XX, 110 or 710 heading, a
-   UNIMARC `$a, $b` heading, none of which the floor carries, gets no
-   alignment. The probabilistic engine (`palomar.reconciliation`)
-   reads the mentions, so it reaches them; `align-agents` does not yet.
+   with no authority.
 
    **Per occurrence, never mixed.** A MARC-family mention reads the field
    fragment the importer keeps (`:locator {:tag :occurrence :subfields}`,
@@ -118,7 +110,8 @@
             [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.lido-rules :as lido-rules]
             [palomar.plugins.marcxml :as marcxml]
-            [palomar.rules :as rules]))
+            [palomar.rules :as rules]
+            [palomar.text :as text]))
 
 (defn- not-blank [s] (some-> s str/trim not-empty))
 
@@ -130,10 +123,10 @@
   #{:agent :subject :provenance :described})
 
 ;; ---------------------------------------------------------------------------
-;; The local node: one rule, shared with `reconcile/align-agents`
+;; The local node
 ;; ---------------------------------------------------------------------------
 
-(declare source-format lido-actors)
+(declare source-format lido-actors local-agent resolve-local)
 
 (defn node-class
   "The CRM class of a local agent node: the mention's stated kind (a Group
@@ -148,17 +141,21 @@
         (= "person" entity-type)                    :crm/E21_Person
         :else                                       :crm/E39_Actor))
 
-(declare occurrences resolve-local)
+(declare occurrences resolve-in)
 
-(defn- by-name
-  "The occurrences of `record` (`occurrences`) whose name is `nm`, trimmed."
-  [record nm]
-  (let [n (some-> nm str/trim)]
-    (filter #(= n (:name %)) (occurrences record))))
+(defn local-agents
+  "`local-agent` of `record` as a function of the name and the options, its
+   occurrences read once: for a caller that names every agent of a record,
+   which would otherwise read them all again for each."
+  [record]
+  (if (#{:lido :eac-cpf} (source-format record))
+    (fn [nm opts] (local-agent record nm opts))
+    (let [os (occurrences record)]
+      (fn [nm opts] (:local (resolve-in record os nm opts))))))
 
 (defn local-agent
-  "The local agent node of the name `nm` on `record`, as `{:id :kind}`: the
-   one rule `palomar.mentions` (`:local`) and `reconcile/align-agents` share.
+  "The local agent node of the name `nm` on `record`, as `{:id :kind}`
+   (a mention's `:local`).
    A local agent is a hypothetical person or group, one per occurrence
    (ADR 0063): two occurrences of one name are two local agents,
    never one on the strength of the name.
@@ -202,13 +199,18 @@
    occurrence's name is `nm`, trimmed, and it is an agent's or the
    described entity's: an id an earlier version of the
    record gave may name another field now. Otherwise the name decides."
-  [record nm {:keys [kind entity-type mention]}]
+  [record nm opts]
+  (resolve-in record (occurrences record) nm opts))
+
+(defn- resolve-in
+  "`resolve-local` among `all`, the occurrences of `record` (`occurrences`)."
+  [record all nm {:keys [kind entity-type mention]}]
   (let [n      (some-> nm str/trim)
-        os     (by-name record nm)
+        os     (filter #(= n (:name %)) all)
         agents (filter #(#{:agent :described} (:type %)) os)
         given  (when (some? mention)
                  (first (filter #(and (= mention (:id %)) (= n (:name %)) (#{:agent :described} (:type %)))
-                                (occurrences record))))
+                                all)))
         one    (cond given                      given
                      (= 1 (count agents))       (first agents)
                      (and (empty? agents) (= 1 (count os))) (first os))
@@ -401,7 +403,7 @@
                    v (all-of sfs c)
                    :let [org (re-matches #"\(([^)]+)\)\s*(.+)" v)
                          id  (if org
-                               (when-let [f (marc-sources (str/lower-case (second org)))] (f (nth org 2)))
+                               (when-let [f (marc-sources (text/lower (second org)))] (f (nth org 2)))
                                (when (eq/identifier v) v))]]
                [v id])]
     {:ids    (vec (distinct (keep second read)))
@@ -424,7 +426,8 @@
    INTERMARC `$3`, and UNIMARC `$3` in a BnF record (`bnf-record?`), the
    BnF record number, as that record's ARK (`agent-equivalence/bnf-ark`).
    It is the link the cataloguer already made, not an id to reconcile:
-   never an `:ids`, never read by a lane. Nil when the field has none, or
+   never an `:ids`, never read by a lane; `reconciliation` lets it decide
+   (ADR 0210). Nil when the field has none, or
    when the record does not say whose number it is."
   [record fmt sfs code]
   (when-let [v (and code (first-of sfs code))]
@@ -432,7 +435,10 @@
       (eq/bnf-ark v))))
 
 (defn- marc-mention
-  [record fmt {{:keys [tag occurrence subfields] :as loc} :locator fid :id} sp]
+  "The mention of one field fragment of `record`, read as `sp` (`field-specs`)
+   says; `editions` are the record's edition events (`ae/edition-events`),
+   read once for all its fields."
+  [record fmt editions {{:keys [tag occurrence subfields] :as loc} :locator fid :id} sp]
   (let [rid   (:id record)
         nm    (heading subfields (:name sp))
         kind  (cond
@@ -457,7 +463,7 @@
                :type   typ
                :name   nm
                :kind   kind
-               :events (if (= :agent typ) (ae/edition-events record role) [])
+               :events (if (= :agent typ) (ae/for-role editions role) [])
                :source {:format     fmt
                         :field      tag
                         :occurrence occurrence
@@ -486,10 +492,11 @@
 (defn- marc-mentions [record fmt]
   (let [auth? (authority-record? record)
         specs (if auth? (heading-specs fmt) (field-specs fmt))
+        editions (ae/edition-events record)
         ms    (for [f (:fragments record)
                     :let [sp (specs (get-in f [:locator :tag]))]
                     :when (and sp (vector? (get-in f [:locator :subfields])))
-                    :let [m (marc-mention record fmt f sp)]
+                    :let [m (marc-mention record fmt editions f sp)]
                     :when m]
                 m)]
     ;; an authority record describes one entity: its (first) heading
@@ -744,8 +751,7 @@
 (defn kind-nodes
   "`{local-agent-id #{node ..}}`: for each occurrence of `record` that
    states no kind, the other nodes its local agent is minted as when an
-   authority's stated type gives it a class (`node-class`, as
-   `reconcile/align-agents` mints it): a Person's and a Group's."
+   authority's stated type gives it a class (`node-class`): a Person's and a Group's."
   [record]
   (into {} (keep (fn [o] (when (and (nil? (:kind o)) (::key o))
                            [(:local o) #{(model/mint-entity-id :crm/E21_Person (::key o))
@@ -833,7 +839,7 @@
   [m]
   (into (set (:relators m))
         (when (= :marc21 (get-in m [:source :format]))
-          (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
+          (keep #(marc-relator-terms (some-> % text/lower (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
 
 (def relator-equivalents
   "The MARC21 relator code of a UNIMARC or INTERMARC function code, for the
@@ -850,13 +856,13 @@
   "A relator code as attested, trimmed and lowercased; an id.loc.gov relator
    IRI gives its code."
   [s]
-  (some-> s str/trim str/lower-case (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" "") not-empty))
+  (some-> s str/trim text/lower (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" "") not-empty))
 
 (defn- function-term
   "A MARC 21 function term (`$e`, a meeting's `$j`) as `marc-relator-terms`
    keys it: lowercased, its closing punctuation dropped; nil when blank."
   [t]
-  (some-> t str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
+  (some-> t text/lower (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
 
 (defn attested-relators
   "The relators MARC-family occurrence `m` attests, in source order, without
@@ -891,7 +897,7 @@
    values: \"Dumas, Alexandre, $c père\" and \"$c fils\" are two
    persons. A part only one states is no conflict."
   [x y]
-  (let [n #(some-> % str/lower-case (str/replace #"[\s.,;:()]+$" "") (str/replace #"^[\s(]+" "") str/trim)
+  (let [n #(some-> % text/lower (str/replace #"[\s.,;:()]+$" "") (str/replace #"^[\s(]+" "") str/trim)
         a (:name-parts x) b (:name-parts y)]
     (boolean (some (fn [[k v]] (and (contains? b k) (not= (n v) (n (get b k))))) a))))
 

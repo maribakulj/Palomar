@@ -74,3 +74,12 @@
       (let [{:keys [exit out err]} (cli/run (into [command path "--from" "marc21"] more))]
         (is (= [2 ""] [exit out]) command)
         (is (str/includes? err "not valid UTF-8") command)))))
+
+(deftest a-json-text-is-one-value
+  (testing "what follows the value is an error, not ignored (RFC 8259)"
+    (is (= {"a" [1]} (input/json-value " {\"a\":[1]}\n")))
+    (is (= 1 (input/json-value "1")))
+    (doseq [s ["{} {}" "{}x" "[1],"]]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not one JSON value" (input/json-value s)) s))
+    (doseq [s ["" "{" "<html>"]]
+      (is (thrown? Exception (input/json-value s)) s))))

@@ -31,7 +31,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0015](./0015-loss-model.md) | Loss model: unit, edges, categories, metric | Accepted (partially implemented — see ADR; extended by 0024, 0033 and 0068) |
 | [0016](./0016-wemi-derivation.md) | WEMI derivation under LRMoo: synthesizing entities, identity, and reconciliation | Accepted (partially implemented; scale layer in 0018; id width amended by 0066; a record without a Work link amended by 0070; the 145 link amended by 0171) |
 | [0017](./0017-entity-representation.md) | Synthesized entity representation (entities on records) | Accepted (`:key` added by 0066) |
-| [0018](./0018-entity-resolution-at-scale.md) | Entity resolution at scale: reconcile-to-authority, equivalence as assertion, revisability | Accepted (partially implemented — see ADR; §2 amended by 0032) |
+| [0018](./0018-entity-resolution-at-scale.md) | Entity resolution at scale: reconcile-to-authority, equivalence as assertion, revisability | Accepted (partially implemented — see ADR; §2 amended by 0032; the amendments M4 (EM) and M8, and the writing of proposals, withdrawn by 0209) |
 | [0019](./0019-conversion-directionality.md) | Conversion directionality: spokes bidirectional, hub a target, CRM→LRM a downcast | Accepted (partially implemented — see ADR; partially superseded by 0022) |
 | [0020](./0020-single-pass-and-retire-project-phase.md) | Single pass per phase; retire the `:project` phase and `:cycles` | Accepted |
 | [0021](./0021-responsibility-kind-and-extent-qualifiers.md) | Responsibility, note kind and extent as qualifier coords; constant qualifiers | Accepted (amended 2026-11-09: rights, attribution, provider) |
@@ -45,7 +45,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0029](./0029-named-graph-datasets.md) | Facts, proposals, history and provenance in separate named graphs | Accepted |
 | [0030](./0030-run-manifest.md) | A conversion can write a manifest of everything its output depends on | Accepted |
 | [0031](./0031-source-evidence.md) | Every value keeps where it was read in its source | Accepted (the images of one Canvas amended by 0173) |
-| [0032](./0032-graded-alignments.md) | Alignments are graded SKOS mapping claims, never owl:sameAs | Accepted |
+| [0032](./0032-graded-alignments.md) | Alignments are graded SKOS mapping claims, never owl:sameAs | Accepted (how proposals are written withdrawn by 0209; the predicates stand) |
 | [0033](./0033-loss-taxonomy-and-relation-fidelity.md) | Loss aspects, a projection edge, and relation fidelity | Accepted (extended by 0065) |
 | [0034](./0034-library-api-and-edn-ir.md) | A stable library API and the pivot as an EDN file | Accepted (IR version 2 by 0066; `carry-decisions` added by 0067) |
 | [0035](./0035-construct-templates.md) | Graph templates in the rule language: construct, mint, optional, not | Accepted |
@@ -70,13 +70,13 @@ decision from being read as shipped code (an audit honesty rule).
 | [0054](./0054-who-created-a-museum-object.md) | Who created a museum object is said by the role, not by the event | Accepted |
 | [0055](./0055-a-projection-states-what-its-rules-declare.md) | A projection states as facts only the relations its rules declare | Accepted |
 | [0056](./0056-who-did-what-and-what-it-shows-are-rules.md) | Who did what in an event, and what a work shows, are rules | Accepted |
-| [0057](./0057-the-identity-relation-between-persons.md) | Persons are clustered under constraints, and `skos:exactMatch` is written only where its transitivity holds | Accepted (amended by 0061) |
+| [0057](./0057-the-identity-relation-between-persons.md) | Persons are clustered under constraints, and `skos:exactMatch` is written only where its transitivity holds | Accepted (amended by 0061; memberships written into records withdrawn by 0209) |
 | [0058](./0058-a-mention-is-one-occurrence.md) | A mention is one occurrence, read from itself alone, whatever the format | Accepted (amended by 0063) |
 | [0059](./0059-record-identity-is-not-entity-identity.md) | Record identity is not entity identity | Accepted |
-| [0060](./0060-candidate-generation-is-not-ranking.md) | Candidate generation is not ranking: lanes find, the matcher decides | Accepted |
+| [0060](./0060-candidate-generation-is-not-ranking.md) | Candidate generation is not ranking: lanes find, the matcher decides | Accepted (`rank`, `candidate-sets` and `recall` removed by 0209; what a `$3` may do amended by 0210) |
 | [0061](./0061-an-agent-is-no-skos-concept.md) | An agent is no SKOS concept: identity has its own relations, and each export writes its own term | Accepted (amended by 0063) |
 | [0062](./0062-what-a-weight-may-say-and-when-a-candidate-competes.md) | What a weight may say, and when a second candidate competes | Accepted |
-| [0063](./0063-occurrence-local-agent-identity.md) | The occurrence, the local agent and the identity; a pseudonym is a relation between two identities | Accepted (decisions carried across re-imports by 0067) |
+| [0063](./0063-occurrence-local-agent-identity.md) | The occurrence, the local agent and the identity; a pseudonym is a relation between two identities | Accepted (the writers of claims removed by 0209; decisions carried across re-imports by 0067) |
 | [0064](./0064-merging-statuses-is-a-join.md) | Merging statuses is a join; two decisions that disagree are a conflict | Accepted |
 | [0065](./0065-fidelity-is-checked-both-ways.md) | Fidelity is checked both ways | Accepted (verdict text and report amended by 0068) |
 | [0066](./0066-entity-ids-scheme-2.md) | Entity ids, scheme 2: 128 bits, a kept key, a map between schemes | Accepted |
@@ -211,3 +211,17 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0173](./0173-the-images-of-one-canvas-stay-on-it.md) | The images of one Canvas stay on it | Accepted |
 | [0174](./0174-an-option-a-command-does-not-take-is-refused.md) | An option a command does not take is refused | Accepted |
 | [0175](./0175-every-occurrence-of-an-archival-element-is-read.md) | Every occurrence of an archival element is read | Accepted |
+| [0201](./0201-a-claim-taken-out-of-force-takes-what-rests-on-it.md) | A claim taken out of force takes what rests on it | Accepted |
+| [0202](./0202-a-fragment-goes-with-the-link-to-it.md) | A fragment goes with the link to it | Accepted |
+| [0203](./0203-two-decisions-on-one-record-are-a-collision.md) | Two decisions on one record are a collision | Accepted |
+| [0204](./0204-a-decision-is-carried-only-if-it-holds.md) | A decision is carried only if it holds | Accepted |
+| [0205](./0205-a-reader-accounts-for-every-leaf-of-its-document.md) | A reader accounts for every leaf of its document | Accepted |
+| [0206](./0206-a-reader-reads-what-the-source-prefers-and-qualifies.md) | A reader follows what the source says of its values | Accepted |
+| [0207](./0207-archival-readers-write-no-role-or-date-the-source-does-not.md) | The archival readers write no role and no date the source does not state | Accepted |
+| [0208](./0208-intermarc-ng-is-a-demonstration-and-says-so.md) | INTERMARC-NG is a demonstration, and says what it does not read | Accepted |
+| [0209](./0209-no-command-writes-an-identity-claim.md) | No command writes an identity claim, so no code does | Accepted |
+| [0210](./0210-the-numbers-a-record-states-decide-first.md) | The authority numbers a record states decide before its names | Accepted |
+| [0211](./0211-reconciliation-compares-whole-headings.md) | Reconciliation compares whole headings | Accepted |
+| [0212](./0212-a-mark-that-carries-the-word-is-kept.md) | A mark that carries the word is kept | Accepted |
+| [0213](./0213-a-document-that-is-not-what-it-is-said-to-be-is-refused.md) | A document that is not what it is said to be is refused | Accepted |
+| [0214](./0214-every-record-read-has-a-fate.md) | Every record read has a fate | Accepted |

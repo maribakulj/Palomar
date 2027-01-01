@@ -184,11 +184,11 @@
 (defn manifest
   "The manifest of a conversion. `run` is a map:
    `{:from :to :opts :inputs [{:path :content}] :outputs [{:path :content}] :loss
-   <conversion-report> :authorities [{:path :sha256 :bytes :index}] :reconcile
+   <conversion-report> :account <what became of each record, `convert/account`> :authorities [{:path :sha256 :bytes :index}] :reconcile
    {:engine :model} :started-at inst :finished-at inst :external {…}}` — everything optional but `:from`
    and `:to`. The active rules are the spoke's
    mapping rules and the canonical validation rules."
-  [{:keys [from to opts inputs outputs loss authorities reconcile started-at finished-at external]}]
+  [{:keys [from to opts inputs outputs loss account authorities reconcile started-at finished-at external]}]
   (let [onto  (for [p ontology/vendored :let [f (io/file p)] :when (.exists f)]
                 (assoc (fingerprint f) :path p))
         rules (concat (map :mapping/id (:mapping (spokes/plugin from))) (map :id (:rules canonical/plugin)))
@@ -216,6 +216,7 @@
       (seq rules)  (assoc :rules (vec (sort rules)))
       (seq vocabs) (assoc :vocabularies vocabs)
       loss         (assoc :loss (loss-summary loss))
+      account      (assoc :account account)
       (seq authorities) (assoc :authorities (vec authorities))
       (seq reconcile)   (assoc :reconcile reconcile)
       started-at   (assoc :started-at started-at)

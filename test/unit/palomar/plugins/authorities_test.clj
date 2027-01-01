@@ -47,7 +47,7 @@
     (try
       (spit f mads-person)
       (let [{:keys [exit out]} (cli/run ["reconcile" "test/fixtures/documentary/dublin-core/w3c_dc_example1.xml"
-                                         "--from" "dc" "--authorities" (str f)])]
+                                         "--from" "dc" "--authorities" (str f) "--engine" "historical"])]
         (is (= 0 exit))
         (is (str/includes? out "\"Alan Kelsey\" → \"Kelsey, Alan\""))
         ;; a name-only proposal is a close match, whatever its score (ADR 0057)

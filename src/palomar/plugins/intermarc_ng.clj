@@ -5,7 +5,7 @@
    Expression / Manifestation / Item / agents…), and the fundamental `7xx` relations
    link them by the `$3` identifier of the entity in relation. So this importer maps
    **graph → graph** straight onto the LRMoo view — no string floor, no WEMI-derivation
-   inference (the distinctions are given), the least-lossy path in the system.
+   inference (the distinctions are given).
 
    It reuses the shared `marcxml` parse (NG is still marcxchange field/subfield XML);
    the NG-specific layer is reading the entity *type* and the OEMI relations:
@@ -23,8 +23,12 @@
    the existing LRMoo / CIDOC-CRM / Linked Art exporters unchanged, and round-trips
    back via `lrmoo.crm-import` (ADR 0019).
 
-   **Scope / honesty (V1).** Validated on a *spec-faithful synthetic* corpus
-   (`test/fixtures/documentary/intermarc-ng/examples/`): public BnF SRU does not yet
+   **Scope: experimental, a demonstration on one document (ADR 0208).** It
+   reads the entities of one Manifestation, their access points, their OEMI
+   relations, creators and subjects; every other subfield is an import loss
+   (`palomar.plugins.unread`), and a document of several Manifestations is
+   refused. Its one test document is *synthetic*
+   (`test/fixtures/documentary/intermarc-ng/examples/`): public BnF SRU does not
    serve native NG entity exports (they live in NOEMI), so there are no real native
    records to test against. The OEMI relation/label codes are the kitcat manual's;
    the record-level entity-type encoding (the `type` attribute here) is the one
@@ -34,8 +38,10 @@
    Place entity, `:crm/P129_is_about`) reach the CRM graph; collectivities, events
    and finer attributes are a later slice."
   (:require [clojure.string :as str]
+            [palomar.input :as input]
             [palomar.model :as model]
             [palomar.plugins.marcxml :as marcxml]
+            [palomar.plugins.unread :as unread]
             [palomar.xml :as rx]))
 
 (def ^:private type->kind
@@ -75,47 +81,69 @@
    "740" {:pred :lrmoo/R4_embodies       :flip? false}   ; Manifestation → Expression (F3→F2)
    "750" {:pred :lrmoo/R3_is_realised_in :flip? true}})  ; Expression → Œuvre ⇒ Work R3 Expression
 
-;; --- field access (over the shared marcxml element helpers) -----------------
+;; --- field access: each node an element with its path (`palomar.plugins.unread`)
 
-(defn- record-elems [xml-string]
-  (filter #(= "record" (marcxml/local-name %))
-          (marcxml/elements (rx/parse-str xml-string))))
+(defn- kids
+  "`[[element path] …]`: the element children of `node` named `nm`."
+  [[el path] nm]
+  (map-indexed (fn [i c] [c (str path "/*[local-name()='" nm "'][" (inc i) "]")])
+               (filter #(= nm (marcxml/local-name %)) (marcxml/elements el))))
 
-(defn- datafields [record-elem tag]
-  (filter #(and (= "datafield" (marcxml/local-name %)) (= tag (marcxml/attr % "tag")))
-          (marcxml/elements record-elem)))
+(defn- datafields [record tag]
+  (filter #(= tag (marcxml/attr (first %) "tag")) (kids record "datafield")))
 
-(defn- subfield [field code]
-  (some (fn [sf] (when (and (= "subfield" (marcxml/local-name sf)) (= code (marcxml/attr sf "code")))
-                   (marcxml/text-of sf)))
-        (:content field)))
+(defn- subfield
+  "The first `code` of `field`, `[text path]`, or nil."
+  [field code]
+  (some (fn [[sf path]] (when (= code (marcxml/attr sf "code"))
+                          (when-let [t (marcxml/text-of sf)] [t path])))
+        (when field (kids field "subfield"))))
 
-(defn- first-sub [record-elem tag code]
-  (some-> (first (datafields record-elem tag)) (subfield code)))
+(defn- first-sub [record tag code] (subfield (first (datafields record tag)) code))
 
 (defn- isni->uri
-  "ISNI authority URI from a `100 $1` value like \"ISNI0000000121221863\"."
-  [isni]
-  (str "https://isni.org/isni/" (str/replace (str isni) #"[^0-9X]" "")))
-
-(defn- person-name
-  "The Person access point (`100 $a` surname + `$m` forename) as \"Surname, Forename\"."
-  [record-elem]
-  (let [a (first-sub record-elem "100" "a")
-        m (first-sub record-elem "100" "m")]
-    (when a (if m (str a ", " m) a))))
+  "The ISNI's IRI of a `100 $1` that states one (`ISNI0000000121221863`), nil
+   for an id of another authority."
+  [s]
+  (when-let [[_ digits] (re-matches #"(?i)\s*ISNI[\s:]*((?:\d\s*){15}[\dX])\s*" (str s))]
+    (str "https://isni.org/isni/" (str/upper-case (str/replace digits #"\s" "")))))
 
 ;; --- ingest -----------------------------------------------------------------
 
-(defn ingest
-  "Parse an INTERMARC-NG marcxchange `xml-string` (a corpus of entity-records) into
-   a one-element vector holding a single IR record:
+(def ^:private ignored
+  "What this reader does not report, and why (`palomar.plugins.unread`)."
+  {"@schemaLocation" "where the schema is, not the entity"
+   "@tag"            "names the field the report names"
+   "@code"           "names the subfield the report names"
+   "@format"         "the format itself"
+   "@id"             "the entity's ARK, which keys it"
+   "@type"           "the entity's type, which decides its class"
+   "leader"          "the length and layout of the exchange record"})
+
+(defn- unread-losses
+  "An import loss for each subfield of `records` no value was read from (ADR
+   0205), named by its field and code (`f700_4`)."
+  [rid root records read]
+  (let [named (into {} (for [r records, [f _ :as field] (kids r "datafield"), [sf path] (kids field "subfield")]
+                         [path (str "f" (marcxml/attr f "tag") "_" (marcxml/attr sf "code"))]))
+        ids   (into #{} (for [[el :as r] records, [c path] (kids r "controlfield")
+                              :when (= (marcxml/attr el "id") (marcxml/text-of c))] path))]
+    (unread/losses {:subject rid :format "intermarc-ng" :label "INTERMARC-NG" :read (into ids read) :ignored ignored}
+                   (for [l (unread/xml-leaves root read)]
+                     (if-let [n (named (:path l))] (assoc l :field n :name n) l)))))
+
+(defn- read-graph
+  "Parse an INTERMARC-NG marcxchange `xml-string`, the entity-records of one
+   Manifestation, into `{:record :losses}`, a single IR record and what of
+   the document it does not hold (several Manifestations are an error: one
+   record would mix their titles and creators):
    - one LRMoo entity per OEMI entity-record (Œuvre/Expression/Manifestation/Item),
      with its `7xx $3` fundamental relations as `:lrmoo/*` assertions;
    - one `:crm/E21_Person` per Person entity-record (ISNI `:iri` from `100 $1`), and
      each `700 A pour créateur $3` as a `:canon/agent` (the controlled name)
-     on a fragment of its own, of role `:creator`, which the relation states —
-     so the Linked Art export carries the *identified* creator;
+     on a fragment of its own, of role `:creator` on a Work, `:contributor` on
+     an Expression or a Manifestation, whose creator (a translator) is not
+     the Work's — so the Linked Art export carries the *identified* creator;
    - a floor projection of the Manifestation (`:canon/title`, `:canon/identifier`),
      so the entity graph also converts to the floor targets (DC/MARC21/…).
 
@@ -123,18 +151,31 @@
   [xml-string opts]
   (let [prov  (model/provenance {:pass :ingest})
         rid   (or (:record-id opts) :intermarc-ng/graph)
-        recs  (record-elems xml-string)
-        wemi  (for [r recs
-                    :let [ark (marcxml/attr r "id") kind (type->kind (marcxml/attr r "type"))]
+        root  (rx/parse-str xml-string)
+        root  [root (str "/*[local-name()='" (marcxml/local-name root) "'][1]")]
+        recs  (kids root "record")
+        ;; the values read, by their paths: `value` is the text of a subfield
+        read  (volatile! #{})
+        value (fn [[t path]] (when t (vswap! read conj path) t))
+        wemi  (for [[el :as r] recs
+                    :let [ark (marcxml/attr el "id") kind (type->kind (marcxml/attr el "type"))]
                     :when (and ark kind)]
                 {:elem r :ark ark :kind kind :id (model/mint-entity-id kind ark)})
-        persons (for [r recs
-                      :let [ark (marcxml/attr r "id")]
-                      :when (and ark (= "Person" (marcxml/attr r "type")))]
-                  {:ark ark :id (model/mint-entity-id :crm/E21_Person ark)
-                   :name (person-name r) :iri (some-> (first-sub r "100" "1") isni->uri)})
-        subjects (for [r recs
-                       :let [ark (marcxml/attr r "id") kind (subject-type->kind (marcxml/attr r "type"))]
+        _     (when (< 1 (count (filter #(= :lrmoo/F3_Manifestation (:kind %)) wemi)))
+                (throw (ex-info "intermarc-ng: the document holds several Manifestations; convert the entities of one at a time (ADR 0208)"
+                                {:manifestations (map :ark (filter #(= :lrmoo/F3_Manifestation (:kind %)) wemi))})))
+        ;; eager, so every read is marked before the accounting
+        persons (vec (for [[el :as r] recs
+                           :let [ark (marcxml/attr el "id")]
+                           :when (and ark (= "Person" (marcxml/attr el "type")))]
+                       (let [[a m isni] (map #(first-sub r "100" %) ["a" "m" "1"])
+                             iri        (isni->uri (first isni))]
+                         (when iri (value isni))
+                         {:ark ark :id (model/mint-entity-id :crm/E21_Person ark) :iri iri
+                          ;; \"Surname, Forename\"
+                          :name (when a (str/join ", " (keep value [a m])))})))
+        subjects (for [[el :as r] recs
+                       :let [ark (marcxml/attr el "id") kind (subject-type->kind (marcxml/attr el "type"))]
                        :when (and ark kind)]
                    {:elem r :ark ark :kind kind :id (model/mint-entity-id kind ark)})
         wemi-by-ark    (into {} (map (juxt :ark :id)) wemi)
@@ -152,14 +193,15 @@
                                     (:iri p) (assoc :iri (:iri p)))))
                   (for [s subjects]
                     (model/entity {:id (:id s) :kind (:kind s) :key (:ark s) :identifiers [(:ark s)] :provenance prov})))
+        target (fn [by-ark f] (let [sf (subfield f "3") t (by-ark (first sf))] (when t (value sf) t)))
         labels (for [c wemi
-                     :let [lbl (first-sub (:elem c) (label-tag (:kind c)) "a")] :when lbl]
+                     :let [lbl (value (first-sub (:elem c) (label-tag (:kind c)) "a"))] :when lbl]
                  (model/assertion {:subject (:id c) :predicate :lrmoo/R33_has_string
                                    :value lbl :status :asserted :provenance prov}))
         links (for [c   wemi
                     [tag {:keys [pred flip?]}] relation-tag
                     f   (datafields (:elem c) tag)
-                    :let [tgt (wemi-by-ark (subfield f "3"))] :when tgt
+                    :let [tgt (target wemi-by-ark f)] :when tgt
                     :let [[s o] (if flip? [tgt (:id c)] [(:id c) tgt])]]
                 (model/assertion {:subject s :predicate pred :value (model/reference o)
                                   :status :asserted :provenance prov}))
@@ -167,23 +209,23 @@
         ;; relation states (ADR 0130)
         named    (distinct (for [c wemi
                                  f (datafields (:elem c) "700")
-                                 :let [p (person-by-ark (subfield f "3"))] :when (and p (:name p))]
-                             (:name p)))
+                                 :let [p (target person-by-ark f)] :when (and p (:name p))]
+                             [(:name p) (if (= :lrmoo/F1_Work (:kind c)) :creator :contributor)]))
         frags    (map-indexed (fn [i _] (model/fragment {:id (keyword "frag" (str (name rid) ".creator." i)) :source [:intermarc-ng "700" i]}))
                               named)
-        creators (mapcat (fn [nm {fid :id}]
+        creators (mapcat (fn [[nm role] {fid :id}]
                            [(model/assertion {:subject rid :predicate :canon/agent :value (model/reference fid)
                                               :status :asserted :provenance prov})
                             (model/assertion {:subject fid :predicate :canon/agent :value nm :status :asserted :provenance prov})
-                            (model/assertion {:subject fid :predicate :canon/role :value :creator :status :asserted :provenance prov})])
+                            (model/assertion {:subject fid :predicate :canon/role :value role :status :asserted :provenance prov})])
                          named frags)
         subject-labels (for [s subjects
-                             :let [lbl (first-sub (:elem s) (subject-label-tag (:kind s)) "a")] :when lbl]
+                             :let [lbl (value (first-sub (:elem s) (subject-label-tag (:kind s)) "a"))] :when lbl]
                          (model/assertion {:subject (:id s) :predicate :crm/P190_has_symbolic_content
                                            :value lbl :status :asserted :provenance prov}))
         subject-links (for [c wemi
                             f (mapcat #(datafields (:elem c) %) subject-heading-tags)
-                            :let [s (subject-by-ark (subfield f "3"))] :when s]
+                            :let [s (target subject-by-ark f)] :when s]
                         (model/assertion {:subject (:id c) :predicate :crm/P129_is_about
                                           :value (model/reference (:id s)) :status :asserted :provenance prov}))
         manif (first (filter #(= :lrmoo/F3_Manifestation (:kind %)) wemi))
@@ -192,18 +234,27 @@
                                            :value (:ark manif) :provenance prov})]
                   (first-sub (:elem manif) "245" "a")
                   (conj (model/assertion {:subject rid :predicate :canon/title
-                                          :value (first-sub (:elem manif) "245" "a") :provenance prov}))))]
-    [(model/record {:id         rid
-                    :kind       :intermarc-ng/graph
-                    :entities   (vec entities)
-                    :fragments  (vec frags)
-                    :assertions (vec (concat labels links creators subject-labels subject-links floor))})]))
+                                          :value (first (first-sub (:elem manif) "245" "a")) :provenance prov}))))
+        record (model/record {:id         rid
+                              :kind       :intermarc-ng/graph
+                              :entities   (vec entities)
+                              :fragments  (vec frags)
+                              :assertions (vec (concat labels links creators subject-labels subject-links floor))})]
+    {:record record
+     ;; every read is marked: the record is built
+     :losses (vec (unread-losses rid root recs @read))}))
+
+(defn ingest
+  "The one record of INTERMARC-NG `xml-string` (`importer`), in a vector."
+  [xml-string opts]
+  [(:record (read-graph xml-string opts))])
 
 (defn importer
-  "ADR 0007 importer: `(fn [opts source] -> {:records [...] :diagnostics []})`."
+  "ADR 0007 importer: `(fn [opts source] -> {:records [...] :diagnostics [...]})`.
+   Every subfield it does not read is an import loss."
   [opts source]
-  {:records     (ingest source opts)
-   :diagnostics []})
+  (let [{:keys [record losses]} (read-graph (if (string? source) source (input/text source)) opts)]
+    {:records [record] :diagnostics losses}))
 
 (def plugin
   "INTERMARC-NG entity-relation importer plugin (ADR 0007/0019). No `:mapping`: the

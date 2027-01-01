@@ -818,6 +818,10 @@ one event and its life dates withheld. It is matched name-only (Jaccard
 
 ## Collective reconciliation (M8)
 
+> The code of this section, of the EM comparison and of the lane recall (N5)
+> was removed on 2027-01-01 (ADR 0209): nothing reached it but its tests. The
+> results are kept as measured; to run them again, use commit d3be12b.
+
 Lot M8 lets the other agents of a mention's record be evidence
 (`palomar.agent-relations`, ADR 0018 amendment M8), read from **validated
 links only**: anchors frozen before scoring, never the judged mention's own
@@ -1039,10 +1043,8 @@ M6, "Correction").
 - The identifier lane's value cannot be measured here. Its ids come from
   the same cataloguer as the gold. A benchmark where the ids and the truth
   are independent, with names the block misses, is lot N3's.
-  `candidates/recall` and `candidates/candidate-sets` are what it can
-  call.
-- An id that brings a candidate gives it no weight. Whether it should is a
-  question for a model measured on such a benchmark, not set by hand.
+- An id that brings a candidate gives it no weight in the model. Since ADR
+  0210 a BnF, ISNI, GND or LCNAF number decides before the model does.
 
 ## Limits
 

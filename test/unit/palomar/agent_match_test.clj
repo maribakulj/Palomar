@@ -192,16 +192,6 @@
 ;; EM
 ;; ---------------------------------------------------------------------------
 
-(deftest em-learns-m-without-labels
-  (let [matches (repeat 10 (cmp :exact :heading :agree))
-        others  (concat (repeat 80 (cmp :none :heading :unknown)) (repeat 10 (cmp :forenames-differ :heading :unknown)))
-        cs      (concat matches others)
-        u       (fs/level-frequencies others 0.01)
-        {:keys [m prior]} (fs/em cs {:u u :prior 0.5 :alpha 0.01})]
-    (is (< 0.95 (get-in m [:name :exact])))
-    (is (< 0.95 (get-in m [:dates :agree])))
-    (is (< 0.09 prior 0.11))))
-
 ;; ---------------------------------------------------------------------------
 ;; Calibration, and the confidence rule
 ;; ---------------------------------------------------------------------------

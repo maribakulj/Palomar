@@ -6,8 +6,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [palomar.agent-dates :as dates]
             [palomar.agent-match :as fs]
-            [palomar.agent-relations :as ar]
-            [palomar.candidates :as candidates]
+            [palomar.rank-batch :as batch]
             [palomar.reconcile :as reconcile]))
 
 (def ^:private pool
@@ -47,7 +46,7 @@
     (with-redefs [fs/surname-counts   (count! :surname-counts fs/surname-counts)
                   fs/pool-fingerprint (count! :pool-fingerprint fs/pool-fingerprint)
                   fs/tf-mean          (count! :tf-mean fs/tf-mean)]
-      (candidates/rank mentions pool {:model model :lanes [:name :identifier]}))
+      (batch/rank mentions pool {:model model :lanes [:name :identifier]}))
     (is (= {:surname-counts 1 :pool-fingerprint 1 :tf-mean 1} @calls)
         (str "once per run, for " (count mentions) " mentions"))
     (testing "and not at all when the run is given them"
@@ -56,7 +55,7 @@
         (with-redefs [fs/surname-counts   (count! :surname-counts fs/surname-counts)
                       fs/pool-fingerprint (count! :pool-fingerprint fs/pool-fingerprint)
                       fs/tf-mean          (count! :tf-mean fs/tf-mean)]
-          (candidates/rank mentions pool {:model model :lanes [:name :identifier] :prepared p})
+          (batch/rank mentions pool {:model model :lanes [:name :identifier] :prepared p})
           (reconcile/agent-candidates mentions pool {:model model :prepared p}))
         (is (= {} @calls))))))
 
@@ -65,43 +64,13 @@
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"another pool"
                           (reconcile/agent-candidates mentions (vec (take 3 pool)) {:model model :prepared p})))
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"another pool"
-                          (candidates/rank mentions (vec (take 3 pool)) {:model model :prepared p})))
+                          (batch/rank mentions (vec (take 3 pool)) {:model model :prepared p})))
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not prepared"
                           (reconcile/agent-candidates mentions pool {:model model :prepared {:pool-size 4}})))))
 
 ;; ---------------------------------------------------------------------------
 ;; With anchors (lot M8): the relations fingerprint and the resolved pool
 ;; ---------------------------------------------------------------------------
-
-(def ^:private rel-model
-  (ar/with-relations model {:weights {:role {:same-role 1.0 :other-role -4.0 :unknown 0.0}
-                                      :neighbours {:shared 1.0 :not-shared 0.0 :unknown 0.0}}}))
-
-(def ^:private anchors
-  (ar/freeze-anchors
-   (cons {:id :a1 :mention :x :record :r1 :authority-id "verne" :role "0070" :status :accepted}
-         (for [i (range 30)]
-           {:id (keyword (str "f" i)) :mention (keyword (str "fm" i)) :record (keyword (str "rf" i))
-            :authority-id (str "http://x/f" i) :role "0070" :status :accepted}))))
-
-(defn- relations-fp [] (ar/relations-fingerprint rel-model anchors))
-
-(deftest prepared-anchors-give-the-unprepared-result
-  (let [ms  [{:id :m1 :name "Verne, Jules" :record :r2 :role "0070"} {:id :m2 :name "Dumas, Alexandre" :record :r1 :role "0070"}]
-        p   (reconcile/prepare pool {:model rel-model :anchors anchors})]
-    (is (= (relations-fp) (:relations-fingerprint p)))
-    (is (= (reconcile/agent-candidates ms pool {:model rel-model :anchors anchors})
-           (reconcile/agent-candidates ms pool {:model rel-model :anchors anchors :prepared p})))
-    (is (= (candidates/rank ms pool {:model rel-model :anchors anchors})
-           (candidates/rank ms pool {:model rel-model :anchors anchors :prepared p})))
-    (testing "statistics prepared without these anchors, or with another model, are refused"
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"anchors"
-                            (reconcile/agent-candidates ms pool {:model rel-model :anchors anchors :prepared (reconcile/prepare pool)})))
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"anchors"
-                            (reconcile/agent-candidates ms pool {:model (assoc rel-model :prior 0.2) :anchors anchors :prepared p}))))
-    (testing "statistics prepared with anchors serve a run without them"
-      (is (= (reconcile/agent-candidates ms pool {:model model})
-             (reconcile/agent-candidates ms pool {:model model :prepared p}))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Review of lot O6: the prepared map is opaque; model and anchors by value
@@ -131,17 +100,3 @@
     (testing "an explicit nil mean beside surname counts is refused, never silently dropped"
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #"mean"
                             (fs/compare-pair {:name "Dumas, Alexandre"} e (assoc (reconcile/prepare pool) :palomar.agent-match/tf-mean nil)))))))
-
-(deftest model-and-anchors-are-checked-by-value-the-pool-by-identity
-  (let [ms [{:id :m1 :name "Verne, Jules" :record :r2 :role "0070"}]
-        p  (reconcile/prepare pool {:model rel-model :anchors anchors})
-        r  (reconcile/agent-candidates ms pool {:model rel-model :anchors anchors})]
-    (testing "an equal model and equal anchors, other objects: accepted"
-      (is (= r (reconcile/agent-candidates ms pool {:model (into {} rel-model) :anchors (into {} anchors) :prepared p}))))
-    (testing "another model's relation weights: refused"
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"anchors"
-                            (reconcile/agent-candidates ms pool {:model (assoc-in rel-model [:relations :weights :role :same-role] 2.0)
-                                                                 :anchors anchors :prepared p}))))
-    (testing "an equal pool that is another object: refused (by identity, so no run pays a pool-wide comparison)"
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"another pool"
-                            (reconcile/agent-candidates ms (vec (seq pool)) {:model rel-model :anchors anchors :prepared p}))))))
