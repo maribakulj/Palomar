@@ -203,7 +203,15 @@
                            (or (= :asserted (:status a))
                                (and (= :accepted (:status a)) (:curated acc) (some? (:by acc))))
                            (identity/entity-iri? o)
-                           (or (nil? t) (if (= :crm/E74_Group kind) (#{"corporateBody" "family"} t) (= "person" t)))
+                           (or (nil? t)
+                               (contains? (case kind
+                                            :crm/E21_Person #{"person"}
+                                            :crm/E74_Group  #{"corporateBody" "family"}
+                                            ;; an actor whose kind its source does not
+                                            ;; state contradicts none (ADR 0118)
+                                            :crm/E39_Actor  #{"person" "corporateBody" "family"}
+                                            #{})
+                                          t))
                            (not (contains? (identity/conflicted-claims r) id))
                            (not (contains? conflicts id)))))
                   (:assertions r))))
@@ -381,6 +389,20 @@
                     :let [f (first (filter #(some (comp seq names-of) (nth % 2)) fs))]
                     :when f]
                 f))))
+
+(deftest the-stated-type-is-held-against-the-stated-kind
+  (let [body       ["https://isni.org/isni/0000000121032683" :propose :accept]
+        of-spoke   (fn [spoke] (nth (first (filter #(= spoke (first %)) @sample-fixtures)) 2))
+        kinds      (fn [rs] (into #{} (for [r rs :let [ents (into {} (map (juxt :id :kind)) (:entities r))] a (identity-claims r)] (ents (:subject a)))))]
+    (testing "an actor of no stated kind, accepted by a curator as a corporate body (LIDO)"
+      (let [rs (reconcile (of-spoke :lido) (constantly body))]
+        (is (= #{:crm/E39_Actor} (kinds rs)))
+        (is (pos? (same-as-count rs)))
+        (is (empty? (same-as-violations rs)))))
+    (testing "a person is no corporate body"
+      (let [rs (reconcile (of-spoke :intermarc) (constantly body))]
+        (is (contains? (kinds rs) :crm/E21_Person))
+        (is (empty? (same-as-violations rs)))))))
 
 (defspec no-agent-gets-a-skos-mapping-whatever-the-curation 20
   (prop/for-all [k     gen/nat
