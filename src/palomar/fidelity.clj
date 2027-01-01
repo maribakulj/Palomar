@@ -1550,7 +1550,7 @@
   "The native subfields read into claims about the resource that no canonical
    string repeats: the parts of its statements but the languages of other
    texts, and the names, functions and dates of its agents (ADR 0198, 0199)."
-  (into (set (for [p (keys statements/native-targets)
+  (into (set (for [p (list* :marc21/f111_j :marc21/f711_j (keys statements/native-targets))
                    :let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name p))]
                    :when (or (not (#{"041" "101"} tag))
                              (#{:text :sung} (statements/kind-of (keyword (namespace p)) tag code)))]
@@ -1558,6 +1558,12 @@
         (for [[fmt codes] {:intermarc "ambhe4d" :unimarc "ab4f" :marc21 "ab4ed"}
               tag (keys (mentions/field-specs fmt)) :when (#{\1 \7} (first tag)) c codes]
           (keyword (name fmt) (str "f" tag "_" c)))))
+
+(defn- unmarked
+  "`v` without the mark of punctuation its subfield leaves at its end, before
+   the next one; `marks`, those it may be."
+  ([v] (unmarked v ",;:/="))
+  ([v marks] (str/replace v (re-pattern (str "\\s*[" marks "]$")) "")))
 
 (defn- attests?
   "Whether function `code`, a code or a term of `record`'s format, attests
@@ -1818,8 +1824,9 @@
                           (mapcat claimed (get frags [subject predicate value])))))
         said?   (fn [{:keys [subject predicate value]}]
                   (when (and on (string? value) (contains? described-natives predicate))
-                    ;; without the mark its field leaves at its end, before the next
-                    (every? (fn [v] (let [re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote (str/replace (norm v) #"\s+[,;:/=]$" "")) "(?![\\p{L}\\p{N}])"))]
+                    ;; a term of function (MARC 21 $e, $j) may end with a full stop too
+                    (every? (fn [v] (let [v  (unmarked (norm v) (if (re-find #"_[ej]$" (name predicate)) ".,;:/=" ",;:/="))
+                                          re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
                                       (some #(and (holds? re %) (here? %)) (mapcat claimed (get frags [subject predicate value])))))
                             (if (str/ends-with? (name predicate) "041_a") (re-seq #"[a-z]{3}" value) [value]))))
         ;; the same in Linked Art's documents, read by their structure
@@ -1845,7 +1852,7 @@
            ;; word of its own: \"1634\" in \"1634-1693\", not in \"16345\"; a
            ;; number padded or not (\"850\" in \"0850-12-31\", F7 review)
         part-in (fn [{:keys [predicate value whole]}]
-                  (let [v  (norm value)
+                  (let [v  (cond-> (norm value) (= :canon/statement-part predicate) unmarked)
                         re (re-pattern (str "(?<![\\p{L}\\p{N}])" (when (re-matches #"\d+" v) "0*")
                                             (java.util.regex.Pattern/quote v)
                                                ;; a date may go on as an xsd:dateTime (\"1924-01-01T00:00:00Z\")
@@ -1866,11 +1873,11 @@
         klass   (group-by #(cond (if (paired? %) (contains? pairs (attribs (:subject %)))
                                      (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %) (said? %) (code? %)) (or (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
-                                                                                                      (contains? seen (bare (:value %)))
+                                                                                                                          (contains? seen (bare (:value %)))
                                                                                           ;; a name or place an event writes as the events
                                                                                           ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
-                                                                                                      (cleaned-seen? seen %)
-                                                                                                      (la-said? %))))) :present
+                                                                                                                          (cleaned-seen? seen %)
+                                                                                                                          (la-said? %))))) :present
                                  (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                  (reported? all (:id record) %)                               :reported
                                  :else                                                        :unaccounted)

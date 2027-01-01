@@ -410,12 +410,16 @@
           {:keys [inexpressible unimplemented unclassified]} (:declared a)]
       (is (== (:retention a) (double (/ (:present a) (+ (:checked a) (:ingest-lost a))))))
       (is (= (:reported a) (+ inexpressible unimplemented unclassified)) "every declared loss has a cause")
-      (is (pos? unimplemented) "the LRMoo view does not write the agents it could write")
-      (is (some #(= :canon/agent (:predicate %)) (:core-lost a)) "a contributor (700) is declared lost")
+      (is (pos? unimplemented) "the LRMoo view does not write every value it could write")
+      (is (empty? (:core-lost a)) "every agent is written, a contributor (700) too (ADR 0199)")
       (is (= :faithful (fidelity/verdict a)) "the verdict keeps its meaning")
       (let [text (fidelity/format-audit a)]
         (is (str/includes? text "retention"))
-        (is (str/includes? text "unimplemented"))
+        (is (str/includes? text "unimplemented"))))
+    (testing "IIIF has no place for a record's author: an agent is a core value, and its loss is said beside the verdict"
+      (let [a    (audit :marc21 :iiif)
+            text (fidelity/format-audit a)]
+        (is (some #(= :canon/agent (:predicate %)) (:core-lost a)))
         (is (not (str/includes? text "Verdict: faithful — every value")) "not faithful alone")
         (is (str/includes? text "agent"))))
     (testing "a value dropped at ingest lowers the retention"

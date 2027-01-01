@@ -617,7 +617,7 @@
   (let [kinds  (into {} (map (juxt :id :kind)) (:entities record))
         as     (:assertions record)
         actors (into #{} (keep #(when (or (= :crm/P141_assigned (:predicate %))
-                                            (and (= :crm/P14_carried_out_by (:predicate %)) (event-kinds (kinds (:subject %)))))
+                                          (and (= :crm/P14_carried_out_by (:predicate %)) (event-kinds (kinds (:subject %)))))
                                   (get-in % [:value :value/target])))
                      as)]
     (into #{} (keep #(when (and (actors (:subject %)) (= :crm/P190_has_symbolic_content (:predicate %)) (string? (:value %)))

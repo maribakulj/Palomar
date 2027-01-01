@@ -116,12 +116,14 @@
         subjects-of (fn [p] (distinct (for [[s q] (keys out) :when (= q (crm p))] s)))
         functions-of (fn [e p] (for [t (get* e p) :when (not (contains? #{"Distributing"} (first (names t))))] (or (first (ids t)) (first (names t)))))
         parts  (into #{} (mapcat #(get* % "P9_consists_of")) (subjects-of "P9_consists_of"))
-        lone   (for [e (subjects-of "P2_has_type") :when (and (not (parts e)) (seq (get* e "P14_carried_out_by")))] e)
+        ;; a LIDO event is typed by its own type, no function of its actor
+        marc?  (contains? #{:intermarc :unimarc :marc21} (mentions/source-format record))
+        lone   (for [e (when marc? (subjects-of "P2_has_type")) :when (and (not (parts e)) (seq (get* e "P14_carried_out_by")))] e)
         texts  (for [s (subjects-of "P67i_is_referred_to_by") n (get* s "P67i_is_referred_to_by")]
                  [s (first (mapcat names (get* n "P2_has_type"))) (first (get* n "P190_has_symbolic_content"))])]
     (check record
            {:languages  (for [s (subjects-of "P72_has_language") l (get* s "P72_has_language")
-                               c (distinct (cond->> (ids l) (str/starts-with? l "http") (cons (last (str/split l #"/")))))]
+                              c (distinct (cond->> (ids l) (str/starts-with? l "http") (cons (last (str/split l #"/")))))]
                           [(contains? exprs s) c])
             :statements (for [[s label t] texts :when (not= "Life Dates Statement" label)] [(when (manifs s) label) t])
             :dates      (for [[s label t] texts :when (= "Life Dates Statement" label) n (names s)] [n t])
@@ -154,7 +156,7 @@
 
 (def ^:private activity-kinds
   "The labels of an Activity's own kinds, which are no agent's function."
-  #{"Publishing" "Producing" "Distributing"})
+  #{"Publishing" "Production" "Distributing"})
 
 (defn- type-labels [m] (keep #(get % "_label") (get m "classified_as")))
 
@@ -206,9 +208,13 @@
         ;; agent that has it
         by-fn  (reduce (fn [m [k v]] (update m k (fnil conj #{}) v)) {}
                        (for [m (mentions/mentions record) :when (= :agent (:type m))
-                             :let [cs (map str/trim (concat (:relators m) (:roles m))) n (plain (mentions/full-name record m))]
-                             c cs f (distinct (concat [c] (mentions/attested-relators m)))]
-                         [(text/norm f) [n (text/norm (get labels c c))]]))]
+                             :let [n (plain (mentions/full-name record m))]
+                             [k cs] [[:relators (:relators m)] [:roles (remove (set (:relators m)) (:roles m))]]
+                             c      (map str/trim cs)
+                             ;; the relators this one function attests, not its agent's others
+                             :let [fs (cons c (mentions/attested-relators (assoc (assoc m :relators [] :roles []) k [c])))]
+                             f fs l (or (seq (distinct (keep #(get labels %) fs))) [c])]
+                         [(text/norm f) [n (text/norm l)]]))]
     (fn [{:keys [value]}]
       (let [v (text/norm (str value))]
         (or (boolean (some said (by-fn v)))

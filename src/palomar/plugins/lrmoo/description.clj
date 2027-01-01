@@ -238,7 +238,7 @@
    one and several."
   [list code]
   (if (= :iso-3166 list)
-    (contains? iso-countries (str/upper-case code))
+    (contains? iso-countries (.toUpperCase ^String code java.util.Locale/ROOT))
     (not (or (#{"xx" "xxx" "vp"} (str/trim code)) (re-find #"[|#]" code)))))
 
 (defn- country-node [manif code]
@@ -320,7 +320,7 @@
                     "the record states no one publication or production to say it of"
                     (str (pr-str text) " names no country"))
         :title    "its field gives no title proper"
-        (str "the record has no single Manifestation to say it of"))))
+        "the record has no single Manifestation to say it of")))
 
 (defn parts
   "Every part of `record`'s statements, as `view` writes it: `{:statement

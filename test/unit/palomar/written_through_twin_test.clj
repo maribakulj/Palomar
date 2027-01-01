@@ -39,7 +39,8 @@
       (testing (str to ": a keyword written as a subject, a title on the WEMI entities, a date on a time-span")
         (is (not-any? lost [:marc21/f653_a :marc21/f245_a :marc21/f264_c :canon/title :canon/date])))
       (testing "a field the view does not write is still reported"
-        (is (contains? lost :marc21/f300_a))))))
+        (is (contains? lost :marc21/leader))
+        (is (not (contains? lost :marc21/f300_a)) "the extent is a statement (ADR 0198)")))))
 
 (deftest the-audit-counts-a-field-written-through-its-twin-present
   (let [[r ingest] (record)
@@ -47,7 +48,8 @@
         lost (into #{} (map first) (keys (:lost-fields a)))]
     (is (= :faithful (fid/verdict a)))
     (is (not-any? lost [:marc21/f653_a :marc21/f245_a :marc21/f264_c]))
-    (is (contains? lost :marc21/f300_a) "the extent, not written, is still counted lost")))
+    (is (not (contains? lost :marc21/f300_a)) "the extent is a statement (ADR 0198)")
+    (is (contains? lost :marc21/leader) "the leader, not written, is still counted lost")))
 
 (deftest a-twin-the-view-does-not-write-writes-nothing
   (let [[r ingest] (record)

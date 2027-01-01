@@ -34,7 +34,8 @@
         lost (reported r)]
     (doseq [p [:canon/title :canon/date :marc21/f245_a :marc21/f100_a :marc21/f020_a :marc21/f264_b :marc21/f264_c :marc21/f653_a]]
       (testing (str p) (is (not (contains? lost p)))))
-    (is (contains? lost :marc21/f300_a) "a field the view does not write stays reported")
+    (is (not (contains? lost :marc21/f300_a)) "the extent is a statement (ADR 0198)")
+    (is (contains? lost :marc21/leader) "a field the view does not write stays reported")
     (is (= :faithful (fid/verdict (fid/audit-record :linked-art r ingest {:with-proposals? false}))))))
 
 (deftest a-value-the-document-does-not-write-stays-reported

@@ -216,3 +216,6 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0182](./0182-a-marcxchange-record-is-identified-by-its-ark-or-its-001.md) | A MARCXChange record is identified by its ARK, or by its 001 | Accepted |
 | [0190](./0190-the-floor-carries-the-areas-of-the-description.md) | The floor carries the areas of the description | Accepted |
 | [0191](./0191-a-bnf-main-entry-is-the-creator-as-the-bnf-publishes-it.md) | A BnF main entry is the creator, as the BnF publishes it | Accepted |
+| [0198](./0198-the-graph-says-what-the-record-describes.md) | The graph says what the record describes | Accepted |
+| [0199](./0199-every-named-agent-is-stated-in-its-function.md) | Every named agent is stated, in its function | Accepted |
+| [0200](./0200-linked-art-types-a-document-by-what-it-holds.md) | Linked Art types a document by what it holds | Accepted |

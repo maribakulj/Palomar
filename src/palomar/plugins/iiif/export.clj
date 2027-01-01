@@ -20,7 +20,8 @@
      be expressed and are dropped. This is IIIF's floor-coverage gap, the
      converse of the importer's report-at-ingest. So is a rights statement that
      is no URI (IIIF `rights` MUST be one), any rights beyond the first, and a
-     provider with no URI id (an Agent MUST have one).
+     provider with no URI id (an Agent MUST have one), and the statements of the
+     description (`:canon/statement`): this export writes no `metadata` pairs.
    - **export edge, `:under-specified`** — `summary` and `metadata` both collapsed
      onto `:canon/note` at import; on export notes are emitted as `summary`, so
      the summary/metadata distinction is not recoverable.
@@ -49,6 +50,7 @@
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.qualified :as qualified]))
@@ -313,6 +315,24 @@
                 :value (:canon/note-kind o) :aspect :qualifier
                 :message (str "a " (name (:canon/note-kind o)) " note is written in the summary; its kind is not")}))))
 
+;; No pair of `metadata` is written by this export, so a statement has no place.
+(defn- statement-losses
+  "One `:dropped` loss for the statements of the description (`:canon/statement`:
+   title and responsibility, edition, publication, material, series, language,
+   country…) a record carries: none is written in the manifest."
+  [record]
+  (when-let [parts (seq (filter #(and (contains? (cov/coord-bases (:predicate %)) :canon/statement)
+                                      (not (cov/derived? %)))
+                                (:assertions record)))]
+    [(ledger/about
+      (dx/loss {:category     :dropped
+                :subject      (:id record)
+                :edge         :export
+                :source-field :canon/statement
+                :cause        :unimplemented
+                :message      "the statements of the description are not written by the IIIF export: it writes no metadata pairs"})
+      (map ledger/fact parts))]))
+
 (defn export-losses
   "Loss for the canonical→IIIF projection (ADR 0015). A record whose manifest is
    not emitted has one `:dropped` warning naming the missing MUSTs, and every
@@ -333,7 +353,8 @@
                     :message      (str "no IIIF manifest emitted: Presentation 3.0 requires "
                                        (str/join ", " missing))})
           ;; with no canvas there is no manifest to write them in (ADR 0068)
-          (map #(assoc-in % [:detail :loss/cause] :inexpressible) (cov/unexpressed record #{} "IIIF")))
+          (map #(assoc-in % [:detail :loss/cause] :inexpressible)
+               (concat (cov/unexpressed record #{} "IIIF") (statement-losses record))))
     (concat
      (when-let [n (seq (remove placeable? (occurrences record :canon/digital-object)))]
        [(dx/loss {:category     :dropped
@@ -343,6 +364,7 @@
                   :message      (str (count n) " digital object(s) with no canvas extent (width/height) — "
                                      "a IIIF Canvas must have one, so they are not placed")})])
      (cov/unexpressed record (into emitted-predicates written-coords) "IIIF")
+     (statement-losses record)
      (rights-losses record)
      (agent-losses record)
      (note-kind-losses record)

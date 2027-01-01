@@ -20,12 +20,13 @@
 
    ## What we prove about our output
 
-   A Manifestation is exported as a `LinguisticObject` (the text of an edition;
-   only an F5 Item is a `HumanMadeObject`, audit S01), so its documents are
-   validated against `text.json`, and Item documents against `object.json`.
+   A Manifestation of a text is exported as a `LinguisticObject` (an image, a
+   program or a recording by its own class, ADR 0200; only an F5 Item is a
+   `HumanMadeObject`), so its documents are validated against `text.json`, and
+   Item documents against `object.json`.
    Against that strict bar:
    - `convert :marc21 … :linked-art` (the LoC sample) validates with **zero
-     errors** — every doc a `LinguisticObject`, every property allowed and typed;
+     errors** but the class of a recording, every property allowed and typed;
    - a richer record (creator, publisher, Work) deviates in exactly two known
      ways, asserted below: (1) a Person or Group with no authority id lacks the
      `id` the schema requires of a reference — the canonical floor carries no
@@ -33,6 +34,8 @@
      (2) `part_of` → `PropositionalObject`, which Linked Art's own published
      example uses (`example/text/koot_nightwatch/1`) although its schema only
      allows a LinguisticObject or VisualItem there;
+   - the parts of a creation (`created_by.part`, one per function of an agent)
+     are true of the model and absent of the schema of a text (ADR 0200);
    - an Item document validates against `object.json` with zero errors.
 
    ## One documented normalization (applied at load, fixtures stay pristine)
@@ -137,12 +140,14 @@
         (is (empty? (root-errors errs)))))))
 
 (deftest our-marc-output-validates-strictly
-  (testing "every convert :marc21 → :linked-art doc is a LinguisticObject whose only schema errors
-            are the known one: a publisher Group referenced without an id (MARC 260 $b names, it does not identify)"
-    (is (seq @our-docs))
+  (testing "every convert :marc21 → :linked-art doc whose only schema errors are the known one: a publisher
+            Group referenced without an id (MARC 260 $b names, it does not identify). They are a sound
+            recording, a PropositionalObject (ADR 0200), and a web site, a DigitalObject: read as a text, the
+            class is the only other error of each"
+    (is (= {"PropositionalObject" 1 "DigitalObject" 1} (frequencies (map #(get (json/read-str %) "type") @our-docs))))
     (doseq [d @our-docs
-            :let [errs (text-errors d)]]
-      (is (str/includes? d "\"type\":\"LinguisticObject\""))
+            :let [text? (= "LinguisticObject" (get (json/read-str d) "type"))
+                  errs  (cond->> (text-errors d) (not text?) (remove #(= {:key "const" :at "/type"} (select-keys % [:key :at]))))]]
       (is (every? #(and (re-find #"^/used_for/0/carried_out_by/\d+" (:at %))
                         (#{"required" "const"} (:key %)))
                   errs)

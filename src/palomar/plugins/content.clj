@@ -27,10 +27,6 @@
    :unimarc   [6  {\a :txt \b :txt \c :ntm \d :ntm \e :cri \f :cri \g :tdi \i :spw \j :prm \k :sti \l :software \r :tdf}]
    :marc21    [6  {\a :txt \t :txt \c :ntm \d :ntm \e :cri \f :cri \i :spw \j :prm \k :sti \m :software \r :tdf}]})
 
-(def ^:private levels
-  "Format -> the leader's position of the bibliographic level."
-  {:intermarc 8 :unimarc 7 :marc21 7})
-
 (defn- format-of [record]
   (some #(#{:intermarc :unimarc :marc21} (some-> (:predicate %) namespace keyword)) (:assertions record)))
 
@@ -64,9 +60,3 @@
   [record]
   (when-let [fmt (format-of record)]
     (into #{} (or (seq (coded fmt record)) (keep identity [(leader-type record)])))))
-
-(defn collection?
-  "Whether the leader's bibliographic level says `record` describes a
-   collection: several things brought together and described as one."
-  [record]
-  (= \c (leader-char record (levels (format-of record)))))

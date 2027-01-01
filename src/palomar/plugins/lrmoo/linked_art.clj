@@ -67,6 +67,7 @@
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
             [palomar.text :as text]))
 
@@ -287,7 +288,7 @@
 
 (defn- event-activity
   "An event of a Manifestation (`events-of`) as a Linked Art `Activity`,
-   classified by its kind (Publishing, or Producing for a production, ADR 0120,
+   classified by its kind (Publishing, or Production for a production, ADR 0120,
    and none when no field states it, ADR 0134) and by the types it has: who
    carried it out (an E74 Group a `Group`, an E21 Person a `Person`, an
    actor of no stated kind a statement, `publisher-parts`), where, and its
@@ -295,7 +296,7 @@
    to bound it)."
   [{:keys [agents places dates kind types]}]
   (let [classes (into (case kind
-                        (:production :manufacture) [(type-obj aat-production "Producing")]
+                        (:production :manufacture) [(type-obj aat-production "Production")]
                         :publication               [(type-obj aat-publishing "Publishing")]
                         [])
                       types)]
@@ -561,10 +562,13 @@
    making the content is a part of its Creation, and so is an author's when
    the Creation is carried out by the author (`creators`, actor references); any other
    relation is an assignment of the agent by its function: `assigned_property`
-   names the function's own type, as the RDF view's P177."
-  [record creators]
+   names the function's own type, as the RDF view's P177. An agent of no
+   function that the Creation or an event (`agents`, names) already says is
+   not said to be related as well."
+  [record creators agents]
   (let [ids   (set (keep #(get % "id") creators))
         names (set (keep #(when-not (get % "type") (cov/twin-text (get % "_label"))) creators))
+        said  (into #{} (map cov/twin-text) (concat (map #(get % "_label") creators) agents))
         uses  (for [{n :name node :node us :uses} (contributions/occurrences record) u us]
                 [(actor-ref record node n) u])
         made? (fn [{:keys [iri type name]} {:keys [in status]}]
@@ -573,7 +577,8 @@
                          (or (contains? ids iri) (and (nil? type) (contains? names (cov/twin-text name)))))))]
     {:parts    (vec (distinct (for [[a u] uses :when (and (made? a u) (:type u))]
                                 (done-by {"type" "Creation" "classified_as" [(function-ref u)]} "carried_out_by" a))))
-     :assigned (vec (distinct (for [[a u] uses :when (and (#{:author :related} (:in u)) (not (made? a u)))
+     :assigned (vec (distinct (for [[a u] uses :when (and (#{:author :related} (:in u)) (not (made? a u))
+                                                          (or (:type u) (not (said (cov/twin-text (:name a))))))
                                     :let [f (function-ref u)]]
                                 (done-by (cond-> {"type" "AttributeAssignment"}
                                            f (assoc "assigned_property" (get f "id") "_label" (get f "_label")))
@@ -606,11 +611,11 @@
         others     (map #(dissoc (name-obj %) "classified_as") (rest names))
         class      (manifestation-class record)
         creators   (when record-fields? (persons record (text-creators record)))
-        {:keys [parts assigned]} (when record-fields? (agent-objs record creators))
-        {:keys [statements types languages]} (when record-fields? (description-objs record (:id manif) expr))
-        text?      (= "LinguisticObject" class)
         publishers (when record-fields? (seq (remove events/unnamed? (agents/with-role record :publisher))))
         events     (events-of record (:id manif))
+        {:keys [parts assigned]} (when record-fields? (agent-objs record creators (concat publishers (mapcat (comp (partial map second) :agents) events))))
+        {:keys [statements types languages]} (when record-fields? (description-objs record (:id manif) expr))
+        text?      (= "LinguisticObject" class)
         ;; the notes, and the rights stated as text; a rights URI is a Right
         ;; the text is subject to
         rights     (when record-fields? (own-rights record))
@@ -1588,7 +1593,18 @@
    its canonical twin so written (`cov/written-through-twin`, ADR 0094)."
   [record reported {:keys [names times actors identifiers all]}]
   (let [{:keys [links frags]} (written-subjects record)
-        stated? (description/written? record :linked-art)
+        strs    (delay (str/join "\n" all))
+        ;; a code is written as the language or the place it names
+        code?   (fn [{:keys [predicate value]}]
+                  (contains? #{:text :sung :iso-3166 :marc}
+                             (if (string? value)
+                               (let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name predicate))]
+                                 (statements/kind-of (keyword (namespace predicate)) tag code))
+                               (get-in value [:value/fields :kind]))))
+        held?   (fn [{:keys [value] :as a}]
+                  (let [t (if (string? value) value (get-in value [:value/fields :text]))]
+                    (or (not (string? t)) (code? a) (str/includes? @strs (cov/twin-text t)))))
+        stated? (every-pred (description/written? record :linked-art) held?)
         agent?  (contributions/written? record {:dates? false})
         canon? (fn [{:keys [subject predicate value] :as a}]
                  (or (contains? links a) (stated? a) (agent? a)

@@ -102,9 +102,10 @@
         one  (fn [k c] (first (mentions/attested-relators (assoc m :relators (if (= :relators k) [c] []) :roles [c]))))
         code (for [c (:relators m) :let [c (some-> c str/trim not-empty)] :when c]
                [(if (= :marc21 fmt) (or (one :relators c) c) c) (one :relators c)])
+        ;; a term the list does not hold is the name of a function as it stands
         term (when (= :marc21 fmt)
                (for [t (remove (set (:relators m)) (:roles m)) :let [r (one :roles t)] :when r]
-                 [(str/replace r #"^marc21:" "") r]))]
+                 [(if (str/starts-with? r "marc21:") (str/trim (str/replace t #"[\s.,;:]+$" "")) r) r]))]
     (distinct (concat code term))))
 
 (defn- agent-node
@@ -115,14 +116,20 @@
   (or (when-let [id (known (text/norm n))] {:id id})
       (local (:name m) {:mention (:id m) :kind (:kind m)})))
 
+(defn- place
+  "Where evidence `e` was read: its fragment, or, of a format whose fields are
+   none, its selector."
+  [e]
+  (or (:fragment e) (:selector e)))
+
 (defn- created-by
-  "`[actor evidence-fragment] -> [event status]` for the actors of the
-   creation events of `record`."
+  "`[actor place] -> [event status]` for the actors of the creation events of
+   `record`."
   [record]
   (into {} (for [a (:assertions record)
                  :when (and (= :crm/P14_carried_out_by (:predicate a)) (= :rule.creation/creation (get-in a [:provenance :rule]))
                             (not (model/out-of-force? a)))
-                 f (keep :fragment (model/evidence-of a))]
+                 f (keep place (model/evidence-of a))]
              [[(get-in a [:value :value/target]) f] [(:subject a) (:status a)]])))
 
 (defn- authored?
@@ -174,7 +181,7 @@
    :node :fragment :evidence :uses}`, `:uses` one `{:code :type :in :event
    :status}` per function (one with no code when it states none), `:in` the
    placement (`placement`), `:author` for the function that makes it an author
-   or a translator the creation step states, `:related` for any other; an
+   or a translator the creation step states for certain, `:related` for any other; an
    occurrence whose every function is a copy's is not among them."
   [record]
   (let [contents (content/types record)
@@ -190,7 +197,7 @@
                 node (when (and n (not-empty (text/norm n)) (not (events/unnamed? n))) (agent-node known local m n))]
           :when node
           :let [ev  (first (get-in m [:source :evidence]))
-                [event status] (created [(:id node) (:fragment ev)])
+                [event status] (created [(:id node) (place ev)])
                 fmt (get-in m [:source :format])
                 fs  (function-codes m)]
           :when (not (and (seq fs) (every? #(= :copy (placement fmt (first %) contents)) fs)))]
@@ -199,7 +206,7 @@
                    :let [at (placement fmt code contents)]]
                (merge {:code code :relator relator :type (when code (function-type fmt code)) :status :asserted}
                       (cond
-                        (and event (or (nil? code) (authored? m relator))) {:in :author :event event :status status}
+                        (and event (= :asserted status) (or (nil? code) (authored? m relator))) {:in :author :event event :status status}
                         (and (= :publication at) (not publication?))       {:in :related}
                         at                                                 {:in at}
                         :else                                              {:in :related})))})))

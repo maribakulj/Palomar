@@ -19,7 +19,8 @@
        (marc-field "100" "1" " " "a" "Hugo, Victor" "e" "author." "0" "(DE-588)118554727"
                    "1" "http://id.loc.gov/rwo/agents/n79091479")
        (marc-field "245" "1" "0" "a" "Hernani")
-       (marc-field "700" "1" " " "a" "Dupont, Jean" "4" "edt" "0" "(DE-588)1")
+       (marc-field "700" "1" " " "a" "Dupont, Jean" "4" "edt" "0" "(DE-588)2")
+       (marc-field "700" "1" " " "a" "Martin, Paul" "4" "fmo" "0" "(DE-588)1")
        "</record></collection>"))
 
 (def ^:private crm "http://www.cidoc-crm.org/cidoc-crm/")
@@ -54,7 +55,8 @@
   (let [out (:output (convert/convert {:from :marc21 :to :ntriples :source marc-source}))]
     (is (= #{["Hugo, Victor" "(DE-588)118554727"] ["Hugo, Victor" "http://id.loc.gov/rwo/agents/n79091479"]}
            (set (filter #(= "Hugo, Victor" (first %)) (identified out)))))
-    (testing "an agent the view writes no actor for keeps its ids reported"
+    (is (= #{["Dupont, Jean" "(DE-588)2"]} (set (filter #(= "Dupont, Jean" (first %)) (identified out)))) "an added entry is an actor too (ADR 0199)")
+    (testing "an agent the view writes no actor for (a former owner of a copy) keeps its ids reported"
       (is (not (str/includes? out "(DE-588)1\"")))
       (let [loss (:loss (convert/export-records :ntriples (:records (convert/to-wemi :marc21 {} marc-source)) {}))]
         (is (some #(= :canon/agent-authority (get-in % [:detail :loss/source-field])) loss))))))

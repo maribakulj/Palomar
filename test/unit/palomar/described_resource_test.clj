@@ -216,6 +216,13 @@
   (doseq [[k r] @samples t [:ntriples :turtle :jsonld :nquads :trig :crm :linked-art]]
     (testing (str k " " t) (is (= [] (vec (faults (fidelity/audit-record t r))))))))
 
+(deftest iiif-declares-the-statements-it-does-not-write
+  (doseq [[k r] @samples]
+    (testing k
+      (is (= [] (vec (faults (fidelity/audit-record :iiif r)))))
+      (is (= 1 (count (filter #(= :canon/statement (dx/loss-source-field %))
+                              ((get-in convert/exporters [:iiif :losses]) r))))))))
+
 (defn- wrong
   "The reasons the audit of `r`'s output, changed by `f`, gives; the change must
    be one."
