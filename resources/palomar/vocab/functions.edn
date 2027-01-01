@@ -4,9 +4,11 @@
 ;; `:makes`: the functions that are a part in making a content, and that
 ;; content (`palomar.plugins.content`): a preface writer makes a part of a
 ;; text, not of a recording whose record names one; an actor, of a film, not
-;; of a photograph. For any other content the record relates the agent to the
-;; resource, and no more is said. INTERMARC's list of performers (1010-1990)
-;; is read as a range, and so are UNIMARC's codes of medium of performance.
+;; of a photograph. The composer makes a part of a score and of a film, and not
+;; of a recording, which its performers make. For any other content the record
+;; relates the agent to the resource, and no more is said. INTERMARC's list of
+;; performers (1010-1990) is read as a range, and so are UNIMARC's codes of
+;; medium of performance.
 ;; A function of the model, or of the work reproduced (0312, 0314), makes no
 ;; part of the resource, and is in no list; nor is UNIMARC 440 for an image,
 ;; as the BnF converts both to it.
@@ -23,7 +25,19 @@
 ;; Relators. A code with no label here is stated by its code alone.
 {:id :palomar/functions
  :makes
- [{:content #{:txt}
+ [;; an author's functions: the part of one who is not the main author
+  {:content #{:txt :ntm :cri :software} :intermarc ["0070"] :unimarc ["070"] :marc21 ["aut" "cre"]}
+  {:content #{:txt} :intermarc ["0210"]}
+  {:content #{:ntm :tdi} :intermarc ["0220"] :unimarc ["230"] :marc21 ["cmp"]}
+  {:content #{:txt :ntm} :intermarc ["0470" "0510"] :unimarc ["480" "520"] :marc21 ["lbt" "lyr"]}
+  {:content #{:cri} :intermarc ["0150"] :unimarc ["180"] :marc21 ["ctg"]}
+  {:content #{:txt :sti} :intermarc ["0530"] :unimarc ["600"] :marc21 ["pht"]}
+  {:content #{:sti :cri :tdf} :unimarc ["040"] :marc21 ["art" "dsr"]}
+  {:content #{:tdf} :intermarc ["0640"] :unimarc ["705"] :marc21 ["scl"]}
+  {:content #{:tdi} :marc21 ["fmk" "aus"]}
+  {:content #{:txt :spw} :unimarc ["460" "470"] :marc21 ["ive" "ivr"]}
+  {:content #{:software} :intermarc ["0590" "0600"] :unimarc ["635"] :marc21 ["prg"]}
+  {:content #{:txt}
    :intermarc ["0010" "0120" "0130" "0440" "0540" "0550" "0620" "0680"]
    :unimarc ["010" "020" "075" "080" "212" "220" "440" "730" "770"]
    :marc21 ["adp" "ann" "aft" "aui" "com" "cwt" "ill" "trl" "wam" "wpr"]}
@@ -34,7 +48,6 @@
    :unimarc ["350" "360" "410" "510" "530" "760"]
    :marc21 ["egr" "etr" "ltg" "prm"]}
   {:content #{:tdi} :intermarc ["0610" "0630"] :unimarc ["300" "690"] :marc21 ["drt" "sce"]}
-  {:content #{:software} :intermarc ["0590"]}
   {:content #{:tdf} :intermarc ["0490" "0880"]}
   {:content #{:prm :spw :snd :tdi} :performers true
    :unimarc ["005" "250" "275" "545" "550" "590" "721" "755"]

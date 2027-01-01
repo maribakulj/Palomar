@@ -55,6 +55,7 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.authorship :as authorship]
             [palomar.plugins.content :as content]
             [palomar.plugins.contributions :as contributions]
             [palomar.plugins.events :as events]
@@ -160,40 +161,39 @@
       (seq untyped) (assoc "referred_to_by" (mapv #(statement (get % "_label") aat-brief-text "Brief Text") untyped)))))
 
 (defn- text-creators
-  "The names of the agents that created the text `record` carries, as the
-   creation step reads them (`palomar.plugins.creation`, ADR 0071): its
-   translators when it names any (a translation is its translator's text),
-   else its authors (`agents/authors`). A translator the floor does not hold
-   (an INTERMARC added entry, which its mapping does not lift) is read from
-   the source's occurrence, as the creation reads it."
+  "The names of the agents that created the whole of the resource `record`
+   describes: of a MARC record, as the creation step reads them
+   (`authorship/resource-makers`): the translators of a translated text, else
+   the main authors of a content of their own; of any other, its authors
+   (`agents/authors`), or its translators when it names any."
   [record]
-  (let [key    #(text/lower (str/replace (str %) #"[\s:;,/=.]+$" ""))
-        held   (into #{} (map (comp key :name)) (agents/occurrences record))
-        unheld (for [m (mentions/mentions record)
-                     :when (and (= :agent (:type m)) (not (held (key (mentions/full-name record m))))
-                                (agents/translator? (mentions/attested-relators m)))]
-                 (mentions/full-name record m))
-        ts     (distinct (concat (agents/translators record) unheld))]
-    (if (seq ts) ts (agents/authors record))))
+  (if (authorship/marc? record)
+    (distinct (map :name (authorship/resource-makers record)))
+    (or (seq (distinct (agents/translators record))) (agents/authors record))))
 
 (defn- creator-locals
-  "`{name [local-agent ..]}`: the local agents of `record`'s occurrences
-   (`palomar.mentions`) of the text's creators (`text-creators`), by name,
-   in document order: its translators', else its authors', by the
-   responsibility and the relators they attest. An occurrence of no stated
-   responsibility is no creator's (ADR 0130). A creator whose occurrences
-   attest none of this (a MODS name an author by the relator code the
-   floor holds, which no occurrence's MARC relators give) has the local
-   agents of its name's occurrences, so that its actor is referenced
-   (ADR 0138)."
+  "`{name [node ..]}`: the nodes of `record`'s occurrences
+   (`palomar.mentions`) of the text's creators (`text-creators`), by name, in
+   document order, each the person its own field identifies
+   (`authorship/source-nodes`) or the occurrence's local agent. In a record of
+   no MARC family, an author's or a translator's occurrence by its
+   responsibility; one of no stated responsibility is no creator's (ADR 0130);
+   a creator whose occurrences attest none of this (a MODS name an author by the
+   relator code the floor holds) has the local agents of its name's
+   occurrences, so that its actor is referenced (ADR 0138)."
   [record]
-  (let [ms     (map #(assoc % ::relators (mentions/attested-relators %))
-                    (filter #(= :agent (:type %)) (mentions/mentions record)))
-        trans  (filter #(agents/translator? (::relators %)) ms)
-        cs     (if (seq trans) trans (filter #(agents/author? (:responsibility %) (::relators %)) ms))
-        by     (fn [os] (reduce (fn [m {:keys [local] :as o}] (if local (update m (mentions/full-name record o) (fnil conj []) local) m)) {} os))
-        names  (set (text-creators record))]
-    (merge (by (filter #(names (mentions/full-name record %)) ms)) (by cs))))
+  (let [by (fn [os] (reduce (fn [m [n node]] (if node (update m n (fnil conj []) node) m)) {} os))]
+    (if (authorship/marc? record)
+      (let [known (authorship/source-nodes record)]
+        (by (for [{n :name m :mention {f :fragment} :evidence} (authorship/resource-makers record)]
+              [n (or (known f) (:local m))])))
+      (let [ms    (filter #(= :agent (:type %)) (mentions/mentions record))
+            names (set (text-creators record))
+            named (fn [os] (by (for [m os] [(mentions/full-name record m) (:local m)])))]
+        (merge (named (filter #(names (mentions/full-name record %)) ms))
+               (named (filter #(agents/author? (:responsibility %) nil) ms)))))))
+
+(declare node-iri)
 
 (defn- persons
   "Linked Art Person objects for the record's `names`. A name given by one
@@ -235,7 +235,7 @@
     (vec (mapcat (fn [nm]
                    (let [ls (get locals nm)]
                      (if (< 1 (count ls))
-                       (for [l ls :let [n (or (claim-of l) l)]] (person-obj nm (export/entity-iri n) (type-of nm n)))
+                       (for [l ls :let [n (or (claim-of l) l)]] (person-obj nm (node-iri record n) (type-of nm n)))
                        ;; the creator's own local agent, when a claim identifies
                        ;; it; with no occurrence read (a record with no native
                        ;; fields), the one local agent of that name a claim identifies
@@ -245,7 +245,11 @@
                                    (some claim-of ls)
                                    (let [cs (distinct (map :id (by-name nm)))] (when (= 1 (count cs)) (first cs))))
                              node (or own (first ls))]
-                         [(person-obj nm (or (iris nm) (some-> node export/entity-iri)) (type-of nm (or (src-ids nm) node)))]))))
+                         ;; an identifier is of the agent of its own field: a name
+                         ;; finds the identified one only where no field is read
+                         [(person-obj nm
+                                      (or (when (empty? ls) (iris nm)) (some->> node (node-iri record)))
+                                      (type-of nm (or (when (empty? ls) (src-ids nm)) node)))]))))
                  names))))
 
 (defn- actor-type

@@ -346,7 +346,7 @@
   (let [of (mentions/mention-finder record)]
     (distinct
      (for [{nm :name role :role rels :relators as :authorities is :ids :as o} (agents/occurrences record)
-           :when (not= :provider role)
+           :when (and (not= :provider role) (agents/written? o))
            :let [m    (of o)
                  type (name-type record m)
                  tail (str (relator-roles rels) (name-identifiers is) "</name>")
@@ -363,8 +363,10 @@
    `name` has one `@valueURI`; ADR 0110)."
   [record]
   (distinct
-   (for [{nm :name role :role as :authorities is :ids} (agents/occurrences record)
-         :let [none (case role :publisher "a MODS publisher has none" :provider "the provider is not written" nil)]
+   (for [{nm :name role :role as :authorities is :ids :as o} (agents/occurrences record)
+         :let [none (if (agents/written? o)
+                      (case role :publisher "a MODS publisher has none" :provider "the provider is not written" nil)
+                      "its agent is a copy's, and is not written")]
          [p v why] (concat (for [v (distinct as)
                                  :when (or none (not= v (value-uri as)))]
                              [:canon/agent-authority v (cond none none
@@ -382,13 +384,15 @@
    scheme than MARC's (ADR 0109)."
   [record]
   (distinct
-   (for [{nm :name role :role rels :relators} (agents/occurrences record)
+   (for [{nm :name role :role rels :relators :as o} (agents/occurrences record)
          c (distinct rels)
-         :when (or (= :publisher role) (= :provider role) (not (marc-relator? c)))]
+         :when (or (= :publisher role) (= :provider role) (not (marc-relator? c)) (not (agents/written? o)))]
      (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/relator
                :cause (if (marc-relator? c) :inexpressible :unimplemented) :value c :aspect :qualifier
                :message (str "relator " (pr-str c) " of " (pr-str nm) " is not written: "
-                             (if (marc-relator? c) "a MODS publisher has no role" "it is no MARC relator code"))}))))
+                             (cond (not (agents/written? o)) "its agent is a copy's, and is not written"
+                                   (marc-relator? c)         "a MODS publisher has no role"
+                                   :else                     "it is no MARC relator code"))}))))
 
 (def digital-reproduction
   "The `displayLabel` of an `accessCondition` whose rights hold for the digital
@@ -589,6 +593,7 @@
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")
    (cov/role-losses record "MODS")
+   (cov/copy-agent-losses record "MODS")
    (for [f (pivot-dropped-fields record)]
      (dx/loss {:category     :dropped
                :subject      (:id record)

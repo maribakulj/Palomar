@@ -83,17 +83,19 @@
      :crm/P2_has_type
      "a form or genre the record states is the type of the record's own Expression, as sure as the link to it (ADR 0075)"}}
 
-   ;; the LRMoo floor proposes its Work, and states only the record's own
-   ;; Expression
+   ;; the LRMoo floor proposes its Work, but for a BnF UNIMARC record that links
+   ;; it, and states the record's own Expression
    :rule.lrmoo/project
    {:infers
-    {:lrmoo/R4_embodies
+    {:lrmoo/R3_is_realised_in
+     "the Work is the one whose title authority the record's 500 $3 names (ADR 0226), else Palomar's, minted from the creator and the title, and proposed: the record's Expression, its own, realises it"
+     :lrmoo/R4_embodies
      "the record's manifestation embodies an expression, as every manifestation does; it is the record's own, not identified with another record's (ADR 0070)"}}
 
    :rule.intermarc/derive-wemi
    {:infers
     {:lrmoo/R3_is_realised_in
-     "the Work is the one whose title authority the record's 145 $3 names (ADR 0171), else Palomar's, minted from the author and the transcribed title, and proposed: the record's Expression, its own, realises it"
+     "the Work is the one whose title authority the record's 145 or 144 $3 names (ADR 0171, 0226), else Palomar's, minted from the author and the transcribed title, and proposed: the record's Expression, its own, realises it"
      :lrmoo/R4_embodies
      "the record's manifestation embodies an expression, its own, not identified with another record's (ADR 0070, 0171)"}}})
 

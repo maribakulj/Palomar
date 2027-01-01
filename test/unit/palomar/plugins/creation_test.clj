@@ -51,13 +51,12 @@
          (creations (pivot (marcxml (field "100" "a" "Hugo, Victor" "4" "aut")
                                     (field "700" "a" "Martin, Paul" "4" "trl")))))))
 
-(deftest an-author-is-an-author-in-whichever-field
+(deftest the-main-entry-is-the-author
   (testing "a main entry with no relator is the author, as before"
     (is (= #{[:F28_Expression_Creation "Hugo, Victor" :asserted]}
            (creations (pivot (marcxml (field "100" "a" "Hugo, Victor")))))))
-  (testing "an added entry the source calls an author is a co-author"
-    (is (= #{[:F28_Expression_Creation "Hugo, Victor" :asserted]
-             [:F28_Expression_Creation "Meurice, Paul" :asserted]}
+  (testing "an added entry the source calls an author is no creator of the whole (ADR 0220)"
+    (is (= #{[:F28_Expression_Creation "Hugo, Victor" :asserted]}
            (creations (pivot (marcxml (field "100" "a" "Hugo, Victor")
                                       (field "700" "a" "Meurice, Paul" "e" "author."))))))))
 

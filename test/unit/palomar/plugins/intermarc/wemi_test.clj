@@ -171,6 +171,9 @@
   (testing "with-identified-agent adds a :crm/E21_Person carrying the ISNI URI (D7-certified id)"
     (let [rec (model/record
                {:id :bnf/x :kind :intermarc/bibliographic
+                :fragments  [(model/fragment {:id :frag/f100 :source [:intermarc "100" 0]
+                                              :locator {:tag "100" :occurrence 0 :ind1 " " :ind2 " "
+                                                        :subfields [["a" "Flaubert"] ["m" "Gustave"] ["1" "ISNI0000000122762442"]]}})]
                 :assertions [(model/assertion {:subject :bnf/x :predicate :intermarc/f100_1
                                                :value "ISNI0000000122762442"})
                              (model/assertion {:subject :bnf/x :predicate :canon/agent

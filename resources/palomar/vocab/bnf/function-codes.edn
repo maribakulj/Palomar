@@ -13,7 +13,8 @@
 ;;   code's MARC21 equivalent, unless the BnF's own conversion (a record
 ;;   served in both formats) gives it another UNIMARC code. 0070 (Auteur du
 ;;   texte) and 0680 (Traducteur) are stated as before (ADR 0071); the BnF
-;;   converts them to 070 and 730.
+;;   converts them to 070 and 730. 0590 (Développeur) has no UNIMARC code of its
+;;   label; the BnF converts it to 635 (Programmeur), as it does 0600 (ADR 0220).
 ;;
 ;; No code is equated by its label alone with a MARC21 term. A qualified
 ;; INTERMARC code (presumed, alleged, of the model, of the reproduced work)
@@ -155,6 +156,7 @@
    "0480" "ltg"  ; Lithographe
    "0510" "lyr"  ; Parolier
    "0530" "pht"  ; Photographe
+   "0590" "prg"  ; Développeur
    "0600" "prg"  ; Programmeur
    "0630" "sce"  ; Scénariste
    "0640" "scl"  ; Sculpteur

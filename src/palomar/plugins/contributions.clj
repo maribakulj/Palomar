@@ -22,8 +22,11 @@
      a presumed or alleged author, the author of the work adapted, a dedicatee,
      the director of a play whose photographs these are, a name with no code.
 
-   F28 has other agents than its authors only through such parts: what an
-   editor or a preface writer did is not the creation of the whole. A
+   F28 has other agents than its main authors only through such parts: what an
+   editor, a preface writer, the composer of a film or an author named in an
+   added entry did is not the creation of the whole. The author of a text that
+   was translated took no part in making the translation, nor its composer in
+   making a recording: each is related to the resource in that function. A
    copy's agent (a former owner, a binder) is none of these: the record
    describes no copy as an entity of its own, and the agent is a loss.
 
@@ -37,6 +40,7 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.authorship :as authorship]
             [palomar.plugins.content :as content]
             [palomar.plugins.events :as events]
             [palomar.plugins.intermarc :as intermarc]
@@ -109,11 +113,11 @@
     (distinct (concat code term))))
 
 (defn- agent-node
-  "The node of occurrence `m`, named `n`, as the creation step makes it: the
-   agent the source identifies under that name, else the occurrence's local
-   agent."
-  [known local m n]
-  (or (when-let [id (known (text/norm n))] {:id id})
+  "The node of occurrence `m`, as the creation step makes it: the agent the
+   source identifies in its field (`known`, `authorship/source-nodes`), else the
+   occurrence's local agent."
+  [known local m]
+  (or (when-let [id (known (:fragment (first (get-in m [:source :evidence]))))] {:id id})
       (local (:name m) {:mention (:id m) :kind (:kind m)})))
 
 (defn- place
@@ -188,13 +192,13 @@
         created  (created-by record)
         published (description/event-of record)
         publication? (= :publication (get (events/kinds record) published))
-        known    (into {} (for [{:keys [id name via]} (agents/identified record) :when (and name (= :source via))]
-                            [(text/norm (or (events/clean name) name)) id]))
+        translation? (authorship/translated? record)
+        known    (authorship/source-nodes record)
         local    (mentions/local-agents record)]
     (for [m (mentions/mentions record)
           :when (= :agent (:type m))
           :let [n    (events/clean (mentions/full-name record m))
-                node (when (and n (not-empty (text/norm n)) (not (events/unnamed? n))) (agent-node known local m n))]
+                node (when (and n (not-empty (text/norm n)) (not (events/unnamed? n))) (agent-node known local m))]
           :when node
           :let [ev  (first (get-in m [:source :evidence]))
                 [event status] (created [(:id node) (place ev)])
@@ -203,7 +207,9 @@
           :when (not (and (seq fs) (every? #(= :copy (placement fmt (first %) contents)) fs)))]
       {:mention m :name n :node node :fragment (:fragment ev) :evidence [ev]
        :uses (for [[code relator] (or (seq fs) [[nil nil]])
-                   :let [at (placement fmt code contents)]]
+                   :let [at (placement fmt code contents)
+                         ;; the original's author has no part in its translation
+                         at (when-not (and translation? (= :creation at) (agents/author-relators relator)) at)]]
                (merge {:code code :relator relator :type (when code (function-type fmt code)) :status :asserted}
                       (cond
                         (and event (= :asserted status) (or (nil? code) (authored? m relator))) {:in :author :event event :status status}
@@ -229,7 +235,7 @@
       :publication  (part published :asserted)
       :distribution (done :crm/E7_Activity [manif "distribution" code actor]
                           (fn [id] (cons (claim id :crm/P16_used_specific_object (model/reference manif) ev)
-                                         (typed id description/distributing ev))) :asserted)
+                                         (typed id (description/distributing) ev))) :asserted)
       :manufacture  (done :lrmoo/F32_Item_Production_Event [manif "manufacture" code actor]
                           (fn [id] [(claim id :lrmoo/R27_materialized (model/reference manif) ev)]) :asserted)
       :copy         nil

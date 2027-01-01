@@ -33,7 +33,7 @@
    identified Linked Art creator, and subjects (`92x` vedette matière → a Concept /
    Place entity, `:crm/P129_is_about`) reach the CRM graph; collectivities, events
    and finer attributes are a later slice."
-  (:require [clojure.string :as str]
+  (:require [palomar.isni :as isni]
             [palomar.model :as model]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.xml :as rx]))
@@ -93,11 +93,6 @@
 (defn- first-sub [record-elem tag code]
   (some-> (first (datafields record-elem tag)) (subfield code)))
 
-(defn- isni->uri
-  "ISNI authority URI from a `100 $1` value like \"ISNI0000000121221863\"."
-  [isni]
-  (str "https://isni.org/isni/" (str/replace (str isni) #"[^0-9X]" "")))
-
 (defn- person-name
   "The Person access point (`100 $a` surname + `$m` forename) as \"Surname, Forename\"."
   [record-elem]
@@ -132,7 +127,7 @@
                       :let [ark (marcxml/attr r "id")]
                       :when (and ark (= "Person" (marcxml/attr r "type")))]
                   {:ark ark :id (model/mint-entity-id :crm/E21_Person ark)
-                   :name (person-name r) :iri (some-> (first-sub r "100" "1") isni->uri)})
+                   :name (person-name r) :isni (first-sub r "100" "1") :iri (some-> (first-sub r "100" "1") isni/iri)})
         subjects (for [r recs
                        :let [ark (marcxml/attr r "id") kind (subject-type->kind (marcxml/attr r "type"))]
                        :when (and ark kind)]
@@ -197,6 +192,8 @@
                     :kind       :intermarc-ng/graph
                     :entities   (vec entities)
                     :fragments  (vec frags)
+                    ;; an identifier that is no ISNI identifies nobody
+                    :diagnostics (vec (for [{:keys [isni iri]} persons :when (and isni (nil? iri))] (isni/unread rid :intermarc-ng/f100_1 isni)))
                     :assertions (vec (concat labels links creators subject-labels subject-links floor))})]))
 
 (defn importer

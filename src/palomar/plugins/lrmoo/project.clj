@@ -10,8 +10,10 @@
    floor projection every format shares.
 
    Honest limits:
-   - Canonical carries **no authority link**, so identity always falls back to the
-     string key (creator + normalised title). That key under-merges title variants
+   - Canonical carries **no link to a title's authority**, so a Work is a guess,
+     keyed by the creator (its name, and the authority numbers its source gives
+     it) and the normalised title, but for a BnF UNIMARC record that links its
+     uniform title (`linked-work`). That key under-merges title variants
      (measured: recall ~0.43, `docs/spikes/entity-resolution.md`) — the price of
      projecting from the floor.
    - WEMI needs an Expression to connect Work and Manifestation (LRMoo has no
@@ -24,7 +26,9 @@
      the floor's single Expression `:under-specified` (ADR 0013 graceful
      degradation); an `uncertain` title collapsed to one alternative is
      `:ambiguity-collapsed`. Minted claims default to `:proposed` (ADR 0005)."
-  (:require [palomar.diagnostics :as dx]
+  (:require [clojure.string :as str]
+            [palomar.diagnostics :as dx]
+            [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.marcxml :as marcxml]
@@ -110,6 +114,24 @@
        (map text/lower)
        distinct))
 
+(defn- unimarc? [record] (= "unimarc" (some-> (:kind record) namespace)))
+
+(defn- linked-work
+  "The title authority a BnF UNIMARC `record` links its uniform title to, as the
+   Work of an INTERMARC 145 or 144 `$3` is read (ADR 0171, 0226): `{:id :title}`
+   of the first 500 that has a `$3` and does not say that the resource holds but
+   a part of the work (`$w Extraits`). Nil for another agency's record, whose
+   numbers name its own authorities."
+  [record]
+  (when (unimarc? record)
+    (some (fn [{{:keys [tag subfields]} :locator}]
+            (when (= "500" tag)
+              (let [of (fn [c] (some (fn [[k v]] (when (= c k) (some-> v str/trim not-empty))) subfields))]
+                (when (and (of "3") (not (re-find #"(?iu)^(?:choix|extraits?)$" (str (of "w"))))
+                           (mentions/authority-record record :unimarc subfields "3"))
+                  {:id (of "3") :title (of "a")}))))
+          (:fragments record))))
+
 (defn- wemi-productions
   "WEMI productions from the canonical floor: Manifestation and the Expression
    it embodies always, a record with no title too; Work when it has a title and
@@ -121,7 +143,12 @@
    (`:canon/uniform-title`, e.g. MARC 240) when the record carries one. So two
    editions whose transcribed titles differ but whose uniform title agrees mint the
    *same* Work id and cluster (measured: `docs/eval/bibr-work-clustering.md`). Records
-   with no uniform title fall back to the transcribed title — unchanged behaviour."
+   with no uniform title fall back to the transcribed title.
+
+   A BnF UNIMARC record that links its uniform title to an authority realises
+   that Work, stated (`linked-work`); and a UNIMARC record's Expression is keyed
+   by the transcribed title, as the INTERMARC record of the same resource keys
+   it: one record in two formats embodies one Expression (ADR 0226)."
   [record]
   (let [rid        (:id record)
         prov       (model/provenance {:pass :infer :rule :rule.lrmoo/project :derivation [rid]})
@@ -137,7 +164,9 @@
         ev-title   (or uniform work-title)
         ;; only a creator keys the Work: an edition credited only to its
         ;; publisher or a contributor has no derivable Work
-        agent      (first (agents/creators record))]
+        agent      (agents/work-key record)
+        link       (linked-work record)
+        expr-key   (if (unimarc? record) (or title work-title) work-title)]
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov)]
       ;; the Manifestation's own *transcribed* title is transcription -> certified
       ;; the Expression it embodies is its own (ADR 0070): keyed by the record,
@@ -147,12 +176,15 @@
       ;; the Expression is the record's own (ADR 0041, 0070): which other
       ;; record carries the same one, the floor cannot say; the Work, keyed by
       ;; creator and title, is what clusters editions, proposed
-      :always (into (let [wkey (when (and agent work-title) [agent (text/norm work-title)])
+      :always (into (let [wkey (cond link                   (:id link)
+                                     (and agent work-title) [agent (text/norm work-title)])
+                          wst  (if link :asserted :proposed)
+                          wttl (if link (:title link) work-title)
                           ;; a single stated language belongs to the Expression,
                           ;; not the Work: an original and its translation are
                           ;; one Work, two Expressions
                           lang (when work-title (let [ls (distinct-langs record)] (when (= 1 (count ls)) (first ls))))
-                          ekey (cond-> [:record rid] work-title (conj (text/norm work-title)) lang (conj lang))
+                          ekey (cond-> [:record rid] expr-key (conj (text/norm expr-key)) lang (conj lang))
                           expr (model/mint-entity-id :lrmoo/F2_Expression ekey)
                           work (when wkey (model/mint-entity-id :lrmoo/F1_Work wkey))]
                       ;; F1 and F2 minted from the same key are distinct ids: the
@@ -161,8 +193,8 @@
                                (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)]
                         work-title (conj (assert-prod expr :lrmoo/R33_has_string expr-title (with-evidence-of prov record ev-title)))
                         work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
-                                    (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov)
-                                    (assert-prod work :lrmoo/R33_has_string work-title (with-evidence-of prov record ev-title))])))))))
+                                    (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov wst)])
+                        (and work wttl) (conj (assert-prod work :lrmoo/R33_has_string wttl (with-evidence-of prov record ev-title) wst))))))))
 
 (def mapped-source-fields
   "Canonical predicates the WEMI projection represents. Every other `:canon/*`
