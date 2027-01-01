@@ -120,16 +120,22 @@
           #{}
           match))
 
-(defn- variables-used-in-guards
-  "Variables referenced as arguments to guard-forms in `:match`, and the
-   structured value a `field` clause reads."
-  [match]
-  (reduce (fn [acc clause]
-            (cond (guard-form? clause) (into acc (collect-variables clause))
-                  (field-form? clause) (into acc (collect-variables (second clause)))
-                  :else                acc))
-          #{}
-          match))
+(defn- unbound-in-guards
+  "The variables guards and `field` clauses of `match` read before a clause
+   binds them, `bound` being bound already: a guard reads what stands before
+   it, in the order of the clauses."
+  [match bound]
+  (first
+   (reduce (fn [[free bound] clause]
+             (let [inner (fn [clauses] (unbound-in-guards clauses bound))]
+               [(into free
+                      (cond (guard-form? clause)                                (set/difference (collect-variables clause) bound)
+                            (field-form? clause)                                (set/difference (collect-variables (second clause)) bound)
+                            (or (not-form? clause) (optional-form? clause))     (inner (rest clause))
+                            (any-form? clause)                                  (mapcat inner (rest clause))))
+                (into bound (variables-bound-by-match [clause]))]))
+           [#{} bound]
+           match)))
 
 (defn- optional-bindings
   "Variables an `optional` clause of `match` may bind: those of its triple
@@ -814,7 +820,9 @@
 
 (defn- check-bound-variables!
   "Compile-time check that every variable referenced by a guard or by the
-   :produce template is bound by some triple-pattern in :match.
+   :produce template is bound by some triple-pattern in :match, for a guard
+   by one that stands before it (the run would fail on the first record that
+   reached it, and on no other).
 
    Guards cannot introduce bindings — only triple-patterns can. Walking
    :match wholesale (the previous implementation) silently treated guard
@@ -822,9 +830,8 @@
    only fail at execution time."
   [rule]
   (let [bound          (variables-bound-by-match (:match rule))
-        guard-used     (variables-used-in-guards (:match rule))
         produce-used   (collect-variables (:produce rule))
-        unbound-guards (set/difference guard-used bound)
+        unbound-guards (unbound-in-guards (:match rule) #{})
         ;; a variable only an optional binds may appear in a :construct
         ;; template (its triple is skipped when unbound), not in another action
         construct-ok   (when (contains? (:produce rule) :construct) (optional-bindings (:match rule)))
