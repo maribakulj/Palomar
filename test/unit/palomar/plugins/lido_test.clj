@@ -6,6 +6,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
+            [palomar.diagnostics :as dx]
             [palomar.fidelity :as fidelity]
             [palomar.plugins.lido :as lido]
             [palomar.ontology :as onto]
@@ -809,8 +810,8 @@
       (is (= #{"P14_carried_out_by"} (by "Luigi Schiavonetti")) "who made the print carried it out")
       (is (= #{"P11_had_participant"} (by "Robert Blair")) "the text's author took part")
       (is (= #{"P11_had_participant"} (by "Robert Hartley Cromek")) "the publisher took part")
-      (is (= #{"P15_was_influenced_by"} (by "John Varley I")) "a follower's work was influenced by Varley, not made by him")
-      (is (nil? (by "Constable, John, 1776-1837")) "a former attribution is stated nowhere as a fact")
+      (is (= #{"P15_was_influenced_by"} (by "John Varley")) "named as the record prefers (ADR 0206), a follower's work was influenced by Varley, not made by him")
+      (is (every? #(nil? (by %)) ["John Constable" "Constable, John, 1776-1837"]) "a former attribution is stated nowhere as a fact")
       (is (some #(str/includes? % "Schiavonetti") creators))
       (is (not-any? #(re-find #"Phillips|Varley|Constable, John|Blair|Cromek" %) creators) "only the maker is a creator")
       (let [la   (map json/read-str (remove str/blank? (str/split-lines (conv :linked-art))))
@@ -920,3 +921,74 @@
       (is (contains? crm (lido/extent-node (rid-of xml) "Sheet"))))
     (let [as (:assertions (first (:records (convert/to-wemi :lido {} (measured [["Frame"]] "height" "ca. 5")))))]
       (is (some #(= "Frame: height: ca. 5 cm" (:value %)) as)))))
+
+(defn- made
+  "A LIDO record titled by `titles` whose production's actor is `actor`, both XML."
+  [titles actor]
+  (str "<lido:lido xmlns:lido=\"http://www.lido-schema.org\"><lido:lidoRecID>P-1</lido:lidoRecID><lido:descriptiveMetadata xml:lang=\"fr\">"
+       "<lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>tableau</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap>"
+       "<lido:objectIdentificationWrap><lido:titleWrap>" titles "</lido:titleWrap></lido:objectIdentificationWrap>"
+       "<lido:eventWrap><lido:eventSet><lido:event><lido:eventType><lido:conceptID>http://terminology.lido-schema.org/lido00007</lido:conceptID></lido:eventType>"
+       "<lido:eventActor><lido:actorInRole><lido:actor lido:type=\"person\">" actor "</lido:actor></lido:actorInRole></lido:eventActor>"
+       "</lido:event></lido:eventSet></lido:eventWrap></lido:descriptiveMetadata></lido:lido>"))
+
+(defn- named
+  "A `nameActorSet` of `[preference name]` pairs."
+  [& names]
+  (str "<lido:nameActorSet>"
+       (apply str (for [[p n] names]
+                    (str "<lido:appellationValue" (when p (str " lido:pref=\"" p "\"")) ">" n "</lido:appellationValue>")))
+       "</lido:nameActorSet>"))
+
+(defn- life [date-type from to]
+  (let [t (when date-type (str " lido:type=\"" date-type "\""))]
+    (str "<lido:vitalDatesActor><lido:earliestDate" t ">" from "</lido:earliestDate>"
+         "<lido:latestDate" t ">" to "</lido:latestDate></lido:vitalDatesActor>")))
+
+(defn- actor-of [xml]
+  (some #(when (= :lido/actor (:predicate %)) (:value/fields (:value %)))
+        (:assertions (first (:records (convert/to-wemi :lido {} xml))))))
+
+(defn- lost [xml]
+  (set (map (juxt dx/loss-source-field #(get-in % [:detail :loss/value])) (:ingest (convert/to-wemi :lido {} xml)))))
+
+(deftest the-preferred-name-is-the-one-read
+  (testing "lido:pref decides which name and which title comes first, not the record's order (ADR 0206)"
+    (let [xml (made (str "<lido:titleSet><lido:appellationValue lido:pref=\"alternate\">Ancien titre</lido:appellationValue></lido:titleSet>"
+                         "<lido:titleSet><lido:appellationValue lido:pref=\"preferred\">La Tempête</lido:appellationValue></lido:titleSet>")
+                    (named ["alternative" "Boucher, F."] ["preferred" "Boucher, François"]))
+          dc  (:output (convert/convert {:from :lido :to :dc :source xml}))]
+      (is (= ["La Tempête" "Ancien titre"] (map second (re-seq #"<dc:title[^>]*>([^<]*)" dc))))
+      (is (= ["Boucher, François"] (map second (re-seq #"<dc:creator>([^<]*)" dc))))
+      (is (= "Boucher, François" (:name (actor-of xml))))))
+  (testing "with no preference stated, the record's order holds"
+    (is (= "A" (:name (actor-of (made "" (named [nil "A"] [nil "B"])))))))
+  (testing "a real record: the Yale Center, by the name it prefers"
+    (is (= #{"Yale Center for British Art"}
+           (set (for [r (:records (convert/to-wemi :oai {:metadata-prefix "lido"} (slurp ycba)))
+                      a (:assertions r) :when (= :lido/keeper (:predicate a))]
+                  (:name (:value/fields (:value a)))))))))
+
+(deftest dates-of-activity-are-no-life-dates
+  (testing "a date typed one of activity is no birth and no death, and is reported (ADR 0206)"
+    (let [xml (made "" (str (named [nil "A"]) (life "activeDate" "1720" "1770")))]
+      (is (empty? (select-keys (actor-of xml) [:birth :death])))
+      (is (every? (lost xml) [[:lido/earliestDate "1720"] [:lido/latestDate "1770"] [:lido/latestDate.type "activeDate"]]))))
+  (testing "an estimated one is a birth, said to be estimated by the report"
+    (let [xml (made "" (str (named [nil "A"]) (life "estimatedDate" "1703" "1770")))]
+      (is (= {:birth "1703" :death "1770"} (select-keys (actor-of xml) [:birth :death])))
+      (is (contains? (lost xml) [:lido/earliestDate.type "estimatedDate"]))))
+  (testing "one typed a birth, or of no type, is read whole"
+    (doseq [t ["birthDate" nil]
+            :let [xml (made "" (str (named [nil "A"]) (life t "1703" "1770")))]]
+      (is (= {:birth "1703" :death "1770"} (select-keys (actor-of xml) [:birth :death])))
+      (is (not-any? #(re-find #"Date" (name (first %))) (lost xml))))))
+
+(deftest every-attribute-and-every-descriptive-metadata-is-accounted
+  (testing "a qualifier of a place, and the description in a second language, are named by their values (ADR 0205)"
+    (let [xml (-> (made "" (named [nil "A"]))
+                  (str/replace "</lido:eventActor>" "</lido:eventActor><lido:eventPlace lido:type=\"lieu supposé\"><lido:displayPlace>Paris</lido:displayPlace></lido:eventPlace>")
+                  (str/replace "</lido:lido>" "<lido:descriptiveMetadata xml:lang=\"en\"><lido:objectClassificationWrap><lido:objectWorkTypeWrap><lido:objectWorkType><lido:term>painting</lido:term></lido:objectWorkType></lido:objectWorkTypeWrap></lido:objectClassificationWrap></lido:descriptiveMetadata></lido:lido>"))]
+      (is (contains? (lost xml) [:lido/eventPlace.type "lieu supposé"]))
+      (is (contains? (lost xml) [:lido/term "painting"]))
+      (is (not-any? #(= "tableau" (second %)) (lost xml))))))
