@@ -45,7 +45,7 @@
             [palomar.convert :as convert]
             [palomar.diagnostics :as dx]
             [palomar.fidelity.ledger-audit :as ledger-audit]
-            [palomar.identity :as identity]
+            [palomar.fidelity.rdf-standard :as rdf-standard]
             [palomar.inferences :as inferences]
             [palomar.mentions :as mentions]
             [palomar.model :as model]
@@ -55,7 +55,6 @@
             [palomar.plugins.events :as events]
             [palomar.plugins.lido :as lido]
             [palomar.plugins.export-coverage :as cov]
-            [palomar.plugins.lrmoo.crm :as crm]
             [palomar.plugins.lrmoo.dataset :as dataset]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.ntriples :as nt]
@@ -312,16 +311,6 @@
   (into #{} (keep (fn [[s p o]] (when (and (:iri s) (:iri o)) [(:iri s) (:iri p) (:iri o)])))
         ((relation-parsers to) doc)))
 
-(defn- predicate-iris
-  "The IRIs that may carry predicate `p` in the output: its own, and the
-   CIDOC-CRM super-property the pure-CRM export writes in its place; for an
-   identity relation between agents, each term `identity/export-rule` may
-   write it as (`owl:sameAs` or its own IRI, ADR 0061)."
-  [p]
-  (cond-> #{(export/term-iri p)}
-    (crm/replaced-properties p) (conj (str export/crm-base (crm/replaced-properties p)))
-    (identity/relation? p)      (into (identity/output-iris p))))
-
 (defn- relations
   "The relations of `record` the RDF view expresses, as `{:subject :predicate
    :target}`: its reference assertions on an LRMoo, CRM or SKOS predicate, under
@@ -331,7 +320,7 @@
   (distinct
    (for [a (:assertions record)
          :when (and (model/reference-value? (:value a))
-                    (export/viewable-predicate? (:predicate a))
+                    (rdf-standard/viewable? (:predicate a))
                     (or (convert/keeps-history? to) (*stated?* a)))]
      {:subject (:subject a) :predicate (:predicate a) :target (:value/target (:value a))})))
 
@@ -339,19 +328,28 @@
   "Classify the relations of `record` against the decoded `doc` (see the ns doc)."
   [to record doc losses]
   (let [idx     (into {} (keep (fn [e] (when-let [i (:iri e)] [(:id e) i]))) (:entities record))
-        iri     #(or (get idx %) (export/entity-iri %))
+        iri     #(or (get idx %) (rdf-standard/node-iri export/*base-iri* %))
         seen    (if (str/blank? doc) #{} (relation-triples to doc))
         rels    (relations to record)
         present (fn [{:keys [subject predicate target]}]
-                  (some #(contains? seen [(iri subject) % (iri target)]) (predicate-iris predicate)))
-        klass   (group-by #(cond (present %)                    :present
-                                 (reported? losses (:id record) %) :reported
-                                 :else                          :unaccounted)
-                          rels)]
+                  (some #(contains? seen [(iri subject) % (iri target)]) (rdf-standard/predicate-iris to predicate)))
+        ;; a view that expresses a predicate has no loss of it to declare: one
+        ;; that says so excuses a fault of its own (ADR 0176)
+        lost?   (fn [r] (and (empty? (rdf-standard/predicate-iris to (:predicate r))) (reported? losses (:id record) r)))
+        klass   (group-by #(cond (present %) :present
+                                 (lost? %)   :reported
+                                 :else       :unaccounted)
+                          rels)
+        ;; each entity the view describes is typed
+        untyped (for [e (:entities record)
+                      :let [cs (rdf-standard/class-iris to (:kind e))]
+                      :when (and (seq cs) (some #(= (iri (:id e)) (first %)) seen)
+                                 (not-any? #(contains? seen [(iri (:id e)) rdf-standard/rdf-type %]) cs))]
+                  {:subject (:id e) :predicate :rdf/type :target (:kind e)})]
     {:checked     (count rels)
      :present     (count (:present klass))
      :reported    (count (:reported klass))
-     :unaccounted (vec (:unaccounted klass))}))
+     :unaccounted (into (vec (:unaccounted klass)) untyped)}))
 
 (def ^:private string-predicates
   "The predicates whose string the RDF view writes on an appellation the
@@ -379,7 +377,7 @@
   [record]
   (let [hits (for [p     [:canon/title :canon/uniform-title :canon/subject]
                    {:keys [value coord]} (qualified/values record p :canon/lang)
-                   :let  [l (export/language-tag coord)]
+                   :let  [l (rdf-standard/language-tag coord)]
                    :when l]
                [value (str/lower-case l)])]
     (into {} (for [[v ls] (group-by first hits)
@@ -387,59 +385,50 @@
                    :when (= 1 (count ls))]
                [v (first ls)]))))
 
-(defn- classes-of
-  "The classes an RDF target may type an entity of `kind` with: its own term,
-   and the CIDOC-CRM super-classes the CRM views write for it."
-  [kind]
-  (let [own (try (export/term-iri kind) (catch Exception _ nil))]
-    (cond-> (set (keep identity [own]))
-      (crm/replaced-classes kind) (conj (str crm/crm-base (crm/replaced-classes kind)))
-      (crm/also-typed kind)       (into (map #(str crm/crm-base %) (crm/also-typed kind))))))
-
 (defn- iri-of
   "Entity id → the IRI an RDF view writes for it: its authority `:iri`, else
    the minted one."
   [record]
   (let [idx (into {} (keep (fn [e] (when-let [i (:iri e)] [(:id e) i]))) (:entities record))]
-    #(or (get idx %) (export/entity-iri %))))
+    #(or (get idx %) (rdf-standard/node-iri export/*base-iri* %))))
 
 (defn- forms
-  "The ways the RDF view may write assertion `a`, built from the assertion,
-   not from the exporter: a seq of alternatives, each the triples `[s p term]`
+  "The ways the RDF view may write assertion `a`, built from the assertion
+   and the audit's own terms (`rdf-standard`), not from the exporter: a seq of alternatives, each the triples `[s p term]`
    that together say it. A reference is `s —p→ o`, `p` any IRI the predicate
-   may be written as (`predicate-iris`); an entity's string hangs on its
+   may be written as (`rdf-standard/predicate-iris`); an entity's string hangs on its
    appellation, in the language `langs` gives that string; any other value is
    `s —p→ \"v\"`, with no language and no datatype. Empty for an assertion
    the view does not express."
-  [iri langs {:keys [subject predicate value]}]
-  (when (export/viewable-predicate? predicate)
+  [to iri langs {:keys [subject predicate value]}]
+  (when (rdf-standard/viewable? predicate)
     (let [s (iri subject)]
       (cond
         (model/reference-value? value)
-        (for [p (predicate-iris predicate)] [[s p [:iri (iri (:value/target value))]]])
+        (for [p (rdf-standard/predicate-iris to predicate)] [[s p [:iri (iri (:value/target value))]]])
 
         (and (string? value) (string-predicates predicate))
-        (let [n (export/appellation-iri s value)]
-          [[[s export/identified-by [:iri n]]
-            [n export/rdf-type [:iri export/appellation-class]]
-            [n export/symbolic-content [:lit (norm value) (get langs value) nil]]]])
+        (let [n (rdf-standard/appellation-iri export/*base-iri* s value)]
+          [[[s rdf-standard/identified-by [:iri n]]
+            [n rdf-standard/rdf-type [:iri rdf-standard/appellation-class]]
+            [n rdf-standard/symbolic-content [:lit (norm value) (get langs value) nil]]]])
 
         (or (string? value) (number? value) (boolean? value))
-        (for [p (predicate-iris predicate)] [[s p [:lit (norm value) nil nil]]])))))
+        (for [p (rdf-standard/predicate-iris to predicate)] [[s p [:lit (norm value) nil nil]]])))))
 
 (defn- identifier-forms
   "The triples that write the record's identifiers among `as` on its one
    Manifestation: F3 —P1→ E42 —P190→ \"v\" (ADR 0093)."
   [record iri as]
-  (when-let [m (export/manifestation record)]
+  (when-let [m (rdf-standard/manifestation record)]
     (let [mi (iri (:id m))]
       (for [a as
             :when (and (= :canon/identifier (:predicate a)) (= (:id record) (:subject a))
                        (string? (:value a)) (not (str/blank? (:value a))))
-            :let [n (export/identifier-iri mi (:value a))]
-            t [[mi export/identified-by [:iri n]]
-               [n export/rdf-type [:iri export/identifier-class]]
-               [n export/symbolic-content [:lit (norm (:value a)) nil nil]]]]
+            :let [n (rdf-standard/identifier-iri export/*base-iri* mi (:value a))]
+            t [[mi rdf-standard/identified-by [:iri n]]
+               [n rdf-standard/rdf-type [:iri rdf-standard/identifier-class]]
+               [n rdf-standard/symbolic-content [:lit (norm (:value a)) nil nil]]]]
         t))))
 
 (defn- entity-identifier-forms
@@ -447,12 +436,12 @@
    (`:identifiers`, an INTERMARC-NG entity record's ARK) on its node: node
    —P1→ E42 —P190→ \"id\" (ADR 0158)."
   [record iri]
-  (for [e (:entities record) :when (seq (classes-of (:kind e)))
+  (for [e (:entities record) :when (rdf-standard/term-iri (:kind e))
         v (distinct (:identifiers e))
-        :let [ni (iri (:id e)) n (export/identifier-iri ni v)]
-        t [[ni export/identified-by [:iri n]]
-           [n export/rdf-type [:iri export/identifier-class]]
-           [n export/symbolic-content [:lit (norm v) nil nil]]]]
+        :let [ni (iri (:id e)) n (rdf-standard/identifier-iri export/*base-iri* ni v)]
+        t [[ni rdf-standard/identified-by [:iri n]]
+           [n rdf-standard/rdf-type [:iri rdf-standard/identifier-class]]
+           [n rdf-standard/symbolic-content [:lit (norm v) nil nil]]]]
     t))
 
 (defn- subject-id-forms
@@ -465,10 +454,10 @@
           :let [n  (and (= :canon/subject-id (:predicate a)) (nodes (:subject a)))
                 id (when n (subjects/written-id {:id (:value a)}))]
           :when id
-          :let [ni (iri n) e (export/identifier-iri ni id)]
-          t [[ni export/identified-by [:iri e]]
-             [e export/rdf-type [:iri export/identifier-class]]
-             [e export/symbolic-content [:lit (norm id) nil nil]]]]
+          :let [ni (iri n) e (rdf-standard/identifier-iri export/*base-iri* ni id)]
+          t [[ni rdf-standard/identified-by [:iri e]]
+             [e rdf-standard/rdf-type [:iri rdf-standard/identifier-class]]
+             [e rdf-standard/symbolic-content [:lit (norm id) nil nil]]]]
       t)))
 
 (defn- agent-id-forms
@@ -480,31 +469,31 @@
     (for [a as
           :when (and (#{:canon/agent-authority :canon/agent-id} (:predicate a)) (string? (:value a)))
           n (actors (:subject a))
-          :let [ni (iri n) e (export/identifier-iri ni (:value a))]
-          t [[ni export/identified-by [:iri e]]
-             [e export/rdf-type [:iri export/identifier-class]]
-             [e export/symbolic-content [:lit (norm (:value a)) nil nil]]]]
+          :let [ni (iri n) e (rdf-standard/identifier-iri export/*base-iri* ni (:value a))]
+          t [[ni rdf-standard/identified-by [:iri e]]
+             [e rdf-standard/rdf-type [:iri rdf-standard/identifier-class]]
+             [e rdf-standard/symbolic-content [:lit (norm (:value a)) nil nil]]]]
       t)))
 
 (defn- note-forms
   "The triples that write the record's notes among `as` on its one
    Manifestation: F3 —P3_has_note→ \"text\" (ADR 0095)."
   [record iri as]
-  (when-let [m (export/manifestation record)]
-    (let [note? (export/record-note? record as)]
+  (when-let [m (rdf-standard/manifestation record)]
+    (let [note? (rdf-standard/note? record as)]
       (for [a as :when (note? a)]
-        [(iri (:id m)) export/has-note [:lit (norm (:value a)) nil nil]]))))
+        [(iri (:id m)) rdf-standard/has-note [:lit (norm (:value a)) nil nil]]))))
 
 (defn- expected-triples
   "Every triple the RDF view of `record`'s assertions `as` may write (the set
    `forms` allows, its identifiers, `identifier-forms`, those its source
    states for an entity, `entity-identifier-forms`, and its notes,
    `note-forms`), and each entity typed by one of its classes."
-  [record as]
+  [to record as]
   (let [iri   (iri-of record)
         langs (string-languages record)]
-    (-> (set (for [e (:entities record) c (classes-of (:kind e))] [(iri (:id e)) export/rdf-type [:iri c]]))
-        (into (comp (mapcat #(forms iri langs %)) cat) as)
+    (-> (set (for [e (:entities record) c (rdf-standard/class-iris to (:kind e))] [(iri (:id e)) rdf-standard/rdf-type [:iri c]]))
+        (into (comp (mapcat #(forms to iri langs %)) cat) as)
         (into (identifier-forms record iri as))
         (into (entity-identifier-forms record iri))
         (into (subject-id-forms record iri as))
@@ -542,8 +531,8 @@
                  :let  [ok (if (and dataset? (nil? g))
                              ;; the default graph only says what each named graph is
                              (set (for [[n c] dataset/graph-classes]
-                                    [n export/rdf-type [:iri (str export/vocab-base c)]]))
-                             (expected-triples record (in-scope to record g)))]
+                                    [n rdf-standard/rdf-type [:iri (str export/vocab-base c)]]))
+                             (expected-triples to record (in-scope to record g)))]
                  [s p o] qs
                  :let  [t [(:iri s) (:iri p) (term o)]]
                  :when (not (contains? ok t))]
@@ -556,7 +545,7 @@
    `P190`, ADR 0022), so a value is found on its own node, not anywhere."
   [to doc]
   (let [ts      ((relation-parsers to) doc)
-        p1      (str export/crm-base "P1_is_identified_by")
+        p1      (str rdf-standard/crm-base "P1_is_identified_by")
         direct  (reduce (fn [m [s _ o]] (if (and (:iri s) (:lit o)) (update m (:iri s) (fnil conj #{}) (norm (:lit o))) m))
                         {} ts)
         appells (reduce (fn [m [s p o]] (if (and (= p1 (:iri p)) (:iri o)) (update m (:iri s) (fnil conj #{}) (:iri o)) m))
@@ -571,7 +560,7 @@
    says its language."
   [to doc]
   (let [ts      ((relation-parsers to) doc)
-        p1      (str export/crm-base "P1_is_identified_by")
+        p1      (str rdf-standard/crm-base "P1_is_identified_by")
         direct  (reduce (fn [m [s _ o]] (if (and (:iri s) (:lang o)) (update m (:iri s) (fnil conj #{}) (str/lower-case (:lang o))) m))
                         {} ts)
         appells (reduce (fn [m [s p o]] (if (and (= p1 (:iri p)) (:iri o)) (update m (:iri s) (fnil conj #{}) (:iri o)) m))
@@ -1318,15 +1307,15 @@
 (def ^:private creation-classes
   "The classes of the events an agent is written as the actor of: LRMoo's F27,
    F28 and F30, or the CRM classes a pure-CRM view writes for them."
-  #{(export/term-iri :lrmoo/F27_Work_Creation) (export/term-iri :lrmoo/F28_Expression_Creation)
-    (export/term-iri :lrmoo/F30_Manifestation_Creation)
-    (str crm/crm-base "E65_Creation") (str crm/crm-base "E12_Production")})
+  #{(rdf-standard/term-iri :lrmoo/F27_Work_Creation) (rdf-standard/term-iri :lrmoo/F28_Expression_Creation)
+    (rdf-standard/term-iri :lrmoo/F30_Manifestation_Creation)
+    (str rdf-standard/crm-base "E65_Creation") (str rdf-standard/crm-base "E12_Production")})
 
 (defn- identifier-nodes
   "The nodes RDF triples `facts` type E42 Identifier: what identifies a node
    (an agent's or a subject's id, ADR 0108 and 0111), not its name."
   [facts]
-  (into #{} (keep (fn [[s p [k o]]] (when (and (= export/rdf-type p) (= :iri k) (= export/identifier-class o)) s))) facts))
+  (into #{} (keep (fn [[s p [k o]]] (when (and (= rdf-standard/rdf-type p) (= :iri k) (= rdf-standard/identifier-class o)) s))) facts))
 
 (defn- creation-actor-names
   "The names (`bare`) of the actors of the creations and publications an RDF
@@ -1335,12 +1324,12 @@
    E42 Identifier (an agent's id, ADR 0111). An agent so named is written as
    an event's actor; which event is not checked."
   [facts]
-  (let [p14   (str crm/crm-base "P14_carried_out_by")
+  (let [p14   (str rdf-standard/crm-base "P14_carried_out_by")
         ids   (identifier-nodes facts)
-        made  (into #{} (keep (fn [[s p [k o]]] (when (and (= export/rdf-type p) (= :iri k) (creation-classes o)) s))) facts)
+        made  (into #{} (keep (fn [[s p [k o]]] (when (and (= rdf-standard/rdf-type p) (= :iri k) (creation-classes o)) s))) facts)
         acts  (into #{} (keep (fn [[s p [k o]]] (when (and (= p14 p) (= :iri k) (made s)) o))) facts)
-        apps  (into {} (keep (fn [[s p [k o]]] (when (and (acts s) (= export/identified-by p) (= :iri k) (not (ids o))) [o s]))) facts)]
-    (into #{} (keep (fn [[s p [k o]]] (when (and (apps s) (= export/symbolic-content p) (= :lit k)) (bare o)))) facts)))
+        apps  (into {} (keep (fn [[s p [k o]]] (when (and (acts s) (= rdf-standard/identified-by p) (= :iri k) (not (ids o))) [o s]))) facts)]
+    (into #{} (keep (fn [[s p [k o]]] (when (and (apps s) (= rdf-standard/symbolic-content p) (= :lit k)) (bare o)))) facts)))
 
 (defn- heads?
   "True when `v` is one of `names`. A floor that keeps a heading's `$a` only
@@ -1360,22 +1349,22 @@
    then it is a design's (ADR 0142). An actor's name is on an appellation,
    not on an E42 Identifier."
   [facts]
-  (let [p14   (str crm/crm-base "P14_carried_out_by")
+  (let [p14   (str rdf-standard/crm-base "P14_carried_out_by")
         ids   (identifier-nodes facts)
-        types (reduce (fn [m [s p [k o]]] (if (and (= export/rdf-type p) (= :iri k)) (update m s (fnil conj #{}) o) m)) {} facts)
-        f27   (export/term-iri :lrmoo/F27_Work_Creation)
-        f28   (export/term-iri :lrmoo/F28_Expression_Creation)
-        e65   (str crm/crm-base "E65_Creation")
-        e12   (str crm/crm-base "E12_Production")
-        e29   (str crm/crm-base "E29_Design_or_Procedure")
-        p94   (str crm/crm-base "P94_has_created")
+        types (reduce (fn [m [s p [k o]]] (if (and (= rdf-standard/rdf-type p) (= :iri k)) (update m s (fnil conj #{}) o) m)) {} facts)
+        f27   (rdf-standard/term-iri :lrmoo/F27_Work_Creation)
+        f28   (rdf-standard/term-iri :lrmoo/F28_Expression_Creation)
+        e65   (str rdf-standard/crm-base "E65_Creation")
+        e12   (str rdf-standard/crm-base "E12_Production")
+        e29   (str rdf-standard/crm-base "E29_Design_or_Procedure")
+        p94   (str rdf-standard/crm-base "P94_has_created")
         designs (into #{} (keep (fn [[s p [k o]]] (when (and (= p94 p) (= :iri k) (contains? (get types o) e29)) s))) facts)
         kind  (fn [s ts] (cond (ts f27) :work
                                (ts f28) :expression
                                (and (ts e65) (not (ts e12))) (if (designs s) :design :work)))
         acts  (keep (fn [[s p [k o]]] (when-let [c (and (= p14 p) (= :iri k) (kind s (get types s #{})))] [c o])) facts)
-        apps  (reduce (fn [m [s p [k o]]] (if (and (= export/identified-by p) (= :iri k) (not (ids o))) (update m s (fnil conj []) o) m)) {} facts)
-        names (reduce (fn [m [s p [k o]]] (if (and (= export/symbolic-content p) (= :lit k)) (update m s (fnil conj []) (bare o)) m)) {} facts)]
+        apps  (reduce (fn [m [s p [k o]]] (if (and (= rdf-standard/identified-by p) (= :iri k) (not (ids o))) (update m s (fnil conj []) o) m)) {} facts)
+        names (reduce (fn [m [s p [k o]]] (if (and (= rdf-standard/symbolic-content p) (= :lit k)) (update m s (fnil conj []) (bare o)) m)) {} facts)]
     (reduce (fn [m [c a]] (update m c (fnil into #{}) (mapcat names (get apps a)))) {} acts)))
 
 (defn- linked-art-text-creators
@@ -1548,7 +1537,7 @@
    (for [a (:assertions record)
          :when (and (or (convert/keeps-history? to) (*stated?* a))
                     (or (not (cov/derived? a))
-                        (and rdf? (export/viewable-predicate? (:predicate a)))))
+                        (and rdf? (rdf-standard/viewable? (:predicate a)))))
          [k v] (if (string? (:value a)) [[nil (:value a)]] (cov/structured-values a))
          ;; a value of white space only is no value (ADR 0096)
          :when (or (not (string? v)) (tx/strip-space v))]
@@ -1728,21 +1717,26 @@
            ;; an identifier is written on the Manifestation (ADR 0093)
         idents  (when on (on-kind #{:lrmoo/F3_Manifestation}))
            ;; a note is written on the Manifestation (ADR 0095)
-        manif-iri (some->> (export/manifestation record) :id view-iri)
-        note?   (when (and facts manif-iri) (export/record-note? record (:assertions record)))
+        manif-iri (some->> (rdf-standard/manifestation record) :id view-iri)
+        note?   (when (and facts manif-iri) (rdf-standard/note? record (:assertions record)))
+        ;; a note or an identifier of a record of one Manifestation has its
+        ;; place there: no loss accounts for it (ADR 0176)
+        placed? (fn [{:keys [subject predicate value] :as a}]
+                  (and facts manif-iri (string? value) (not (str/blank? value))
+                       (or (note? a) (and (= :canon/identifier predicate) (= (:id record) subject)))))
         here?   (fn [{:keys [subject predicate value] :as a}]
-                  (if-let [alts (seq (forms view-iri langs a))]
+                  (if-let [alts (seq (forms to view-iri langs a))]
                     (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
-                    (or (contains? (get on (or (get idx subject) (export/entity-iri subject)) #{}) (norm value))
+                    (or (contains? (get on (or (get idx subject) (rdf-standard/node-iri export/*base-iri* subject)) #{}) (norm value))
                         (and (= :canon/agent predicate) (string? value) (heads? makers (bare value)))
                         (and (= :canon/title predicate) (string? value) (some #(contains? titles %) [(norm value) (bare value)]))
                         (and (= :canon/date predicate) (string? value) (contains? dates (norm value)))
                         (and (= :canon/identifier predicate) (string? value) (contains? idents (norm value)))
-                        (and note? (note? a) (contains? facts [manif-iri export/has-note [:lit (norm value) nil nil]]))
+                        (and note? (note? a) (contains? facts [manif-iri rdf-standard/has-note [:lit (norm value) nil nil]]))
                         (and (#{:canon/agent-authority :canon/agent-id} predicate) (string? value)
-                             (some (fn [n] (let [ni (view-iri n) e (export/identifier-iri ni value)]
-                                             (and (contains? facts [ni export/identified-by [:iri e]])
-                                                  (contains? facts [e export/symbolic-content [:lit (norm value) nil nil]]))))
+                             (some (fn [n] (let [ni (view-iri n) e (rdf-standard/identifier-iri export/*base-iri* ni value)]
+                                             (and (contains? facts [ni rdf-standard/identified-by [:iri e]])
+                                                  (contains? facts [e rdf-standard/symbolic-content [:lit (norm value) nil nil]]))))
                                    (actors subject)))
                         (when-let [n (subj-node subject)]
                           (case predicate
@@ -1750,16 +1744,16 @@
                               ;; an IRI id is the node; another, an
                               ;; identifier of it (ADR 0108)
                             :canon/subject-id (or (= value (view-iri n))
-                                                  (let [e (export/identifier-iri (view-iri n) value)]
-                                                    (and (contains? facts [(view-iri n) export/identified-by [:iri e]])
-                                                         (contains? facts [e export/symbolic-content [:lit (norm value) nil nil]]))))
+                                                  (let [e (rdf-standard/identifier-iri export/*base-iri* (view-iri n) value)]
+                                                    (and (contains? facts [(view-iri n) rdf-standard/identified-by [:iri e]])
+                                                         (contains? facts [e rdf-standard/symbolic-content [:lit (norm value) nil nil]]))))
                               ;; its scheme, as the authority document that
                               ;; lists its node (ADR 0107)
                             :canon/subject-scheme (let [d (view-iri (subjects/scheme-node value))]
                                                     (and (contains? (get on d #{}) (norm value))
-                                                         (contains? facts [d (str export/crm-base "P71_lists") [:iri (view-iri n)]])))
+                                                         (contains? facts [d (str rdf-standard/crm-base "P71_lists") [:iri (view-iri n)]])))
                               ;; a subject's language, as its heading's tag
-                            :canon/lang       (boolean (some->> (export/language-tag value) str/lower-case
+                            :canon/lang       (boolean (some->> (rdf-standard/language-tag value) str/lower-case
                                                                 (contains? (get tags (view-iri n) #{}))))
                             false)))))
           ;; a native the view writes through its canonical twin: a fact of
@@ -1829,6 +1823,7 @@
                                                                                           ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
                                                                                                       (cleaned-seen? seen %))))) :present
                                  (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
+                                 (placed? %)                                                  :unaccounted
                                  (reported? all (:id record) %)                               :reported
                                  :else                                                        :unaccounted)
                           checked)

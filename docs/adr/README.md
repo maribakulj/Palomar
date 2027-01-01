@@ -211,3 +211,4 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0173](./0173-the-images-of-one-canvas-stay-on-it.md) | The images of one Canvas stay on it | Accepted |
 | [0174](./0174-an-option-a-command-does-not-take-is-refused.md) | An option a command does not take is refused | Accepted |
 | [0175](./0175-every-occurrence-of-an-archival-element-is-read.md) | Every occurrence of an archival element is read | Accepted |
+| [0176](./0176-the-audit-of-an-rdf-view-has-its-own-terms.md) | The audit of an RDF view says what it expects with its own terms | Accepted |
