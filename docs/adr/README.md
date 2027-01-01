@@ -225,3 +225,4 @@ decision from being read as shipped code (an audit honesty rule).
 | [0231](./0231-an-identifier-says-what-it-is-the-number-of.md) | An identifier says what it is the number of, and a malformed one is not of its kind | Accepted |
 | [0233](./0233-a-note-is-read-by-what-its-field-is-for.md) | A note is read by what its field is for, and one on a copy is declared | Accepted |
 | [0234](./0234-a-series-has-a-heading-and-a-part-a-host.md) | A series has a heading and a part a host; a uniform title is read in INTERMARC too | Accepted |
+| [0240](./0240-the-mods-export-keeps-a-ledger.md) | The MODS export keeps a ledger | Accepted |

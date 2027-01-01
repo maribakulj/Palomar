@@ -36,7 +36,7 @@
 (defn- text [e] (apply str (filter string? (:content e))))
 (defn- attribute [e k] (get-in e [:attrs k]))
 
-(defn- mods-leaves
+(defn mods-leaves
   "The leaves of MODS element `e`: `[[place text] …]`, a place a vector of the
    names and the types that give it its meaning."
   [e]
@@ -78,7 +78,7 @@
 
 ;; --- what each place is for ------------------------------------------------------
 
-(def ^:private meanings
+(def meanings
   "A place -> the area it is for and the kinds of part it may hold."
   (let [title    #{:proper :further :other-author :remainder}
         physical #{:extent :details :dimensions :accompanying}
@@ -179,24 +179,24 @@
 (defn- take-parts
   "The parts among `ps`, in order, whose texts, with nothing but punctuation
    between, make the whole of `t`; nil when they do not. One part only when
-   `one?`."
+   `one?`. A part of punctuation only (a BnF date of `-`) is the whole of `t`."
   [t ps one?]
-  (loop [t (norm t) ps ps acc []]
+  (loop [t (norm t) ps ps acc [] whole (norm t)]
     (let [t (str/replace-first t (re-pattern (str "^" between)) "")]
       (cond
-        (str/blank? t)                (when (seq acc) acc)
+        (str/blank? t)                (if (seq acc) acc (some->> ps (filter #(= whole (norm (:text %)))) first vector))
         (or (empty? ps) (and one? (seq acc))) nil
         :else
         (let [n (needle (:text (first ps)))
               ;; the marks a leaf starts with may be the part's own
               n (str/replace-first n (re-pattern (str "^" between)) "")]
           (if (and (seq n) (str/starts-with? t n) (re-find #"^($|[^\p{L}\p{N}])" (subs t (count n))))
-            (recur (subs t (count n)) (rest ps) (conj acc (first ps)))
-            (recur t (rest ps) acc)))))))
+            (recur (subs t (count n)) (rest ps) (conj acc (first ps)) whole)
+            (recur t (rest ps) acc whole)))))))
 
 (defn- in-area? [area s] (if (set? area) (contains? area (:area s)) (= area (:area s))))
 
-(defn- explain
+(defn explain
   "The orders of the parts of statement `s`, but those `used`, that element `e`
    of `leaves` holds, or nil when one of its leaves is not explained."
   [e leaves s used]

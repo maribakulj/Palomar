@@ -86,6 +86,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   that place, and no longer guesses which loss is about which value. The MARC
   21 retention figures are lower than before: a native value whose characters
   happen to be elsewhere in the output no longer counts as written.
+- **The MODS export keeps a ledger too** (ADR 0240). Its audit reads each
+  element, with the attributes that say how to take it. The documents and the
+  declared losses are unchanged.
 - **The V1 perimeter** (ADR 0079). The conversions the V1 guarantees are
   those the campaign measures on real corpora: seven source formats
   (MARC21, UNIMARC, INTERMARC, MODS, Dublin Core, LIDO, IIIF, and OAI-PMH
