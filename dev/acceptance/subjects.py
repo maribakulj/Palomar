@@ -62,6 +62,7 @@ def element(rec, c, target, add, src):
     """One concept of a compound heading, stated beside the whole (CIDOC CRM P94, P15; Linked Art influenced_by): its name is that of an
     element of a heading, and the number with it identifies that element and no more."""
     ct = Counter(toks(c.value)); cid = {strip_id(i) for i in c.a.get("ids", []) if i}; std = STD.get(target, "CIDOC CRM P94, P15, P1") + "; INTERMARC/UNIMARC 6XX $3"
+    if not ct: return           # $z --, in cb40347033g: the source's own
     if "Genre or Form Term" in c.a.get("kinds", ()) and judge(c.value, ("genre", "form_title"), rec)[0] == "ok": return      # the term of a genre (INTERMARC 641-648)
     whole = [(h[1], f) for h in rec.subj for f in rec.fbyn[h[1]] if f.role == "subject" and not Counter(toks(f.value)) - ct]
     if not whole: st, fs, n = judge(c.value, ("subject",), rec); verdict("partial" if st in ("ok", "multi") else st, fs, n, c, add, src, "subject element"); return

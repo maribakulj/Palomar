@@ -109,7 +109,8 @@ def subjects(rec, said, out):
         need = Counter(t for c, v in vals for t in toks(v)); lead = Counter(toks(vals[0][1]))
         s = "kept" if any(not need - x for x in subs) else "truncated" if any(not lead - x for x in subs) else said.state(vals[0][1], ()) or "missing"
         name = "form/genre heading (608)" if kind == "genre" else "uncontrolled index term" if kind == "free" else "subject heading (6XX)"
-        out.append((name, " -- ".join(v for _, v in vals), "f%s_a" % tag, s))
+        cut = next((c for c, v in vals if s == "truncated" and not any(not Counter(toks(v)) - x for x in subs if not lead - x)), vals[0][0])       # the subfield that is left out
+        out.append((name, " -- ".join(v for _, v in vals), "f%s_%s" % (tag, cut), s))
         if kind not in ("genre", "free") and ids and s == "kept": out.append(("authority id of a kept subject", ids[0], "f%s_3" % tag, "kept" if any(strip_id(i) in strip_id(x) for i in ids for c in said.claims if c.el in ("subject", "subject_element") for x in c.a.get("ids", [])) else "missing"))
     values(rec, said, [("genre (640s)", ("genre",), ("genre", "subject", "type", "st:Genre or Form Term"), "")] if rec.fmt == "im" else [], out, ("608",))
 
@@ -120,11 +121,16 @@ CANON = {"title": ("title proper", "subtitle", "further title of the document", 
          "date": ("date of publication", "life dates of a kept agent", "date (coded only: 008/100)"), "subject": ("subject heading (6XX)", "form/genre heading (608)", "genre (640s)", "uncontrolled index term"), "subject-id": ("authority id of a kept subject",), "subject-element-id": ("authority id of a kept subject",), "note": ("notes (3XX)", "contents, tracks", "abstract"),
          "identifier": ("ISBN", "ISSN", "ISMN", "EAN", "publisher number", "record number"), "digital-object": ("link to digital copy",)}
 def undeclared(lost, declared, fmt):
-    """lost: {(element, native field): records that lose it} in one file; declared: {field: number} of its loss report, which gives
-    totals, not records: a loss is taken as declared when the total is large enough. -> {element: records not declared}"""
+    """lost: {(element, native field): how many values are lost}, in one record or in one file; declared: {field: number} of the loss
+    report of the same. A total of a file is enough, whatever the record: that favours the converter. -> {element: values not declared}"""
     out = Counter(); pre = {"im": "intermarc/", "um": "unimarc/"}[fmt]
-    for (name, k), arks in lost.items(): out[name] += max(0, len(arks) - declared.get(pre + k, 0))
+    for (name, k), n in lost.items(): out[name] += max(0, n - declared.get(pre + k, 0))
     for c, names in CANON.items():
         left = declared.get("canon/" + c, 0)
         for n in names: d = min(left, out[n]); out[n] -= d; left -= d
     return +out
+def unsaid(lost, declared, fmt):
+    """The same in one record. Its report counts a field once, however many of its values are lost: a loss is declared when its field is
+    named, and how many of five authors are lost cannot be verified. -> {element: values lost of a field that is not named}"""
+    pre = {"im": "intermarc/", "um": "unimarc/"}[fmt]; said = {n for c, names in CANON.items() if declared.get("canon/" + c) for n in names}
+    return +sum((Counter({name: n}) for (name, k), n in lost.items() if name not in said and not declared.get(pre + k)), Counter())

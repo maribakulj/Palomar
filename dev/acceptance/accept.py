@@ -33,7 +33,7 @@ class Run:
         tsv = os.path.join(vocab, "crm_vocab.tsv") if vocab else None
         self.vocab = rdf.Vocab(tsv if tsv and os.path.exists(tsv) else None); self.xsd = schemas.XSD(vocab); self.la = schemas.LinkedArt(vocab); self.ref = bnf_dublin_core(bnfdc)
         self.find, self.miss, self.docs, self.recs, self.n = [], Counter(), {}, {}, Counter()
-        self.undeclared, self.example = Counter(), {}
+        self.undeclared, self.example, self.where, self.by_record = Counter(), {}, {}, True      # by_record: every loss report so far names the records
     def put(self, f, ark, fmt, target): f["ark"], f["from"], f["target"] = ark, fmt, target; self.find.append(f)
     def check_file(self, recs, fmt, target, path, loss=None):
         """recs: {ark: Record} that went in; path: the document that came out. Returns the triples of an RDF document."""
@@ -42,6 +42,7 @@ class Run:
         except Exception as e: put(F("breach", "V output not well-formed", "document", "%s: %s" % (type(e).__name__, str(e)[:200]), path, std), None); return
         good = self.paired(docs, recs, put, std); self.records(recs, good, fmt, target, loss, put, std)
         if g is not None: self.graph(g, good, recs, put)
+        for d in good.values(): d.node = None        # the document itself is read no more: free it
         self.docs.setdefault((fmt, target), {}).update(good); self.recs.setdefault(fmt, {}).update(recs)
         return g and g.t
     def load(self, target, path, put):
@@ -65,7 +66,7 @@ class Run:
             else: good.setdefault(d.ark, d)
         return good
     def records(self, recs, good, fmt, target, loss, put, std):
-        gone = defaultdict(set); absent = [a for a in recs if a not in good]; known = len(absent) <= refused_records(loss)
+        gone = defaultdict(Counter); absent = [a for a in recs if a not in good]; known = len(absent) <= refused_records(loss)
         for a, r in recs.items():
             d = good.get(a); refused = r.performance and target in lost.NO_RECORD
             if d is not None:
@@ -75,8 +76,16 @@ class Run:
                 if d is None: st = "no record type" if refused else "record absent"
                 elif st != "kept" and (target, name) in lost.NO_ELEMENT and st != "elsewhere": st = "no element"
                 self.miss[(target, fmt, name, st)] += 1
-                if st in ("missing", "altered", "truncated", "record absent"): gone[(name, k)].add(a); self.example.setdefault((target, fmt, name), (a, v))
-        for name, n in lost.undeclared(gone, declared(loss), fmt).items(): self.undeclared[(target, fmt, name)] += n
+                if st in ("missing", "altered", "truncated", "record absent"): gone[a][(name, k)] += 1; self.example.setdefault((target, fmt, name), {}).setdefault(a, v)
+        for name, n in self.unsaid(gone, loss, fmt, target).items(): self.undeclared[(target, fmt, name)] += n
+    def unsaid(self, gone, loss, fmt, target):
+        """The losses that the converter does not report: record by record where its report of each is there, else on the totals of the file."""
+        each = by_record(loss)
+        if each is not None:
+            left = {a: lost.unsaid(g, each.get(a, {}), fmt) for a, g in gone.items()}
+            for a, g in left.items(): self.where.update({(target, fmt, n): a for n in g if (target, fmt, n) not in self.where})
+            return sum(left.values(), Counter())
+        self.by_record = False; return lost.undeclared(sum((Counter(dict.fromkeys(g, 1)) for g in gone.values()), Counter()), declared(loss), fmt)
     def graph(self, g, good, recs, put):
         for lv, fam, det, node, n in rdf.structure(g, self.vocab):
             f = F(lv, "V " + fam if fam.startswith("RDF") else "E " + fam, "graph", det, "", "LRMoo 1.0 / CIDOC CRM 7.1", str(node)); f["count"] = n; m = source.ARK.search(det); put(f, m and "Manifestation" in fam and m.group(1) or None)
@@ -102,6 +111,10 @@ def declared(path):
     try: return json.load(open(path))["by-edge"]["export"]["by-source-field"]
     except (ValueError, KeyError) as e: print("no loss report:", path, e, file=sys.stderr); return {}
 
+def by_record(path):
+    """{ark: {field: number}}: the same report, asked for each record alone (lot.py, convert.clj), or None."""
+    p = (path or "").replace(".report.json", ".records.jsonl")
+    return {x["ark"]: x["fields"] for x in map(json.loads, open(p, encoding="utf-8"))} if os.path.exists(p) else None
 def refused_records(path):
     """How many records of the file the converter says it did not write, in the text report beside the output. It names none."""
     p = (path or "").replace(".report.json", ".loss")
@@ -116,7 +129,10 @@ def check_source(run, work, src, targets):
         if not os.path.exists(p):
             if not os.path.exists(p + ".loss"): run.put(F("breach", "M no output and no report for a file of records", p, "%d records" % len(recs), src, "robustness"), None, fmt, t); continue
             p = None                         # converted, and the converter wrote no document: every record is absent
-        if t == "turtle" and nt is not None and p: run.same_graph(p, nt, fmt, len(recs)); continue
+        if t == "turtle" and "ntriples" in targets and (p is None or nt is not None):      # the same graph: its losses are those of the N-Triples
+            if p: run.same_graph(p, nt, fmt, len(recs))
+            elif nt is not None: run.put(F("breach", "V Turtle and N-Triples state different graphs", "document", "no Turtle", "N-Triples written", "RDF 1.1"), None, fmt, t)
+            continue
         r = run.check_file(recs, fmt, t, p, os.path.join(work, "out", b + "." + t + ".report.json"))
         if t == "ntriples": nt = r
 def main():

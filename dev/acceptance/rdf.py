@@ -57,7 +57,7 @@ def titles(g, d, n, el, path):
         if lit(v) is not None: d.add(el, lit(v), path)
 def thing(g, s):
     """An object in three dimensions, which has the ARK of its record: E22, or the one F5 of a manifestation."""
-    d = Doc(sorted(arks(g, s))[0], s); d.F2, d.F1 = [], []; lab = short(sorted(g.ty[s] & THINGS)[0]).split("_")[0]; d.thing = lab
+    d = Doc(sorted(arks(g, s))[0], s); d.F2, d.F1 = [], []; lab = short(sorted(g.ty[s] & THINGS)[0]).split("_")[0]
     for i in g.ids(s): d.add("id", i, lab + " P1 E42")
     titles(g, d, s, "title_any", lab + " P1 E41"); types(g, d, s, lab, "type")
     for x in g.out(s, "P3_has_note"): d.add("note", lit(x), lab + " P3")

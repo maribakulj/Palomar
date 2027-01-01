@@ -10,15 +10,15 @@ with no change to the converter between them.
 | 2 | No breach of the output format | `accept.py`, "breach" | 0 |
 | 3 | Every record read is written, or reported as not written | `accept.py`, family M ("absent… does not say so", "no output and no report") | 0 unreported |
 | 4 | No record is refused when its target can express it | `accept.py`, retention of "ARK" | 100 % (MARC 21 has no record type for a show: the only exception) |
-| 5 | No loss goes unsaid: the converter's loss report counts every value lost | `accept.py`, "Losses the converter does not declare" | 0 |
+| 5 | No loss goes unsaid: the converter's loss report counts every value lost | `lot.py`, "Losses the converter does not declare", checked **in each record** (the totals of a file hide a silent loss behind a declared one) | 0 |
 | 6 | Identity is never lost | retention, elements of `IDENTITY` in `lost.py` | 100 % |
 | 7 | What readers search and cite by is kept | retention, elements of `ACCESS` | 99 % |
 | 8 | The rest is kept | retention, every other element | 90 % |
 | 9 | Nothing is left undecided | `accept.py`, "to read" | every line read and decided by a cataloguer; none judged false |
 | 10 | The checker itself can be trusted | `selftest.py`; reading by hand, below | no miss, no false alarm |
 
-Criteria 1, 2, 3 and 5 give the exit code of `accept.py`. For 4, 6, 7 and 8 read "Elements kept less than the criteria ask" in the
-report. Each holds for each source format and each target taken alone: a target that fails does not go into production, the others may.
+`lot.py` measures 1 to 9, and the self-test of 10, for each source format and target, and gives the exit code (0: all met). Criteria 1, 2, 3 and 5
+alone give that of `accept.py`. Each holds for each source format and each target taken alone: a target that fails does not go into production, the others may.
 
 ## Elements
 
@@ -37,6 +37,23 @@ dates and authority numbers belong to their own documents; MARC 21 has no record
 decision of standards: it needs the clause, never a result.
 
 "Kept" counts a value that stands under another meaning ("elsewhere"). A value put where it is false is a false value (criterion 1).
+
+## Decisions of standards
+
+What a rule asks when the converter and the checker disagreed, and the clause.
+
+- **005 is asked for** (criterion 2). MARC 21 National level requirements: mandatory, full and minimal. LoC, *UNIMARC to MARC 21 Conversion Specifications*, 005:
+  from 801 $c, else "create new MARC 21 005 … based on the date and time of conversion". INTERMARC has no such date: the time of conversion is then the
+  true one, since the field is the "date and time of latest transaction" of the MARC 21 record.
+- **A monograph published over several years has type of date m** (MARC 21 008/06: c, d, u are for continuing resources), even where the source codes a serial. The code of
+  the source is then no fault of the converter either: it goes to the cataloguers, as for LDR/06 and 181.
+- **315 is the first performance**, 265 the one described. "Création", "Première représentation" are true of 315; "Représentation" only when it is the
+  one described, or when both are one; "Autre représentation" only when they are not.
+- **A family** is a family in MODS (`@type="family"`) and MARC 21 (first indicator 3), a group in CIDOC CRM and Linked Art, which have one class for bodies and families.
+- **An abbreviated function in the name** ("Baco distrib") is not the name (ISBD 4.3): without it the name is whole. Where nothing says that it is one, the full word stays.
+- **One company may be publisher and distributor**: each of its statements counts.
+- **An entity of the graph may be named by another form of the same place** (Tōkyō, [Tokyo]); where the description is transcribed, MODS and MARC 21, each field keeps its own.
+- **A record whose only title is a key title** has it as title proper. Where there is a title proper, a variant in its place is false.
 
 ## Lots
 

@@ -58,9 +58,13 @@ def below_table(run):
     out = ["## Elements kept less than the criteria ask", "", "| element | asked | from | " + " | ".join(HEAD[t] for t in TS) + " |", "|---" * (len(TS) + 3) + "|"]; by = {}
     for n, fmt, t, k, s in below(run): by.setdefault((n, fmt), {})[t] = "%d/%d" % (k, s)
     return out + ["| %s | %d%% | %s | %s |" % (n, 100 * lost.least(n), FMT[fmt], " | ".join(x.get(t, "") for t in TS)) for (n, fmt), x in sorted(by.items(), key=lambda i: (-lost.least(i[0][0]), i[0]))] + [""]
+def example(run, k):
+    """A record of an undeclared loss, where the record is known, else one that loses the element."""
+    vs = run.example[k]; a = run.where.get(k) or next(iter(vs)); return a, vs[a][:80]
 def undeclared_table(run):
-    out = ["## Losses the converter does not declare", "", "| element | from | to | values lost and not declared | example |", "|---|---|---|---|---|"]
-    for (t, fmt, n), k in sorted(run.undeclared.items(), key=lambda x: -x[1]): out.append("| %s | %s | %s | %d | %s: %s |" % (n, FMT[fmt], HEAD.get(t, t), k, *map(esc, (run.example[(t, fmt, n)][0], run.example[(t, fmt, n)][1][:80]))))
+    how = "Checked record by record: a loss is declared when the converter's report of that record names its field." if run.by_record else "Checked on totals: the converter's report of a file names no record, so a loss is taken as declared when the total of its field is large enough. lot.py asks for the report of each record."
+    out = ["## Losses the converter does not declare", "", how, "", "| element | from | to | values lost and not declared | example |", "|---|---|---|---|---|"]
+    for (t, fmt, n), k in sorted(run.undeclared.items(), key=lambda x: -x[1]): out.append("| %s | %s | %s | %d | %s: %s |" % (n, FMT[fmt], HEAD.get(t, t), k, *map(esc, example(run, (t, fmt, n)))))
     return out + [""]
 def write(run, out, dt):
     os.makedirs(out, exist_ok=True)

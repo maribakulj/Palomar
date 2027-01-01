@@ -34,7 +34,6 @@ def rest_of(k): return lambda d, x: rest(d, "", {k: x}, set())
 def labels(x):
     """Labels of an entity's types; an AAT identifier must carry the label of that AAT term."""
     return [c.get("_label", "") for c in x.get("classified_as", [])]
-def term(x): return x.get("id", "").rsplit("/", 1)[-1]
 def name(x): return ([i.get("content") for i in x.get("identified_by", []) if i.get("type") == "Name"] or [x.get("_label") or ""])[0]
 def aat(d, x):
     for c in x.get("classified_as", []):
@@ -123,8 +122,6 @@ def dimension(d, x):
     """A measure: its number is one the source gives in its physical description."""
     d.add("measure", str(x.get("value", "")), "dimension")
     for i in x.get("identified_by", []): d.add("extent", i.get("content"), "dimension.identified_by")
-def classified(d, x):
-    aat(d, x); d.add("genre", name(x), "classified_as")
 PART = {"identified_by": identified, "referred_to_by": statement, "created_by": creation, "produced_by": lambda d, x: creation(d, x, "produced_by", "thing"), "made_of": material, "dimension": dimension, "used_for": activity, "attributed_by": assignment, "about": about,
         "language": lambda d, x: d.add("lang", name(x) or x.get("id", "").rsplit("/", 1)[-1], "language", node=x.get("id")),
         "classified_as": lambda d, x: d.add("genre", name(x), "classified_as"), "part_of": part_of, "conceptually_part_of": lambda d, x: part_of(d, x, "conceptually_part_of")}

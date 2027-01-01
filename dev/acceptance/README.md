@@ -12,8 +12,15 @@ Needs Python 3, `lxml`, `rdflib` (Turtle only), and `clojure` for `convert.py`. 
     python3 -I draw.py $D/lot-N --seed N --exclude <arks or corpus>   # a lot never seen, at random, by document type, in the three formats: see CRITERIA.md
     python3 -I fetch.py <intermarc-dir>[,<another>] $D/src          # UNIMARC and Dublin Core of the same records; resumable; --watch 120 follows a growing corpus
     python3 -I convert.py $D/run --im <intermarc-dir> --um $D/src/um   # Palomar's command line, two JVMs at most
-    python3 -I accept.py $D/run --vocab $D/vocab --bnf-dc $D/src/dc   # report in $D/run/report; about a minute for 2500 records
+    python3 -I accept.py $D/run --vocab $D/vocab --bnf-dc $D/src/dc   # report in $D/run/report; about 40 s and 0.5 GB for 2500 records
+    python3 -I lot.py $D/lot-N --im <intermarc-dir> --um $D/src/um --vocab $D/vocab --bnf-dc $D/src/dc   # all of it: convert, check, report, verdict
     python3 -I selftest.py --vocab $D/vocab                          # correct outputs must pass, injected errors must be seen: run it after every change here
+
+**`lot.py` is the command for a lot.** It converts in one JVM (`convert.clj`; `--palomar DIR` for another copy of the converter than this
+repository's), runs the self-test and the checks, and writes `report/verdict.md`: one line for each source format and target, one
+column for each criterion of CRITERIA.md. Exit code 0 when every criterion that a machine can measure is met, 1 when one is not, 2 when the
+lot could not be converted. It also asks for the converter's loss report of **each record alone**, so that a loss is checked where it
+happens; `--checked` judges again a lot that is already converted.
 
 `--vocab` holds the official schemas and terms; without a file, its check is skipped, the skip is printed, and the self-test
 shows the errors that are no longer seen:
@@ -42,6 +49,7 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 
 | file | concern |
 |---|---|
+| `lot.py` | one lot from the records to the verdict, by the criteria |
 | `accept.py` | runs the checks on all files; `report.py` writes the report |
 | `source.py`, `tables.py`, `codes.py` | the source record as facts: the meaning of each subfield, functions, codes of countries and languages |
 | `outputs.py` (Dublin Core, MODS), `marc21.py`, `linkedart.py`, `rdf.py` | each output as claims: a value and the meaning the target gives it |
@@ -53,21 +61,28 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `lost.py` | what is missing, and whether it is declared |
 | `marcformat.py`, `schemas.py` | the formats themselves; `marcformat.py` and `codes.py` are generated from the loc.gov pages of MARC 21 |
 | `fixtures.py`, `selftest.py` | invented records with their correct outputs, and the errors injected in them |
-| `cases.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
+| `cases.py`, `cases_model.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
 | `draw.py` | draws a lot; `fetch.py`, `convert.py`, `pair.py` prepare and compare a corpus |
 
 ## What it cannot see
 
 - An error the BnF's own record contains: the source is taken as true.
-- The loss report gives totals per field for a whole file, not per record: a loss is taken as declared when the total of its field
-  is large enough. This favours the converter. Some of its names are lumps (`canon/statement-part` is the publisher, the place, the statement
-  of responsibility, the edition, the scale… together): the same. It also names no record it refuses: only their number is compared.
+- The converter's loss report of a file gives totals and names no record; no option of its command line does. `lot.py` goes round it by asking for the
+  report of each record alone. There a field is counted once, however many of its values are lost: one author lost out of five cannot be told from five.
+  Some names are lumps (`canon/statement-part` is the publisher, the place, the statement of responsibility, the edition, the scale… together):
+  the loss of one is taken as declared when the lump is named. Both favour the converter. `accept.py` alone has the totals of the file only, which favours it more.
+  To be checked in full, the loss report should give for each loss: the record (ARK or number), the field, its rank and its subfield, the value,
+  the target, and the reason (no element in the target, not supported, refused); and the ARK of each record it does not write.
 - A value that is right but stands in a source field whose meaning is ambiguous (free notes, 9XX, local subjects).
 - Two agents of the same name in one record cannot be told apart unless the output carries their authority number.
 - Several publishers in one MODS `originInfo` or MARC 21 264: only their order tells them apart; it is read in that order.
 - INTERMARC codes are read through the BnF's function list and its UNIMARC; kitcat.bnf.fr (the INTERMARC manual) could not be opened, so
   what follows is inferred from the pairs of records: the second indicator of 260 (1 publication, 2 and 4 distribution), the words that
-  introduce 314, 316 and 325 (`INTRO` in `tables.py`), 315 as another performance than the one described.
+  introduce 314, 316 and 325 (`INTRO` in `tables.py`), and 315 as the first performance of a show: in the 50 records at hand its date is never later than
+  that of 265, the performance described, and 044 is `$e d…` (creation) when the two are one, `$c r…` (revival) when they are not.
+- The Linked Art website and id.loc.gov were not reachable: the model is read from its JSON Schemas and the context in the Getty's `cromulent` package.
+- A property assigned by an AttributeAssignment that is an identifier of the converter, not a relationship of the Linked Art context, is counted as a measure: JSON-LD
+  and CIDOC CRM P177 allow it, the description in the schema does not foresee it.
 - A language given as a word is not checked; subject source codes of MARC 21 are only refused when they contain a space.
 - Whether a record should share a Work with another one is a cataloguing judgement: sharing is reported, a missing share is not.
 - Whether the record of a single object may be an F3 Manifestation is not judged; that it is no `PropositionalObject` is.

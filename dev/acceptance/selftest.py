@@ -5,7 +5,7 @@ findings, are tested on the count of what is missing.      python3 -I selftest.p
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re, tempfile
-import accept, cases, cases_model, outputs, fixtures as X, lost, source, tables as T
+import accept, cases, cases_model, lot, outputs, fixtures as X, lost, source, tables as T
 from fixtures import BOOK, CORP, FILM, SHOW, TWO, COPY
 
 def sub(a, b, n=1):
@@ -197,7 +197,7 @@ LOST = [  # a value left out is no finding; the count of losses must see it, und
  ("im", "language left out", "dc", sub("<dc:language>fre</dc:language>", ""), "language"), ("im", "function left off an agent", "marc21", sub(sf("4", "trl"), ""), "function of a kept agent"),
  ("im", "second publisher left out", "marc21", sub(sf("b", "Beta"), ""), "publisher"), ("im", "title left out", "mods", sub(X.TI("Annuaire des marées"), ""), "title proper"),
  ("um", "note left out", "mods", sub("<note>Texte abrégé</note>", ""), "notes (3XX)"), ("um", "free term left out", "dc", sub("<dc:subject>Oyats</dc:subject>", ""), "uncontrolled index term"),
- ("um", "life dates left out", "marc21", sub(sf("d", "1920-1999"), ""), "life dates of a kept agent"), ("im", "distributor left out", "mods", sub("<publisher>Studio Nord</publisher>", "<dateIssued>1994</dateIssued>"), "publisher"),
+ ("im", "subdivision left out", "marc21", sub(sf("y", "19e siècle"), ""), "subject heading (6XX)"), ("um", "life dates left out", "marc21", sub(sf("d", "1920-1999"), ""), "life dates of a kept agent"), ("im", "distributor left out", "mods", sub("<publisher>Studio Nord</publisher>", "<dateIssued>1994</dateIssued>"), "publisher"),
 ]
 def injections():
     """[(source, target, what, mutated output, family, level)]"""
@@ -258,11 +258,20 @@ def counted(b):
         ok = n(b.run(fmt, t, m(X.GOOD[(fmt, t)])), el) == n(b.run(fmt, t, X.GOOD[(fmt, t)]), el) + 1; bad += not ok
         print("%-7s %s→%-10s %s" % ("counted" if ok else "MISSED", fmt, t, what))
     print("%d injected losses, %d counted" % (len(LOST), len(LOST) - bad))
-    short = lost.undeclared({("publisher", "f260_c"): {BOOK, TWO}, ("language", "f041_a"): {BOOK}}, {"intermarc/f260_c": 1, "intermarc/f041_a": 1}, "im")     # a report that counts one of two lost publishers
+    short = lost.undeclared({("publisher", "f260_c"): 2, ("language", "f041_a"): 1}, {"intermarc/f260_c": 1, "intermarc/f041_a": 1}, "im")     # a report that counts one of two lost publishers
     if short != {"publisher": 1}: print("MISSED  a loss the converter's report does not count: %s" % dict(short)); bad += 1
+    one = lost.unsaid({("publisher", "f260_c"): 2, ("language", "f041_a"): 1, ("subtitle", "f245_e"): 1}, {"intermarc/f260_c": 1, "canon/title": 1}, "im")      # the report of one record: a field is named, or it is not
+    if one != {"language": 1}: print("MISSED  a loss that the report of the record does not name: %s" % dict(one)); bad += 1
+    return bad
+def judged(b):
+    """The verdict of a lot (lot.py): each fault stands against its own criterion, for its own format and target, and against no other."""
+    good = X.GOOD["im", "mods"]; bad = 0; clean = lot.verdicts(b.run("im", "mods", good))["im", "mods"]
+    for what, out, n in (("false value", good.replace("<dateIssued>1987<", "<dateIssued>1887<"), 1), ("breach", good.replace("<note>Bibliogr. p. 209. Index des lieux</note>", "<remark>Bibliogr. p. 209. Index des lieux</remark>"), 2),
+                         ("record absent", re.sub(r"<mods version=\"3.7\"><titleInfo><title>Annuaire.*?</mods>", "", good, flags=re.S), 3), ("title lost", good.replace(X.TI("Annuaire des marées"), ""), 6)):
+        v = lot.verdicts(b.run("im", "mods", out))["im", "mods"]; ok = v[n] and v[n] != clean[n] and not clean[1] and not clean[2] and (n == 1 or not v[1]); bad += not ok; print("%-7s verdict, criterion %d: %s" % ("seen" if ok else "MISSED", n, what))
     return bad
 def main():
     vocab = sys.argv[sys.argv.index("--vocab") + 1] if "--vocab" in sys.argv else None
-    with tempfile.TemporaryDirectory() as d: b = Bench(vocab, d); bad = correct(b) + seen(b) + patterns(b) + counted(b)
+    with tempfile.TemporaryDirectory() as d: b = Bench(vocab, d); bad = correct(b) + seen(b) + patterns(b) + counted(b) + judged(b)
     sys.exit(1 if bad else 0)
 if __name__ == "__main__": main()
