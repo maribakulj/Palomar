@@ -5,6 +5,7 @@ from collections import Counter
 from source import toks, fold, norm
 from text import judge, verdict
 from idents import strip_id
+import codes as C
 import tables as T
 MARC, LRM, DCMES, MODS = "MARC relators; BnF référentiel des fonctions", "LRMoo 1.0 F27/F28/F30", "DCMES 1.1", "MODS 3.7"
 STD = {"dc": DCMES, "mods": MODS, "marc21": "MARC 21 Bibliographic", "linked-art": "Linked Art 1.0"}
@@ -67,13 +68,17 @@ def life(c, hs, add, raw, std):
             if y.strip() in sure and re.fullmatch(r"\d{4}", y.strip()): continue
             add("false", "A %s dated %s" % (k, "by a year the source gives as uncertain" if any(re.sub(r"\D", "", y)[:4] in x for x in own) else "by a year that is not the source's"), c, raw, "CIDOC CRM E67/E69, P4, P82", y)
 def nature(rec, c, hs, add, raw, std):
-    kind = c.a.get("kind"); hk = {"p": "personal", "c": "corporate"}
-    if kind and all(hk[h.kind] != kind for h in hs) and not any(T.family(rec, h) for h in hs): add("false", "E a %s given as %s" % (hk[hs[0].kind], kind), c, raw, std)
+    """Person, body or family, in the words of the target. CIDOC CRM has one class for the last two (E74 Group: "group"); MODS
+    (@type family) and MARC 21 (first indicator 3) name the family."""
+    kind = c.a.get("kind"); own = ["family" if h.family else {"p": "personal", "c": "corporate"}[h.kind] for h in hs]
+    if kind and not any(kind == k or kind == "group" and k != "personal" for k in own): add("false", "E a %s given as %s" % (own[0], kind), c, raw, std, "INTERMARC $e famille, maison, or second indicator 5; UNIMARC 720-722" if "family" in own else "")
+    if c.path.endswith("name") and kind == "corporate" and c.a.get("dates"): add("breach", "V date of a corporate name parsed apart", c, raw, "MODS 3.7 namePart@type: date is not used when parsing the dates of a corporate name")
 
 def function(rec, c, hs, add, raw, std):
     """The function said of the agent is one of his own, as a MARC relator, as a code of the source or as its label."""
     codes = [k for h in hs for k in h.codes]; has = sorted(set(codes))
-    for r in c.a.get("codes", []):
+    terms = {t: C.RELATOR[t.lower().strip(" .,")] for t in c.a.get("texts", []) if t.lower().strip(" .,") in C.RELATOR}      # a MARC relator, by its term
+    for r in c.a.get("codes", []) + list(terms.values()):
         if r in ("cre", "ctb"): continue
         ok = [T.rel_ok(rec.fmt, k) for k in codes]
         if not codes: add("false", "R function stated, the source heading has none", c, raw, std, r); continue
@@ -85,7 +90,7 @@ def function(rec, c, hs, add, raw, std):
     for k in c.a.get("fcodes", []):
         if k not in codes: add("false", "R wrong function: code %s for %s" % (k, ",".join(has)), c, raw, MARC)
     for t in c.a.get("texts", []):
-        if t.lower() in ("creator", "contributor") or t in codes: continue
+        if t in codes or t in terms: continue
         mean = T.LABEL[rec.fmt].get(T.label_key(t))
         if mean is None: add("read", "R function label unknown to the checker", c, raw, std, t)
         elif not mean & set(codes): add("false", "R wrong function: %s for %s" % (t, ",".join(has) or "none"), c, raw, MARC)

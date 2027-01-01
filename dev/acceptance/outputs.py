@@ -4,16 +4,18 @@ Claim(el, value, path, attrs). `el` is the meaning the target gives to the value
 meaning. An element the checker does not know is claimed as `unknown`, never skipped. Doc.events are the imprint statements: what
 the document ties together as one publisher (distributor, printer…) with its places and dates, in document order where there is one.
 This file reads Dublin Core and MODS; marc21.py, linkedart.py and rdf.py read the others."""
+import re
 from lxml import etree
 from source import ARK, PARSER, norm
 
+MADE = re.compile(r"\b(supplied|constructed|devised|forgé|catalogu|factice)", re.I)      # a kind of title that says the cataloguer made it
 class Claim:
     __slots__ = ("el", "value", "path", "a")
     def __init__(self, el, value, path, **a): self.el, self.value, self.path, self.a = el, value, path, a
     def __repr__(self): return "%s=%r @%s %s" % (self.el, self.value, self.path, self.a or "")
 class Doc:
     """One output record: claims, its position, and its element (XML/JSON) for the message."""
-    def __init__(self, ark, node=None): self.ark, self.node, self.claims, self.valid, self.events = ark, node, [], [], []; self.show = False      # show: stated as an event
+    def __init__(self, ark, node=None): self.ark, self.node, self.claims, self.valid, self.notes, self.events = ark, node, [], [], [], []; self.show = False      # show: stated as an event
     def add(self, el, value, path, **a):
         v = norm(value)
         if v or el == "agent": self.claims.append(Claim(el, v, path, raw=value, **a))
@@ -119,6 +121,6 @@ def mods_el(d, e, p):
         for x in e.iter():
             if x.text and x.text.strip(): d.add("id" if L(x) == "recordIdentifier" else "admin", x.text, p + "recordInfo/" + L(x))
     elif n in ("note", "abstract", "tableOfContents", "genre", "classification", "typeOfResource", "accessCondition", "targetAudience"):
-        d.add({"note": {"statement of responsibility": "resp", "date/sequential designation": "numbering"}.get(t, "note") if not p else "series", "abstract": "abstract", "tableOfContents": "contents", "genre": "genre", "classification": "class", "typeOfResource": "type"}.get(n, "note"), e.text, p + n, type=t, scheme=e.get("authority") if n == "genre" else None)
+        d.add({"note": {"statement of responsibility": "resp", "date/sequential designation": "numbering"}.get(t, "note") if not p else "series", "abstract": "abstract", "tableOfContents": "contents", "genre": "genre", "classification": "class", "typeOfResource": "type"}.get(n, "note"), e.text, p + n, type=t, scheme=e.get("authority") if n in ("genre", "classification") else None, edition=e.get("edition"))
     elif n == "part" and p: d.add("series", text(e), p + "part")
     else: d.add("unknown", text(e), p + n)

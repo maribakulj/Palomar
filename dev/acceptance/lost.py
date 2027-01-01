@@ -23,20 +23,20 @@ def least(name): return 1 if name in IDENTITY else 0.99 if name in ACCESS else R
 # element -> meanings of the output that state it (Claim.el; "st:" a statement of that kind)
 TT = ("title", "title_any", "title_main", "title_alt", "uniform")
 PUB, PROD, DIST, MANU = "st:Publication Statement", "st:Production Statement", "st:Distribution Statement", "st:Manufacture Statement"
-NAMES = ("publisher", "maker", "distributor", "made_by", "producer", PUB, DIST, PROD)
+NAMES = ("publisher", "maker", "object_maker", "distributor", "made_by", "producer", PUB, DIST, PROD, "st:Imprint Statement")
 ELEMENT = [  # (name, source roles, output meanings, only the subfields)
  ("further title of the document", ("title_same", "title_diff"), TT + ("subtitle", "resp"), ""), ("end of the title (245 $r, 243 $c)", ("title_rest",), TT + ("subtitle",), ""),
  ("subtitle", ("title_other",), TT + ("subtitle",), ""), ("part number or title", ("part_no", "part_title"), TT + ("subtitle", "part"), ""), ("parallel title", ("parallel",), TT + ("subtitle",), ""),
  ("variant title", ("variant",), TT + ("subtitle", "note"), ""), ("uniform title", ("uniform",), TT, "a"), ("form title (143/503)", ("form_title",), TT + ("genre",), "a"),
  ("statement of responsibility", ("resp",), ("resp", "title", "title_any", "note", "st:Statement of Responsibility"), "")]
 ELEMENT2 = [
- ("publisher", ("publisher",), NAMES, ""), ("place of publication", ("place",), ("place", "make_place", "dist_place", PUB, DIST), ""), ("printer", ("printer",), ("printer", "made_by", MANU), ""),
- ("distributor", ("distributor",), ("distributor", "publisher", "maker", DIST), ""), ("place, theatre, date of a performance", ("perf_place", "theatre", "perf_date"), ("perf_place", "perf_date", "place", "make_place", "creation_place", "date", "make_date", "creation_date", "note"), ""),
- ("extent", ("extent",), ("extent", "st:Physical Statement"), ""), ("dimensions", ("dims",), ("extent", "dims", "st:Physical Statement"), ""), ("illustration, accompanying material", ("illus", "accomp"), ("extent", "illus", "accomp", "dims", "st:Physical Statement"), "")]
+ ("publisher", ("publisher",), NAMES, ""), ("place of publication", ("place",), ("place", "make_place", "dist_place", "thing_place", PUB, DIST, "st:Imprint Statement"), ""), ("printer", ("printer",), ("printer", "made_by", MANU), ""),
+ ("distributor", ("distributor",), ("distributor", "publisher", "maker", DIST), ""), ("place, theatre, date of a performance", ("perf_place", "theatre", "perf_date"), ("perf_place", "perf_date", "place", "make_place", "creation_place", "date", "make_date", "creation_date", "note", "st:Performance Statement"), ""),
+ ("extent", ("extent",), ("extent", "st:Physical Statement"), ""), ("dimensions", ("dims",), ("extent", "dims", "measure", "st:Physical Statement"), ""), ("illustration, accompanying material", ("illus", "accomp"), ("extent", "illus", "accomp", "dims", "st:Physical Statement"), "")]
 ELEMENT3 = [
  ("series", ("series",), ("series", "st:Series Statement"), "a"), ("edition", ("edition",), ("edition", "st:Edition Statement"), "a"), ("notes (3XX)", ("note",), ("note", "contents", "abstract"), ""), ("contents, tracks", ("contents",), ("contents", "note"), "at"),
- ("abstract", ("abstract",), ("abstract", "note"), ""), ("label, trade mark", ("label",), ("label", "agent", "pubno", "publisher", "maker", "note"), ""), ("scale, projection", ("carto_math",), ("carto_math", "note", "st:Material Specific Statement"), ""), ("numbering of serials", ("numbering",), ("numbering", "note", "st:Numbering Statement", "st:Material Specific Statement"), ""),
- ("classification", ("class",), ("class",), ""), ("host or related record", ("link",), ("series",), "t"), ("link to digital copy", ("url",), ("url", "id"), "")]
+ ("abstract", ("abstract",), ("abstract", "note"), ""), ("label, trade mark", ("label",), ("label", "agent", "pubno", "publisher", "maker", "note", "st:Trade Mark"), ""), ("scale, projection", ("carto_math",), ("carto_math", "note", "st:Material Specific Statement"), ""), ("numbering of serials", ("numbering",), ("numbering", "note", "st:Numbering Statement", "st:Material Specific Statement"), ""),
+ ("classification", ("class",), ("class", "st:Classification"), ""), ("host or related record", ("link",), ("series",), "t"), ("link to digital copy", ("url",), ("url", "id"), "")]
 
 class Said:
     """What one output record states, by meaning."""
@@ -60,10 +60,10 @@ def unknown(v): return fold(v) in UNKNOWN
 def missing(rec, doc, target=None):
     """[(element, value, native field of the loss report, state)]"""
     said = Said(doc); out = []
-    t = rec.get("title")
-    for f in t[:1]: out.append(("title proper", f.value, key(f), said.state(f.value, TT[:3]) or "kept"))
+    t = rec.title_proper()
+    for f in t[:1]: out.append(("title proper", f.value, key(f), said.state(f.value, TT[:3] if f.role == "title" else TT) or "kept"))
     if doc and t and t[0].tag == "243" and target not in BRACKETED:
-        out.append((SUPPLIED, t[0].value, "f243", "kept" if any("[" in (c.a.get("raw") or "") for e in TT for c in said.claims if c.el == e) else "missing"))
+        out.append((SUPPLIED, t[0].value, "f243", "kept" if any("[" in (c.a.get("raw") or "") or c.a.get("supplied") == "yes" for e in TT for c in said.claims if c.el == e) else "missing"))
     values(rec, said, ELEMENT, out); agents(rec, said, out); values(rec, said, ELEMENT2, out); dates(rec, said, out); coded(rec, said, out); numbers(rec, said, out); subjects(rec, said, out); values(rec, said, ELEMENT3, out); return out
 def values(rec, said, elements, out, but=()):
     for name, roles, els, only in elements:
@@ -87,7 +87,7 @@ def facets(rec, h, hit, out):
     if h.dates: add("life dates of a kept agent", h.dates[0], "d" if rec.fmt == "im" else "f", any(find(toks(c.value + " " + " ".join(c.a.get("dates", []))), toks(h.dates[0])) >= 0 for c in hit))
     if h.ids: add("authority id of a kept agent", h.ids[0], "3", any(strip_id(x) in strip_id(i) for x in h.ids for c in hit for i in c.a.get("ids", []) + [c.a.get("node") or ""]))
 def dates(rec, said, out):
-    at = [c for c in said.claims if c.el in ("date", "make_date", "made_date", "date_other", "prod_date", "dist_date", "copyright_date", "date008")]; ds = rec.get("date")
+    at = [c for c in said.claims if c.el in ("date", "make_date", "made_date", "date_other", "prod_date", "dist_date", "copyright_date", "date008", "thing_date") or "Date of Publication or Production" in c.a.get("kinds", ())]; ds = rec.get("date")
     for f in ds[:1]:
         ys = re.findall(r"\d{4}", f.value); ok = any(find(toks(c.value), toks(f.value)) >= 0 or ys and ys[0] in c.value for c in at)
         if toks(f.value) and not unknown(f.value): out.append(("date of publication", f.value, key(f), "kept" if ok else said.state(f.value, (PUB,))))
@@ -95,7 +95,7 @@ def dates(rec, said, out):
 def coded(rec, said, out):
     for r, nm, els in (("lang", "language", ("lang",)), ("lang_orig", "language of the original", ("lang_orig", "lang_other")), ("country", "country", ("country", "country21"))):
         for v, f in {f.value.lower(): f for f in rec.get(r) if f.value.lower() not in ("und", "zxx", "xx", "mul", "oo", "zz", "|||", "eu", "aa", "yy", "mmm", "ooo") and f.value.isalpha()}.items():
-            ok = any(c.value.lower() in (v, codes.COUNTRY.get(v) if r == "country" else v) for c in said.claims if c.el in els) or r == "lang" and said.state(v, ("st:Language Statement",)) == "kept"
+            ok = any(c.value.lower() in (v, codes.COUNTRY.get(v) if r == "country" else v) for c in said.claims if c.el in els) or said.state(v, {"lang": ("st:Language Statement",), "country": ("st:Country of Publication or Production",)}.get(r, ())) == "kept" or r == "country" and said.state(v.upper(), ("st:Country of Publication or Production",)) == "kept"
             out.append((nm, v, key(f), "kept" if ok else "missing"))
     if rec.content: out.append(("type of resource", sorted(rec.content)[0], "f051_a" if rec.fmt == "im" else "f181_c", "kept" if any(c.el in ("type", "ldr06", "la_type", "form") for c in said.claims) else "missing"))
 def numbers(rec, said, out):
@@ -110,7 +110,7 @@ def subjects(rec, said, out):
         s = "kept" if any(not need - x for x in subs) else "truncated" if any(not lead - x for x in subs) else said.state(vals[0][1], ()) or "missing"
         name = "form/genre heading (608)" if kind == "genre" else "uncontrolled index term" if kind == "free" else "subject heading (6XX)"
         out.append((name, " -- ".join(v for _, v in vals), "f%s_a" % tag, s))
-        if kind not in ("genre", "free") and ids and s == "kept": out.append(("authority id of a kept subject", ids[0], "f%s_3" % tag, "kept" if any(strip_id(i) in strip_id(x) for i in ids for c in said.claims if c.el == "subject" for x in c.a.get("ids", [])) else "missing"))
+        if kind not in ("genre", "free") and ids and s == "kept": out.append(("authority id of a kept subject", ids[0], "f%s_3" % tag, "kept" if any(strip_id(i) in strip_id(x) for i in ids for c in said.claims if c.el in ("subject", "subject_element") for x in c.a.get("ids", [])) else "missing"))
     values(rec, said, [("genre (640s)", ("genre",), ("genre", "subject", "type", "st:Genre or Form Term"), "")] if rec.fmt == "im" else [], out, ("608",))
 
 # the loss report names a field natively, or by its own canonical name

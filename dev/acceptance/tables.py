@@ -78,7 +78,7 @@ IM_AGENT.update({t: "c" for t in "110 111 113 710 711 712 713 730 731 732 733 73
 UM_AGENT = {t: "p" for t in "700 701 702 703".split()}
 UM_AGENT.update({t: "c" for t in "710 711 712 713".split()})
 MAIN = {"im": {"100", "101", "110", "111"}, "um": {"700", "710", "701", "711", "720", "721"}}
-FAMILY_TAGS = {"720", "721", "722"}   # UNIMARC families: treated as persons (BnF uses 722 for "Perisse, Frères")
+FAMILY_TAGS = {"720", "721", "722"}   # UNIMARC families
 UM_AGENT.update({t: "c" for t in FAMILY_TAGS})
 
 IM_SUBJ = {"600": "person", "601": "title", "602": "corp", "603": "title", "605": "nametitle", "606": "topic", "607": "geo", "608": "genre",
@@ -149,10 +149,10 @@ Graveur en lettres|0430 Harmonisateur|0440 Illustrateur|0470 Librettiste|0485 S�
 en scène|0510 Parolier|0520 Peintre|0530 Photographe|0550 Préfacier|0560 Présentateur|0570 Producteur artistique|0590 Développeur|0600
 Programmeur|0610 Réalisateur|0620 Rédacteur|0630 Scénariste|0640 Sculpteur|0642 Sculpteur du modèle|0680 Traducteur|0690 Créateur de spectacle|0745
 Atelier monétaire|0880 Créateur de l'objet|0900 Programmateur|0920 Participant|0990 Auteur ou responsable intellectuel|0BE0 Créateur de l'estampe|1010
-Acteur|1030 Chant|1040 Direction d'orchestre|1060 Danse|1080 Direction de choeur|1110 Voix parlée|1120 Soprano|1130 Mezzo-soprano|1150 Ténor|1170
-Baryton-basse|1240 Contrebasse|1280 Guitare|1450 Saxophone|1490 Cornet à pistons|1520 Trombone|1560 Piano|1760 Synthétiseur|1780 Orchestre|1790
+Acteur|1030 Chant|1040 Direction d'orchestre|1060 Danse|1080 Direction de choeur|1110 Voix parlée|1120 Soprano|1130 Mezzo-soprano|1140 Alto (voix)|1150 Ténor|1160 Baryton (voix)|1170
+Baryton-basse|1180 Basse (voix)|1240 Contrebasse|1280 Guitare|1450 Saxophone|1490 Cornet à pistons|1520 Trombone|1560 Piano|1760 Synthétiseur|1780 Orchestre|1790
 Ensemble instrumental|1797 Groupe instrumental|1800 Choeur mixte|1807 Choeur à voix égales|1817 Groupe vocal|1827 Groupe vocal et instrumental|1850
-Disc jockey|1860 Remixeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|3250 Éditeur commercial|3260 Libraire|9990
+Disc jockey|1860 Remixeur|1950 Performeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|4040 Donateur|3250 Éditeur commercial|3260 Libraire|9990
 Fonction indéterminée"""),
  "um": _labels("""005 Acteur|010 Adaptateur|030 Arrangeur|040 Artiste|070 Auteur|080 Préfacier, etc.|100 Antécédent bibliographique|160 Libraire|180 Cartographe|200
 Chorégraphe|212 Auteur du commentaire|230 Compositeur|245 Concepteur|250 Chef d'orchestre|290 Dédicateur|300 Metteur en scène ou réalisateur|310
@@ -167,9 +167,6 @@ def secondary(fmt, code):
         return code[:1] in "234" or code[:3] + "0" in {"0040", "0120", "0130", "0190", "0250", "0280", "0290", "0320", "0330", "0360", "0440", "0540", "0550", "0560", "0570", "0580", "0660", "0680", "0700", "0710", "0820"}
     return code in {"020", "075", "080", "110", "120", "130", "150", "160", "190", "210", "212", "255", "260", "270", "280", "290", "310", "320", "340", "365", "380", "390", "400", "420", "430", "440",
                     "490", "500", "540", "580", "605", "610", "620", "630", "633", "637", "640", "650", "651", "660", "670", "680", "695", "700", "723", "725", "727", "730", "740", "750", "753", "770"}
-def family(rec, h):
-    """A family heading (UNIMARC 720-722; INTERMARC second indicator 5, for which the UNIMARC of the record has 722): CIDOC CRM E74."""
-    return h.tag in FAMILY_TAGS if rec.fmt == "um" else next(i for _, i, _, n in rec.fields if n == h.n)[1] == "5"
 def performer(fmt, code): return code[:1] == "1" if fmt == "im" else code in {"005", "250", "275", "545", "550", "590", "721", "755"}
 def authorial(fmt, code):
     return (code in {"0070", "0220", "0110", "0210"}) if fmt == "im" else code in {"070", "230", "220"}

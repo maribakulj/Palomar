@@ -27,7 +27,7 @@ def record(r):
     cf = [(c.get("tag"), c.text or "") for c in r.findall(NS + "controlfield")]; c = dict(cf); ld = r.findtext(NS + "leader") or ""
     df = [(f.get("tag"), f.get("ind1", " "), f.get("ind2", " "), [(s.get("code"), s.text or "") for s in f]) for f in r.findall(NS + "datafield")]
     d = Doc(find_ark([c.get("001"), c.get("003")] + [v for t, _, _, s in df if t in ("024", "035", "856") for _, v in s]), r)
-    d.leader, d.f008, d.fields = ld, c.get("008", ""), df
+    d.leader, d.f008, d.fields, d.f005 = ld, c.get("008", ""), df, [v for t, v in cf if t == "005"]
     d.add("id", c.get("001"), "001"); d.add("ldr06", ld[6:7], "LDR/06"); d.add("ldr07", ld[7:8], "LDR/07"); coded(d)
     for t, i1, i2, s in df: field(d, t, i1, i2, s)
     d.valid += format_faults(ld, cf, df); return d
@@ -53,7 +53,7 @@ def field(d, t, i1, i2, s):
     if t == "264": kind, *el = B264.get(i2, B264["1"]); m = dict(zip("abc", el))
     for c, v in s:
         if c in "2068" and t != "490": continue
-        d.add(m.get(c, m.get("*", "unknown")), v, p(c), ind=i1 + i2, **({"of": g("az")} if c == "q" and t in ("020", "024", "028") else {}))
+        d.add(m.get(c, m.get("*", "unknown")), v, p(c), ind=i1 + i2, **({"scheme": {"080": "udc", "082": "ddc"}.get(t, (g("2") or [None])[0]), "edition": (g("2") or [None])[0] if t != "084" else None} if t in ("080", "082", "084") else {}), **({"of": g("az")} if c == "q" and t in ("020", "024", "028") else {}))
         if t in ("260", "264") and c in "abc": items.append(({"a": "place", "b": "name", "c": "date"}[c], norm(v)))
     if items: d.events.append({"kind": kind, "strict": kind is not None, "path": t, "items": items, "sequence": t == "260"})
     made = [({"e": "place", "f": "name", "g": "date"}[c], norm(v)) for c, v in s if t == "260" and c in "efg"]
@@ -62,7 +62,7 @@ def name(d, t, i1, s, g, p):
     if g("t"): d.add("series", " ".join(g("t")), p("t"))
     nm = " ".join(g("abcqn") if t not in ("111", "711") else g("aqendc"))
     d.add("agent", nm, t, name=nm, dates=g("d") if t in ("100", "700") else [], codes=g("4"), texts=g("e" if t[1:] != "11" else "j"), ids=g("01"),
-          kind={"0": "personal", "1": "corporate", "2": {"1": "personal", "2": "corporate"}.get(i1)}[t[1]], as_="creator" if t[0] == "1" else None)
+          kind={"0": "family" if i1 == "3" else "personal", "1": "corporate", "2": {"1": "personal", "2": "group"}.get(i1)}[t[1]], as_="creator" if t[0] == "1" else None)
     for c, v in s:
         if c not in "abcqn4e01td2jui": d.add("unknown", v, p(c))
 

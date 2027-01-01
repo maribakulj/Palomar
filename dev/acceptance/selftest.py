@@ -5,7 +5,7 @@ findings, are tested on the count of what is missing.      python3 -I selftest.p
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re, tempfile
-import accept, cases, outputs, fixtures as X, lost, source, tables as T
+import accept, cases, cases_model, outputs, fixtures as X, lost, source, tables as T
 from fixtures import BOOK, CORP, FILM, SHOW, TWO, COPY
 
 def sub(a, b, n=1):
@@ -159,7 +159,7 @@ GRAPH = [  # (source, what is broken, change, family in RDF, family in Linked Ar
  ("im", "ISNI that is not valid", put("isni", "0000000121467565", "agents", "dreve"), "ISNI that is not valid", "ISNI that is not valid"),
  ("im", "ISNI of another agent", put("isni", X.ISNI2, "agents", "dreve"), "ISNI that the agent's own field does not state", "ISNI that the agent's own field does not state"),
  ("im", "ISNI for an agent without one", put("isni", X.ISNI2, "agents", "quen"), "ISNI that the agent's own field does not state", "ISNI that the agent's own field does not state"),
- ("im", "person given as a corporate body", put("cls", "E74_Group", "agents", "quen"), "personal given as corporate", "personal given as corporate"),
+ ("im", "person given as a corporate body", put("cls", "E74_Group", "agents", "quen"), "personal given as group", "personal given as group"),
  ("im", "trade mark made an agent", both(put("agents", lambda a: {**a, "mark": X.person("Carthame", "18181818", cls="E74_Group")}), put("assigned", [("mark", "Fabricant", "0")], TWO)), "trade mark", "trade mark"),
  ("im", "performance stated as a publication", put("show", None, SHOW), "performance stated as a publication", "performance stated as an object"),
  ("im", "record said to have no title", put("title", "[no title in its source]", CORP), "said to have no title", "said to have no title"),
@@ -241,7 +241,7 @@ def tell(what, fs, fam, lv):
     print("%-8s %-70s %s" % (("FALSE ALARM" if fam is None else "MISSED") if bad else "accepted" if fam is None else "seen", what, "; ".join(sorted({f["level"] + " " + f["family"] for f in (hit if fam else fs)})) or "-")); return bad
 def patterns(b):
     """The patterns of cases.py: the right output accepted, the wrong one seen."""
-    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES)
+    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL)
     bad += sum(tell(what, b.run("im", "ntriples", out, b.source("im", *recs)).find, fam, F) for what, recs, out, fam in cases.SHARED)
     for what, a, outa, u, outu, ref, fam, lv in cases.CROSS:
         r = accept.Run(b.vocab); d = outputs.Doc(BOOK); r.ref = {BOOK: d}
@@ -251,7 +251,7 @@ def patterns(b):
     gone = X.GOOD["im", "dc"]; gone = re.sub(r"<metadata><dc:title>Annuaire.*?</metadata>", "", gone, flags=re.S)
     bad += tell("a record left out, and reported", b.run("im", "dc", gone, said="incomplete: 4 of 5 records written; refused 1").find, None, F)
     bad += tell("two records left out, one reported", b.run("im", "dc", re.sub(r"<metadata>\s*<dc:title>Volte.*?</metadata>", "", gone, flags=re.S), said="incomplete: 4 of 5 records written; refused 1").find, "does not say so", B)
-    n = len(cases.CASES) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
+    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
 def counted(b):
     bad = 0; n = lambda r, el: sum(k for (_, _, name, st), k in r.miss.items() if name == el and st in ("missing", "truncated", "altered"))
     for fmt, what, t, m, el in LOST:

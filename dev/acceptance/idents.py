@@ -1,8 +1,10 @@
 """Identifiers: the source gives this number, in this role, to this resource."""
 import re, difflib
+from functools import lru_cache
 from source import norm, toks
 from text import judge, cover, verdict
 
+@lru_cache(1 << 16)
 def strip_id(s):
     s = norm(s); s = re.sub(r"^(https?://(catalogue|data)\.bnf\.fr/)", "", s); s = re.sub(r"^(urn:)?(isbn|issn|ean|isni|ismn)[ :]*", "", s, flags=re.I); s = re.sub(r"^\((frpbn|uri|isni)\)", "", s, flags=re.I)
     return re.sub(r"[\s\-‐]", "", s).upper()

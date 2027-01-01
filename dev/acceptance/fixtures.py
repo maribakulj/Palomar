@@ -114,7 +114,7 @@ def graph_um(): return {
 class Triples:
     """LRMoo 1.0 and CIDOC CRM 7.1 in N-Triples. Node names are readable: <urn:x:BOOK.F30.0>."""
     TERM = {k.split("_")[0]: T.LRM + k for k in T.LRM_PROP}
-    TERM.update({k.split("_")[0]: T.CRM + k for k in "P1_is_identified_by P2_has_type P3_has_note P190_has_symbolic_content P14_carried_out_by P7_took_place_at P4_has_time-span P82_at_some_time_within P129_is_about P9_consists_of P67i_is_referred_to_by P98i_was_born P100i_died_in P140_assigned_attribute_to P141_assigned P177_assigned_property_of_type P16_used_specific_object P71_lists P72_has_language".split()})
+    TERM.update({k.split("_")[0]: T.CRM + k for k in "P1_is_identified_by P2_has_type P3_has_note P190_has_symbolic_content P14_carried_out_by P7_took_place_at P4_has_time-span P82_at_some_time_within P129_is_about P9_consists_of P67i_is_referred_to_by P98i_was_born P100i_died_in P140_assigned_attribute_to P141_assigned P177_assigned_property_of_type P16_used_specific_object P71_lists P72_has_language P94i_was_created_by P15_was_influenced_by P67_refers_to P108i_was_produced_by P45_consists_of".split()})
     def __init__(self, g):
         self.t, self.k, self.who, self.vocs = [], 0, {}, {}
         for k, a in g["agents"].items(): self.agent(k, a)

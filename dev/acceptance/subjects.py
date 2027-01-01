@@ -1,4 +1,5 @@
 """Subject headings: whole, of their kind, in their own list of terms, with the authority number of the element it identifies."""
+import re
 from collections import Counter
 from source import toks
 from text import judge, cover, verdict
@@ -47,11 +48,31 @@ def identified(rec, n):
     """[(authority number, tokens of the element it identifies)]. $3 stands before the element; it identifies that element
     with the subdivisions that follow, up to the next $3: one number
     before the whole heading is that of the whole heading (the BnF's authority file has "Paris (France) -- Palais Garnier")."""
-    subs = next(s for _, _, s, m in rec.fields if m == n); out = []
-    for c, v in subs:
-        if c == "3": out.append((v, [], [])); continue
-        if out and c not in "w0123456789": out[-1][1].append(c); out[-1][2].append(v)
-    return [(i, Counter(t for v in vs for t in toks(v))) for i, _, vs in out]
+    return [(i, Counter(t for _, v in vs for t in toks(v))) for i, vs in elements(rec, n)]
+def elements(rec, n):
+    out = []
+    for c, v in next(s for _, _, s, m in rec.fields if m == n):
+        if c == "3": out.append((v, []))
+        elif out and c not in "w0123456789": out[-1][1].append((c, period(v)))
+    return out
+def period(v):
+    """The words of a coded period: +* 1945......- 1970......+:1945-1970:"""
+    m = re.search(r"^\+\*.*\+:(.*?):?$", v); return m.group(1).strip() if m and m.group(1).strip() else v
+def element(rec, c, target, add, src):
+    """One concept of a compound heading, stated beside the whole (CIDOC CRM P94, P15; Linked Art influenced_by): its name is that of an
+    element of a heading, and the number with it identifies that element and no more."""
+    ct = Counter(toks(c.value)); cid = {strip_id(i) for i in c.a.get("ids", []) if i}; std = STD.get(target, "CIDOC CRM P94, P15, P1") + "; INTERMARC/UNIMARC 6XX $3"
+    if "Genre or Form Term" in c.a.get("kinds", ()) and judge(c.value, ("genre", "form_title"), rec)[0] == "ok": return      # the term of a genre (INTERMARC 641-648)
+    whole = [(h[1], f) for h in rec.subj for f in rec.fbyn[h[1]] if f.role == "subject" and not Counter(toks(f.value)) - ct]
+    if not whole: st, fs, n = judge(c.value, ("subject",), rec); verdict("partial" if st in ("ok", "multi") else st, fs, n, c, add, src, "subject element"); return
+    if not cid: return
+    hit = [(n, vs) for n in dict.fromkeys(n for _, n, *_ in rec.subj) for i, vs in elements(rec, n) if strip_id(i) in cid]
+    raw = rec.raw(*{n for n, _ in hit or whole})
+    if not hit: add("false", "E subject carries another authority's id", c, raw, std, str(sorted(cid))); return
+    for n, vs in hit:
+        left = [v for k, v in vs if k in SUBDIVISION and Counter(toks(v)) - ct]; own = Counter(t for _, v in vs for t in toks(v))
+        if not left and not ct - own and vs and toks(vs[0][1]) and not Counter(toks(vs[0][1])) - ct: return
+    add("false", "E authority number of one element given to another", c, raw, std, "it identifies " + " -- ".join(v for _, v in hit[0][1]))
 def authority(rec, c, h, ct, add, raw, std):
     cid = [strip_id(i) for i in c.a.get("ids", []) if i]
     if not cid: return

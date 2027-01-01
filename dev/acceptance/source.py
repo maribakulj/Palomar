@@ -1,6 +1,7 @@
 """Read BnF MARCXChange records (INTERMARC or UNIMARC) into facts: (role, value, tag, field number, subfield)."""
 import re, unicodedata
 from collections import namedtuple
+from functools import lru_cache
 from lxml import etree
 import tables as T
 MXC = "{info:lc/xmlns/marcxchange-v2}"
@@ -10,18 +11,29 @@ C1 = dict.fromkeys([0x88, 0x89, 0x98, 0x9c])
 ARK = re.compile(r"ark:/12148/(cb[0-9b-df-hj-np-tv-z]+)")
 PARSER = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
 
+CACHE = lru_cache(1 << 17)       # the same few thousand values are compared with each other many times; no caller changes a list it receives
+@CACHE
 def norm(s): return " ".join(unicodedata.normalize("NFC", s or "").translate(C1).split())
 WORD = re.compile(r"[^\W_]+")
+@CACHE
 def toks(s): return WORD.findall(norm(s))
+@CACHE
 def fold(s):
     s = unicodedata.normalize("NFKD", norm(s)).casefold().replace("œ", "oe").replace("æ", "ae").replace("ß", "ss").replace("ø", "o").replace("đ", "d").replace("ł", "l")
     return "".join(c for c in s if c.isalnum())
 
+def compact(s): return re.sub(r"\D", "", s)      # 2025-11-11, 20251111: one date
+
 WORDS = r"(?:prod|producteur|éd|éditeur|distrib|distributeur|distr|diff)\.?(?: délégué)?"
 AFTER = re.compile(r"\s*[\[(]+\s*%s(?:\s*[,.]\s*%s)*\s*[\])]+$" % (WORDS, WORDS), re.I); BEFORE = re.compile(r"^(\[?)\s*(?:(?:distrib|distr|diff)\. (?:by )?|(?:distributed|distribué|diffusé)e?s?\b[^:;]{0,30}? (?:by|par) )", re.I)
-def bare(s):
+ABBREVIATED = re.compile(r"(?<=\w)\s+(?:distrib|distr)\.?$", re.I)
+def marked(s):
     """The name of a publisher without the word by which the cataloguer says what it does: Telsev [distrib.], distrib. Abeille musique."""
     return BEFORE.sub(r"\1", AFTER.sub("", s)) or s
+def bare(s):
+    """The same, and without an abbreviated function the record gives with no bracket: Baco distrib (ISBD 4.3). There the full
+    words are a name too: nothing in the record says that they are not."""
+    return ABBREVIATED.sub("", marked(s)) or s
 
 def segment(items):
     """Cut the (category, value) sequence of an imprint into its statements: Paris : A, 1960 ; London : B, 1961. A statement
@@ -45,8 +57,11 @@ def imprint_groups(facts):
         if f.role in IMPRINT_ROLE: k, cat = IMPRINT_ROLE[f.role]; seqs.setdefault((k, f.tag, f.n), []).append((cat, f.value))
     return [Group(k, tag, n, g["name"], g["place"], g["date"]) for (k, tag, n), items in seqs.items() for g in segment(items)]
 
+FAMILY = re.compile(r"(famille|maison|dynastie)( .*)?", re.I)
 class Heading:
-    __slots__ = "tag n kind parts quals ids codes main dates raw".split()
+    """One heading of an agent. kind: p (person) or c (body), by its tag. family: UNIMARC 720-722; in INTERMARC the second indicator 5,
+    or the qualifier $e famille, maison (Dupain-Triel, famille: 722 in the BnF's UNIMARC of the record)."""
+    __slots__ = "tag n kind parts quals ids codes main dates raw family".split()
     def name(self): return " ".join(v for _, v in self.parts)
 class Record:
     def __init__(self, r, fmt):
@@ -82,6 +97,7 @@ class Record:
                 h.dates = [v for c, v in subs if c == ("d" if im else "f") and h.kind == "p"]
                 h.ids = [v for c, v in subs if c in ("3", "1", "o")]; h.codes = [v for c, v in subs if c == "4"]
                 h.main = tag in T.MAIN[self.fmt]; h.raw = subs
+                h.family = ind[1] == "5" or any(c == "e" and FAMILY.fullmatch(v) for c, v in h.quals) if im else tag in T.FAMILY_TAGS
                 if h.parts: self.heads.append(h)
                 for p, (c, v) in enumerate(subs):
                     if c in "31o": add("agent_id", v, tag, n, c, p)
@@ -119,6 +135,14 @@ class Record:
         for f in self.facts: self.fbyn.setdefault(f.n, []).append(f)
         self.groups = imprint_groups(self.facts); self.content = {f.value for f in self.get("content")}
         self.performance = im and self.leader[22:23] == "v"      # INTERMARC record type v: a show, not a document
+    def title_proper(self):
+        """The title of the record: 200, 245, 243; for a serial described by its key title alone (INTERMARC 222, of which the BnF's
+        UNIMARC makes a 540 or a 530 with no 200), that title."""
+        return self.get("title")[:1] or [f for f in self.get("key_title", "added_title") if f.code == "a"][:1]
+    def described_on(self):
+        """The dates of the performance a show's record describes: 265, or else the coded date (044 $c, $e, without its first letter)."""
+        ds = [f.value for f in self.get("perf_date")] or [f.value.lstrip("abcdefghijklmnopqrstuvwxyz") for f in self.get("codeddate") if f.code in "ce"]
+        return {compact(d) for d in ds if compact(d)}
     def get(self, *roles): return [f for r in roles for f in self.byrole.get(r, ())]
     def raw(self, *tags):
         out = []
