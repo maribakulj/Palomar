@@ -17,6 +17,7 @@
   (:require [clojure.java.io :as io]
             [clojure.walk :as walk]
             [clojure.string :as str]
+            [palomar.curate :as curate]
             [palomar.diagnostics :as dx]
             [palomar.digest-set :as digest-set]
             [palomar.plugins.eac :as eac]
@@ -411,11 +412,14 @@
 
 (defn content-digest
   "A digest of what `record` states: its assertions (subject, predicate,
-   value) and its entities (id, kind), in no order and without their
+   value, and status), its annotations (the decisions taken on them) and its
+   entities (id, kind), in no order and without their
    provenance, which names where in the document each was read. Two
-   records with one digest state the same (ADR 0127)."
+   records with one digest state the same (ADR 0127): two copies of one
+   record a curator decided otherwise do not (ADR 0203)."
   [record]
-  (let [facts (sort (map pr-str (concat (map (juxt :subject :predicate :value) (:assertions record))
+  (let [facts (sort (map pr-str (concat (map (juxt :subject :predicate :value #(or (:status %) :asserted)) (:assertions record))
+                                        (map (juxt :about :predicate :value) (:annotations record))
                                         (map (juxt :id :kind) (:entities record)))))
         md    (java.security.MessageDigest/getInstance "SHA-256")]
     (doseq [f facts] (.update md (.getBytes ^String f "UTF-8")) (.update md (byte-array [10])))
@@ -538,6 +542,21 @@
   [to]
   (get-in exporters [to :scopes]))
 
+(defn- withhold-dependants
+  "`records` as target `to` may state them, each claim that rests only on one
+   taken out of force held for review (`curate/withhold-dependants`, ADR
+   0201), and a loss naming each: `[records losses]`. The pivot itself is
+   written as it is."
+  [to records]
+  (if (= :edn to)
+    [records []]
+    (let [rs (mapv #(curate/withhold-dependants % (not (keeps-history? to))) records)]
+      [(mapv :record rs)
+       (vec (for [{:keys [record withheld]} rs a withheld]
+              (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field (:predicate a)
+                        :value (:value a)
+                        :message (str (pr-str (:predicate a)) " rests on a claim taken out of force: withheld for review")})))])))
+
 (def ^:private identity-profiles
   "The targets that write an identity claim as `owl:sameAs` or Linked Art's
    `equivalent` (`identity/export-rule`), and so check its conflicts over
@@ -577,6 +596,10 @@
    `:require-provenance? true` it refuses the export: it throws, and nothing
    is rendered.
 
+   A claim derived from one a curator took out of force is withheld too, with
+   a loss naming it, unless a curator accepted it (`withhold-dependants`,
+   ADR 0201).
+
    `:base-iri` names the nodes Palomar mints (entities, records, their
    appellations) under an institution's IRI prefix instead of `urn:palomar:`,
    in every RDF writer and in Linked Art (`export/*base-iri*`);
@@ -592,7 +615,7 @@
    (let [{checked :records found :diagnostics} (if (identity-profiles to)
                                                  (identity-check/with-conflicts records)
                                                  {:records records :diagnostics []})
-         records  checked
+         [records held] (withhold-dependants to checked)
          {:keys [render losses]} (exporters to)
          facts?   (not (or (keeps-history? to) with-proposals?))
          withheld (if facts? (count (filter model/pending? (mapcat :assertions records))) 0)
@@ -609,7 +632,7 @@
         ;; a record the target renders to nothing is refused, its loss
         ;; declared (ADR 0131)
         :written  (count docs)
-        :loss     (-> (vec found)
+        :loss     (-> (into (vec found) held)
                       (into unsourced)
                       (into (mapcat #(concat (losses %) (provenance-losses to %))) records))
         :withheld withheld}))))

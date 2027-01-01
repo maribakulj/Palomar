@@ -854,15 +854,49 @@
   (cond-> [(:subject a)]
     (reference-value? (:value a)) (conj (:value/target (:value a)))))
 
+(defn stage
+  "How far from its source assertion `a` is: 0 a native value (`:pass
+   :ingest`), 2 a claim a projection derived (`:infer`), 1 what lies
+   between, the canonical floor and a curator's own claim (ADR 0201)."
+  [a]
+  (case (get-in a [:provenance :pass]) :ingest 0 :infer 2 1))
+
+(defn- cut-fragments
+  "The fragments of `record` a claim taken out no longer reaches: `{fragment-id
+   stage}`, the stage of the link lost. `dropped` and `kept` are its
+   assertions; only a dropped link that is not in force cuts, and a kept
+   link of its stage or later holds the fragment."
+  [record dropped kept]
+  (let [frag? (into #{} (map :id) (:fragments record))
+        links (fn [as] (reduce (fn [m a] (let [t (when (reference-value? (:value a)) (:value/target (:value a)))]
+                                           (if (frag? t) (update m t (fnil max 0) (stage a)) m)))
+                               {} as))
+        held  (links kept)]
+    (into {} (remove (fn [[f s]] (<= s (held f -1)))) (links (remove in-force? dropped)))))
+
 (defn filter-assertions
-  "`record` keeping only the assertions `keep?` accepts. An entity with no
+  "`record` keeping only the assertions `keep?` accepts. A claim on a fragment
+   goes with the link that led to it (ADR 0202): when the record's claim \"this
+   is its agent\" is rejected or superseded, or withheld, and no other claim
+   kept links the fragment, its name and its role are no facts of the record
+   either (a native value the source states stays, unless the native link
+   went). An entity with no
    authority `:iri` nor stated `:identifiers` that some dropped assertion mentioned, and no kept one does,
    goes too: it existed only through the dropped claims (a Work or Expression
    inferred by a proposal a curator rejected). Entities the dropped assertions
    never mentioned are left alone."
   [record keep?]
   (if-let [as (seq (:assertions record))]
-    (let [{kept true dropped false} (group-by (comp boolean keep?) as)
+    (let [[kept dropped]
+          (loop [{kept true dropped false} (group-by (comp boolean keep?) as)]
+            (let [cut  (if dropped (cut-fragments record dropped kept) {})
+                  cut? (fn [a] (and (contains? cut (:subject a)) (<= (cut (:subject a)) (stage a)) (not (out-of-force? a))))
+                  {gone true left false} (when (seq cut) (group-by cut? kept))]
+              ;; a claim cut may itself link a fragment: again, until none is,
+              ;; what was cut counting as its link did
+              (if (seq gone)
+                (recur {true left false (into dropped (map #(assoc % :status :superseded)) gone)})
+                [kept dropped])))
           still   (into #{} (mapcat referenced-ids) kept)
           orphans (into #{} (comp (mapcat referenced-ids) (remove still)) dropped)]
       (cond-> (assoc record :assertions (vec kept))

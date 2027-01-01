@@ -599,6 +599,27 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A superseded or rejected title, agent, subject or date was still stated as a fact by
+  RDF and Linked Art, which copied it. A supersession corrects the copies, what
+  else rests on a withdrawn claim goes to review, and both are named
+  (ADR 0201).
+- A withdrawn agent, note or subject was still written by every exporter,
+  beside its replacement: its fragment goes with its link (ADR 0202).
+- Of two copies of one record a curator decided otherwise, the first was
+  converted and the second said to repeat it. They are a collision (ADR 0203).
+- The IR wrote lines it could not read back (a decision dated by a
+  `java.time.Instant`, a Java object). Each line is read again; what does not
+  come back equal is refused, and instants are `#inst` (ADR 0203).
+- `carry-decisions` undid every supersession and said "kept", exit 0. It is done
+  again on the re-import; a decision that does not hold there is "not applied",
+  exit 1 (ADR 0204).
+- `supersede` dropped the provenance given for the replacement, which
+  `--require-provenance` then refused.
+- A rule whose guard stands before the clause that binds its variable compiled,
+  and threw on some records. It is refused at compile time.
+- The merge kept the first of two confidences, entity kinds, types or
+  identifiers, or fragment contents in silence. It reports a `:merge-clash`.
+
 - Every input was decoded as UTF-8 whatever it declared: an ISO-8859-1
   document lost its accented letters to U+FFFD with no error, and one with a
   byte-order mark was refused. A document is read in the encoding it states,

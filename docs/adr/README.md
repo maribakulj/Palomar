@@ -210,3 +210,7 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0173](./0173-the-images-of-one-canvas-stay-on-it.md) | The images of one Canvas stay on it | Accepted |
 | [0174](./0174-an-option-a-command-does-not-take-is-refused.md) | An option a command does not take is refused | Accepted |
 | [0175](./0175-every-occurrence-of-an-archival-element-is-read.md) | Every occurrence of an archival element is read | Accepted |
+| [0201](./0201-a-claim-taken-out-of-force-takes-what-rests-on-it.md) | A claim taken out of force takes what rests on it | Accepted |
+| [0202](./0202-a-fragment-goes-with-the-link-to-it.md) | A fragment goes with the link to it | Accepted |
+| [0203](./0203-two-decisions-on-one-record-are-a-collision.md) | Two decisions on one record are a collision | Accepted |
+| [0204](./0204-a-decision-is-carried-only-if-it-holds.md) | A decision is carried only if it holds | Accepted |
