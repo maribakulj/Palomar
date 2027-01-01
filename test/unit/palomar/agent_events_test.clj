@@ -52,8 +52,8 @@
     (is (= :activity (:kind (one-event "Robert Blair"))))
     (is (= :activity (:kind (one-event "Robert Hartley Cromek")))))
   (testing "\"Formerly\" John Constable, \"follower of\" Varley: an attribution to another hand"
-    (is (= :attribution (:kind (one-event "Constable, John, 1776-1837"))))
-    (is (= :attribution (:kind (one-event "John Varley I")))))
+    (is (= :attribution (:kind (one-event "John Constable"))))
+    (is (= :attribution (:kind (one-event "John Varley")))))
   (testing "acquisitions, exhibitions and publications about the object are typed so"
     (let [kinds (set (map :kind (mapcat :events @ycba-mentions)))]
       (is (= #{:creation :influence :activity :attribution :acquisition :exhibition :publication} kinds))))

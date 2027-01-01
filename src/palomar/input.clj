@@ -10,8 +10,10 @@
    strict: a byte sequence the encoding does not have is an error, never
    U+FFFD, since a character replaced here is lost before any audit reads
    the record. An encoding Java does not know is an error too."
-  (:require [clojure.java.io :as io])
-  (:import [java.io BufferedReader File FilterReader InputStream InputStreamReader PushbackInputStream Reader]
+  (:require [clojure.data.json :as json]
+            [clojure.java.io :as io])
+  (:import [java.io BufferedReader File FilterReader InputStream InputStreamReader PushbackInputStream PushbackReader Reader
+            StringReader]
            [java.nio.charset CharacterCodingException Charset CodingErrorAction StandardCharsets]))
 
 (def ^:private head-size
@@ -94,3 +96,15 @@
   "The whole text of `source` (as `reader` takes it), in its own encoding."
   ^String [source]
   (with-open [r (reader source)] (slurp r)))
+
+(defn json-value
+  "The one JSON value the text `s` holds (RFC 8259: a JSON text is one
+   value): an empty text, or anything but white space after the value, is an
+   error."
+  [^String s]
+  (let [r (PushbackReader. (StringReader. s) 64)
+        v (json/read r)]
+    (loop [c (.read r)]
+      (cond (neg? c) v
+            (contains? #{32 9 10 13} c) (recur (.read r))
+            :else (throw (ex-info "the document is not one JSON value: something follows its first value" {:character (str (char c))}))))))

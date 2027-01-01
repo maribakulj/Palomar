@@ -7,6 +7,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
+            [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.intermarc-ng :as ng]
@@ -154,3 +155,26 @@
       (is (str/includes? nt "E55_Type"))              ; the subject concept
       (is (str/includes? nt "P129_is_about"))         ; Work → subject
       (is (str/includes? nt "Poésie française")))))   ; the concept label (P190)
+
+(deftest what-is-not-read-is-reported
+  (testing "every subfield the demonstration does not read is an import loss (ADR 0205, 0208)"
+    (is (= #{[:intermarc-ng/f100_d "1821-1867"] [:intermarc-ng/f245_f "Charles Baudelaire"] [:intermarc-ng/f700_4 "0070"]
+             [:intermarc-ng/f926_a "Poésie française"] [:intermarc-ng/datafield.ind1 "1"]}
+           (set (map (juxt dx/loss-source-field #(get-in % [:detail :loss/value])) (:diagnostics (ng/importer {} fixture))))))))
+
+(deftest several-manifestations-are-refused
+  (testing "two books would be one record, with one's title and both's creators (ADR 0208)"
+    (let [book (re-find #"(?s)<mxc:record [^>]*type=\"Manifestation\".*?</mxc:record>" fixture)
+          two  (str/replace fixture book (str book (str/replace book "cb44496975d" "cb00000000x")))]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"several Manifestations" (ng/importer {} two))))))
+
+(deftest the-creator-of-an-expression-is-not-the-work-s
+  (testing "a 700 on the Expression (a translator's) is a contributor's (ADR 0208)"
+    (let [field (re-find #"(?s)<mxc:datafield tag=\"700\".*?</mxc:datafield>" fixture)
+          moved (-> fixture (str/replace field "")
+                    (str/replace "<mxc:datafield tag=\"750\"" (str (str/replace field "0070" "0680") "<mxc:datafield tag=\"750\"")))]
+      (is (= [{:name "Baudelaire, Charles" :role :contributor}] (agents/occurrences (first (ng/ingest moved {}))))))))
+
+(deftest an-id-of-another-authority-is-no-isni
+  (let [r (first (ng/ingest (str/replace fixture "ISNI0000000121221863" "VIAF17218730") {}))]
+    (is (nil? (:iri (first (filter #(= :crm/E21_Person (:kind %)) (:entities r))))))))

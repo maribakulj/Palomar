@@ -214,3 +214,7 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0202](./0202-a-fragment-goes-with-the-link-to-it.md) | A fragment goes with the link to it | Accepted |
 | [0203](./0203-two-decisions-on-one-record-are-a-collision.md) | Two decisions on one record are a collision | Accepted |
 | [0204](./0204-a-decision-is-carried-only-if-it-holds.md) | A decision is carried only if it holds | Accepted |
+| [0205](./0205-a-reader-accounts-for-every-leaf-of-its-document.md) | A reader accounts for every leaf of its document | Accepted |
+| [0206](./0206-a-reader-reads-what-the-source-prefers-and-qualifies.md) | A reader follows what the source says of its values | Accepted |
+| [0207](./0207-archival-readers-write-no-role-or-date-the-source-does-not.md) | The archival readers write no role and no date the source does not state | Accepted |
+| [0208](./0208-intermarc-ng-is-a-demonstration-and-says-so.md) | INTERMARC-NG is a demonstration, and says what it does not read | Accepted |

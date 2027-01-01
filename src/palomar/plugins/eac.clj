@@ -7,7 +7,8 @@
    (`:eac/*`) and projects to a `rico:Person`, `rico:CorporateBody` or
    `rico:Family` (`entityType`), with:
    - its names (`rico:name`), the authorized one first;
-   - its existence dates (`rico:date`, as transcribed);
+   - its existence dates (`rico:date`, as transcribed; a range is
+     `from/to`, a lone end `/1885`);
    - its history (`rico:history`, the `biogHist` text);
    - its record id (`rico:identifier`).
 
@@ -16,8 +17,8 @@
    the agent. Its `otherRecordId`s are kept as natives
    (`:eac/other-record-id`), not projected. Its relations are kept as natives and reported as loss: their
    targets in the samples are file names, not IRIs, and RiC-O's relation
-   types need their own mapping. Every other description element is reported
-   too. EAC-CPF 1.x and 2.0 are both read, by local name.
+   types need their own mapping. Every other value of the document is reported
+   too (`palomar.plugins.unread`, ADR 0205). EAC-CPF 1.x and 2.0 are both read, by local name.
 
    The record's id comes from its maintenance agency and `recordId`, encoded
    as the EAD ids are (`model/encode-name`, ADR 0044)."
@@ -26,6 +27,7 @@
             [palomar.input :as input]
             [palomar.model :as model]
             [palomar.plugins.lrmoo.ntriples :as nt]
+            [palomar.plugins.unread :as unread]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
             [palomar.xml :as rx]))
@@ -44,13 +46,36 @@
 
 (defn- attr [el nm] (some (fn [[k v]] (when (= nm (name k)) v)) (:attrs el)))
 
-(def read-elements
-  "The elements of `cpfDescription` the importer reads."
-  #{"identity" "description" "relations"})
+(defn- exist-dates
+  "The existence dates `el` states, as transcribed: a range is `from/to`,
+   so a lone end (`/1885`) is not read as a beginning, and the dates of a
+   `dateSet` stay apart."
+  [el]
+  (let [one (fn [d] (if (= "dateRange" (local (:tag d)))
+                      (let [[from to] (map #(text (child d %)) ["fromDate" "toDate"])]
+                        (when (or from to) (str from "/" to)))
+                      (text d)))
+        ds  (child el "dateSet")]
+    (if (seq (children el))
+      (not-empty (str/join "; " (keep one (if ds (concat (children ds) (remove #{ds} (children el))) (children el)))))
+      (text el))))
 
-(def read-description
-  "The elements of `description` the importer reads."
-  #{"existDates" "biogHist"})
+(def ^:private ignored
+  "What this reader does not report, and why (`palomar.plugins.unread`)."
+  (merge {"@schemaLocation" "where the schema is, not the agent"
+          "nameEntry.status" "whether the name is the authorized one: it is read first"
+          "authorizedForm"   "the same, in EAC-CPF 1.x"}
+         (zipmap ["control.countryEncoding" "control.dateEncoding" "control.languageEncoding"
+                  "control.repositoryEncoding" "control.scriptEncoding"]
+                 (repeat "the code list of the document's own codes, not a value of the agent"))))
+
+(defn- leaves
+  "The leaves of the document `root`, each named by the part of its section
+   it is in (`functions`, `sources`), and not in `read`."
+  [root read]
+  (let [top (str "/*[local-name()='" (local (:tag root)) "'][1]")]
+    (map #(unread/part-of % top #{"control" "cpfDescription" "identity" "description" "relations"})
+         (unread/xml-leaves [root top] read))))
 
 (defn importer
   "ADR 0007 importer: one record per EAC-CPF document (see the ns doc)."
@@ -88,7 +113,10 @@
                       :let [parts (children n "part")
                             t     (if (seq parts) (str/join ", " (keep text parts)) (text n))]
                       :when t]
-                  {:name t :path path :authorized (or (= "authorized" (attr n "status")) (seq (children n "authorizedForm")))})
+                  {:name t :path path
+                   ;; what of the entry the name is: its parts, when it has some
+                   :read (if (seq parts) (for [i (range (count parts))] (conj path ["part" (inc i)])) [path])
+                   :authorized (or (= "authorized" (attr n "status")) (seq (children n "authorizedForm")))})
         ;; the authorized names first; a name given twice is attested where it first is
         names   (let [ordered (concat (filter :authorized named) (remove :authorized named))
                       firsts  (reduce (fn [m e] (if (contains? m (:name e)) m (assoc m (:name e) e))) {} ordered)]
@@ -111,9 +139,13 @@
                             (if-let [v (attr et "value")]
                               (nat :eac/entity-type v (update-in (x "cpfDescription" "identity" "entityType") [0 :selector :value] str "/@value"))
                               (nat :eac/entity-type (text et) (x "cpfDescription" "identity" "entityType"))))
-                          (nat :eac/entity-id (text (child ident "entityId")) (x "cpfDescription" "identity" "entityId"))
-                          (nat :eac/exist-dates (text (child desc "existDates")) (x "cpfDescription" "description" "existDates"))
-                          (nat :eac/biog-hist (text (child desc "biogHist")) (x "cpfDescription" "description" "biogHist"))]
+                          (nat :eac/exist-dates (exist-dates (child desc "existDates")) (x "cpfDescription" "description" "existDates"))]
+                         ;; an IRI first: it names the agent (ADR 0041)
+                         (sort-by #(if (nt/iri-problem (:value %)) 1 0)
+                                  (keep-indexed (fn [i e] (nat :eac/entity-id (text e) (x "cpfDescription" "identity" ["entityId" (inc i)])))
+                                                (children ident "entityId")))
+                         (map-indexed (fn [i b] (nat :eac/biog-hist (text b) (x "cpfDescription" "description" ["biogHist" (inc i)])))
+                                      (children desc "biogHist"))
                          ;; the record's ids in other systems: kept
                          ;; as natives, read by `palomar.mentions` as ids
                          (map-indexed (fn [i o] (nat :eac/other-record-id (text o) (x "control" ["otherRecordId" (inc i)])))
@@ -123,8 +155,18 @@
                                       names)
                          (map (fn [rel n] (nat :eac/relation rel (x "cpfDescription" "relations" [(:element (:value/fields rel)) n])))
                               rels rel-nth)))
-        unread  (distinct (concat (remove read-elements (map (comp local :tag) (children cpf)))
-                                  (remove read-description (map (comp local :tag) (children desc)))))]
+        at      (fn [steps] (get-in (apply x steps) [0 :selector :value]))
+        read    (-> (into #{} (comp (remove #(#{:eac/relation :eac/authorized-name :eac/name} (:predicate %)))
+                                    (map #(get-in % [:provenance :evidence 0 :selector :value])))
+                          as)
+                    (into (comp (mapcat :read) (map at)) named)
+                    (into (mapcat (fn [r n]
+                                    (let [el   (at ["cpfDescription" "relations" [(local (:tag r)) n]])
+                                          step #(str el "/*[local-name()='" % "'][1]")
+                                          tgt  (if (child r "targetEntity") (step "targetEntity") el)]
+                                      [tgt (str tgt "/@valueURI") (str (step "relationType") "/@valueURI")]))
+                                  rel-els rel-nth)))
+        unread  (unread/losses {:subject rid :format "eac" :label "EAC-CPF" :read read :ignored ignored} (leaves root read))]
     {:records     [(model/record {:id rid :kind :archival-authority :source (name rid) :assertions (vec as)})]
      :diagnostics (vec (concat
                         ;; named by its content, the record's id changes with any edit (ADR 0047)
@@ -132,9 +174,12 @@
                           [(dx/loss {:category :under-specified :subject rid :edge :import :source-field :eac/recordId
                                      :message (str "the record states no recordId: it is named by the document's digest,"
                                                    " and changes whenever the document does")})])
-                        (for [u (sort unread)]
-                          (dx/loss {:category :dropped :subject rid :edge :import :source-field (keyword "eac" u)
-                                    :message (str u " is not read by the EAC-CPF importer (ADR 0045)")}))
+                        unread
+                        (when (and (seq names) (not-any? :authorized names))
+                          [(dx/loss {:category :under-specified :subject rid :edge :import :source-field :eac/authorized-name
+                                     :value (:name (first names))
+                                     :message (str "the record says of no name that it is the authorized one: "
+                                                   (pr-str (:name (first names))) ", its first, is taken for it")})])
                         (when (seq rels)
                           [(dx/loss {:category :dropped :subject rid :edge :import :source-field :eac/relation
                                      :aspect :relation
@@ -199,7 +244,7 @@
                                                    :provenance (model/provenance (prov nil))}
                                             iri (assoc :iri iri)))}]
      (map #(claim :rico/name %) (concat (vals :eac/authorized-name) (vals :eac/name)))
-     (map #(claim :rico/identifier %) (vals :eac/record-id))
+     (map #(claim :rico/identifier %) (concat (vals :eac/record-id) (rest (vals :eac/entity-id))))
      (map #(claim :rico/date %) (vals :eac/exist-dates))
      (map #(claim :rico/history %) (vals :eac/biog-hist)))))
 

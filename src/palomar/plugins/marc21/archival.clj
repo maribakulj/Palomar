@@ -11,7 +11,7 @@
    | `unitid` (the *cote*)       | `099 $a` local call number (not `010`, an LCCN) |
    | `unittitle`                 | `245 $a`                                      |
    | `unitdate`                  | `245 $f` inclusive dates (not `260 $c`, a publication date) |
-   | `origination` (persname, corpname / famname) | `720` 1# / 2# `$a`, `$e creator` (EAD does not state the form of the name, ADR 0159); a family `100` 3#, later ones `700` 3# |
+   | `origination` (persname, corpname / famname) | `720` 1# / 2# `$a`, `$e` its role, `creator` when it states no other (EAD does not state the form of the name, ADR 0159); a family `100` 3#, later ones `700` 3# |
    | `@level`                    | `351 $c` hierarchical level                   |
    | `physdesc` (extent)         | `300 $a`                                      |
    | `abstract`                  | `520` 3# (abstract)                           |
@@ -41,15 +41,16 @@
 (defn- parent [record] (first (filter keyword? (values record :ead/parent))))
 
 (defn- creators
-  "`[name element]` for each creator, in document order: its EAD element
-   (persname, corpname, famname, or origination itself) says what kind of
-   name it is."
+  "`[name element role]` for each name of the origination, in document
+   order: its EAD element (persname, corpname, famname, or origination itself)
+   says what kind of name it is, and its role what it is to the unit when
+   that is not its creator (a collector)."
   [record]
   (distinct (for [v (values record :ead/creator)
                   :when (model/structured-value? v)
-                  :let [{:keys [name element]} (:value/fields v)]
+                  :let [{:keys [name element role]} (:value/fields v)]
                   :when name]
-              [name element])))
+              [name element role])))
 
 (defn- name-field
   "`[tag ind1]` for a creator named in EAD `element`, main entry or added: a
@@ -69,7 +70,7 @@
 (def written
   "The EAD natives this profile writes."
   #{:ead/unitid :ead/unittitle :ead/unitdate :ead/creator :ead/origination :ead/level
-    :ead/abstract :ead/scopecontent :ead/parent :ead/dao :ead/physdesc :ead/accessrestrict :ead/bioghist})
+    :ead/contributor :ead/abstract :ead/scopecontent :ead/parent :ead/in-item :ead/dao :ead/physdesc :ead/accessrestrict :ead/bioghist})
 
 (defn- datafield [tag ind1 ind2 subfields]
   (str "  <datafield tag=\"" tag "\" ind1=\"" ind1 "\" ind2=\"" ind2 "\">"
@@ -88,8 +89,8 @@
         cs     (creators record)
         fields (concat
                 (for [v (strings record :ead/unitid)] (datafield "099" " " "9" [["a" v]]))
-                (map-indexed (fn [i [n el]] (let [[tag ind1] (name-field el (zero? i))]
-                                              (datafield tag ind1 " " [["a" n] ["e" "creator"]])))
+                (map-indexed (fn [i [n el role]] (let [[tag ind1] (name-field el (zero? i))]
+                                              (datafield tag ind1 " " [["a" n] ["e" (or role "creator")]])))
                              cs)
                 ;; the first indicator says whether a main entry is written
                 (when (or title date)
