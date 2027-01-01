@@ -18,7 +18,8 @@
             [palomar.plugins.lrmoo.dataset :as dataset]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.linked-art :as linked-art]
-            [palomar.reconcile :as rec]))
+            [palomar.identity-claims :as idc]
+))
 
 (def ^:private isni "https://isni.org/isni/0000000122762442")
 (def ^:private ark "http://catalogue.bnf.fr/ark:/12148/cb11901063m")
@@ -75,16 +76,11 @@
   (testing "(a) a link to an authority, (b) two authority records, (c) a cluster, (d) two occurrences of one record (lot O3): four kinds"
     (is (= {:reconciliation 2 :equivalence 1 :cluster 1 :local 1} (frequencies (map :kind (vals identity/relations))))))
   (testing "an outright proposal is a matchesAuthority, a review candidate a resemblesAuthority"
-    (let [[a b] (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
+    (let [[a b] (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
                                   [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" isni :review nil)])]
       (is (= [:proposed] (map :status (claims a identity/authority-match))))
       (is (= [:proposed] (map :status (claims b identity/authority-candidate))))
-      (testing "and the membership a cluster writes is an inCluster"
-        (let [{[ca] :records} (ac/cluster-records [a b])]
-          (is (= 1 (count (claims ca identity/cluster-membership))))))
-      (testing "no SKOS predicate is left in the IR"
-        (let [{out :records} (ac/cluster-records [a (:record (rec/confirm-identity b (first (claims b identity/authority-candidate)) "same"))])]
-          (is (not-any? #(= "skos" (namespace (:predicate %))) (mapcat :assertions out)))))))
+      (is (not-any? #(= "skos" (namespace (:predicate %))) (mapcat :assertions [a b])) "no SKOS predicate")))
   (testing "(b) the clustering's equivalence links name sameEntityAs"
     (let [res (ac/cluster {:items {:x {:authority? true :iri "http://example.org/x" :isni ["0000000122762442"]}
                                    :y {:authority? true :iri "http://example.org/y" :isni ["0000000122762442"]}}
@@ -104,7 +100,7 @@
          (get-in identity/export-rule [:linked-art identity/authority-match]))))
 
 (deftest owl-same-as-only-for-an-accepted-identity-to-the-entity-itself
-  (let [records (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
+  (let [records (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
                                   [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" ark)])
         [a b]   (curate-all records)]
     (testing "a proposal is no fact: a plain export writes nothing of it"
@@ -130,32 +126,10 @@
         (is (some #(and (str/includes? % "matchesAuthority") (str/includes? % "graph:history")) (lines (dataset/->nquads rej))))
         (is (not (str/includes? (dataset/->nquads rej) "sameAs")))))
     (testing "a review candidate is never owl:sameAs, even accepted"
-      (let [[r] (curate-all (rec/align-agents [(named :doc/r "Dumas, Alexandre")] [(prop :doc/r "Dumas, Alexandre" isni :review nil)]))
+      (let [[r] (curate-all (idc/align [(named :doc/r "Dumas, Alexandre")] [(prop :doc/r "Dumas, Alexandre" isni :review nil)]))
             out (nt :ntriples [r] {})]
         (is (not (str/includes? out "sameAs")))
         (is (str/includes? out "urn:palomar:vocab#resemblesAuthority"))))))
-
-(deftest an-accepted-identity-in-conflict-is-no-owl-same-as
-  (let [records (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
-                                  [(prop :doc/a "Dumas, Alexandre" isni :propose "1802-1870")
-                                   (prop :doc/b "Dumas, Alexandre" isni :propose "1824-1895")])
-        {out :records} (ac/cluster-records (curate-all records))]
-    (is (every? #(seq (identity/conflicted-claims %)) out) "the clustering reports the conflict on both records")
-    (testing "the two claims stay facts, as the internal relation: owl:sameAs would close two persons into one"
-      (doseq [r out]
-        (let [s (nt :ntriples [r] {})]
-          (is (not (str/includes? s "sameAs")))
-          (is (str/includes? s "matchesAuthority")))))))
-
-(deftest a-membership-is-the-internal-relation-in-every-rdf-profile
-  (let [records (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
-                                  [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" isni)])
-        {out :records} (ac/cluster-records records)
-        acc     (accept-all out)
-        person  (export/entity-iri (ac/person-id [:authority isni (ac/batch-fingerprint records)]))]
-    (is (some #(and (str/includes? % "urn:palomar:vocab#inCluster") (str/includes? % person))
-              (lines (nt :ntriples acc {}))))
-    (is (not-any? #(and (str/includes? % "sameAs") (str/includes? % person)) (lines (nt :ntriples acc {}))))))
 
 (def ^:private dc-fixture "test/fixtures/documentary/dublin-core/w3c_dc_example1.xml")
 
@@ -172,7 +146,7 @@
         nm      (:name (first (agents/occurrences r)))
         ;; a Dublin Core creator states no kind: the authority's stated
         ;; type makes its local agent a Person (ADR 0118)
-        [p]     (rec/align-agents [r] [(assoc (prop (:id r) nm ark) :entity-type "person")])
+        [p]     (idc/align [r] [(assoc (prop (:id r) nm ark) :entity-type "person")])
         [acc]   (curate-all [p])
         la      (fn [x opts] (mapv json/read-str (lines (nt :linked-art [x] opts))))]
     (is (some? nm) "the fixture names an agent")
@@ -187,11 +161,11 @@
     (testing "a bulk acceptance is no equivalent"
       (is (not-any? #(contains? % "equivalent") (mapcat persons (la (first (accept-all [p])) {})))))
     (testing "an authority of no stated type: the creator is an Actor of no kind, no Person, and the claim is reported (ADR 0118)"
-      (let [[q] (curate-all (rec/align-agents [r] [(prop (:id r) nm ark)]))]
+      (let [[q] (curate-all (idc/align [r] [(prop (:id r) nm ark)]))]
         (is (empty? (mapcat persons (la q {}))))
         (is (some #(= identity/authority-match (get-in % [:detail :loss/source-field])) (linked-art/export-losses q)))))
     (testing "an authority whose stated type is not the actor's is no equivalent"
-      (let [[q] (curate-all (rec/align-agents [r] [(-> (prop (:id r) nm ark) (assoc :entity-type "corporateBody")
+      (let [[q] (curate-all (idc/align [r] [(-> (prop (:id r) nm ark) (assoc :entity-type "corporateBody")
                                                        (assoc-in [:mention :kind] :person))]))]
         (is (not-any? #(contains? % "equivalent") (mapcat persons (la q {}))))))))
 
@@ -214,12 +188,12 @@
                    (remove #(= isni (get % "id")) @xs)))
         la    (fn [rec] (mapv json/read-str (lines (nt :linked-art [rec] {}))))]
     (testing "a name-only claim: the name is a creator's and a publisher's, two occurrences, so it reaches neither (lot O3)"
-      (let [[acc] (curate-all (rec/align-agents [r] [(prop :dc/x "Dumas, Alexandre" isni)]))]
+      (let [[acc] (curate-all (idc/align [r] [(prop :dc/x "Dumas, Alexandre" isni)]))]
         (is (empty? (actors (la acc))) "one name of no stated kind: no actor, the creator and the publisher are statements (ADR 0117, 0118)")
         (is (not-any? #(contains? % "equivalent") (actors (la acc))))
         (is (empty? (claims acc identity/authority-match)))))
     (testing "a claim about the creator's occurrence: its local agent is the Person, which bears the equivalent; the Group none"
-      (let [[acc] (curate-all (rec/align-agents [r] [(-> (prop :dc/x "Dumas, Alexandre" isni) (assoc :entity-type "person")
+      (let [[acc] (curate-all (idc/align [r] [(-> (prop :dc/x "Dumas, Alexandre" isni) (assoc :entity-type "person")
                                                          (assoc-in [:mention :id] [:dc/x "dc:creator" 0]))]))
             as    (actors (la acc))
             [p]   (filter #(= "Person" (get % "type")) as)]
@@ -229,7 +203,7 @@
         (testing "and it is no loss"
           (is (not-any? #(= identity/authority-match (get-in % [:detail :loss/source-field])) (linked-art/export-losses acc))))))
     (testing "a claim about the publisher's occurrence: the publisher is no actor, and the name is of two local agents: the creator's Person takes no equivalent by it, and it is reported"
-      (let [[acc] (curate-all (rec/align-agents [r] [(-> (prop :dc/x "Dumas, Alexandre" isni) (assoc :entity-type "person")
+      (let [[acc] (curate-all (idc/align [r] [(-> (prop :dc/x "Dumas, Alexandre" isni) (assoc :entity-type "person")
                                                          (assoc-in [:mention :id] [:dc/x "dc:publisher" 0]))]))]
         (is (seq (claims acc identity/authority-match)))
         (is (not-any? #(contains? % "equivalent") (actors (la acc))))
@@ -240,7 +214,7 @@
 (deftest the-non-rdf-exports-are-unchanged-by-an-identity-claim
   (let [r     (dc-record)
         nm    (:name (first (agents/occurrences r)))
-        [acc] (accept-all (rec/align-agents [r] [(prop (:id r) nm isni)]))]
+        [acc] (accept-all (idc/align [r] [(prop (:id r) nm isni)]))]
     (doseq [to [:dc :marc21 :mods :iiif]]
       (is (= (nt to [r] {}) (nt to [acc] {})) (str to)))))
 
@@ -266,11 +240,11 @@
                                                                     (update-in [:detail :claims] (partial mapv #(get ids % %))))))))))
 
 (deftest an-old-ir-document-with-skos-identity-claims-still-loads
-  (let [[a b]  (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
+  (let [[a b]  (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
                                  [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" isni :review nil)])
         a'     (first (accept-all [a]))
-        b'     (:record (rec/confirm-identity b (first (claims b identity/authority-candidate)) "same person" {:by "curator"}))
-        {now :records} (ac/cluster-records [a' b'])
+        b'     (:record (idc/confirm b (first (claims b identity/authority-candidate)) "same person" {:by "curator"}))
+        now    [a' b']
         old    (mapv legacy now)
         back   (ir/read-records (ir/->edn old))]
     (is (some #(= :skos/exactMatch (:predicate %)) (mapcat :assertions old)) "the document is an old one")
@@ -280,31 +254,14 @@
       (let [close (first (claims (second back) identity/authority-candidate))]
         (is (= [:accept :supersede] (map :verdict (curate/history (second back) close))))
         (is (= "same person" (:reason (last (curate/history (second back) close)))))))
-    (testing "accepted links, clustering and export read them"
-      (is (= 2 (count (rec/accepted-links back))))
-      (is (= (:clustering (ac/cluster-records now)) (:clustering (ac/cluster-records back))))
+    (testing "the export reads them"
       (is (not (str/includes? (nt :ntriples back {:with-proposals? true}) skos))))
     (testing "upgrade leaves a record with no SKOS identity claim alone, and is idempotent"
       (is (= now (mapv identity/upgrade now)))
-      (is (= back (mapv identity/upgrade back)))))
-  (testing "a document with a conflict diagnostic, refused claims flagged for review and rejected memberships"
-    (let [rs   (rec/align-agents (mapv #(named % "Dumas, Alexandre") [:doc/a :doc/b :doc/c])
-                                 [(prop :doc/a "Dumas, Alexandre" isni :propose "1802-1870")
-                                  (prop :doc/b "Dumas, Alexandre" isni :propose nil)
-                                  (prop :doc/c "Dumas, Alexandre" isni :propose "1824-1895")])
-          {c1 :records} (ac/cluster-records rs)
-          {c2 :records} (ac/cluster-records (curate-all c1))
-          {now :records} (ac/cluster-records (:records (curate/curate c2 curate/reject-all)))
-          old  (mapv legacy now)
-          back (ir/read-records (ir/->edn old))]
-      (is (seq (mapcat identity/conflicted-claims now)) "the records hold a conflict diagnostic naming claims")
-      (is (some #(= :review (:verdict %)) (for [r c1 a (:assertions r) h (curate/history r a)] h)) "a refused claim was flagged for review")
-      (is (not= (mapcat :diagnostics now) (mapcat :diagnostics old)) "the old document names the old claim ids")
-      (is (= now back) "read back, the conflict names the new claims")
-      (is (empty? (same-as-lines :ntriples back)) "the conflicting claims are no sameAs"))))
+      (is (= back (mapv identity/upgrade back))))))
 
 (deftest an-upgrade-collision-of-an-old-and-a-new-claim-is-one-claim
-  (let [[r]  (rec/align-agents [(named :doc/a "Dumas, Alexandre")] [(prop :doc/a "Dumas, Alexandre" isni)])
+  (let [[r]  (idc/align [(named :doc/a "Dumas, Alexandre")] [(prop :doc/a "Dumas, Alexandre" isni)])
         a    (first (claims r identity/authority-match))
         at   (fn [d] {:by "curator" :at d})
         decided (fn [verdict ctx] (:record (curate/decide-one r a verdict "decided" ctx)))
@@ -336,7 +293,7 @@
 ;; ---------------------------------------------------------------------------
 
 (deftest owl-same-as-only-for-a-curator-s-per-claim-decision
-  (let [records (rec/align-agents [(named :doc/a "Dumas, Alexandre")] [(prop :doc/a "Dumas, Alexandre" isni)])
+  (let [records (idc/align [(named :doc/a "Dumas, Alexandre")] [(prop :doc/a "Dumas, Alexandre" isni)])
         a       (first (claims (first records) identity/authority-match))]
     (testing "a bulk acceptance, even signed, stays palomar:matchesAuthority"
       (let [acc (:records (curate/curate records curate/accept-all {:by "curator"}))]
@@ -351,10 +308,10 @@
     (testing "one claim at a time, signed: owl:sameAs"
       (is (seq (same-as-lines :ntriples [(:record (curate/decide-one (first records) a :accept "ok" curator))]))))
     (testing "a review candidate confirmed by a signed curator: owl:sameAs; unsigned: none"
-      (let [[r] (rec/align-agents [(named :doc/r "Dumas, Alexandre")] [(prop :doc/r "Dumas, Alexandre" isni :review nil)])
+      (let [[r] (idc/align [(named :doc/r "Dumas, Alexandre")] [(prop :doc/r "Dumas, Alexandre" isni :review nil)])
             c   (first (claims r identity/authority-candidate))]
-        (is (seq (same-as-lines :ntriples [(:record (rec/confirm-identity r c "same" curator))])))
-        (is (empty? (same-as-lines :ntriples [(:record (rec/confirm-identity r c "same"))])))))
+        (is (seq (same-as-lines :ntriples [(:record (idc/confirm r c "same" curator))])))
+        (is (empty? (same-as-lines :ntriples [(:record (idc/confirm r c "same"))])))))
     (testing "the CLI's apply-repairs --policy accept --by is a bulk policy: no owl:sameAs"
       (let [f (java.io.File/createTempFile "palomar-o2" ".edn")]
         (try
@@ -366,7 +323,7 @@
           (finally (.delete f)))))))
 
 (deftest the-export-checks-identity-conflicts-itself
-  (let [records (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
+  (let [records (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
                                   [(prop :doc/a "Dumas, Alexandre" isni :propose "1802-1870")
                                    (prop :doc/b "Dumas, Alexandre" isni :propose "1824-1895")])]
     (testing "two curated claims to one authority whose dates cannot be one person's, never clustered: no owl:sameAs"
@@ -380,16 +337,13 @@
           (is (= 2 (count (get-in (convert/convert {:from :edn :to :ntriples :source (ir/->edn acc)}) [:loss :identity-conflicts])))))
         (testing "exported alone, each record has nothing to compare with"
           (is (seq (same-as-lines :ntriples [(first acc)]))))))
-    (testing "clustered first, curated after, exported without a new clustering: no owl:sameAs"
-      (let [{c :records} (ac/cluster-records records)]
-        (is (empty? (same-as-lines :ntriples (curate-all c))))))
     (testing "compatible dates: both are owl:sameAs"
-      (let [ok (curate-all (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
+      (let [ok (curate-all (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
                                              [(prop :doc/a "Dumas, Alexandre" isni :propose "1802-1870")
                                               (prop :doc/b "Dumas, Alexandre" isni :propose "1802-1870")]))]
         (is (= 2 (count (same-as-lines :ntriples ok))))))
     (testing "one local agent accepted for two authorities: neither"
-      (let [two (curate-all (rec/align-agents [(named :doc/a "Dumas, Alexandre")]
+      (let [two (curate-all (idc/align [(named :doc/a "Dumas, Alexandre")]
                                               [(prop :doc/a "Dumas, Alexandre" isni)
                                                (prop :doc/a "Dumas, Alexandre" "https://isni.org/isni/0000000121032683")]))
             res (convert/export-records :ntriples two {})]
@@ -413,7 +367,7 @@
 (deftest the-export-checks-identity-conflicts-on-events
   (let [nm      "Dumas, Alexandre"
         obj     (lido-production nm "1700")
-        [a b]   (rec/align-agents [obj (named :doc/b nm)]
+        [a b]   (idc/align [obj (named :doc/b nm)]
                                   [(prop (:id obj) nm isni) (prop :doc/b nm isni :propose "1802-1870")])
         acc     (curate-all [a b])
         res     (convert/export-records :ntriples acc {})
@@ -436,7 +390,7 @@
 
 (deftest the-gates-of-owl-same-as
   (let [one (fn [iri & {:as more}]
-              (curate-all (rec/align-agents [(named :doc/a "Dumas, Alexandre")]
+              (curate-all (idc/align [(named :doc/a "Dumas, Alexandre")]
                                             [(merge-with merge (prop :doc/a "Dumas, Alexandre" iri) more)])))
         sa? (fn [rs] (boolean (seq (same-as-lines :ntriples rs))))]
     (testing "BnF: only data.bnf.fr's #about names the person; the catalogue form is no entity IRI"
@@ -460,21 +414,3 @@
 ;; ---------------------------------------------------------------------------
 ;; ADR 0057's transitivity guarantees, on the internal relation
 ;; ---------------------------------------------------------------------------
-
-(deftest the-memberships-close-to-the-clusters-and-nothing-more
-  (let [records (rec/align-agents (mapv #(named % "Dumas, Alexandre") [:doc/a :doc/b :doc/c])
-                                  [(prop :doc/a "Dumas, Alexandre" isni :propose "1802-1870")
-                                   (prop :doc/b "Dumas, Alexandre" isni :propose nil)
-                                   (prop :doc/c "Dumas, Alexandre" isni :propose "1824-1895")])
-        {out :records res :clustering} (ac/cluster-records records)
-        ms      (for [r out a (claims r identity/cluster-membership) :when (not (model/out-of-force? a))]
-                  [(:subject a) (get-in a [:value :value/target])])
-        closure (vals (group-by second ms))
-        clusters (set (for [{:keys [members]} (:clusters res)
-                            :let [ls (set (filter #(some (fn [[l _]] (= l %)) ms) members))]
-                            :when (seq ls)]
-                        ls))]
-    (is (= clusters (set (map #(set (map first %)) closure)))
-        "grouping the agents by the person node they are in gives the clusters")
-    (is (empty? (ac/violations (:input (ac/cluster-records records)) res))
-        "and no cluster holds two cannot-linked agents: 1802 and 1824 stay apart")))

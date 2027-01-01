@@ -638,6 +638,17 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 - The merge kept the first of two confidences, entity kinds, types or
   identifiers, or fragment contents in silence. It reports a `:merge-clash`.
 
+- `reconcile` compared truncated names: Louis XIV could be proposed as another
+  Louis, King Sr. as Jr., a ministry as the State. Both engines and the INTERMARC
+  pool now read the whole heading (ADR 0211).
+- `reconcile` ignored the authority numbers the records state (`$3`, ISNI, GND,
+  LCNAF) and could link a mention to a namesake they contradict. They now decide
+  first, in both engines and in the clusters (ADR 0210): different numbers of
+  one source are never one person, the same number is proposed (`:basis :stated`).
+- Two words that differ by an Indic, Thai or Khmer vowel sign or a Japanese
+  voicing mark (ハハ and パパ) had one matching form, so one Work id. The marks
+  are kept (ADR 0212): such a title's Work id changes, and an authority index
+  built before is refused and must be built again.
 - Every input was decoded as UTF-8 whatever it declared: an ISO-8859-1
   document lost its accented letters to U+FFFD with no error, and one with a
   byte-order mark was refused. A document is read in the encoding it states,
@@ -1691,6 +1702,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Changed
 
+- `reconcile` runs the probabilistic engine by default: 0 false merges in the
+  external test, against 63 for the former default, which `--engine historical`
+  keeps (ADR 0058, amendment). Without `--authorities` the output is the same.
 - **Docstrings and comments describe the code, not its history**
   (remediation 2026-12, D3). `CONTRIBUTING.md` states the convention: a
   docstring in the present tense, with no reference to an audit, a
@@ -1869,6 +1883,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   `docs/cleanup/remediation-pass.md`.
 
 ### Removed
+
+- **Reconciliation code no command reached** (ADR 0209): the writing of
+  proposals, links and memberships into records, the relational evidence
+  (`palomar.agent-relations`), the EM estimate and the lane recall, with their
+  tests and guarantees. `reconcile`, the identity claims an IR document holds
+  and every export are unchanged.
 
 - **The `:project` pipeline phase and multi-cycle execution (`:cycles`)** —
   both dormant (ADR 0020). `:project` appeared in every phase enum but was

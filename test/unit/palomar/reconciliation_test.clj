@@ -1,6 +1,6 @@
 (ns palomar.reconciliation-test
   "A reconciliation run from the public API (lot N2, ADR 0058 amendment):
-   the historical engine, unchanged and the default; the probabilistic one,
+   the historical engine, kept by name; the probabilistic one, the default,
    fed every mention of the batch (`palomar.mentions`) and scored by the
    shipped Fellegi-Sunter model; `explain` for one mention; the clusters of
    the batch's mentions."
@@ -15,13 +15,16 @@
             [palomar.mentions :as mentions]
             [palomar.plugins.agents :as agents]
             [palomar.reconcile :as reconcile]
-            [palomar.reconciliation :as rc]))
+            [palomar.reconciliation :as rc]
+            [palomar.unnumbered :as unnumbered]))
 
 (def bib "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-jules-verne-50.xml")
 (def persons "test/fixtures/er-gold/bnf-persons/authorities.xml")
 (def groups "test/fixtures/reconcile/verne-groups-mads.rdf")
 
-(def ^:private records (delay (:records (api/pivot :intermarc {} (slurp bib)))))
+;; what names and dates decide: the numbers the records state are
+;; `palomar.stated-numbers-test`'s
+(def ^:private records (delay (:records (api/pivot :intermarc {} (slurp (unnumbered/copy bib))))))
 
 (def lido "test/fixtures/documentary/lido/staedel-lido-wrap.xml")
 
@@ -60,14 +63,13 @@
 (defn- decision-of [result id]
   (first (filter #(= id (:mention %)) (:decisions result))))
 
-(deftest the-historical-engine-is-the-default-and-unchanged
+(deftest the-historical-engine-is-kept-by-name-and-unchanged
   (let [pool  (api/read-authorities persons)
         names (distinct (map :name (mapcat agents/occurrences @records)))
         old   (reconcile/propose-agent-links names (:entries pool) {:threshold 0.5})
-        res   (api/reconcile @records pool)]
-    (testing "no engine named is the historical engine"
-      (is (= :historical (:engine res)))
-      (is (= res (api/reconcile @records pool {:engine :historical}))))
+        res   (api/reconcile @records pool {:engine :historical})]
+    (testing "no engine named is the one that made no false merge in the external test"
+      (is (= (api/reconcile @records pool {:engine :probabilistic}) (api/reconcile @records pool))))
     (testing "it matches the canonical floor's distinct names, as before lot N2"
       (is (seq old))
       (is (= old (:proposals res)))

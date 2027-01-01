@@ -38,7 +38,8 @@
    Only what the batch holds is read: there is no network lookup and no
    store across batches."
   (:require [clojure.string :as str]
-            [palomar.identity :as identity]))
+            [palomar.identity :as identity]
+            [palomar.text :as text]))
 
 ;; ---------------------------------------------------------------------------
 ;; Identifiers
@@ -56,7 +57,7 @@
    dropped, `x` upper-cased), or nil when they are not 15 digits and a
    digit or X."
   [s]
-  (let [d (-> (str s) str/trim (str/replace #"(?i)^isni[:\s]*" "") (str/replace #"[\s-]" "") str/upper-case)]
+  (let [d (-> (str s) str/trim (str/replace #"(?i)^isni[:\s]*" "") (str/replace #"[\s-]" "") text/upper)]
     (when (re-matches #"\d{15}[\dX]" d) d)))
 
 (defn- isni-identifier
@@ -79,15 +80,15 @@
    [(re-pattern (str "(?i)^(?:https?://)?(?:www\\.)?viaf\\.org/(?:[a-z]{2}/)?viaf/(\\d+)" end))
     (fn [[_ n] _] {:key (str "viaf:" n)})]
    [(re-pattern (str "(?i)^(?:https?://[^/]+/)?ark:/?(\\d+)/([0-9a-z]+)" end))
-    (fn [[_ naan id] _] {:key (str "ark:/" naan "/" (if (= "12148" naan) (str/lower-case id) id))})]
+    (fn [[_ naan id] _] {:key (str "ark:/" naan "/" (if (= "12148" naan) (text/lower id) id))})]
    [(re-pattern (str "(?i)^(?:https?://)?data\\.bnf\\.fr/(?:[a-z]{2}/)?(\\d{8})" end))
     (fn [[_ n] _] {:key (str "bnf-record:" n)})]
    [(re-pattern (str "(?i)^(?:https?://)?(?:d-nb\\.info|lobid\\.org)/gnd/(\\d[0-9X-]*)" end))
-    (fn [[_ n] _] {:key (str "gnd:" (str/upper-case n))})]
+    (fn [[_ n] _] {:key (str "gnd:" (text/upper n))})]
    [(re-pattern (str "(?i)^(?:(?:https?://)?id\\.loc\\.gov/(?:authorities/names|rwo/agents)|info:lc/authorities(?:/names)?)/([a-z]+\\d+)" end))
-    (fn [[_ n] _] {:key (str "lcnaf:" (str/lower-case n))})]
+    (fn [[_ n] _] {:key (str "lcnaf:" (text/lower n))})]
    [(re-pattern (str "(?i)^(?:https?://)?(?:www\\.)?wikidata\\.org/(?:entity/|wiki/(?:Special:EntityPage/)?)(Q\\d+)" end))
-    (fn [[_ n] _] {:key (str "wikidata:" (str/upper-case n))})]])
+    (fn [[_ n] _] {:key (str "wikidata:" (text/upper n))})]])
 
 (defn identifier
   "What `s` names: `{:key k}` (see `identifier-key`), `{:invalid s}` for an
@@ -125,7 +126,7 @@
   (when-let [k (first (own-keys it))]
     (or (second (re-matches #"(ark:/\d+)/.*" k))
         (second (re-matches #"(isni|viaf|gnd|lcnaf|wikidata|bnf-record):.*" k))
-        (some->> (re-find #"^[A-Za-z][A-Za-z0-9+.-]*://([^/#?]+)" k) second str/lower-case)
+        (some->> (re-find #"^[A-Za-z][A-Za-z0-9+.-]*://([^/#?]+)" k) second text/lower)
         k)))
 
 (defn- many [v] (if (or (nil? v) (string? v)) (keep identity [v]) v))
@@ -149,6 +150,35 @@
   [e]
   (let [it {:iri (or (:iri e) (:id e)) :isni (:isni e) :same-as (:same-as e)}]
     (vec (sort (distinct (concat (own-keys it) (map :states (:stated (statements nil it)))))))))
+
+(defn- number-of
+  "`[source number]` of id key `k`, for a source that gives each of its
+   authorities one number: the BnF (an ARK `cb…` or a data.bnf.fr page, the 8
+   digits of the record), ISNI, the GND, LCNAF. Nil for another id: a VIAF
+   cluster is remade as its members change, and two Wikidata items may be one
+   person not yet merged."
+  [k]
+  (when k
+    (if-let [[_ ark page] (re-matches #"ark:/12148/cb(\d{8})[0-9a-z]*|bnf-record:(\d{8})" k)]
+      ["bnf" (or ark page)]
+      (when-let [[_ source n] (re-matches #"(isni|gnd|lcnaf):(.+)" k)] [source n]))))
+
+(defn numbers
+  "The authority numbers among id keys `ks` (`identifier-key`), by the source
+   that gives them (`number-of`): `{\"bnf\" #{\"11896834\"} \"isni\" #{..}}`."
+  [ks]
+  (reduce (fn [m [source n]] (update m source (fnil conj #{}) n)) {} (keep number-of ks)))
+
+(defn compare-numbers
+  "What the `numbers` of two agents say of them: `{:same #{source ..}
+   :different #{source ..}}`. Same where a source gives both one number,
+   different where it gives both a number and never one in common; a source
+   that numbers one alone says nothing. Numbers of two sources are never
+   compared (ADR 0210)."
+  [a b]
+  (let [both (filter #(contains? b %) (keys a))
+        by   (group-by #(boolean (some (a %) (b %))) both)]
+    {:same (set (by true)) :different (set (by false))}))
 
 (def ^:private noid-digits "0123456789bcdfghjkmnpqrstvwxz")
 

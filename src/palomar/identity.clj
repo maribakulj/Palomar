@@ -79,14 +79,13 @@
     :between   [:agent :reconcile/authority]
     :identity? true
     :closure   (str "never closed by Palomar's code; through one authority, two accepted claims whose "
-                    "agents cannot be one person are a reported conflict (agent-cluster) and are never "
-                    "joined on the authority's node (apply-agent-links)")}
+                    "agents cannot be one person are a conflict the export reports (identity-check)")}
    authority-candidate
    {:iri       (str vocab "resemblesAuthority")
     :kind      :reconciliation
     :between   [:agent :reconcile/authority]
     :identity? false
-    :closure   "not transitive: a candidate joins nothing until a curator confirms it (confirm-identity)"}
+    :closure   "not transitive: a candidate joins nothing until a curator confirms it"}
    same-entity
    {:iri       (str vocab "sameEntityAs")
     :kind      :equivalence
@@ -172,10 +171,9 @@
 
 (def conflict-codes
   "The diagnostics that name identity claims which cannot all hold:
-   accepted claims the last clustering found in conflict (ADR 0057),
-   those the export finds itself (`palomar.identity-check`), and
-   those `reconcile/apply-agent-links` refuses. `owl:sameAs`
-   would close them."
+   those the export finds (`palomar.identity-check`), and those an IR
+   document written by an older Palomar's clustering or alignment step
+   holds (ADR 0057). `owl:sameAs` would close them."
   #{:reconcile/identity-conflict :reconcile/identity-events-conflict :reconcile/export-identity-conflict
     :reconcile/apply-identity-conflict})
 

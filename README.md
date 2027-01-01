@@ -458,23 +458,25 @@ clojure -M:run ids-map old.edn new.edn --by-record > by-record.tsv
 # Carry a curator's decisions onto a re-import (ADR 0067); exit 1 if one is not applied.
 clojure -M:run carry-decisions curated.edn reimported.edn > carried.edn
 
-# Reconcile agents against an authority file or index. The default engine
-# (historical) matches the floor's names; --engine probabilistic decides every
-# mention (name, dates, roles, events) with a Fellegi-Sunter model (ADR 0058,
-# amendment N2). explain says why one mention was decided so; clusters groups
+# Reconcile agents against an authority file or index. Every mention is decided
+# on the authority numbers its record states, else on its name, dates and events
+# with a Fellegi-Sunter model (ADR 0058, 0210); --engine historical matches the
+# floor's names alone, as Palomar did by default before. explain says why one mention was decided so; clusters groups
 # the mentions into persons. --format edn writes what palomar.api returns.
-clojure -M:run reconcile records.xml --from intermarc --authorities auth.xml --engine probabilistic
+clojure -M:run reconcile records.xml --from intermarc --authorities auth.xml
 clojure -M:run reconcile explain records.xml --from intermarc --authorities auth.xml --mention '[:bnf/cb123 "700" 0]'
 clojure -M:run reconcile clusters records.xml --from intermarc --authorities auth.xml
 
-# The probabilistic engine finds candidates by lanes (ADR 0060). --lanes name
+# The default engine finds candidates by lanes (ADR 0060). --lanes name
 # is the default. --lanes name,identifier also reads the ids a mention states
 # (INTERMARC $1, MARC21 $0 and $1, UNIMARC $o, LIDO actorID, EAC-CPF entityId
-# and otherRecordId; never a $3) against the authorities' ids. A candidate no
-# name agrees with is for review at most. explain then says which lane found
+# and otherRecordId) against the authorities' ids: a VIAF or Wikidata id finds
+# a candidate, which the names and dates then weigh. Whatever the lanes, the BnF
+# ($3), ISNI, GND and LCNAF numbers a mention states decide first (ADR 0210):
+# the same number is proposed, another number never is. explain then says which lane found
 # each candidate, and what the identifier lane reports.
 # The historical engine reads the name lane alone.
-clojure -M:run reconcile records.xml --from intermarc --authorities auth.xml --engine probabilistic --lanes name,identifier
+clojure -M:run reconcile records.xml --from intermarc --authorities auth.xml --lanes name,identifier
 clojure -M:run reconcile explain records.xml --from intermarc --authorities auth.xml --mention '[:bnf/cb123 "700" 0]' --lanes name,identifier
 
 # List the supported source and target formats

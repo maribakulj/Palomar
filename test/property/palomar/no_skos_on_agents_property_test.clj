@@ -23,7 +23,6 @@
             [clojure.test.check.generators :as gen]
             [clojure.test.check.properties :as prop]
             [clojure.walk :as walk]
-            [palomar.agent-cluster :as ac]
             [palomar.convert :as convert]
             [palomar.curate :as curate]
             [palomar.identity :as identity]
@@ -32,7 +31,7 @@
             [palomar.plugins.agents :as agents]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.ntriples :as nt]
-            [palomar.reconcile :as rec]))
+            [palomar.identity-claims :as idc]))
 
 ;; ---------------------------------------------------------------------------
 ;; What may not touch an agent
@@ -293,7 +292,7 @@
     (not (model/pending? a))  r
     (= :leave verdict)        r
     (= :confirm verdict)      (if (= identity/authority-candidate (:predicate a))
-                                (:record (rec/confirm-identity r a "confirmed" curator))
+                                (:record (idc/confirm r a "confirmed" curator))
                                 (:record (curate/decide-one r a :accept "accepted" curator)))
     (= :accept verdict)       (:record (curate/decide-one r a :accept "accepted" curator))
     (= :accept-anon verdict)  (:record (curate/decide-one r a :accept "accepted"))
@@ -303,34 +302,23 @@
 
 (defn reconcile-both
   "`records` with their agents aligned by `plan`, a fn of (record index,
-   name index) -> `[authority-iri decision verdict]`, clustered, curated by
-   the verdicts, memberships accepted for even records, and clustered
-   again: `[clustered-last bulk-accepted]`, the second the first after a
+   name index) -> `[authority-iri decision verdict]` and curated by the
+   verdicts: `[curated bulk-accepted]`, the second the first after a
    bulk `accept-all` of every pending claim (a policy, no curator)."
   [records plan]
   (let [props   (for [[i r] (map-indexed vector records)
                       [j nm] (map-indexed vector (names-of r))
                       :let [[iri decision] (plan i j)]]
                   (assoc (proposal nm iri decision (double (+ 2 (mod (+ i j) 7)))) :mention {:name nm :record (:id r)}))
-        aligned (rec/align-agents records props)
-        {c1 :records} (ac/cluster-records aligned)
+        aligned (idc/align records props)
         curated (vec (map-indexed (fn [i r]
                                     (reduce (fn [r [j a]] (decide r a (nth (plan i j) 2)))
                                             r (map-indexed vector (identity-claims r))))
-                                  c1))
-        {c2 :records} (ac/cluster-records curated)
-        members (vec (map-indexed (fn [i r] (if (even? i)
-                                              (reduce (fn [r a] (if (= identity/cluster-membership (:predicate a))
-                                                                  (:record (curate/decide-one r a :accept "member" curator))
-                                                                  r))
-                                                      r (:assertions r))
-                                              r))
-                                  c2))
-        {c3 :records} (ac/cluster-records members)]
-    [c3 (:records (curate/curate c3 curate/accept-all {:by "a policy"}))]))
+                                  aligned))]
+    [curated (:records (curate/curate curated curate/accept-all {:by "a policy"}))]))
 
 (defn reconcile
-  "The records `reconcile-both` leaves clustered last."
+  "The records `reconcile-both` curates."
   [records plan]
   (first (reconcile-both records plan)))
 
@@ -370,17 +358,17 @@
     (doseq [[_ path records] @fixtures]
       (testing (str path ", as converted")
         (is (empty? (export-violations records))))
-      (testing (str path ", its agents reconciled, curated and clustered")
+      (testing (str path ", its agents reconciled and curated")
         (let [[rs bulk] (reconcile-both records sweep-plan)]
           (swap! claims + (count (mapcat identity-claims rs)))
           (swap! same-as + (same-as-count rs))
           (is (empty? (export-violations rs)))
-          (testing "every owl:sameAs is a curator's identity to an entity, kind agreeing, in no conflict: clustered last, and after a bulk acceptance"
+          (testing "every owl:sameAs is a curator's identity to an entity, kind agreeing, in no conflict: as curated, and after a bulk acceptance"
             (is (empty? (same-as-violations rs)))
             (is (empty? (same-as-violations bulk)))
             (is (<= (same-as-count bulk) (same-as-count rs)) "a bulk acceptance adds no sameAs")))))
     (testing "the sweep reconciles agents: it checks identity claims and sameAs, not empty exports"
-      (is (< 100 @claims) (str @claims " identity claims"))
+      (is (< 50 @claims) (str @claims " identity claims"))
       (is (< 10 @same-as) (str @same-as " owl:sameAs")))))
 
 (def ^:private gen-step

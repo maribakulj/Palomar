@@ -10,8 +10,7 @@
             [palomar.convert :as convert]
             [palomar.fidelity :as fid]
             [palomar.mentions :as mentions]
-            [palomar.plugins.agents :as agents]
-            [palomar.reconcile :as reconcile]))
+            [palomar.plugins.agents :as agents]))
 
 (def ^:private dc
   (str "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
@@ -115,11 +114,3 @@
                   (update-in (var-get #'palomar.convert/exporters) [:linked-art :render]
                              (fn [f] (comp #(str/replace % #"\"type\":\"Group\"" "\"type\":\"Person\"") f)))]
       (is (= :flagged (fid/verdict (fid/audit-record :linked-art r [] {:with-proposals? false})))))))
-
-(deftest an-authority-of-no-stated-type-is-no-person
-  ;; an authority's type unknown or absent says no kind (ADR 0126)
-  (is (= :crm/E39_Actor (reconcile/agent-kind nil)))
-  (is (= :crm/E39_Actor (reconcile/agent-kind "undifferentiated")))
-  (is (= :crm/E21_Person (reconcile/agent-kind "person")))
-  (is (= :crm/E74_Group (reconcile/agent-kind "corporateBody")))
-  (is (= :crm/E74_Group (reconcile/agent-kind "family"))))

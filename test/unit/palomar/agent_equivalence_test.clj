@@ -12,12 +12,11 @@
             [palomar.agent-cluster :as ac]
             [palomar.agent-dates :as dates]
             [palomar.agent-equivalence :as eq]
-            [palomar.curate :as curate]
             [palomar.eval.gnd-person-reconciliation-test :as gt]
             [palomar.model :as model]
             [palomar.plugins.authorities :as authorities]
             [palomar.plugins.gnd :as gnd]
-            [palomar.reconcile :as rec]))
+            [palomar.identity-claims :as idc]))
 
 (def ^:private bnf-iri "http://catalogue.bnf.fr/ark:/12148/cb119010630")
 (def ^:private bnf2-iri "http://catalogue.bnf.fr/ark:/12148/cb11901062n")
@@ -111,9 +110,7 @@
       (let [res (ac/cluster {:items (:items input)
                              :links [{:a :m1 :b :x :basis :accepted} {:a :m1 :b :y :basis :accepted}]})]
         (is (empty? (:conflicts res)))
-        (is (= #{#{:m1 :x :y} #{:m2}} (members-of res)))))
-    (testing "no violation is left in any cluster"
-      (is (empty? (ac/violations input res))))))
+        (is (= #{#{:m1 :x :y} #{:m2}} (members-of res)))))))
 
 (deftest a-shared-viaf-id-or-a-same-as-is-an-equivalence
   (testing "VIAF"
@@ -166,9 +163,7 @@
                :isni     {:b1 [(str "isni:" isni)] :b2 ["isni:0000000444583295"]}
                :pairs    [[:b1 :b2]]
                :evidence [{:by :g :states "ark:/12148/cb119010630"} {:by :g :states "ark:/12148/cb11901062n"}]}]
-             (:equivalence-conflicts res))))
-    (testing "and named in the curator's summary"
-      (is (str/includes? (ac/format-clustering res) "equivalence refused")))))
+             (:equivalence-conflicts res))))))
 
 (deftest a-stated-equivalence-lifts-only-the-authorities-constraint
   (let [d   dates/parse-life-dates
@@ -195,48 +190,6 @@
   {:name nm :authority-id iri :authority-label nm :certifiable? true :status :proposed
    :score 0.97 :match-weight w :decision :propose :mention {:name nm :record rid}
    :evidence {:name-score 1.0 :comparison {:name :exact :form :heading :dates :unknown}}})
-
-(defn- aligned []
-  (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexander")]
-                    [(prop :doc/a "Dumas, Alexandre" bnf-iri 9.0)
-                     (prop :doc/b "Dumas, Alexander" gnd-iri 8.0)]))
-
-(def ^:private bnf-entry {:id bnf-iri :label "Dumas, Alexandre" :isni isni})
-(def ^:private gnd-entry {:id gnd-iri :label "Dumas, Alexandre" :same-as [isni-url]})
-
-(defn- person-of [r]
-  (some #(when (= :reconcile/cluster-agents (get-in % [:provenance :rule])) %) (:assertions r)))
-
-(deftest the-ir-reads-equivalences-from-the-authority-entries
-  (testing "without the entries, a BnF and a GND record are two persons"
-    (let [{out :records} (ac/cluster-records (aligned))]
-      (is (apply not= (map (comp :value/target :value person-of) out)))))
-  (testing "with them, one person, whose memberships name the equivalence"
-    (let [{out :records res :clustering} (ac/cluster-records (aligned) {:authorities [bnf-entry gnd-entry]})
-          ms (map person-of out)]
-      (is (= 1 (count (set (map (comp :value/target :value) ms)))))
-      (is (= 1 (count (filter #(< 1 (count (:members %))) (:clusters res)))))
-      (is (= [(str bnf-iri " and " gnd-iri ": both state isni:" isni)]
-             (get-in (first ms) [:provenance :bindings '?equivalence])))
-      (is (every? model/valid-record? out))
-      (testing "a re-run changes nothing"
-        (let [again (ac/cluster-records out {:authorities [bnf-entry gnd-entry]})]
-          (is (= out (:records again)))
-          (is (empty? (:transitions again))))))))
-
-(deftest a-refused-equivalence-is-a-diagnostic-on-the-records-involved
-  (let [records (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre") (named :doc/c "Dumas, Alexander")]
-                                  [(prop :doc/a "Dumas, Alexandre" bnf-iri 9.0)
-                                   (assoc (prop :doc/b "Dumas, Alexandre" bnf2-iri 9.0) :mention {:name "Dumas, Alexandre" :record :doc/b})
-                                   (prop :doc/c "Dumas, Alexander" gnd-iri 8.0)])
-        entries [bnf-entry {:id bnf2-iri :label "Dumas, Alexandre" :isni "0000000444583295"}
-                 {:id gnd-iri :label "Dumas, Alexandre" :same-as [bnf-iri bnf2-iri]}]
-        {out :records} (ac/cluster-records records {:authorities entries})]
-    (is (= 3 (count (set (keep (comp :value/target :value person-of) out)))) "three persons")
-    (is (every? (fn [r] (some #(= :reconcile/equivalence-conflict (:code %)) (:diagnostics r))) out))
-    (testing "the evidence withdrawn, the diagnostic goes"
-      (is (not-any? #(= :reconcile/equivalence-conflict (:code %))
-                    (mapcat :diagnostics (:records (ac/cluster-records out {:authorities (take 2 entries)}))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Where the statements come from
@@ -355,8 +308,7 @@
                   (assoc :join #{:accepted :propose}))
         res   (ac/cluster input)]
     (is (= #{#{:m1 :x} #{:m2 :y}} (members-of res)))
-    (is (= [:distinct-authorities] (map (comp :reason :violation) (:refused res))))
-    (is (empty? (ac/violations input res)))))
+    (is (= [:distinct-authorities] (map (comp :reason :violation) (:refused res))))))
 
 (deftest an-equivalence-refused-by-dates-is-no-tie-and-is-reported
   (let [d   dates/parse-life-dates
@@ -386,24 +338,3 @@
                                         {:iri bnf2-iri :same-as ["http://www.wikidata.org/entity/Q1"]}))]
       (is (= #{#{:m1 :m2 :x :y}} (members-of res)))
       (is (= [{:kind :same-file :file "ark:/12148" :members [:x :y]}] (:equivalence-warnings res))))))
-
-(deftest the-ir-matches-an-entry-by-its-id-whatever-its-spelling
-  (let [records (rec/align-agents [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexander")]
-                                  [(prop :doc/a "Dumas, Alexandre" "https://data.bnf.fr/ark:/12148/cb119010630" 9.0)
-                                   (prop :doc/b "Dumas, Alexander" gnd-iri 8.0)])
-        {res :clustering} (ac/cluster-records records {:authorities [bnf-entry gnd-entry]})]
-    (is (= 1 (count (filter #(< 1 (count (:members %))) (:clusters res)))))))
-
-(deftest equivalence-warnings-and-two-person-nodes-are-diagnostics-in-the-ir
-  (testing "a direct sameAs against disjoint ISNIs"
-    (let [{out :records} (ac/cluster-records (aligned) {:authorities [bnf-entry (assoc gnd-entry :same-as [bnf-iri "https://isni.org/isni/0000000444583295"])]})]
-      (is (every? (fn [r] (some #(and (= :reconcile/equivalence-warning (:code %)) (= :isni-disagreement (get-in % [:detail :kind])))
-                                (:diagnostics r)))
-                  out))))
-  (testing "two accepted memberships to two person nodes, which a stated equivalence now puts in one cluster"
-    (let [{o1 :records} (ac/cluster-records (aligned))
-          acc (:records (curate/curate o1 (fn [a] (if (= :reconcile/cluster-agents (get-in a [:provenance :rule])) :accept :review)) {:by "curator"}))
-          {o2 :records} (ac/cluster-records acc {:authorities [bnf-entry gnd-entry]})]
-      (is (every? (fn [r] (some #(= :reconcile/person-nodes-conflict (:code %)) (:diagnostics r))) o2))
-      (is (not-any? #(= :reconcile/person-nodes-conflict (:code %)) (mapcat :diagnostics (:records (ac/cluster-records o2))))
-          "the evidence withdrawn, the diagnostic goes"))))

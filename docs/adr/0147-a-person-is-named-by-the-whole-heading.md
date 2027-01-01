@@ -1,6 +1,7 @@
 # 0147 — A person is named by the whole heading
 
-- Status: Accepted
+- Status: Accepted (reconciliation compares the whole heading too:
+  [ADR 0211](./0211-reconciliation-compares-whole-headings.md))
 - Date: 2026-12-30
 - Amends: [ADR 0069](./0069-the-creator-is-the-actor-of-a-creation.md) (the
   entry element the audit accepted for a name)
