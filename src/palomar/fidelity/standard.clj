@@ -64,8 +64,9 @@
                   (str/replace #"(?u)(?<!\d)(\d{4}) printing\b" "printing $1")
                   (str/replace between "")
                   (str/replace #"\s{2,}" " "))
+        ;; a second year may be its last two digits ("c1932, 29")
         ;; the word before the year, or the whole of the brackets after it
-        found (for [[_ before after] (re-seq #"([\p{L}©℗(][\p{L}©℗.)']{0,20}\s{0,2})?(?:\d{4}|\d{2}(?:\.\.|\d[.?-]))(?:\s?[-/]\s?\d{2,4})?(?:\s?\(([^()]{1,20})\))?" s)]
+        found (for [[_ before after] (re-seq #"([\p{L}©℗(][\p{L}©℗.)']{0,20}\s{0,2})?(?:\d{4}|\d{2}(?:\.\.|\d[.?-])|(?<=\d{4},\s?)\d{2}(?![\d.]))(?:\s?[-/]\s?\d{2,4})?(?:\s?\(([^()]{1,20})\))?" s)]
                 (or (some-> before mark-of) (some-> after mark-of)))]
     (when (and (seq found) (every? some? found))
       (if (apply = found) (first found) :several))))

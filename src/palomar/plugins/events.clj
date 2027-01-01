@@ -43,6 +43,7 @@
             [palomar.plugins.content :as content]
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.statements :as statements]
+            [palomar.plugins.transforms :as tx]
             [palomar.runtime :as runtime]
             [palomar.rules :as rules]
             [palomar.text :as text]))
@@ -66,8 +67,9 @@
    ;; an INTERMARC 260 says its event by its second indicator: 1 a
    ;; publication, 2 and 4 a distribution; of none, the address, as a MARC
    ;; 21 260. 261 is a production, 263 a further address, as the BnF
-   ;; converts each to UNIMARC (ADR 0190)
-   "intermarc" {"260" {:kind {"2" nil "4" nil :else :publication} :place "a" :agent "c" :date "d"}
+   ;; converts each to UNIMARC (ADR 0190). The 260 of a manuscript or of a made
+   ;; thing is of its production
+   "intermarc" {"260" {:kind {"2" nil "4" nil :else :publication} :unpublished :production :place "a" :agent "c" :date "d"}
                 "261" {:kind :production :place "a" :agent "c" :date "d"}
                 "263" {:kind :publication :place "a" :agent "c" :date "d"}}})
 
@@ -90,39 +92,9 @@
         v (str/trim (str/replace v #"(?<![\s:;,/=])[\s:;,/=]+$" ""))]
     (when-not (str/blank? v) v)))
 
-(def ^:private unnamed-forms
-  "The formulas a cataloguer transcribes for a place or an agent the
-   resource does not name (ISBD, RDA, AACR2, RAK, in the corpora's
-   languages), as their letters alone, lower-cased and unaccented: \"[S.l.]\",
-   \"(S. l. n. d.)\", \"s. n.\", \"n. p.\", \"o. O.\", \"o. V.\", \"Place of
-   publication not identified\", \"publisher not identified\", \"Lieu de
-   publication non identifié\", \"éditeur non identifié\" (ADR 0114)."
-  #{"sl" "sln" "slnd" "slsn" "slsnd" "slnn" "sn" "snd" "sineloco" "sinenomine" "sinelocoetanno" "sinelocoetnomine"
-    "np" "npnd" "nplace" "npub" "oo" "ov" "ooov" "oooj" "ohneort" "ohneverlag"
-    "placeofpublicationnotidentified" "placeofproductionnotidentified" "placeofdistributionnotidentified"
-    "placeofmanufacturenotidentified" "publishernotidentified" "producernotidentified"
-    "distributornotidentified" "manufacturernotidentified" "nameofpublishernotidentified"
-    "lieudepublicationnonidentifie" "lieudeproductionnonidentifie" "lieudediffusionnonidentifie"
-    "lieudefabricationnonidentifie" "lieunonidentifie" "editeurnonidentifie" "nomdelediteurnonidentifie"
-    "producteurnonidentifie" "diffuseurnonidentifie" "fabricantnonidentifie" "sansnom" "sanslieu"
-    "verlagsortnichtermittelbar" "verlagnichtermittelbar" "erscheinungsortnichtermittelbar"
-    "placenotidentified" "placeofpublicationunknown" "placeunknown" "noplaceofpublication" "nopublisher"
-    "publisherunknown" "nopublishernamed"
-    "lugardepublicacionnoidentificado" "lugardeproduccionnoidentificado" "lugardedistribucionnoidentificado"
-    "lugardefabricacionnoidentificado" "lugarnoidentificado" "sinlugar" "editornoidentificado"
-    "editorialnoidentificada" "nombredeleditornoidentificado" "productornoidentificado"
-    "distribuidornoidentificado" "fabricantenoidentificado" "sineditor" "sineditorial" "sinnombre"})
-
-(defn unnamed?
-  "True when the transcribed value `s` says the resource names no place or
-   agent there (`unnamed-forms`): it names no entity, and none is made of
-   it (ADR 0114). An abbreviation counts only with its full stops (`S.l.`,
-   not `Sl`)."
-  [s]
-  (let [letters (-> (java.text.Normalizer/normalize (text/lower (str s)) java.text.Normalizer$Form/NFD)
-                    (str/replace #"[^a-z]" ""))]
-    (and (contains? unnamed-forms letters)
-         (or (< 5 (count letters)) (str/includes? (str s) ".")))))
+(def unnamed?
+  "`transforms/unnamed?`: whether a transcribed place or agent is none."
+  tx/unnamed?)
 
 (def ^:private undated-forms
   "The formulas a cataloguer transcribes for a date the resource does not

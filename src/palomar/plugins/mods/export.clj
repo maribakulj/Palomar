@@ -112,7 +112,7 @@
    :host        {:title "title" :number "part" :issn "identifier"}
    :variant     {:label "displayLabel" :proper "title" :qualifier "title" :other "subTitle" :part-number "partNumber" :part-name "partName" :date "title"
                  :responsibility (se/none "a titleInfo has no element for it, and a note of responsibility would be read of the title proper")}
-   :related     {:title "title" :other "subTitle" :number "part" :date "part" :reference "identifier" :issn "identifier" :isbn "identifier"
+   :related     {:title "title" :other "subTitle" :number "part" :date "date" :reference "identifier" :issn "identifier" :isbn "identifier"
                  :imprint "venue" :url "url" :holder "physicalLocation"}
    [:related :show]      {:date "venue"}
    [:related :same-show] {:date "venue"}
@@ -311,6 +311,7 @@
         of    (fn [at] (se/written s at))]
     (wrap "relatedItem" (str (if type (attr "type" type) (attr "otherType" label)) (attr "displayLabel" label))
           (concat [(wrap "titleInfo" "" (concat (for [p (of "title")] (el "title" (se/unmarked (:text p)))) (for [p (of "subTitle")] (el "subTitle" (:text p)))))]
+                  (for [p (of "date")] (wrap "originInfo" "" [(el "dateIssued" (:text p))]))
                   [(some->> (se/compose :related (of "venue")) (el "note" " type=\"venue\""))]
                   (for [{:keys [kind text]} (of "identifier")]
                     (case kind :issn (issn-element text) :isbn (el "identifier" " type=\"isbn\"" text) (el "identifier" text)))

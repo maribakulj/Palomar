@@ -10,7 +10,7 @@
                  ["261" "  " "d" "[vers 1890-1910]"]))
 
 (deftest a-title-the-cataloguer-made-says-so
-  (is (= ["00 $a[Portefeuille de Jules Massenet]$h[Objet] :$baccessoire de mode"] (mxc/marc (mxc/out :marc21 model) "245")))
+  (is (= ["00 $a[Portefeuille de Jules Massenet]$h[Objet] :$b[accessoire de mode]"] (mxc/marc (mxc/out :marc21 model) "245")))
   (is (str/includes? (mxc/out :mods model) "<titleInfo supplied=\"yes\"><title>Portefeuille de Jules Massenet</title><subTitle>accessoire de mode</subTitle></titleInfo>"))
   (is (str/includes? (mxc/out :dc model) "<dc:title>[Portefeuille de Jules Massenet : accessoire de mode]</dc:title>"))
   (doseq [to [:ntriples :linked-art]]
@@ -78,9 +78,9 @@
 
 (deftest a-made-title-beside-the-one-borne-says-so-too
   (let [r (mxc/record :intermarc ["245" "1 " "a" "Coriolan"] ["243" "1 " "a" "Programme" "c" "affiche"])]
-    (is (= ["3_ $a[Programme] :$baffiche"] (mxc/marc (mxc/out :marc21 r) "246")))
+    (is (= ["3_ $a[Programme :$baffiche]"] (mxc/marc (mxc/out :marc21 r) "246")))
     (is (str/includes? (mxc/out :mods r) "<titleInfo type=\"alternative\" supplied=\"yes\"><title>Programme</title><subTitle>affiche</subTitle></titleInfo>"))
     (is (str/includes? (mxc/out :dc r) "<dc:title>[Programme : affiche]</dc:title>"))
     (is (= {} (mxc/faults r)))
-    (is (= :flagged (mxc/verdict :marc21 r #(str/replace % "[Programme]" "Programme"))))
+    (is (= :flagged (mxc/verdict :marc21 r #(str/replace % "[Programme" "Programme"))))
     (is (= :flagged (mxc/verdict :mods r #(str/replace % " supplied=\"yes\"" ""))))))

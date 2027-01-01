@@ -31,13 +31,20 @@ A derived claim is no more in force than what it was derived from.
    annotation. In-force claims that still state the old text (the native
    value, another field) are returned as `:still-stated`. Superseding a
    native value corrects its readings and their copies.
+   A part of a statement and a subdivision of a subject are readings of the
+   native value of their subfield, and so is a text that joins it to others of its
+   field (`Hugo, Victor`): each is the same claim with the new text in its place.
 3. **A rejection** sends what rests on the claim to review, likewise named.
 4. **An export** applies the same rule to any record, whoever set its
    statuses: what rests on an out-of-force claim is withheld, each with a
    loss. So is, for a target of facts, a native value whose reading was
    withdrawn, alone or as a field of a structured one (LIDO's actor, event):
    the object exporters state them. The EDN pivot is written as
-   it is. What a curator accepted afterwards stands.
+   it is. What a curator accepted afterwards stands. A target of facts also reads
+   the fields of the source, for a subfield beside a claim: as the decisions leave
+   them (`curate/as-decided`), which the record itself does not change. The audit
+   holds the output against the record so decided, and asks a loss that names each
+   claim withheld.
 
 `supersede` keeps the provenance its caller gives, names its step as `:rule`
 and, where none is given, `:repair` as the `:pass`: a correction passes

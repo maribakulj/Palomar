@@ -232,7 +232,7 @@
   (testing "core transform stdlib is always present"
     (let [{:keys [transforms]} (plug/effective-stdlib plug/empty-registry)]
       (is (= #{:trim :lowercase :uppercase
-               :parse-int :parse-double :parse-iso-date}
+               :parse-int :parse-double :parse-iso-date :named}
              (set (keys transforms)))))))
 
 (deftest effective-stdlib-merges-core-and-plugins

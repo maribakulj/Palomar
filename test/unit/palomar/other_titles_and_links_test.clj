@@ -27,7 +27,7 @@
     (is (= ["1_ $iTitre développé :$aDeux ports (Lyon)" "1_ $iTitre de la planche :$aLe sel" "1_ $iTitre ajouté par le catalogueur :$aPort-Sel"]
            (sort-by #(.indexOf ["Deux" "sel" "Port"] %) (marc (out :marc21 r) "246"))))
     (is (= ["10 $aLe havre"] (marc (out :marc21 r) "247")))
-    (is (= ["_0 $aLe Port$bLyon"] (marc (out :marc21 r) "222")))
+    (is (= ["_0 $aLe Port$b(Lyon)"] (marc (out :marc21 r) "222")))
     (is (= ["0_ $aPort"] (marc (out :marc21 r) "210")))
     (is (str/includes? (out :mods r) "<titleInfo type=\"alternative\" otherType=\"Variant title\" displayLabel=\"Titre de la planche\"><title>Le sel</title></titleInfo>"))
     (is (str/includes? (out :mods r) "<titleInfo type=\"abbreviated\" otherType=\"Abbreviated key title\"><title>Port</title></titleInfo>"))
@@ -76,11 +76,11 @@
         m (out :marc21 r)]
     (is (= ["00 $tLe Commissionnaire$x2017-9154"] (marc m "780")))
     (is (= ["02 $tLa Feuille$x2681-1170"] (marc m "785")))
-    (is (= ["0_ $tStudia$x0585-5292$g1994-2012"] (marc m "776")))
+    (is (= ["0_ $tStudia$x0585-5292$d1994-2012"] (marc m "776")))
     (is (= ["0_ $tPasillo$oLoco 9101"] (marc m "775")))
-    (is (= ["0_ $tHarlem : blues"] (marc m "777")))
-    (is (= ["0_ $tVue du port"] (marc m "774")))
-    (is (= ["0_ $tPortefeuille$g01"] (marc m "773")))
+    (is (= ["1_ $tHarlem : blues"] (marc m "777")))
+    (is (= ["1_ $tVue du port"] (marc m "774")))
+    (is (= ["1_ $tPortefeuille$g01"] (marc m "773")))
     (is (= ["0_ $tEconomy$z0-87187-256-0"] (marc m "772")))
     (is (= ["08 $iReproduit comme :$tCopie$x2705-9553$nBibliothèque (Besançon)"] (marc m "787")))
     (is (= ["41 $uhttps://example.org/ark:/1/a"] (marc m "856")))
@@ -110,9 +110,11 @@
     (let [down (mxc/record-of :unimarc "     nkc  22        450 " ["200" "1 " "a" "Portefeuille"] ["462" " 0" "t" "Vue du port"])
           up   (mxc/record-of :unimarc "     nkm  22        450 " ["200" "1 " "a" "Portrait"] ["463" " 0" "t" "Album 62"])
           odd  (um ["463" " 0" "t" "Album 62"] ["463" " 0" "t" "Album 63"])]
-      (is (= ["0_ $tVue du port"] (marc (out :marc21 down) "774")))
-      (is (= ["0_ $tAlbum 62"] (marc (out :marc21 up) "773")))
-      (is (contains? (mxc/lost :mods odd) [:unimarc/f463_t "Album 62"]))
+      (is (= ["1_ $tVue du port"] (marc (out :marc21 down) "774")))
+      (is (= ["1_ $tAlbum 62"] (marc (out :marc21 up) "773")))
+      (testing "two of no stated level are related, and no more"
+        (is (= ["1_ $tAlbum 62" "1_ $tAlbum 63"] (marc (out :marc21 odd) "787")))
+        (is (not (re-find #"type=\"(host|constituent)\"" (out :mods odd)))))
       (run! faithful [down up odd]))))
 
 (deftest the-audit-sees-a-relation-or-a-title-given-as-another

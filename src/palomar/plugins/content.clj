@@ -68,12 +68,18 @@
         (types t)))))
 
 (defn manuscript?
-  "Whether the leader's type of record says that `record`'s resource is a
-   manuscript: one that was made, and not published."
+  "Whether `record` says that its resource is a manuscript: one that was made,
+   and not published. Its leader's type of record says it; an INTERMARC one of
+   music (`c`) or of maps (`e`), which does not tell, by the form of its 009
+   (position 1, `d`)."
   [record]
-  (let [fmt (format-of record)]
-    (contains? ({:intermarc #{\t} :unimarc #{\b \d \f} :marc21 #{\d \f \t}} fmt #{})
-               (leader-char record (first (leader-types fmt [0]))))))
+  (let [fmt (format-of record)
+        ty  (leader-char record (first (leader-types fmt [0])))]
+    (or (contains? ({:intermarc #{\t} :unimarc #{\b \d \f} :marc21 #{\d \f \t}} fmt #{}) ty)
+        (boolean (and (= :intermarc fmt) (#{\c \e} ty)
+                      (some #(and (= :intermarc/f009 (:predicate %)) (string? (:value %)) (< 1 (count (:value %)))
+                                  (not (model/out-of-force? %)) (= \d (nth (:value %) 1)))
+                            (:assertions record)))))))
 
 (defn performance?
   "Whether `record` is an INTERMARC record of a performance (\"Spectacle\", type of

@@ -182,7 +182,7 @@
     "540" {:area :title :parts {"a" :proper} :where {:untitled #{"540"}}
            :else (variant (fn [{:keys [subfields]}] (if (some #(= ["e" "Série cartographique"] (vec %)) subfields) :cartographic-series :cataloguer))
                           cartographic-series)}
-    "501" (variant :collective {"a" :proper "m" :other "k" :date})
+    "501" (variant :collective {"a" :proper "e" :other "m" :other "k" :date})
     "503" (variant :form {"a" :proper "b" :other "e" :other "f" :other "h" :part-number "i" :part-name "m" :other "n" :other "d" :date "j" :date})
     "510" (variant :parallel {"a" :proper "e" :other "h" :part-number "i" :part-name "j" :date})
     "512" (variant :cover {"a" :proper "e" :other "h" :part-number "i" :part-name})
@@ -205,10 +205,12 @@
     "230" {:area :material :parts {"a" :resource-type}}
     "410" {:area :series-entry :parts link-tvx}
     ;; the set a record of a part links up to; a 462 or a 463 links a set to
-    ;; its parts as well, and the level of the record says which (`:level`)
+    ;; its parts as well, and the level of the record says which (`:level`); when
+    ;; it does not, the resource is a related one
     "461" {:area :host :parts link-tvx}
-    "462" {:area :related :event :part :parts link-tvx :where {:level #{"down"}}}
-    "463" {:area :host :parts link-tvx :where {:level #{"up"}} :else {:area :related :event :part :parts link-tvx :where {:level #{"down"}}}}
+    "462" {:area :related :event :part :parts link-tvx :where {:level #{"down"}} :else (related :other link-tvx)}
+    "463" {:area :host :parts link-tvx :where {:level #{"up"}}
+           :else {:area :related :event :part :parts link-tvx :where {:level #{"down"}} :else (related :other link-tvx)}}
     ;; the reproduction, where it is held and its address
     "456" (related :reproduced-as (assoc link-parts "u" :url "n" :holder))
     "675" {:area :classification :event :udc :parts {"a" :number "v" :edition}}
@@ -235,7 +237,10 @@
     "258" {:area :material :parts {"f" :music-format}}
     ;; a second indicator 2 or 4 is a distribution (UNIMARC 214 #2)
     "260" {:area :publication :parts {"a" :place "b" :address "c" :agent "d" :date}
-           :event {"1" :publication "2" :distribution "4" :distribution}}
+           :event (fn [{:keys [ind2 unpublished]}]
+                    (let [e (get {"1" :publication "2" :distribution "4" :distribution} (str ind2))]
+                      ;; what was made and not published was produced there
+                      (if (and unpublished (not= :distribution e)) :production e)))}
     "261" {:area :publication :parts {"a" :place "c" :agent "d" :date} :event :production}
     "263" {:area :publication :parts {"a" :place "c" :agent "d" :date}}
     ;; of a performance: the town, its country, the theatre, who directs the
@@ -557,6 +562,23 @@
    :related     {:title ". " :other " : " :imprint ". - " :date ", " :number ". " :reference ". " :issn ". ISSN " :isbn ". ISBN " :url ". " :holder ". "}
    :classification {:number " ; " :edition " ; " :caption " : " :scheme " ; "}})
 
+(defn- depths
+  "How many of the pair `open` `close` are open after each character of `t`."
+  [open close t]
+  (rest (reductions (fn [n c] (cond (= open c) (inc n) (= close c) (dec n) :else n)) 0 t)))
+
+(defn- closed? [ds] (and (not-any? neg? ds) (zero? (or (last ds) 0))))
+
+(defn- enclosed?
+  "Whether the whole of `t` is in one pair `open` `close`."
+  [open close t]
+  (let [ds (depths open close t)] (and (= open (first t)) (closed? ds) (every? pos? (butlast ds)))))
+
+(defn in-parentheses
+  "`t` in parentheses, its own when it has them."
+  [t]
+  (if (enclosed? \( \) (str t)) t (str "(" t ")")))
+
 (defn compose
   "Statement `s`, or its parts of the `kinds`, as one ISBD string, each part
    after its prescribed punctuation: one the source gives at the start of the
@@ -578,7 +600,7 @@
                                   (and (= :remainder kind) (boolean (re-find #"^[.,;:=/]" text))))
                          base (str/replace acc (if (= :accompanying kind) #"(?<!\s)\s*[/:;=,]\s*$|(?<!\s)\s+\+\s*$" #"(?<!\s)\s*[/:;=,]\s*$") "")]
                      [(cond (str/blank? acc) text
-                            (#{:qualifier :country :director} kind) (str base " (" text ")")
+                            (#{:qualifier :country :director} kind) (str base " " (in-parentheses text))
                             own?             (str base " " text)
                            ;; no full stop after one
                             (and (str/starts-with? mark ".") (re-find #"[.…]$" base)) (str base " " text)
@@ -593,13 +615,29 @@
   [{:keys [area locator]}]
   (and (= :title area) (= "243" (:tag locator))))
 
+(defn balanced?
+  "Whether each square bracket of `t` has its other half."
+  [t]
+  (closed? (depths \[ \] (str t))))
+
+(defn own-brackets?
+  "Whether the whole of `t` is in one pair of square brackets."
+  [t]
+  (enclosed? \[ \] (str t)))
+
 (defn bracketed
   "`t` in the square brackets ISBD puts what the cataloguer supplies in, once: a
-   part of it that the source brackets keeps its own, beside those of the rest."
+   part of it that the source brackets, set off by ISBD's mark, keeps its own
+   beside those of the rest; words it brackets within a part keep theirs
+   (`[Gala [suite]]`). A bracket with no other half goes."
   [t]
-  (if-let [[_ head tail] (re-matches #"(?s)([^\[\]]+?)(\s[:=/;]\s\[.*)" (str t))]
-    (str "[" head "]" tail)
-    (if (re-matches #"(?s)\[[^\[\]]*\]" (str t)) t (str "[" (str/replace (str t) #"[\[\]]" "") "]"))))
+  (let [t (str t)]
+    (if-let [[_ head tail] (re-matches #"(?s)([^\[\]]+?)(\s[:=/;]\s\[.*)" t)]
+      (str "[" head "]" tail)
+      (cond
+        (not (balanced? t)) (str "[" (str/replace t #"[\[\]]" "") "]")
+        (own-brackets? t)   t
+        :else               (str "[" t "]")))))
 
 (def ^:private native-ns {:marc21 "marc21" :unimarc "unimarc" :intermarc "intermarc"})
 

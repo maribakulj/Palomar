@@ -57,7 +57,9 @@
                         e (:content m) :when (and (map? e) (= "titleInfo" (local e))) t (:content e)
                         :when (and (map? t) (= "title" (local t)))]
                     [(text t) (= "yes" (get-in e [:attrs :supplied]))])
-      :marc21     (for [f (elements (document output)) :when (#{"245" "246"} (get-in f [:attrs :tag])) a (subfields f "a")] [a (own? a)])
+      :marc21     (for [f (elements (document output)) :when (and (#{"245" "246"} (get-in f [:attrs :tag])) (seq (subfields f "a")))
+                        :let [t (str/join " " (for [s (:content f) :when (and (map? s) (#{"a" "b" "n" "p"} (get-in s [:attrs :code])))] (text s)))]]
+                    [t (own? t)])
       nil)))
 
 (defn- numbers
@@ -75,6 +77,28 @@
   (for [{:keys [locator]} (:fragments record) :when (= "243" (:tag locator))
         [c v] (:subfields locator) :when (= "a" c)]
     v))
+
+(defn- other-titles
+  "What the other fields of `record` than a 243 may give as a title, as letters
+   alone: the texts of each, any of them and those that follow."
+  [record]
+  (into #{} (for [{:keys [locator]} (:fragments record) :when (not= "243" (:tag locator))
+                  ls (take-while seq (iterate rest (for [[c v] (:subfields locator) :when (re-matches #"[a-z]" (str c))] (letters v))))
+                  t  (reductions str ls)]
+              t)))
+
+(defn- outside-brackets [t] (letters (str/replace (str t) #"(?s)\[.*\]" "")))
+
+(defn- supplied-errors
+  "The titles MODS `output` marks as supplied that `record` gives no sign of: not
+   its cataloguer's, nor in square brackets."
+  [record output]
+  (let [made  (into #{} (map letters) (made-titles record))
+        given (into #{} (comp (filter string?) (filter #(str/starts-with? % "[")) (map letters))
+                    (concat (map :value (:assertions record)) (mapcat #(map second (:subfields (:locator %))) (:fragments record))))]
+    (for [[t said?] (titles :mods output) :let [l (letters t)]
+          :when (and said? (not-any? #(or (str/starts-with? l %) (str/starts-with? % l)) made) (not-any? #(str/starts-with? % l) given))]
+      {:predicate :canon/title :value t :reason :supplied-title})))
 
 (defn- level-errors
   "What the 008 of the MARC 21 `output` of a BnF record says of its dates that
@@ -241,7 +265,12 @@
                      e)))
         dc     (fn [e]
                  (let [v (text e) [_ nm dates] (re-matches #"(?s)(.*) \(([^()]*)\)" v)]
-                   (if (and nm (dated (str (unended nm) " (" (letters dates) ")"))) (do (check nm dates nil nil) (assoc e :content [nm])) e)))
+                   (if-let [own (when nm (dated (str (unended nm) " (" (letters dates) ")")))]
+                     (do (check nm dates nil nil)
+                         ;; the comma before a date has no date in parentheses after it
+                         (when (re-find #",\s*$" nm) (error! :canon/agent v :dangling-mark))
+                         (assoc e :content [own]))
+                     e)))
         native (when doc
                  (let [live (remove model/out-of-force? (:assertions record))
                        ev   (fn [a] (into #{} (keep :fragment) (model/evidence-of a)))
@@ -320,15 +349,25 @@
    (when (and (= :marc21 to) (bnf? record)) (level-errors output))
    (when (= :marc21 to) (time-errors record output))
    (when (= :dc to) (dc-type-errors record output))
+   (when (= :mods to) (supplied-errors record output))
    (when (= :mods to) (language-errors output))
    (when (= :mods to) (resource-type-errors record output))
    (when (#{:dc :ntriples :linked-art} to) (content-type-errors to record output))
    (when (intermarc? record)
-     (let [made (into #{} (map letters) (made-titles record))]
+     (let [made  (into #{} (map letters) (made-titles record))
+           made? (fn [t] (some #(str/starts-with? (letters t) %) made))]
        (when (seq made)
          (concat
-          (for [[t said?] (titles to output) :when (and (not said?) (some #(str/starts-with? (letters t) %) made))]
+          ;; another field may give a title that begins as the cataloguer's, or is
+          ;; it: that one is written too then, in its brackets
+          (for [ts [(titles to output)] :let [others (other-titles record) shown? (some (fn [[t said?]] (and said? (made? t))) ts)]
+                [t said?] ts
+                :when (and (made? t) (not said?) (not (and shown? (others (letters t)))))]
             {:predicate :canon/title :value t :reason :title-of-the-cataloguer})
+          ;; what follows it is the cataloguer's too
+          (when (#{:dc :marc21} to)
+            (for [[t said?] (titles to output) :when (and said? (made? t) (seq (outside-brackets t)))]
+              {:predicate :canon/title :value t :reason :title-of-the-cataloguer}))
           ;; the Work has that title too, and it is no transcription there
           (when (#{:ntriples :linked-art} to)
             (let [ts (case to :ntriples (map second (rdf-strings output)) :linked-art (identified output "Name"))]

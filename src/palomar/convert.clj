@@ -38,6 +38,7 @@
             [palomar.input :as input]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
+            [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins :as plug]
             [palomar.plugins.dc.export :as dc-export]
@@ -596,20 +597,36 @@
   [to]
   (get-in exporters [to :scopes]))
 
+(defn- joined-in
+  "The facts of `record` read from its source that the text of claim `a` joins
+   (an extent and its illustrations): what is lost with it where it is all that
+   says them."
+  [record {:keys [value] :as a}]
+  (when (string? value)
+    (let [frags (into #{} (keep :fragment) (model/evidence-of a))]
+      (for [{v :value :as n} (:assertions record)
+            :when (and (zero? (model/stage n)) (string? v) (not (model/out-of-force? n)) (not (str/blank? v))
+                       (str/includes? value (str/trim v)) (some (comp frags :fragment) (model/evidence-of n)))]
+        (ledger/fact n)))))
+
 (defn- withhold-dependants
   "`records` as target `to` may state them, each claim that rests only on one
    taken out of force held for review (`curate/withhold-dependants`, ADR
-   0201), and a loss naming each: `[records losses]`. The pivot itself is
+   0201), its source fields as the curator left them (`curate/as-decided`), and a
+   loss naming each claim withheld: `[records losses]`. The pivot itself is
    written as it is."
   [to records]
   (if (= :edn to)
     [records []]
-    (let [rs (mapv #(curate/withhold-dependants % (not (keeps-history? to))) records)]
+    (let [facts? (not (keeps-history? to))
+          rs     (mapv #(-> (curate/withhold-dependants % facts?) (cond-> facts? (update :record curate/as-decided))) records)]
       [(mapv :record rs)
        (vec (for [{:keys [record withheld]} rs a withheld]
-              (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field (:predicate a)
-                        :value (:value a)
-                        :message (str (pr-str (:predicate a)) " rests on a claim taken out of force: withheld for review")})))])))
+              (ledger/about
+               (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field (:predicate a)
+                         :value (or (get-in a [:value :value/fields :text]) (:value a))
+                         :message (str (pr-str (:predicate a)) " rests on a claim taken out of force: withheld for review")})
+               (cons (ledger/fact a) (joined-in record a)))))])))
 
 (def ^:private identity-profiles
   "The targets that write an identity claim as `owl:sameAs` or Linked Art's

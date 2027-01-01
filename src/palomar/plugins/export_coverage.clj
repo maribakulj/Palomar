@@ -29,6 +29,7 @@
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
+            [palomar.plugins.transforms :as tx]
             [palomar.spokes :as spokes]))
 
 (def native-targets
@@ -238,6 +239,8 @@
     (contains? native-targets p)     (boolean (some written (native-targets p)))
     :else                            false))
 
+(defn- squashed [s] (str/trim (str/replace (str s) #"\s+" " ")))
+
 (defn- unlifted
   "One `:dropped` loss, naming its value, per native value a spoke reads
    (`native-targets`) that no canonical field of `record` holds, when the
@@ -245,15 +248,18 @@
    (`conditional-natives`), or its field has not the subfield it is joined to (a
    name's `$b` with no `$a`, a subject's subdivision with no heading). One its
    reader already said it left out (an import loss of that value) is not said
-   again, nor one of a statement, whose own losses say it
-   (`statement-export/losses`)."
+   again, nor one a part of a statement holds, whose own losses say what of it is
+   not written (`statement-export/losses`)."
   [record written own-ns target]
   (let [live   (remove model/out-of-force? (:assertions record))
         canon  (into #{} (for [a live
-                               :let [v (if (= :canon/subject-element-id (:predicate a)) (get-in a [:value :value/fields :id]) (:value a))]
+                               :let [v (case (:predicate a)
+                                         :canon/subject-element-id (get-in a [:value :value/fields :id])
+                                         :canon/statement-part     (get-in a [:value :value/fields :text])
+                                         (:value a))]
                                :when (and (= "canon" (namespace (:predicate a))) (string? v))
                                k (source-keys a)]
-                           [(:predicate a) k (str/trim v)]))
+                           [(:predicate a) k (squashed v)]))
         ;; a joined native is held by a canonical value read from its field
         by-key (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
                                k (source-keys a)]
@@ -276,7 +282,7 @@
                    ;; read from that very field: the same value in another
                    ;; field (one authority number of two headings) is not it
                    :else
-                   (some (fn [f] (some #(contains? canon [f % (str/trim v)]) (source-keys a))) (native-targets p))))]
+                   (some (fn [f] (some #(contains? canon [f % (squashed v)]) (source-keys a))) (native-targets p))))]
     (for [a live
           :let [p (:predicate a) v (:value a)]
           :when (and (contains? native-targets p) (string? v) (not (str/blank? v)) (not (derived? a))
@@ -289,7 +295,9 @@
                  :source-field p
                  :value        v
                  :cause        :unimplemented
-                 :message      (str (pr-str p) " " (pr-str v) " is on no canonical field (its field does not meet the condition it is read under): not written by the " target " export")})
+                 :message      (str (pr-str p) " " (pr-str v) " is on no canonical field ("
+                                    (if (tx/unnamed? v) "it says that no name is known" "its field does not meet the condition it is read under")
+                                    "): not written by the " target " export")})
        [(ledger/fact a)]))))
 
 (defn unexpressed

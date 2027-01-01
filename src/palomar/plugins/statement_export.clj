@@ -31,8 +31,8 @@
 
 (defn nature
   "What the publication statement `s` states: the event its field says; for
-   one that says none, `:creation` for the MARC 21 260 of a resource typed as
-   unpublished (ADR 0136), `:unspecified` for a UNIMARC 210 of an unpublished
+   one that says none, `:creation` for the MARC 21 or the INTERMARC 260 of a
+   resource typed as unpublished (ADR 0136), `:unspecified` for a UNIMARC 210 of an unpublished
    resource and for a 214 or 264 of no known indicator (ADR 0128, 0137), and nil
    for an imprint, which is a publication's. A part `p` of a kind
    `manufacture-*` is of a manufacture, whatever its field; and one whose own
@@ -45,8 +45,8 @@
      (cond
        (and p (str/starts-with? (name (:kind p)) "manufacture"))        :manufacture
        own                                                              own
+       (and unpublished (= "260" tag) (contains? #{nil :production} event)) :creation
        event                                                            event
-       (and unpublished (= "260" tag))                                  :creation
        (or (#{"214" "264"} tag) (and (= "210" tag) (or unpublished (= "1" ind2)))) :unspecified
        :else                                                            nil))))
 

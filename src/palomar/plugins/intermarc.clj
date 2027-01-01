@@ -31,6 +31,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string]
             [palomar.input :as input]
+            [palomar.plugins.content :as content]
             [palomar.plugins.marcxml :as marcxml]))
 
 ;; ---------------------------------------------------------------------------
@@ -63,16 +64,41 @@
   (let [f4 (some (fn [[c v]] (when (= "4" c) (some-> v str clojure.string/trim))) subfields)]
     (cond-> loc (of-copy? tag f4) (assoc :copy "copy"))))
 
+(defn- facts-of
+  "What the record element `e` says of the nature of its resource, as the native
+   facts `palomar.plugins.content` reads: its leader, its 009, its content types
+   and its numbers of an edition."
+  [e]
+  (let [text (fn [x] (apply str (filter string? (:content x))))]
+    {:assertions
+     (cons {:predicate :intermarc/leader :value (str (marcxml/leader-of e))}
+           (for [f (:content e) :when (map? f) :let [tag (marcxml/attr f "tag")]
+                 [p v] (case tag
+                         "009"                     [[:intermarc/f009 (text f)]]
+                         ("051" "020" "028" "038") (for [s (:content f) :when (and (map? s) (= "a" (marcxml/attr s "code")))]
+                                                     [(keyword "intermarc" (str "f" tag "_a")) (text s)])
+                         nil)]
+             {:predicate p :value v}))}))
+
+(defn- unpublished?
+  "Whether the record element `e` says that its resource was made and not
+   published: a manuscript (`content/manuscript?`), a made thing
+   (`content/object?`)."
+  [e]
+  (let [r (facts-of e)] (or (content/manuscript? r) (content/object? r))))
+
 (defn- policies
   "The MARCXChange family policies for the INTERMARC spoke (shared by
    `ingest`/`stream`): UNIMARC's, under the `ns` \"intermarc\", with the
-   copy's mark on a datafield's locator (`locate`)."
+   copy's mark on a datafield's locator (`locate`), and every field of a
+   resource that was not published marked `:unpublished` (`unpublished?`)."
   [opts]
   (assoc (marcxml/mxc-policies "intermarc" opts)
          :locate locate
          ;; a record of no 245 is named by its 243, and one of neither by its key title
          :record-locate (fn [e] (let [tags (into #{} (comp (filter map?) (map #(marcxml/attr % "tag"))) (:content e))]
-                                  (cond (tags "245") nil (tags "243") {:untitled "243"} (tags "222") {:untitled "222"})))))
+                                  (merge (cond (tags "245") nil (tags "243") {:untitled "243"} (tags "222") {:untitled "222"})
+                                         (when (unpublished? e) {:unpublished "unpublished"}))))))
 
 (defn ingest
   "Parse an InterMARCXChange `xml-string` into a vector of Records carrying native
@@ -162,127 +188,132 @@
    {:mapping/id :map/intermarc-agent
     :mapping/from [:intermarc/f100_a :intermarc/f100_m :intermarc/f100_h :intermarc/f100_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/intermarc-performer-101
     :mapping/from [:intermarc/f101_a :intermarc/f101_m :intermarc/f101_h :intermarc/f101_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f101_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/intermarc-corporate-110
     :mapping/from [:intermarc/f110_a :intermarc/f110_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/intermarc-performer-111
     :mapping/from [:intermarc/f111_a :intermarc/f111_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/intermarc-author-700
     :mapping/from [:intermarc/f700_a :intermarc/f700_m :intermarc/f700_h :intermarc/f700_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f700_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-performer-701
     :mapping/from [:intermarc/f701_a :intermarc/f701_m :intermarc/f701_h :intermarc/f701_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f701_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-collaborator-702
     :mapping/from [:intermarc/f702_a :intermarc/f702_m :intermarc/f702_h :intermarc/f702_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f702_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-corporate-710
     :mapping/from [:intermarc/f710_a :intermarc/f710_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-performer-711
     :mapping/from [:intermarc/f711_a :intermarc/f711_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-collaborator-712
     :mapping/from [:intermarc/f712_a :intermarc/f712_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-participant-703
     :mapping/from [:intermarc/f703_a :intermarc/f703_m :intermarc/f703_h :intermarc/f703_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f703_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-participant-713
     :mapping/from [:intermarc/f713_a :intermarc/f713_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-publisher-720
     :mapping/from [:intermarc/f720_a :intermarc/f720_m :intermarc/f720_h :intermarc/f720_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f720_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-distributor-721
     :mapping/from [:intermarc/f721_a :intermarc/f721_m :intermarc/f721_h :intermarc/f721_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f721_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-sound-producer-722
     :mapping/from [:intermarc/f722_a :intermarc/f722_m :intermarc/f722_h :intermarc/f722_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f722_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-producer-725
     :mapping/from [:intermarc/f725_a :intermarc/f725_m :intermarc/f725_h :intermarc/f725_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f725_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-audiovisual-producer-726
     :mapping/from [:intermarc/f726_a :intermarc/f726_m :intermarc/f726_h :intermarc/f726_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f726_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-manufacturer-727
     :mapping/from [:intermarc/f727_a :intermarc/f727_m :intermarc/f727_h :intermarc/f727_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f727_e}
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-publisher-730
     :mapping/from [:intermarc/f730_a :intermarc/f730_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-distributor-731
     :mapping/from [:intermarc/f731_a :intermarc/f731_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-sound-producer-732
     :mapping/from [:intermarc/f732_a :intermarc/f732_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-producer-735
     :mapping/from [:intermarc/f735_a :intermarc/f735_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-audiovisual-producer-736
     :mapping/from [:intermarc/f736_a :intermarc/f736_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-manufacturer-737
     :mapping/from [:intermarc/f737_a :intermarc/f737_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"2" "4"}]}
+    :mapping/where {:ind2 [:not #{"2" "4"}] :unpublished :absent}
     :mapping/doc "A 260 of a publication (second indicator 1), or of none, the address: its $d is the date of publication (ADR 0167)."}
+   {:mapping/id :map/intermarc-production-date-260 :mapping/from :intermarc/f260_d :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/where {:ind2 [:not #{"2" "4"}] :unpublished #{"unpublished"}}
+    :mapping/qualifier {:value :production :as :canon/role}
+    :mapping/doc "The 260 $d of a manuscript or of a made thing dates its production: it was not published (ADR 0136, 0190)."}
    {:mapping/id :map/intermarc-distribution-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
     :mapping/transform [:trim]
     :mapping/where {:ind2 #{"2" "4"}}

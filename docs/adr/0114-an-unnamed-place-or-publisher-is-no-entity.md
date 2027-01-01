@@ -36,6 +36,9 @@ value, which is how the BnF writes the formula: "(S. l. n. d.)".
    opens or closes it unmatched. A parenthesis inside a name stays:
    `Washington (D.C.)`.
 
+A name field (a 700 of `s.n.`) is read the same way: the formula is no agent, and
+each target declares it lost (`:named`, a transform of every mapping of a name).
+
 ## Consequences
 
 A record with no named place or publisher has a publication event with

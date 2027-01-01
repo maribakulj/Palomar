@@ -577,14 +577,17 @@
                                                              (vector? vs)   (not (contains? (second vs) (get loc k)))
                                                              :else          (contains? vs (get loc k))))
                                           where)))
-                where?  (fn [t] (some ev-ok? (ev-of t)))
+                ;; what attests the value where this rule reads it: one value
+                ;; stands in two fields, of which `where` may take one only
+                taken   (if where (fn [t] (filter ev-ok? (ev-of t))) ev-of)
+                where?  (fn [t] (seq (taken t)))
                 ;; two rules may read one native predicate, each the field
                 ;; occurrences its `where` takes (a 700 and an analytical
                 ;; 700/$t): each places a value by the first occurrence it
                 ;; takes, not by its rank among its own matches, which
                 ;; restarts at 0 in each rule and minted one fragment for two
                 ;; fields' names (ADR 0099)
-                occ-of  (fn [i t] (or (some->> (ev-of t) (filter ev-ok?) (keep #(:occurrence (locs (:fragment %)))) seq (apply min))
+                occ-of  (fn [i t] (or (some->> (taken t) (keep #(:occurrence (locs (:fragment %)))) seq (apply min))
                                       i))
                 triples (if where
                           (filterv #(or (not (from-set (second %))) (where? %)) triples)
@@ -595,22 +598,23 @@
                     ;; its evidence names. One value read in two fields (two
                     ;; 702 $a "Boydell") is one triple with two attestations,
                     ;; one per field (ADR 0097)
-                    frags-of (fn [t] (distinct (keep :fragment (ev-of t))))
+                    frags-of (fn [t] (distinct (keep :fragment (taken t))))
                     groups   (if per-field?
                                ;; a field without the first predicate gives no
                                ;; value (a forename alone is no name); one read
                                ;; without evidence joins on its subject
-                               (for [s subjects
-                                     :let [ts  (filter (fn [[s2 p2 _]] (and (= s2 s) (from-set p2))) triples)
+                               (for [[s ts] (let [by (group-by first (filter (comp from-set second) triples))] (map (juxt identity by) subjects))
+                                     :let [by-field (reduce (fn [m t] (reduce (fn [m [f evs]] (-> m (update-in [f :triples] (fnil conj []) t) (assoc-in [f :evidence t] evs)))
+                                                                              m (group-by :fragment (taken t))))
+                                                            {} ts)
                                            ats (if any-anchor? ts (filter (fn [[_ p2 _]] (= p2 anchor)) ts))
                                            fs  (mapcat frags-of ats)]
                                      f  (if (some #(empty? (frags-of %)) ats) [nil] (distinct fs))]
                                  (if f
                                    ;; each value, and its attestation, of that field only
-                                   [s (filter #(some #{f} (frags-of %)) ts)
-                                    (fn [t] (filter #(= f (:fragment %)) (ev-of t)))]
-                                   [s ts ev-of]))
-                               (for [s subjects] [s triples ev-of]))
+                                   [s (get-in by-field [f :triples]) #(get-in by-field [f :evidence %])]
+                                   [s ts taken]))
+                               (for [s subjects] [s triples taken]))
                     prods    (into [] (apply concat
                                              (map-indexed (fn [i [s ts ev]]
                                                             ;; by its field's occurrence, as a rename (ADR 0099)
@@ -623,7 +627,7 @@
                                    constant? (distinct-placements transform chain))
                     base-prods   (if (seq from-matches)
                                    (into [] (apply concat
-                                                   (map-indexed #(emit-rename-match rid ev-of (if where (occ-of %1 %2) %1) %2) from-matches)))
+                                                   (map-indexed #(emit-rename-match rid taken (if where (occ-of %1 %2) %1) %2) from-matches)))
                                    (emit-on-empty rid))]
                 (if q-from
                   ;; only the coords of a subject that carries `from`: another

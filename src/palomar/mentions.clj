@@ -109,6 +109,7 @@
             [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.lido-rules :as lido-rules]
             [palomar.plugins.marcxml :as marcxml]
+            [palomar.plugins.transforms :as tx]
             [palomar.rules :as rules]
             [palomar.text :as text]))
 
@@ -242,11 +243,10 @@
    meeting (\"Centre international Jules Verne\")."
   [record m]
   (let [ev  (or (:evidence m) (get-in m [:source :evidence]))
-        loc (some (fn [{f :fragment}] (some #(when (= f (:id %)) (:locator %)) (:fragments record))) ev)
         fld (get-in m [:source :field])]
     (boolean (case (get-in m [:source :format])
                :marc21 (#{"111" "611" "711"} fld)
-               :mods   (= "conference" (:name-type loc))
+               :mods   (= "conference" (:name-type (some (fn [{f :fragment}] (some #(when (= f (:id %)) (:locator %)) (:fragments record))) ev)))
                false))))
 
 (defn- field-names
@@ -304,8 +304,8 @@
    performer, X02 technical and artistic collaborator; 720/730 commercial
    publisher, 721/731 distributor, 722/732 sound producer, 725/735 producer,
    726/736 audiovisual producer, 727/737 manufacturer; a person field's
-   second indicator 5 a family, as the `$e` `famille` or `maison` after its
-   name. 703 and 713 are a provenance or possession relation
+   second indicator 5 a family, as the `$e` (UNIMARC `$c`) `famille` or `maison`
+   after its name. 703 and 713 are a provenance or possession relation
    to a copy (the BnF's 2022 format notes), but of a participant
    (`intermarc/of-copy?`), a contributor. Not read is 723, a
    trade mark, which the BnF converts to a UNIMARC 716: a mark is no agent
@@ -445,6 +445,14 @@
     (when (or (= :intermarc fmt) (bnf-record? record))
       (eq/bnf-ark v))))
 
+(defn- family-said?
+  "Whether what follows the name in a field of format `fmt`, of subfields `sfs`,
+   says that a person's heading names a family: INTERMARC `$e famille`, UNIMARC
+   `$c famille`."
+  [fmt sfs]
+  (boolean (when-let [c ({:intermarc "e" :unimarc "c"} fmt)]
+             (some #(re-matches #"(?i)(famille|maison|dynastie)\b.*" %) (all-of sfs c)))))
+
 (defn- marc-mention
   "The mention of one field fragment of `record`, read as `sp` (`field-specs`)
    says; `editions` are the record's edition events (`ae/edition-events`),
@@ -459,7 +467,8 @@
                 (if (= (if (= :ind1 (:family-ind sp)) "3" "5") (some-> (get loc (:family-ind sp)) str/trim))
                   :family
                   ;; a BnF heading says it too by what follows the name
-                  (if (and (= :intermarc fmt) (some #(re-matches #"(?i)famille|maison|dynastie" %) (all-of subfields "e"))) :family :person))
+                  (if (family-said? fmt subfields) :family :person))
+                (= :person (:kind sp)) (if (family-said? fmt subfields) :family :person)
                 :else (:kind sp))
         rcode (some #(when (seq (all-of subfields %)) %) (:role sp))
         roles (if rcode (all-of subfields rcode) [])
@@ -471,7 +480,7 @@
         ids   (field-ids subfields (:ids sp))
         arec  (authority-record record fmt subfields (:control sp))
         typ   (if (and (= :intermarc fmt) (= :agent (:type sp)) (intermarc/of-copy? tag rel)) :provenance (:type sp))]
-    (when (and nm kind)
+    (when (and nm kind (not (tx/unnamed? nm)))
       (cond-> {:id     [rid tag occurrence]
                :record rid
                :type   typ

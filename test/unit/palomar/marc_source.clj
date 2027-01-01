@@ -50,13 +50,31 @@
 
 (defn output [to r] (str (:output (convert/export-records to [r] {}))))
 
+(defn lines
+  "The fields of the MARC 21 output of `r`, `\"245 10 $a T : $b sub\"`, a blank
+   indicator `_`."
+  [r]
+  (for [[_ tag i1 i2 body] (re-seq #"(?s)<datafield tag=\"(...)\" ind1=\"(.)\" ind2=\"(.)\">(.*?)</datafield>" (output :marc21 r))]
+    (str tag " " (str/replace (str i1 i2) " " "_")
+         (str/join (for [[_ c v] (re-seq #"(?s)<subfield code=\"(.)\">(.*?)</subfield>" body)] (str " $" c " " v))))))
+
+(defn written
+  "The `lines` of `r` whose tag is one of `tags`."
+  [r & tags]
+  (filterv #(contains? (set tags) (subs % 0 3)) (lines r)))
+
 (defn lost
   "The values, or the fields, that the export of `r` to `to` declares lost."
   [to r]
   (into #{} (mapcat #(vals (select-keys (:detail %) [:loss/value :loss/source-field]))) (:loss (convert/export-records to [r] {}))))
 
+(def targets [:ntriples :linked-art :dc :mods :marc21])
+
 (defn audit [to r] (fidelity/audit-record to r [] {:with-proposals? false}))
 
 (defn verdict [to r] (fidelity/verdict (audit to r)))
 
-(def targets [:ntriples :linked-art :dc :mods :marc21])
+(defn flagged
+  "The targets whose audit of `r` finds a fault."
+  [r]
+  (vec (remove #(= :faithful (verdict % r)) targets)))

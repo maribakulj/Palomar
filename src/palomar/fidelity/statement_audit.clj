@@ -74,7 +74,7 @@
                               (and (children e) (every? #(= "language" (local %)) (children e)))
                               (for [k (children e) l (children k)] [[:mods "language of" (or type (attribute e :otherType))] (text l)])
                               (and (attribute e :displayLabel) (not= "host" type))
-                              (for [k (children e) l (if (#{"titleInfo" "part" "location"} (local k)) (children k) [k])]
+                              (for [k (children e) l (if (#{"titleInfo" "originInfo" "part" "location"} (local k)) (children k) [k])]
                                 [[:mods "related" (local l) (attribute l :type)] (text l)])
                               (= "host" type)
                               (for [k (children e) l (if (#{"titleInfo" "part"} (local k)) (children k) [k])]
@@ -159,7 +159,8 @@
       [:mods "related" "identifier" "issn"] [:related #{:issn}]
       [:mods "related" "identifier" "isbn"] [:related #{:isbn}]
       [:mods "related" "identifier" nil] [:related #{:reference :issn}]
-      [:mods "related" "text" nil]   [:related #{:number :date}]
+      [:mods "related" "text" nil]   [:related #{:number}]
+      [:mods "related" "dateIssued" nil] [:related #{:date}]
       [:mods "related" "url" nil]    [:related #{:url}]
       [:mods "related" "physicalLocation" nil] [:related #{:holder}]
       [:mods "classification" "ddc"] [:classification #{:number}]

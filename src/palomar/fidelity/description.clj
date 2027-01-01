@@ -249,10 +249,28 @@
         g (or (events/part-groups (:parts s)) [(:parts s)])]
     (into #{} (mapcat (fn [{:keys [kind text]}] (cond-> [(plain text)] (= :agent kind) (into (keep #(some-> % plain)) [(events/agent-name text)])))) g)))
 
+(defn- performance-errors
+  "The errors of document `d` of the performance `record` describes: one it says
+   carried the performance out, whom the source gives no function of the
+   INTERMARC list of performers (1010 to 1990); a date of it that its time-span
+   does not hold."
+  [record d]
+  (when (content/performance? record)
+    (let [fs   (:functions (functions record))
+          span (into #{} (comp (filter string?) (map letters)) (tree-seq coll? seq (get d "timespan")))]
+      (concat
+       (for [n (keep #(get % "_label") (get d "carried_out_by"))
+             :when (not-any? (fn [[a f]] (and (= a (plain n)) (re-matches #"1\d{3}" (str f)))) fs)]
+         (error :crm/P14_carried_out_by n :function))
+       (for [t (distinct (mapcat #(statements/texts % :date) (statements/of-area record :performance)))
+             :when (not (or (events/undated? t) (span (letters t))))]
+         (error :crm/P4_has_time-span t :date-of-performance))))))
+
 (defn linked-art-errors
   "The errors (see the ns doc) of the Linked Art `output` of MARC-family
    `record`: those `check` finds; a class its contents do not fit
-   (`class-fits?`); a name that is an internal IRI; a publisher at the place of
+   (`class-fits?`); a performer or a date of a performance (`performance-errors`);
+   a name that is an internal IRI; a publisher at the place of
    another (`displaced`)."
   [record output]
   (when-let [contents (content/types record)]
@@ -264,6 +282,7 @@
                        [(error :rdf/type (get d "type") :resource-class)])
                      (for [[n p] (displaced (publication-groups record) d)]
                        (error :crm/P7_took_place_at (str n ", " p) :place-of-another))
+                     (performance-errors record d)
                      (when (re-find #"^urn:" (str (get d "_label")))
                        [(error :rdfs/label (get d "_label") :label)]))]
        e))))

@@ -71,6 +71,17 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   alone is no value. A film without 336 is no longer a text by its 100.
 - **No record takes minutes** (ADR 0254): 300 publication fields in Linked Art
   took 21 seconds, a run of 20,000 spaces minutes; now a few seconds.
+- **The reading, the writing and the audit agree on what a BnF record says**
+  (ADR 0114, 0137, 0197, 0201, 0252, 0254, 0255, 0258). `audit` has the verdict of
+  `convert --guard` for every target. INTERMARC manuscripts of music and maps, and made
+  objects, are produced and not published. Two names, or two dates, that share a value are
+  each of their own field. In MARC 21, a former title has its ISSN in `$x`, a related
+  resource its date in `$d`, a linking entry the first indicator of its source, a
+  supplied title one pair of brackets; a 243 is not repeated. A UNIMARC 462 or 463 of no
+  stated direction is a 787. `s.n.` in a name field is no agent. A native value corrected
+  or rejected is so in every statement and joined text that holds it. The audit
+  refuses a transcribed title marked as supplied and a performance of another agent, and
+  no longer a supplied title that begins as the uniform title. 500 agents take seconds.
 - **A MARC 21 record of the BnF follows the conventions of the format** (ADR 0245
   to 0249). Its 001 is its own number, its 003 `FrPBN`, its ARK an 024 of `$2
   ark`; authority numbers are `(FrPBN)…`; a 040 says who catalogued it, a 005 is

@@ -16,7 +16,9 @@ record describes.
 1. **A title of a 243 is supplied.** MODS says so with `titleInfo
    supplied="yes"` (3.7). MARC 21, Dublin Core, RDF and Linked Art write it in
    the square brackets ISBD prescribes and the BnF's own UNIMARC 200 and Dublin
-   Core have. What the source brackets is not bracketed twice. The title proper,
+   Core have. What the source brackets whole is not bracketed twice, and brackets
+   within the title stay (`[Gala [suite]]`). What the cataloguer added to the title
+   (`$c accessoire de costume`) is within the same brackets. The title proper,
    `$a`, always leads; a 243 `$e` is its remainder, never the title alone.
    Beside a title the resource bears (a 245), it is still supplied: bracketed in the
    MARC 21 246, and in MODS `type="alternative" supplied="yes"`.

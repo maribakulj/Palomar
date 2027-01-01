@@ -38,7 +38,10 @@ audit flagged: 70 of BnF UNIMARC records and 2 of LoC MARC 21 records.
 - No target states a UNIMARC manuscript published. MARC 21 does not
   write its date, and reports it lost (ADR 0128).
 - A LoC record that states a publication keeps it in every target.
-- INTERMARC's type of document (guide position 22) does not tell a
-  manuscript apart: printed or manuscript music are one code. Its 260
-  stays a publication; this is a limit of the source format.
+- INTERMARC's type of document (guide position 22) is one code for printed
+  and manuscript music (`c`) and for maps (`e`): position 1 of the 009, the form,
+  says `d` of a manuscript. One reading of it (`content/manuscript?`) serves the
+  reader and the MARC 21 leader. The 260 of an INTERMARC manuscript or made object
+  is of its production (MARC 21 264 _0, MODS `eventType="production"` with
+  `dateCreated`, no `dc:publisher`), a 260 of a distribution excepted.
 - Tests: `palomar.manuscript-publication-test`.

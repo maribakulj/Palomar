@@ -23,6 +23,13 @@ and refuses a claim they all contradict (`:misattributed`, with a reason).
 It is no second converter: it never says what should have been written, and
 judges no claim whose text it finds in no field.
 
+It also refuses a title marked as supplied that the source neither brackets nor
+says the cataloguer made, and a performance carried out by an agent of no
+performer's function or without its dates.
+
+`audit` and `convert --guard` give one verdict: what a record's audit finds
+misattributed is in the result of `audit` for every target.
+
 The MARC 21 audit has its own table of the indicators a note may have, and keeps
 a MARC 21 source's own.
 

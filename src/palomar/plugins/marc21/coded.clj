@@ -13,6 +13,7 @@
             [palomar.diagnostics :as dx]
             [palomar.ledger :as ledger]
             [palomar.model :as model]
+            [palomar.plugins.content :as content]
             [palomar.plugins.marc21.fields :as f :refer [field piece]]
             [palomar.plugins.statements :as statements]
             [palomar.text :as text]))
@@ -51,19 +52,19 @@
 (defn- intermarc-type
   "The MARC 21 Leader/06 of an INTERMARC (B) record of guide position 22
    `code`, as the BnF converts the record to UNIMARC and the LoC UNIMARC to
-   MARC 21 (ADR 0195), or nil. Two codes are told by the 009's position 1
-   (`d`, a manuscript): music (`c`) and maps (`e`). A sound recording (`g`)
+   MARC 21 (ADR 0195), or nil. Music (`c`) and maps (`e`) are manuscript or
+   not (`content/manuscript?`). A sound recording (`g`)
    is told by its content types (051 `$a`): performed music, alone or beside
    speech, is `j`; speech or other sounds, `i`; with none, nothing says
    which, and it has no type."
   [record code]
-  (let [manuscript? (= "d" (some-> (f/control-value record "009") (as-> v (when (< 1 (count v)) (subs v 1 2)))))
-        content     (set (f/subfield-values record "051" "a"))]
+  (let [manuscript? (content/manuscript? record)
+        kinds       (set (f/subfield-values record "051" "a"))]
     (case code
       "a" "a"
       "c" (if manuscript? "d" "c")
       "e" (if manuscript? "f" "e")
-      "g" (cond (content "prm") "j" (some content ["spw" "snd"]) "i")
+      "g" (cond (kinds "prm") "j" (some kinds ["spw" "snd"]) "i")
       "h" "g"
       "i" "k"
       ("o" "p") "r"
@@ -138,16 +139,17 @@
    them to UNIMARC: its `c`, a resource still published, is a serial's
    continuing or a monograph's multiple dates, and its `p`, a date of
    uncertain year, a questionable one. The `d` of a resource that is no serial
-   (a map in sheets, issued from 1874 to 1968), is a monograph's multiple
-   dates too: MARC 21 keeps `d` for what has ceased publication."
+   nor an integrating resource (a map in sheets, issued from 1874 to 1968), is a
+   monograph's multiple dates too: MARC 21 keeps `c` and `d` for continuing
+   resources, its levels `s` and `i`."
   [fmt level code]
   (case fmt
     :marc21    (when (re-matches #"[bcdeikmnpqrstu]" code) code)
-    :unimarc   (let [t (unimarc-date-types code)] (if (and (= "d" t) (not= "s" level)) "m" t))
+    :unimarc   (let [t (unimarc-date-types code)] (if (and (= "d" t) (not (#{"s" "i"} level))) "m" t))
     :intermarc (case code
                  ("s" "q" "m") code
-                 "d" (if (= "s" level) "d" "m")
-                 "c" (if (= "s" level) "c" "m")
+                 "d" (if (#{"s" "i"} level) "d" "m")
+                 "c" (if (#{"s" "i"} level) "c" "m")
                  "p" "q"
                  "n" "u"
                  nil)

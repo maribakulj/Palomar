@@ -170,12 +170,13 @@
 (defn- punctuated
   "The parts `[code value source-code …]` of a person's heading, in the order
    MARC 21 has them (`$a $b $c $d`), each ended by the comma that stands before
-   a title or dates; none before a numeration, of source code `numeration`, that
-   is an addition to the name (`Le Blond, Jean $c II`)."
+   a title or dates; none before one in parentheses (`Thomas $c (Anglo-Norman
+   poet)`), nor before a numeration, of source code `numeration`, that is an
+   addition to the name (`Le Blond, Jean $c II`)."
   [numeration parts]
   (let [ps (sort-by first parts)]
-    (map (fn [[c v & more] [nxt _ from]]
-           (into [c (if (and (#{"c" "d"} nxt) (not= numeration from) (not (str/ends-with? v ","))) (str v ",") v)] more))
+    (map (fn [[c v & more] [nxt said from]]
+           (into [c (if (and (#{"c" "d"} nxt) (not= numeration from) (not (str/ends-with? v ",")) (not (str/starts-with? (str said) "("))) (str v ",") v)] more))
          ps (concat (rest ps) [nil]))))
 
 (defn- words [s] (re-seq #"[\p{L}\p{N}]+" (text/norm (str s))))
@@ -206,6 +207,14 @@
         ;; a MARC 21 source's has its own order and punctuation
         (if (= :marc21 fmt) parts (punctuated (some (fn [[c to]] (when (= "b" to) c)) spec) parts))))))
 
+(defn- heading-context
+  "What `heading` reads of `record` for each of its agents: the locator of each
+   fragment (`:frags`), and the `[subject name]` of each name a curator gave in
+   place of its source's (`:curated`)."
+  [record]
+  {:frags   (into {} (map (juxt :id :locator)) (:fragments record))
+   :curated (into #{} (keep #(when (and (= :canon/agent (:predicate %)) (= :curate/supersede (get-in % [:provenance :rule]))) [(:subject %) (:value %)])) (:assertions record))})
+
 (defn- heading
   "How agent `o` is written, by the occurrence it was read from
    (`m`, `palomar.mentions`), as `{:tag :ind1 :parts}` for the main entry
@@ -219,9 +228,8 @@
    established form is a 720 of its kind (`:unformed?`): none is guessed (ADR
    0159). An agent no occurrence states the kind of (a MARC21 720, ADR 0106) is
    a 720 of no kind, and never the main entry (ADR 0116)."
-  [record frags m meeting? main? {nm :name :as o}]
-  (let [fixed? (some #(and (= :curate/supersede (get-in % [:provenance :rule])) (= [(agents/subject o) :canon/agent nm] [(:subject %) (:predicate %) (:value %)]))
-                     (:assertions record))
+  [record {:keys [frags curated]} m meeting? main? {nm :name :as o}]
+  (let [fixed? (contains? curated [(agents/subject o) nm])
         fmt   (get-in m [:source :format])
         src   (get-in m [:source :field])
         sfs   (get-in m [:source :subfields])
@@ -264,11 +272,11 @@
    of its occurrences are, since a loss of a role accounts for one fact of
    it (ADR 0089)."
   [record]
-  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))
+  (let [ctx   (heading-context record)
         of    (mentions/mention-finder record)]
     (for [o (agents/occurrences record)
           :let [m (of o)]
-          :when (and m (:unformed? (heading record frags m (mentions/meeting? record m) false o)))]
+          :when (and m (:unformed? (heading record ctx m (mentions/meeting? record m) false o)))]
       o)))
 
 (declare publication-field)
@@ -299,9 +307,9 @@
    source's name for it, its authority record, and in `$5` the institution whose
    copy it is, as MARC 21 has for an added entry that is a copy's (ADR 0270)."
   [record]
-  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
+  (let [ctx (heading-context record)]
     (for [{:keys [mention fragment relators] nm :name} (of-copy record)
-          :let [{:keys [tag ind1 parts]} (heading record frags mention (mentions/meeting? record mention) false {:name nm})
+          :let [{:keys [tag ind1 parts]} (heading record ctx mention (mentions/meeting? record mention) false {:name nm})
                 of     (fn [codes t] (asides/native-facts record fragment (fn [c v] (and (codes c) (= (str t) (str/trim v))))))
                 told   (fn [v] (asides/native-facts record fragment (fn [c x] (and (not (#{"3" "1" "0" "o" "4"} c)) (not (str/blank? x))
                                                                                    (str/includes? (str v) (str/replace (str/trim x) #"[\s,;:]+$" ""))))))
@@ -337,12 +345,12 @@
         [pub pub-inds] (publication-field record)
         main  (main-creator record)
         main? (fn [{nm :name role :role}] (and (= nm main) (= :creator role)))
-        frags (into {} (map (juxt :id :locator)) (:fragments record))
+        ctx   (heading-context record)
         of    (mentions/mention-finder record)
         said-by (fn [o] [[(agents/subject o) :canon/agent (:name o)]])
         entry (fn [main? o post]
                 (let [m (of o)
-                      {:keys [tag ind1 parts]} (heading record frags m (and m (mentions/meeting? record m)) main? o)
+                      {:keys [tag ind1 parts]} (heading record ctx m (and m (mentions/meeting? record m)) main? o)
                       ;; the dates are their source field's: the name has none
                       facts (fn [c from raw]
                               (if (and (= "d" c) from)
@@ -615,7 +623,7 @@
                 nil)
          own  (if (and (nil? own) (= "630" tag)) (:digit (ind/filing main)) own)]
      (if (or (= :index-term relation) (and (= :term kind) (not= :form relation)))
-       ["653" [["a" (:heading s)]] [(or (when (and (= :marc21 fmt) (= "653" (:tag loc))) own) " ") (term-ind2 kind " ")]]
+       ["653" [["a" (:heading s)]] [(or (when (and (= :marc21 fmt) (= "653" (:tag loc))) (re-matches #"[ 0-2]" (str (:ind1 loc)))) " ") (term-ind2 kind " ")]]
        [tag
         (cond-> (vec (or (own-main s fmt loc tag) [["a" main]]))
           :always (into (for [{k :kind t :text} subdivisions] [(subdivision-code k "x") t]))

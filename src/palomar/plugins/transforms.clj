@@ -7,7 +7,7 @@
    mapping then decides what that means (skip, diagnose, or default
    per ADR 0009 §`:on-empty`).
 
-   This namespace ships six core transforms:
+   This namespace ships seven core transforms:
 
    - `:trim`           — strip leading/trailing white space of every kind
                           from strings; nil when none is left (ADR 0096)
@@ -15,6 +15,8 @@
    - `:uppercase`      — locale-insensitive case folding (upper)
    - `:parse-int`      — string or number → long, nil on failure
    - `:parse-double`   — string or number → double, nil on failure
+   - `:named`          — a name; nil for a formula that says none is
+                          known (`s.n.`, `unnamed?`)
    - `:parse-iso-date` — accept ISO-8601 year / year-month / full date
                           forms; pass through; reject anything else
 
@@ -99,8 +101,45 @@
                 (re-matches iso-year-re s))
         s))))
 
+(def ^:private unnamed-forms
+  "The formulas a cataloguer transcribes for a place or an agent the
+   resource does not name (ISBD, RDA, AACR2, RAK, in the corpora's
+   languages), as their letters alone, lower-cased and unaccented: \"[S.l.]\",
+   \"(S. l. n. d.)\", \"s. n.\", \"n. p.\", \"o. O.\", \"o. V.\", \"Place of
+   publication not identified\", \"publisher not identified\", \"Lieu de
+   publication non identifié\", \"éditeur non identifié\" (ADR 0114)."
+  #{"sl" "sln" "slnd" "slsn" "slsnd" "slnn" "sn" "snd" "sineloco" "sinenomine" "sinelocoetanno" "sinelocoetnomine"
+    "np" "npnd" "nplace" "npub" "oo" "ov" "ooov" "oooj" "ohneort" "ohneverlag"
+    "placeofpublicationnotidentified" "placeofproductionnotidentified" "placeofdistributionnotidentified"
+    "placeofmanufacturenotidentified" "publishernotidentified" "producernotidentified"
+    "distributornotidentified" "manufacturernotidentified" "nameofpublishernotidentified"
+    "lieudepublicationnonidentifie" "lieudeproductionnonidentifie" "lieudediffusionnonidentifie"
+    "lieudefabricationnonidentifie" "lieunonidentifie" "editeurnonidentifie" "nomdelediteurnonidentifie"
+    "producteurnonidentifie" "diffuseurnonidentifie" "fabricantnonidentifie" "sansnom" "sanslieu"
+    "verlagsortnichtermittelbar" "verlagnichtermittelbar" "erscheinungsortnichtermittelbar"
+    "placenotidentified" "placeofpublicationunknown" "placeunknown" "noplaceofpublication" "nopublisher"
+    "publisherunknown" "nopublishernamed"
+    "lugardepublicacionnoidentificado" "lugardeproduccionnoidentificado" "lugardedistribucionnoidentificado"
+    "lugardefabricacionnoidentificado" "lugarnoidentificado" "sinlugar" "editornoidentificado"
+    "editorialnoidentificada" "nombredeleditornoidentificado" "productornoidentificado"
+    "distribuidornoidentificado" "fabricantenoidentificado" "sineditor" "sineditorial" "sinnombre"})
+
+(defn unnamed?
+  "True when the transcribed value `s` says the resource names no place or
+   agent there (`unnamed-forms`): it names no entity, and none is made of
+   it (ADR 0114). An abbreviation counts only with its full stops (`S.l.`,
+   not `Sl`)."
+  [s]
+  (let [letters (-> (java.text.Normalizer/normalize (text/lower (str s)) java.text.Normalizer$Form/NFD)
+                    (str/replace #"[^a-z]" ""))]
+    (and (contains? unnamed-forms letters)
+         (or (< 5 (count letters)) (str/includes? (str s) ".")))))
+
+(defn- named* [v]
+  (when-not (unnamed? v) v))
+
 (def core-transforms
-  "The six core transforms shipped by the runtime. Plugin contributions
+  "The seven core transforms shipped by the runtime. Plugin contributions
    merge into this stdlib at register time — name collisions across
    any pair of contributors (core or plugin) are rejected per ADR 0010."
   {:trim           trim*
@@ -108,6 +147,7 @@
    :uppercase      uppercase*
    :parse-int      parse-int*
    :parse-double   parse-double*
+   :named          named*
    :parse-iso-date parse-iso-date*})
 
 ;; ---------------------------------------------------------------------------

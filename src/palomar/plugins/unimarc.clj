@@ -141,40 +141,40 @@
     :mapping/doc "A uniform title is its whole access point, its elements joined in the field's order by ISBD's full stop (`$a $s $u`: \"Messa concertata. Op. 5, no 1. Ré majeur\", ADR 0155)."}
    {:mapping/id :map/unimarc-author-700
     :mapping/from [:unimarc/f700_a :unimarc/f700_b :unimarc/f700_d :unimarc/f700_c] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f700_c}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/unimarc-author-701
     :mapping/from [:unimarc/f701_a :unimarc/f701_b :unimarc/f701_d :unimarc/f701_c] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f701_c}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-author-702
     :mapping/from [:unimarc/f702_a :unimarc/f702_b :unimarc/f702_d :unimarc/f702_c] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f702_c}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-family-720
     :mapping/from [:unimarc/f720_a :unimarc/f720_d :unimarc/f720_c] :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f720_c}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}
     :mapping/doc "A family: a main author (720), another (721), one of a secondary responsibility (722), as 700 to 702 are a person's."}
    {:mapping/id :map/unimarc-family-721
     :mapping/from [:unimarc/f721_a :unimarc/f721_d :unimarc/f721_c] :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f721_c}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-family-722
     :mapping/from [:unimarc/f722_a :unimarc/f722_d :unimarc/f722_c] :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f722_c}
-    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-710 :mapping/from [:unimarc/f710_a :unimarc/f710_b] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-711 :mapping/from [:unimarc/f711_a :unimarc/f711_b] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-712 :mapping/from [:unimarc/f712_a :unimarc/f712_b] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-date-210 :mapping/from :unimarc/f210_d :mapping/to :canon/date
     :mapping/transform [:trim]

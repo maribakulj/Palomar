@@ -43,6 +43,7 @@
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
             [palomar.convert :as convert]
+            [palomar.curate :as curate]
             [palomar.diagnostics :as dx]
             [palomar.fidelity.description :as description]
             [palomar.fidelity.ledger-audit :as ledger-audit]
@@ -214,8 +215,10 @@
    subject's indexing source), and so for a native lifted to such a coord
    among other fields, by a loss naming that very value."
   [losses rid {:keys [subject predicate value field whole]}]
-  (let [;; an element's authority number, whose loss names the field of the source
-        about? (fn [l] (and (= :canon/subject-element-id predicate)
+  (let [;; a fact the loss names: an element's authority number, whose loss names the
+        ;; field of the source; a value joined in a text that is withheld
+        about? (fn [l] (and (or (= :canon/subject-element-id predicate)
+                                (and (not= "canon" (namespace predicate)) (not (written-aspects (dx/loss-aspect l)))))
                             (some (fn [[s p v]] (and (= s subject) (= p predicate) (or (nil? whole) (= whole (:value/fields v)) (= whole v)))) (ledger/facts-of l))))
         own    (into #{predicate} (cov/coord-bases predicate))
         lifted (let [l (get cov/native-targets predicate)] (into (set l) (mapcat cov/coord-bases l)))
@@ -1812,7 +1815,8 @@
    value: a projection diagnostic on the record (a Work key built from a
    role-less agent, …) says nothing about what the export wrote. Out-of-force
    assertions are not checked, as the export never emits them by design
-   (`convert/export-records`); nor are those an inference or repair pass derived
+   (`convert/export-records`); nor is a claim that rests only on them, but that a
+   loss names it (`curate/withhold-dependants`); nor are those an inference or repair pass derived
    (`export-coverage/derived?`), which copy source values checked in their own
    right. A history target (`convert/keeps-history?`, PROV-O) is checked on
    its out-of-force assertions too, since it must record them (ADR 0025). An
@@ -1831,7 +1835,11 @@
    (binding [*stated?*         (if with-proposals? (complement model/out-of-force?) model/in-force?)
              export/*base-iri* base-iri
              source/*transaction-time* transaction-time]
-     (audit-record* to record losses export-opts))))
+     (audit-record* to record
+                    (if (or (= :edn to) (convert/keeps-history? to))
+                      {:record record}
+                      (update (curate/withhold-dependants record true) :record curate/as-decided))
+                    losses export-opts))))
 
 (defn- audit-by-loss
   "Audit `record` exported to `to` by its `output` alone, decoded by
@@ -2084,9 +2092,14 @@
       (= :linked-art to)    (merge (linked-art-audit record output seen all)))))
 
 (defn- audit-record*
-  [to record losses export-opts]
+  "`audit-record` of the export of `given`, held against `record`, which is
+   `given` as its curator left it, without the claims `withheld`, each of which
+   a loss of the export must name."
+  [to given {:keys [record withheld]} losses export-opts]
   (if-let [decode (decoders to)]
-    (let [{:keys [output loss]} (convert/export-records to [record] export-opts)
+    (let [{:keys [output loss]} (convert/export-records to [given] export-opts)
+          named  (into #{} (mapcat ledger/facts-of) loss)
+          silent (for [a withheld :when (not (named (ledger/fact a)))] (select-keys a [:subject :predicate :value]))
           misread (wording/errors to record output)
           ;; what the output says that the source's own fields contradict
           denied (standard/errors record (standard/claims to output (= "marc21" (some-> (:kind record) namespace))))]
@@ -2094,6 +2107,7 @@
                 (let [stated (model/filter-assertions record *stated?*)]
                   (audit-by-ledger to stated output (ledger stated) (concat loss losses (dx/losses (:diagnostics record)))))
                 (audit-by-loss to record output loss losses decode))
+        (seq silent)  (update :unaccounted (fnil into []) silent)
         (seq misread) (update :misattributed (fnil into []) misread)
         (seq denied) (update :misattributed (fnil into []) denied)))
     {:target to :unchecked true}))
@@ -2147,10 +2161,10 @@
         (empty? records)
         (assoc :unchecked true)
 
-        (or (relation-parsers to) (reimport-opts to) (= :linked-art to))
+        (or (relation-parsers to) (reimport-opts to) (= :linked-art to) (some (comp seq :invented) per))
         (assoc :invented (vec (mapcat :invented per)))
 
-        (or (relation-parsers to) (= :linked-art to))
+        (or (relation-parsers to) (= :linked-art to) (some (comp seq :misattributed) per))
         (assoc :misattributed (vec (mapcat :misattributed per)))
 
         (or (reimport-opts to) (= :linked-art to))

@@ -31,13 +31,13 @@
 (def ^:private link
   "A linking entry of MARC 21: what each subfield says of the related resource."
   {:area :related
-   :begins {"t" #{:title} "n" #{:imprint :date :holder} "g" #{:number :date} "o" #{:reference} "x" #{:issn} "z" #{:isbn}}
+   :begins {"t" #{:title} "n" #{:imprint :date :holder} "d" #{:date} "g" #{:number} "o" #{:reference} "x" #{:issn} "z" #{:isbn}}
    :holds {"t" #{:title :other} "n" #{:date :imprint}}})
 
 (def ^:private named
   "Field, or `[field second-indicator]` -> which title of the resource, which
    related resource or which scheme of class mark it holds."
-  {["246" "1"] #{:parallel} ["246" "4"] #{:cover} ["246" " "] #{:other :expanded :modernized :cataloguer :cartographic-series :form} "247" #{:former}
+  {["246" "1"] #{:parallel} ["246" "4"] #{:cover} ["246" " "] #{:other :expanded :modernized :cataloguer :cartographic-series :form :collective} "247" #{:former}
    "222" #{:key} "210" #{:abbreviated} "243" #{:collective} "080" #{:udc} "082" #{:dewey} "084" #{nil} "500" #{:bnf} ["856" "1"] #{:reproduced-as}
    "770" #{:supplement} "772" #{:parent} "777" #{:issued-with} "775" #{:other-edition} "776" #{:other-medium} "767" #{:translated-as} "765" #{:translation-of}
    "774" #{:part :contained-title} ["787" " "] #{:other} ["787" "8"] #{:show :same-show :performed-work :reproduced-as :reproduction-of :reviewed}
@@ -49,7 +49,7 @@
 (def ^:private introductions
   "What an `$i` that no source gives may say -> the source fields that say it."
   {"Document relatif au spectacle :" #{"440"} "Autre représentation du même spectacle :" #{"443" "448"} "Œuvre représentée :" #{"744" "745"}
-   "Reproduit comme :" #{"376" "456"} "Reproduction de :" #{"455"} "Document analysé :" #{"470"} "Titre de forme :" #{"143" "503"}
+   "Reproduit comme :" #{"376" "456"} "Reproduction de :" #{"455"} "Document analysé :" #{"470"} "Titre de forme :" #{"143" "503"} "Titre de regroupement :" #{"140" "501"}
    "Titre développé :" #{"750" "532"} "Titre en forme moderne :" #{"750" "518"} "Titre ajouté par le catalogueur :" #{"750" "751" "540"}
    "Vedette de série :" #{"217" "540"}})
 
@@ -63,10 +63,10 @@
    "246" {:area #{:title :variant}
           :begins {"i" #{:label} "a" #{:proper :other} "n" #{:part-number} "p" #{:part-name} "b" title-words "h" #{:medium} "f" #{:date} "g" #{:other}}
           :holds  {"a" #{:proper :qualifier} "n" title-words "p" title-words "b" title-words "f" #{:date} "g" #{:other}}}
-   "247" {:area :variant :begins {"a" #{:proper} "b" #{:other} "n" #{:part-number} "p" #{:part-name} "f" #{:date}} :holds {"b" #{:other}}}
-   "222" {:area :variant :begins {"a" #{:proper} "b" #{:qualifier}}}
-   "210" {:area :variant :begins {"a" #{:proper} "b" #{:qualifier}}}
-   "243" {:area :variant :begins {"a" #{:proper} "l" #{:other} "f" #{:date}} :holds {"a" #{:part-number :part-name}}}
+   "247" {:area :variant :begins {"a" #{:proper} "b" #{:other} "n" #{:part-number} "p" #{:part-name} "f" #{:date} "x" #{:issn}} :holds {"b" #{:other}}}
+   "222" {:area :variant :begins {"a" #{:proper} "b" #{:qualifier}} :holds {"b" #{:qualifier}}}
+   "210" {:area :variant :begins {"a" #{:proper} "b" #{:qualifier}} :holds {"b" #{:qualifier}}}
+   "243" {:area :variant :begins {"a" #{:proper} "k" #{:other} "l" #{:other} "f" #{:date}} :holds {"a" #{:part-number :part-name}}}
    "080" {:area :classification :begins {"a" #{:number} "2" #{:edition}}}
    "082" {:area :classification :begins {"a" #{:number} "2" #{:edition}}}
    "084" {:area :classification :begins {"a" #{:number}}}
@@ -512,7 +512,7 @@
    kind of `area` and `event`; `mark` is the text before it, in that subfield or
    at the end of the one before, nil when it begins the field. `marked?` says
    that its marks are the exporter's."
-  [{:keys [tag ind2]} code v pos mark {:keys [area event kind text]} marked?]
+  [{:keys [tag ind2]} code v pos mark {:keys [area event kind text source]} marked?]
   (let [{want :area :keys [begins holds]} (meanings tag)
         lead    (subs v 0 pos)
         begins? (boolean (re-matches #"[\s\[(]*" lead))]
@@ -522,6 +522,12 @@
               (contains? (or (named [tag (str ind2)]) (named tag)) event))
           (contains? (get (if begins? begins holds) code) kind)
           (or (not= "500" tag) (str/starts-with? lead (str (statements/event-label :classification event) " : ")))
+          ;; the qualifier of a key title, in parentheses; the form of a collective
+          ;; one, the `$e` of a UNIMARC 501, and its language
+          (case tag
+            ("222" "210") (or (not= "b" code) (boolean (re-matches #"(?s)\(.*\)" v)))
+            "243"         (or (not= :other kind) (= code (if (some (fn [[c x]] (and (= "e" c) (= (str/trim (str x)) text))) (:subfields source)) "k" "l")))
+            true)
           (case tag "264" (= event (events (str ind2))) "260" (nil? event) true)
           (or (not marked?) (nil? mark)
               (let [ms (get-in marks [area kind])
@@ -562,6 +568,8 @@
                         v   (when index (second (get (vec (:subfields l)) index)))
                         i0  (if (= [tag occurrence index] (first from)) (second from) 0)
                         text* (if (= :country area) (if (= :iso-3166 kind) (get-in @codes [:countries text]) text) text)
+                        ;; a title without the mark of what its 246 leaves out
+                        text* (if (and v text* (= "246" tag) (not (find-from v text* i0))) (str/replace text* #"(?<!\s)\s*[/:;=,]\s*$" "") text*)
                         pos (when (and v text*) ((if (= "041" tag) find-code find-from) v text* i0))
                         mark (when pos (cond (= "041" tag) nil
                                              (re-find #"[^\s\[(]" (subs v 0 pos)) (subs v 0 pos)
@@ -590,6 +598,21 @@
   (reduce (fn [s t] (if-let [n (find-from s t 0)] (str (subs s 0 n) " " (subs s (+ n (count t)))) s))
           v (sort-by (comp - count) texts)))
 
+(defn- no-note?
+  "Whether the source field `loc` of a related resource, of format `fmt`, says that
+   no note is made of it: a UNIMARC 4XX of second indicator 0, or an INTERMARC
+   field whose UNIMARC one, in the BnF's own conversion, has it."
+  [fmt {:keys [tag ind2]}]
+  (case fmt
+    :unimarc   (= "0" (str ind2))
+    :intermarc (boolean (re-matches #"422|4[56]0|455|4[79]0|748|790" (str tag)))
+    false))
+
+(defn- unfinished
+  "The end of a 246 that introduces what it does not say (`Title /`), or nil."
+  [{:keys [subfields]}]
+  (some->> (last subfields) second str (re-find #"\s[/:;=]\s*$|,\s*$") str/trim))
+
 (defn- indicator-faults
   "`[name value]` of each indicator of `fields` that says what the source, of
    format `fmt`, does not: `src` gives the source fields a field was written
@@ -604,6 +627,10 @@
                 filing (let [m (:filing l)] (if (and m (<= m 9) (re-find #"[\p{L}\p{N}]" (subs title 0 (min m (count title))))) (str m) "0"))]
           [nm v ok]
           (case tag
+            ("765" "767" "770" "772" "773" "774" "775" "776" "777" "780" "785" "787")
+            [[(str "f" tag "_ind1") i1 (= i1 (if (no-note? fmt l) "1" "0"))]]
+            "082" [["f082_ind1" i1 (= "0" i1)] ["f082_ind2" i2 (= "4" i2)]]
+            ("080" "084") [[(str "f" tag "_ind1") i1 (= " " i1)] [(str "f" tag "_ind2") i2 (= " " i2)]]
             "245" [["f245_ind1" i1 (= i1 (if main? "1" "0"))]
                    ["f245_ind2" i2 (= i2 filing)]]
             "880" [["f880_ind2" i2 (= i2 filing)]]
@@ -641,7 +668,12 @@
           :when (seq ps)
           :let [left (if (= "041" tag)
                        (str/join (remove (set (map :text ps)) (map str/join (partition-all 3 (str v)))))
-                       (residue (str (cond-> v (= "500" tag) (str/replace (str (statements/event-label :classification :bnf) " : ") ""))) (map #(if (= :iso-3166 (:kind %)) (get-in @codes [:countries (:text %)] "") (:text %)) ps)))]
+                       (residue (str (cond-> v (= "500" tag) (str/replace (str (statements/event-label :classification :bnf) " : ") "")))
+                                (for [{:keys [kind text]} ps]
+                                  (cond (= :iso-3166 kind) (get-in @codes [:countries text] "")
+                                        ;; without the mark of what a 246 leaves out
+                                        (= "246" tag)      (str/replace text #"\s*[/:;=,]\s*$" "")
+                                        :else              text))))]
           :when (re-find #"[\p{L}\p{N}]" left)]
       {:predicate (keyword "marc21" (str "f" tag "_" c)) :value (str/trim left)})
     (for [[[tag n] {:keys [subfields]}] (sort-by key fields) :when (and (not= :marc21 fmt) (contains? #{"246" "787"} tag))
@@ -651,5 +683,8 @@
     (for [[[tag n] {:keys [value]}] fields :when (= "008" tag)
           [nm v] (invented-codes fmt (str value) (claims [tag n nil]) coded)]
       {:predicate (keyword "marc21" (str "f" nm)) :value v})
+    (for [[[tag _] l] (sort-by key fields) :when (= "246" tag) :let [m (unfinished l)] :when m] {:predicate :marc21/f246 :value m})
+    ;; MARC 21 does not repeat a 243
+    (for [[[tag n] {[[_ v]] :subfields}] (sort-by key fields) :when (and (= "243" tag) (pos? n))] {:predicate :marc21/f243 :value v})
     (for [[nm v] (indicator-faults fmt fields src main?)]
       {:predicate (keyword "marc21" nm) :value v}))))

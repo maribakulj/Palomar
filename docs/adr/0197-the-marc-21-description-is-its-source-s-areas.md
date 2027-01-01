@@ -36,6 +36,8 @@ nowhere else. A MARC 21 source's field is written as it is.
   A 260 is of a publication, a distribution or a production alike: a date whose
   event is stated or unknown loses that there, and the loss is declared.
 - **490** has first indicator 0: no series added entry is written.
+- **A 246 ends as a title**: the mark that introduced what it leaves out (` /`) is
+  left out too.
 - **Leader/18** is `i` for a UNIMARC or INTERMARC source, whose description is
   written with ISBD's punctuation, and a MARC 21 source's own.
 

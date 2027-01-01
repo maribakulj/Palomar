@@ -113,9 +113,9 @@
 ;; Stdlib shape
 ;; ---------------------------------------------------------------------------
 
-(deftest core-transforms-has-six-entries
+(deftest core-transforms-has-seven-entries
   (is (= #{:trim :lowercase :uppercase
-           :parse-int :parse-double :parse-iso-date}
+           :parse-int :parse-double :parse-iso-date :named}
          (set (keys tx/core-transforms)))))
 
 (deftest core-transforms-values-are-functions

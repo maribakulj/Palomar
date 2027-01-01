@@ -48,12 +48,12 @@
       (let [marc (out :marc21 r) mods (out :mods r)]
         (is (re-find #"(?s)tag=\"830\" ind1=\" \"[^>]*>.*?Points. Histoire.*?code=\"v\">12" marc))
         (is (re-find #"(?s)tag=\"490\" ind1=\"1\"" marc) "the series has an entry")
-        (is (re-find #"(?s)tag=\"773\" ind1=\"0\"[^>]*>\s*<subfield code=\"t\">Les Cahiers de la photographie</subfield>\s*<subfield code=\"x\">0294-4081</subfield>\s*<subfield code=\"g\">n° 16<" marc))
+        (is (re-find #"(?s)tag=\"773\" ind1=\"1\"[^>]*>\s*<subfield code=\"t\">Les Cahiers de la photographie</subfield>\s*<subfield code=\"x\">0294-4081</subfield>\s*<subfield code=\"g\">n° 16<" marc))
         (is (re-find #"(?s)<relatedItem type=\"host\">\s*<titleInfo>\s*<title>Les Cahiers de la photographie</title>" mods)))
       (is (str/includes? (out :dc r) "<dc:relation>Les Cahiers de la photographie</dc:relation>"))
       (doseq [to targets] (is (= :faithful (verdict to r)) to)))
     (testing "the host written as the series is seen"
-      (is (= :flagged (verdict :marc21 r #(str/replace % "tag=\"773\" ind1=\"0\"" "tag=\"830\" ind1=\" \""))))
+      (is (= :flagged (verdict :marc21 r #(str/replace % "tag=\"773\" ind1=\"1\"" "tag=\"830\" ind1=\" \""))))
       (is (= :flagged (verdict :mods r #(str/replace % "type=\"host\"" "type=\"series\"")))))))
 
 (deftest a-link-goes-the-way-its-field-says
@@ -62,7 +62,13 @@
     (is (= [[(last field)]] (map #(map :text (:parts %)) (statements/of-area r area))) (pr-str field))))
 
 (deftest a-link-of-no-stated-direction-is-declared
-  (doseq [[fmt field] [[:unimarc ["462" " 0" "t" "Une partie"]] [:intermarc ["455" "  " "t" "Une partie"]]]
+  (testing "a 462 of no set is related, and no more"
+    (let [r (pivot :unimarc (mxc :unimarc ["462" " 0" "t" "Une partie"]))]
+      (is (= [[:other]] (map (fn [s] [(:event s)]) (statements/of-area r :related))))
+      (is (re-find #"tag=\"787\"" (out :marc21 r)))
+      (is (not (re-find #"type=\"(host|constituent)\"" (out :mods r))))
+      (doseq [to targets] (is (= :faithful (verdict to r)) to))))
+  (doseq [[fmt field] [[:intermarc ["455" "  " "t" "Une partie"]]]
           :let [r (pivot fmt (mxc fmt field))]]
     (testing (pr-str field)
       (is (empty? (statements/of-area r :host)))

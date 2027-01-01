@@ -273,7 +273,10 @@
   [local {value :value lang :canon/lang dates ::dates}]
   (str "  <dc:" local
        (when lang (str " xml:lang=\"" (attr-escape lang) "\""))
-       ">" (xml-escape (cond-> value (and dates (dated-elements local)) (str " (" (:text dates) ")"))) "</dc:" local ">"))
+       ">" (xml-escape (if (and dates (dated-elements local))
+                          ;; the comma of a MARC 21 heading ends the name before its dates
+                         (str (str/replace value #"\s*,\s*$" "") " (" (:text dates) ")")
+                         value)) "</dc:" local ">"))
 
 (defn ->dc-xml
   "Render `record`'s canonical content as a Dublin Core XML `<metadata>` document,

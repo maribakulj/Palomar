@@ -14,6 +14,15 @@
     (is (> 15 (seconds #(s/output :linked-art r))))
     (is (> 20 (seconds #(s/audit :linked-art r))))))
 
+;; agents that share a forename, each name joined of its own field's subfields
+(deftest many-agents
+  (let [src (apply s/unimarc ["2001 " "a" "T"]
+                   (for [i (range 400)] ["702 1" "a" (str "Nom" i) "b" "Jean" "4" "730"]))
+        r   (atom nil)]
+    (is (> 15 (seconds #(reset! r (s/record :unimarc src)))))
+    (is (> 15 (seconds #(s/output :marc21 @r))))
+    (is (> 30 (seconds #(s/audit :marc21 @r))))))
+
 (deftest long-runs
   (doseq [c [" " "," "." ":" "(" "[" "1" "a "]
           :let [run (str/join (repeat 20000 c))]]
