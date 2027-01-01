@@ -223,9 +223,11 @@
 
 (defn unmarked
   "Text `s` without the ISBD mark that introduces the next area or part, which
-   MARC 21 records at the end of a subfield (`Paris :`, `Hetzel,`)."
+   MARC 21 records at the end of a subfield (`Paris :`, `Hetzel,`). The `+`
+   of an accompanying item is `statements/compose`'s to read: a title may end
+   with one (`C++`)."
   [s]
-  (str/replace (str s) #"\s*[/:;=,+]\s*$" ""))
+  (str/replace (str s) #"\s*[/:;=,]\s*$" ""))
 
 (defn title-groups
   "The written title parts of placed statement `s` in runs, one per title: each

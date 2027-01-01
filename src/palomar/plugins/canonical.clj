@@ -52,7 +52,8 @@
    the heading names (`:canon/subject-kind`, `subject-kinds`), how it bears
    on the resource (`:canon/subject-relation`, `subject-relations`), its
    vocabulary (`:canon/subject-scheme`, a Subject Heading and Term Source
-   code), its authority id (`:canon/subject-id`), its indexing agency
+   code), its authority id (`:canon/subject-id`, the whole heading's; a structured
+   `:canon/subject-element-id` `{:order :id}`, one element's), its indexing agency
    (`:canon/subject-source`) and, one per subdivision, a structured
    `:canon/subject-subdivision` `{:order :kind :text}`.
 
@@ -74,7 +75,10 @@
    `:canon/note-kind` (added 2026-10-25) is a constant qualifier on a
    `:canon/note` saying what kind of note the source field was: `:abstract`
    (MODS abstract, MARC 520, UNIMARC 330), `:contents` (MARC 505, UNIMARC 327),
-   `:credits` (MARC 511) or `:attribution` (a IIIF `requiredStatement`, written
+   `:credits` the performers (MARC 511, UNIMARC 323), `:production-credits`
+   (MARC 508, UNIMARC 322), `:bibliography` (MARC 504, UNIMARC 320),
+   `:frequency` (MARC 310, UNIMARC 326), `:audience` (MARC 521, UNIMARC 333),
+   `:system-requirements` (MARC 538, UNIMARC 337; ADR 0233) or `:attribution` (a IIIF `requiredStatement`, written
    \"label: value\"; added 2026-11-09). A general note has none. It lets the
    MARC, MODS and IIIF exports write each note back to its own field.
 
@@ -156,7 +160,7 @@
   #{:canon/lang :canon/role :canon/width :canon/height :canon/note-kind
     :canon/image-rights :canon/canvas-rights :canon/agent-id :canon/agent-authority :canon/rights-scope
     :canon/note-label :canon/note-label-lang :canon/relator
-    :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id
+    :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id :canon/subject-element-id
     :canon/subject-source :canon/subject-subdivision
     :canon/statement-area :canon/statement-event :canon/statement-part})
 
@@ -178,12 +182,13 @@
 
 (def subject-relations
   "The values a `:canon/subject-relation` coord takes: how a subject bears on
-   the resource, what it is about, what form it has, what it shows."
-  #{:about :form :depicts})
+   the resource, what it is about, what form it has, what it shows; an
+   `:index-term` is one its source files it under and says no more of."
+  #{:about :form :depicts :index-term})
 
 (def note-kinds
   "The values a `:canon/note-kind` coord takes on a `:canon/note` fragment."
-  #{:abstract :contents :credits :attribution})
+  #{:abstract :contents :credits :attribution :production-credits :bibliography :frequency :audience :system-requirements})
 
 (defn documentary?
   "True if `predicate` is one of the canonical documentary

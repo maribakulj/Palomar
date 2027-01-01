@@ -1,6 +1,6 @@
 # 0107 — The RDF view writes a subject's scheme as its authority document
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0230](./0230-a-subject-says-what-its-field-says.md))
 - Date: 2026-12-24
 - Amends: [ADR 0075](./0075-a-subject-is-a-qualified-indexing-assertion.md)
   (the WEMI view of a subject)

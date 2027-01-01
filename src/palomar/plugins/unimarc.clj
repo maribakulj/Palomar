@@ -20,17 +20,18 @@
    | `214 $d` (date de l'événement que dit l'indicateur 2, ADR 0181) | `:canon/date`, `:canon/role` cet événement (aucun : une publication) |
    | `001`, `003` (the BnF's ARK), `010 $a` ISBN, `011 $a` ISSN | `:canon/identifier` |
    | `856 $u`                                 | `:canon/digital-object` |
-   | `300/327/330 $a` (notes / contents / abstract) | `:canon/note`     |
+   | the notes of `30X`-`33X`, each with its kind, but those on a copy (ADR 0233) | `:canon/note` |
+   | `464 $t` (pièce d'un enregistrement sonore, ADR 0233) | `:canon/note` of contents |
 
    A person's name is its entry element and the rest of the name, `$a, $b`,
    joined within one field (`:mapping/combine-within :field`): `701` and
    `702` are repeatable, and two authors keep each their own forename (ADR
    0083). The surname alone, which every bibliographic target wrote before,
    is no name the source gives; the RDF view's agent already read both
-   (`mentions/heading`). A group's name is its `$a`, as there. Subjects (`6xx`), the coded fields
-   (`1xx`), series (`4xx`) and physical description (`215`) have no floor home and
-   are dropped — the MARC analogue of the other spokes' report-at-ingest loss,
-   surfaced by the round-trip exporters.
+   (`mentions/heading`). A group's name is its `$a`, as there. Subjects (`6xx`) are read by
+   `palomar.plugins.subjects`; the series, the hosts and the description by
+   `palomar.statements`. A field none of them reads stays on the record as
+   native assertions, and each exporter reports it.
 
    An alternative responsibility (`701`, `711`) is a contributor: the BnF
    derives it from the added entry of its INTERMARC record (`700`, `710`),
@@ -178,6 +179,35 @@
    {:mapping/id :map/unimarc-contents-327 :mapping/from :unimarc/f327_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}}
+   {:mapping/id :map/unimarc-bibliography-320 :mapping/from :unimarc/f320_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :bibliography :as :canon/note-kind}}
+   {:mapping/id :map/unimarc-production-credits-322 :mapping/from :unimarc/f322_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :production-credits :as :canon/note-kind}}
+   {:mapping/id :map/unimarc-cast-323 :mapping/from :unimarc/f323_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :credits :as :canon/note-kind}}
+   {:mapping/id :map/unimarc-frequency-326 :mapping/from :unimarc/f326_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :frequency :as :canon/note-kind}}
+   {:mapping/id :map/unimarc-audience-333 :mapping/from :unimarc/f333_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :audience :as :canon/note-kind}}
+   {:mapping/id :map/unimarc-system-requirements-337 :mapping/from :unimarc/f337_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :system-requirements :as :canon/note-kind}}
+   {:mapping/id :map/unimarc-references-321
+    :mapping/from [:unimarc/f321_a :unimarc/f321_c] :mapping/to :canon/note
+    :mapping/combine ", " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "321, an index, abstract or reference outside the resource, `$a`, and the place in it, `$c`."}
+   {:mapping/id :map/unimarc-piece-464
+    :mapping/from [:unimarc/f464_t :unimarc/f464_o] :mapping/to :canon/note
+    :mapping/combine " : " :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :contents :as :canon/note-kind}
+    :mapping/doc "464, a piece of the resource (a track of a recording), its title and other title information: a part of its contents (ADR 0233)."}
    {:mapping/id :map/unimarc-abstract-330 :mapping/from :unimarc/f330_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :abstract :as :canon/note-kind}}])
@@ -185,9 +215,10 @@
 (def ^:private note-fields
   "The general notes on the resource beside 300: on its coded data, its
    description and responsibility, its edition, publication and physical
-   description, availability, related titles, frequency, users, type of
-   electronic resource and system requirements. 316 to 318 describe a copy."
-  ["302" "303" "304" "305" "306" "307" "308" "310" "311" "312" "313" "314" "315" "320" "322" "323" "324" "326" "333" "336" "337"])
+   description, availability, related titles, subject access, the original
+   it reproduces and type of electronic resource. 316 to 318 describe a
+   copy, 325 a reproduction of the resource, and are not read."
+  ["302" "303" "304" "305" "306" "307" "308" "310" "311" "312" "313" "314" "315" "324" "336"])
 
 (def mapping
   "UNIMARC→canonical mapping for the bibliographic core (ADR 0009). Several fields

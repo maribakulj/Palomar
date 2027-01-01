@@ -229,6 +229,20 @@
   {:title ["a" "."] :parallel ["a" " ="] :other ["a" " :"] :responsibility ["a" " /" " ;"] :part-number ["a" "."] :part-name ["a" "."]
    :number ["v" " ;"] :issn ["x" ","]})
 
+(def ^:private entry-spec {:title ["a" "."] :part-number ["n" "."] :part-name ["p" "."] :number ["v" " ;"] :issn ["x" ","]})
+
+(def ^:private host-spec {:title ["t" "."] :number ["g" ""] :issn ["x" ""]})
+
+(defn- traced?
+  "Whether an added entry of the series statement `s` names is among
+   `entries`: one of its ISSN or of its title, or the one entry of the one
+   statement of `all`."
+  [s all entries]
+  (let [key (fn [t] (not-empty (str/replace (text/norm t) #"[^\p{L}\p{N}]" "")))
+        ids (fn [x] (set (keep key (cons (statements/compose x #{:title :other}) (statements/texts x :title :issn)))))]
+    (boolean (or (some #(some (ids s) (ids %)) entries)
+                 (and (= 1 (count all)) (= 1 (count entries)))))))
+
 (defn- series-subfields
   "The laid subfields of a series statement: its title and what goes with it
    in `$a`, its number `$v`, its ISSN `$x`."
@@ -310,6 +324,12 @@
   (when-let [ps (seq (for [s ss p (:parts s) :when (= kind (:kind p))] [s p]))]
     [(field tag [(piece "a" (str/join " ; " (map (comp :text second) ps)) (distinct (mapcat (fn [[s p]] ((of s) p)) ps)))])]))
 
+(defn- nonfiling-entry
+  "The second indicator of the 830 of series entry `s`: its nonfiling
+   characters when certain."
+  [s]
+  (or (some-> (first (statements/texts s :title)) ind/nonfiling) " "))
+
 (defn- wrapped
   "`ps` with each coordinates part in parentheses, as ISBD gives it; its
    facts are the part's."
@@ -340,7 +360,11 @@
       (for [s (area :publication)] (publication-field s of))
       (fields "300" physical-spec #{"a" "c"} (partial runs physical-spec "a" #{"b" "e"}) (area :physical))
       (for [s (area :numbering)] (numbering-field fmt s (of s)))
-      (for [s (area :series)] (field "490" (pieces-of (series-subfields (:parts s) (of s))) ["0" " "])))}))
+      ;; the first indicator of a 490 says whether its series has an entry
+      (let [all (area :series) entries (area :series-entry)]
+        (for [s all] (field "490" (pieces-of (series-subfields (:parts s) (of s))) [(if (traced? s all entries) "1" "0") " "])))
+      (for [s (area :host)] (field "773" (pieces-of (simple host-spec #{"x" "g"} (:parts s) (of s))) ["0" " "]))
+      (for [s (area :series-entry)] (field "830" (pieces-of (simple entry-spec #{"x" "n" "p"} (:parts s) (of s))) [" " (nonfiling-entry s)])))}))
 
 ;; --- a MARC 21 source --------------------------------------------------------------
 

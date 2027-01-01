@@ -91,6 +91,11 @@
   {"600" #{:person :family :work} "610" #{:corporate :work} "611" #{:meeting :work} "630" #{:work}
    "647" #{:event} "648" #{:period} "650" #{:topic} "651" #{:place} "653" #{:term} "655" #{:genre}})
 
+(def ^:private index-terms
+  "A 653's second indicator -> the kind of thing its uncontrolled term names;
+   a blank one does not say."
+  {"0" :topic "1" :person "2" :corporate "3" :meeting "4" :period "5" :place "6" :genre})
+
 (def ^:private thesauri
   "A subject field's second indicator -> the source code of the thesaurus it
    names."
@@ -122,16 +127,19 @@
                                 {:canon/role (case ind2 "0" #{:production} "2" #{:distribution} "3" #{:manufacture} "1" #{nil} #{:unspecified})}
                                 ;; of an unpublished resource, its creation
                                 {:canon/role #{nil :creation}}))
-      :canon/identifier     (when (and (contains? #{"010" "015" "016" "017" "020" "022" "024" "025" "028" "030" "032" "035" "037"} tag) (in? #{"a"})) {})
+      :canon/identifier     (when (and (contains? #{"010" "015" "016" "017" "020" "022" "024" "025" "028" "030" "032" "035" "037"} tag) (or (in? #{"a"}) (and (contains? #{"020" "024"} tag) (in? #{"z"})) (and (= "022" tag) (in? #{"y"})))) {})
       :canon/digital-object (when (and (= "856" tag) (in? #{"u"})) {})
       :canon/note           (when (in? #{"a"})
                               (case tag "500" {:canon/note-kind #{nil}} "505" {:canon/note-kind #{:contents}}
-                                    "511" {:canon/note-kind #{:credits}} "520" {:canon/note-kind #{:abstract}} nil))
+                                    "511" {:canon/note-kind #{:credits}} "520" {:canon/note-kind #{:abstract}}
+                                    "504" {:canon/note-kind #{:bibliography}} "508" {:canon/note-kind #{:production-credits}}
+                                    "310" {:canon/note-kind #{:frequency}} "521" {:canon/note-kind #{:audience}}
+                                    "538" {:canon/note-kind #{:system-requirements}} nil))
       :canon/rights         (when (and (= "540" tag) (in? #{"a" "u"}))
                               {:canon/rights-scope #{(when (some #(= "3" (first %)) (:subfields l)) :digital-surrogate)}})
-      :canon/subject        (when-let [ks (heading-kinds tag)]
+      :canon/subject        (when-let [ks (if (= "653" tag) #{(get index-terms ind2 :term)} (heading-kinds tag))]
                               (when-not (in? #{"0" "2" "5"})
-                                {:canon/subject-kind ks :canon/subject-relation #{(if (= "655" tag) :form :about)}}))
+                                {:canon/subject-kind ks :canon/subject-relation #{(case tag "655" :form "653" :index-term :about)}}))
       :canon/subject-subdivision (when (heading-kinds tag)
                                    (some->> (case code "v" :form "x" :topic "y" :period "z" :place nil) hash-set
                                             (hash-map :canon/subject-subdivision)))
@@ -316,8 +324,12 @@
                (= :canon/title predicate)
                {:class (if (title-said? at (nth f 2)) :present :misread)}
                (and (= :canon/identifier predicate) (seq (source f))
-                    (not-every? (fn [p] (some #(md/number-ok? fmt % (nth f 2) (fields [(:tag p) (:occurrence p)])) (source f))) at))
+                    (not-every? (fn [p] (some #(md/number-ok? fmt % (nth f 2) (:code p) (fields [(:tag p) (:occurrence p)])) (source f))) at))
                {:class :misread}
+               ;; one that has not the form of its kind, which the reader of
+               ;; its \"invalid\" subfield takes for no identifier
+               (and (= :canon/identifier predicate) (every? #(and (#{"z" "y"} (:code %)) (standard % nil predicate)) at))
+               {:class :present}
                :else
                (let [mine (full-context context f)
                      here (for [p (distinct (map (juxt :tag :occurrence) at)) r (read-at p) :when (says? f (:said r))] (:context r))

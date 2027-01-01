@@ -30,8 +30,10 @@
             [palomar.text :as text]))
 
 (def areas
-  "The values of `:canon/statement-area`."
-  #{:title :edition :material :numbering :publication :physical :series :language :country :coded-date})
+  "The values of `:canon/statement-area`. A `:series` is what the resource
+   says of its series, a `:series-entry` the heading the catalogue gives that
+   series, a `:host` the publication the resource is a part of."
+  #{:title :edition :material :numbering :publication :physical :series :series-entry :host :language :country :coded-date})
 
 (def events
   "The values of `:canon/statement-event`: what a publication area states. A
@@ -50,6 +52,8 @@
    :publication #{:place :address :agent :date :manufacture-place :manufacture-address :manufacturer :manufacture-date}
    :physical    #{:extent :details :dimensions :accompanying}
    :series      #{:title :parallel :other :responsibility :part-number :part-name :number :issn}
+   :series-entry #{:title :part-number :part-name :number :issn}
+   :host        #{:title :number :issn}
    :language    #{:text :intermediate :original :summary :contents :title-page :title-proper :libretto :accompanying :subtitles :sung}
    :country     #{:iso-3166 :marc}
    :coded-date  #{:type :first :second}})
@@ -66,10 +70,13 @@
 
 (def ^:private physical-acde {"a" :extent "c" :details "d" :dimensions "e" :accompanying})
 
+(def ^:private link-tvx {"t" :title "v" :number "x" :issn})
+
 (def fields
   "Format -> field tag -> what the field states: its `:area`, its `:parts`
    (subfield code -> kind) and, for a publication area, its `:event`, one or
-   a map from the second indicator. MARC 21 and UNIMARC as their manuals
+   a map from the second indicator; with a `:where`, only a field whose
+   locator has one of the values it lists. MARC 21 and UNIMARC as their manuals
    define them; INTERMARC as the BnF itself converts it to UNIMARC, field by
    field (`docs/eval/intermarc-unimarc-2026-12.md`)."
   {:marc21
@@ -83,7 +90,9 @@
            :event {"0" :production "1" :publication "2" :distribution "3" :manufacture "4" :copyright}}
     "300" {:area :physical :parts {"a" :extent "b" :details "c" :dimensions "e" :accompanying}}
     "362" {:area :numbering :parts {"a" :numbering}}
-    "490" {:area :series :parts {"a" :title "v" :number "x" :issn}}}
+    "490" {:area :series :parts {"a" :title "v" :number "x" :issn}}
+    "773" {:area :host :parts {"t" :title "g" :number "x" :issn}}
+    "830" {:area :series-entry :parts {"a" :title "n" :part-number "p" :part-name "v" :number "x" :issn}}}
    :unimarc
    {"200" {:area :title :parts title-200}
     "205" {:area :edition :parts {"a" :edition "b" :additional "d" :parallel "f" :responsibility "g" :responsibility}}
@@ -97,7 +106,11 @@
     "215" {:area :physical :parts physical-acde}
     "225" {:area :series :parts {"a" :title "d" :parallel "e" :other "f" :responsibility "h" :part-number "i" :part-name
                                  "v" :number "x" :issn}}
-    "230" {:area :material :parts {"a" :resource-type}}}
+    "230" {:area :material :parts {"a" :resource-type}}
+    "410" {:area :series-entry :parts link-tvx}
+    ;; the set a record of a part links up to; a 462 or a 463 links a set to
+    ;; its parts as well, and nothing in it says which
+    "461" {:area :host :parts link-tvx}}
    :intermarc
    {"243" {:area :title :parts title-245}
     "245" {:area :title :parts title-245}
@@ -113,8 +126,18 @@
     "263" {:area :publication :parts {"a" :place "c" :agent "d" :date}}
     "270" {:area :publication :parts {"a" :manufacture-place "c" :manufacturer} :event :manufacture}
     "280" {:area :physical :parts physical-acde}
+    ;; the statement of a set (290) and of a series (295), both a UNIMARC 225
+    "290" {:area :series :parts {"a" :title "e" :other "f" :responsibility "h" :part-number "i" :part-name
+                                 "v" :number "x" :issn}}
     "295" {:area :series :parts {"a" :title "e" :other "f" :responsibility "h" :part-number "i" :part-name
-                                 "v" :number "x" :issn}}}})
+                                 "v" :number "x" :issn}}
+    "410" {:area :series-entry :parts link-tvx}
+    ;; the links up to a set or a host, which the BnF converts to a UNIMARC
+    ;; 461; a 455 is one when its first indicator is 1 (2: down to a part)
+    "450" {:area :host :parts link-tvx}
+    "455" {:area :host :parts link-tvx :where {:ind1 #{"1"}}}
+    "460" {:area :host :parts link-tvx}
+    "470" {:area :host :parts link-tvx}}})
 
 (def ^:private language-fields
   "Format -> the language field's tag and what is in each language."
@@ -123,15 +146,19 @@
                       "i" :accompanying "j" :subtitles}]
    :intermarc ["041" {"a" :text "c" :original "f" :accompanying}]})
 
-(defn- text [s] (some-> s str tx/strip-space))
+(defn- text
+  "`s` trimmed, or nil when it says nothing: blank, or ISBD's marks alone."
+  [s]
+  (when-let [t (some-> s str tx/strip-space)] (when-not (re-matches #"[\s/:;=,+]+" t) t)))
 
 (defn- event-of [event ind2] (if (map? event) (get event (str ind2)) event))
 
 (defn- field-statement
   "The statement of the data field at `locator`, read by `spec` (an entry of
    `fields`), or nil when it has none of its parts."
-  [{:keys [area parts event]} {:keys [subfields ind2]}]
-  (when-let [ps (seq (for [[c v] subfields :let [k (parts c) t (text v)] :when (and k t)] [k t]))]
+  [{:keys [area parts event where]} {:keys [subfields ind2] :as locator}]
+  (when-let [ps (seq (for [[c v] subfields :let [k (parts c) t (text v)]
+                           :when (and k t (every? (fn [[i vs]] (contains? vs (str (i locator)))) where))] [k t]))]
     {:area area :event (event-of event ind2) :parts ps}))
 
 (def ^:private language-code #"[a-z]{3}")
@@ -159,10 +186,10 @@
    :intermarc {"008" {:type [6 7] :first [8 12] :second [13 17] :country [:iso-3166 29 31] :language [31 34]}}})
 
 (def ^:private no-language
-  "Codes of a language field that name no language of the resource: several
-   (the 041 lists them), undetermined, none coded. `zxx`, no linguistic
-   content, says something, and is kept."
-  #{"mul" "mmm" "und" "|||" "   "})
+  "Codes of a coded field that say nothing of the resource's language:
+   undetermined, none coded. `mul`, several languages, and `zxx`, no
+   linguistic content, say something, and are kept."
+  #{"mmm" "und" "|||" "   "})
 
 (defn- coded-statements
   "The statements of the coded field `s`, read by `spec` (`coded-positions`);
@@ -289,30 +316,36 @@
                  :manufacture-place " ; " :manufacture-address ", " :manufacturer " : " :manufacture-date ", "}
    :physical    {:extent " ; " :details " : " :dimensions " ; " :accompanying " + "}
    :series      {:title ". " :parallel " = " :other " : " :responsibility " / " :part-number ". " :part-name ". "
-                 :number " ; " :issn ", "}})
+                 :number " ; " :issn ", "}
+   :series-entry {:title ". " :part-number ". " :part-name ". " :number " ; " :issn ", "}
+   :host        {:title ". " :number " ; " :issn ", "}})
 
 (defn compose
   "Statement `s`, or its parts of the `kinds`, as one ISBD string, each part
-   after its prescribed punctuation (one the source already gives is not
-   doubled). Nil when it has none of them."
+   after its prescribed punctuation: one the source gives at the start of the
+   part or at the end of the one before, as MARC 21 does, is not doubled, and
+   the ` + ` a MARC 21 300 ends with goes when nothing follows it. Nil when
+   it has none of them."
   ([s] (compose s nil))
   ([{:keys [area parts]} kinds]
    (let [ps (if kinds (filter #(contains? kinds (:kind %)) parts) parts)]
      (when (seq ps)
-       (first
-        (reduce (fn [[acc seen] {:keys [kind text]}]
-                  (let [mark (cond (and (= :responsibility kind) (seen :responsibility)) " ; "
-                                   (and (= :part-name kind) (= :part-number (:last seen))) ", "
-                                   :else (get-in punctuation [area kind] " "))
-                        own? (str/starts-with? text (str/triml mark))
-                        base (str/replace acc #"\s*[/:;=,]\s*$" "")]
-                    [(cond (str/blank? acc) text
-                           own?             (str base " " text)
+       (str/replace
+        (first
+         (reduce (fn [[acc seen] {:keys [kind text]}]
+                   (let [mark (cond (and (= :responsibility kind) (seen :responsibility)) " ; "
+                                    (and (= :part-name kind) (= :part-number (:last seen))) ", "
+                                    :else (get-in punctuation [area kind] " "))
+                         own? (str/starts-with? text (str/triml mark))
+                         base (str/replace acc (if (= :accompanying kind) #"\s*[/:;=,]\s*$|\s+\+\s*$" #"\s*[/:;=,]\s*$") "")]
+                     [(cond (str/blank? acc) text
+                            own?             (str base " " text)
                            ;; no full stop after one
-                           (and (str/starts-with? mark ".") (re-find #"[.…]$" base)) (str base " " text)
-                           :else            (str base mark text))
-                     (assoc seen kind true :last kind)]))
-                ["" {}] ps))))))
+                            (and (str/starts-with? mark ".") (re-find #"[.…]$" base)) (str base " " text)
+                            :else            (str base mark text))
+                      (assoc seen kind true :last kind)]))
+                 ["" {}] ps))
+        (if (= :physical area) #"\s+\+\s*$" #"\z") "")))))
 
 (def ^:private native-ns {:marc21 "marc21" :unimarc "unimarc" :intermarc "intermarc"})
 

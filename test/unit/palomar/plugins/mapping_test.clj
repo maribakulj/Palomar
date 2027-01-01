@@ -837,3 +837,12 @@
       (let [out (run (rule {:mapping/on-empty :default :mapping/default "Anonyme"}) (empty-record))]
         (is (= [:publisher] (map second (roles out))))
         (is (model/record-consistent? out))))))
+
+(deftest a-separator-may-close-and-a-predicate-may-have-its-own-between-two-values
+  (let [base {:mapping/id :map/c :mapping/from [:n/a :n/b] :mapping/to :canon/note :mapping/combine-within :field :mapping/combine-order :source}]
+    (is (mapping/valid-mapping? (assoc base :mapping/combine [" : " [" (" ")"]] :mapping/combine-anchor :any :mapping/label "Source : "
+                                       :mapping/combine-repeated {:n/a " ; "})))
+    (testing "as many separators as predicates, or one less"
+      (is (mapping/valid-mapping? (assoc base :mapping/combine [", "])))
+      (is (not (mapping/valid-mapping? (assoc base :mapping/combine [", " ", " ", "])))))
+    (is (not (mapping/valid-mapping? (assoc base :mapping/combine [["("]]))))))

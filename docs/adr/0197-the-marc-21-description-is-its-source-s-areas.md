@@ -1,6 +1,6 @@
 # 0197 — The MARC 21 description is written from its source's areas
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0234](./0234-a-series-has-a-heading-and-a-part-a-host.md))
 - Date: 2026-12-31
 - Applies: [ADR 0190](./0190-the-floor-carries-the-areas-of-the-description.md), [ADR 0168](./0168-an-export-says-where-each-fact-is-or-why-not.md)
 - Partially supersedes: [ADR 0137](./0137-a-manuscript-is-not-published.md), for a statement of no stated event

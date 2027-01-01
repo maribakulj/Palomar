@@ -220,7 +220,8 @@
                                  ;; a loss about one value (a string, or a structured
                                  ;; value's fields) accounts for that value only
                                  (or (nil? v) (and (nil? field) (nil? value)) (= v (if field whole value))))
-                            (and (contains? lifted sf) (nil? field) (string? v) (string? value) (= (norm v) (norm value))))))
+                            (let [v (if (map? v) (:id v) v)] ; the number of an element
+                              (and (contains? lifted sf) (nil? field) (string? v) (string? value) (= (norm v) (norm value)))))))
              %)
           losses)))
 
@@ -466,10 +467,17 @@
    (ADR 0108)."
   [record iri as]
   (let [nodes (subjects/linked-nodes record)]
-    (for [a as
-          :let [n  (and (= :canon/subject-id (:predicate a)) (nodes (:subject a)))
-                id (when n (subjects/written-id {:id (:value a)}))]
-          :when id
+    (for [[n id] (concat (for [a as
+                               :let [n  (and (= :canon/subject-id (:predicate a)) (nodes (:subject a)))
+                                     id (when n (subjects/written-id {:id (:value a)}))]
+                               :when id]
+                           [n id])
+                         ;; an element's number, on the element's node (ADR 0230)
+                         (let [stated (into #{} (keep #(when (= :canon/subject-element-id (:predicate %))
+                                                         [(:subject %) (get-in % [:value :value/fields :order]) (get-in % [:value :value/fields :id])]))
+                                            as)]
+                           (for [{:keys [fragment order node id]} (subjects/element-identifiers record) :when (stated [fragment order id])]
+                             [node id])))
           :let [ni (iri n) e (export/identifier-iri ni id)]
           t [[ni export/identified-by [:iri e]]
              [e export/rdf-type [:iri export/identifier-class]]
@@ -1027,8 +1035,19 @@
                              (update :reported #(vec (remove excess %)))
                              (update :unaccounted (fnil into []) (sort-by str excess)))
                          klass))
+            ;; a value the export says it wrote in a form a reading does not
+            ;; place (a form as `dc:type`), or places in a field that says less
+            ;; (a trade code as a note)
+            under?     (fn [[_ _ v]] (and (string? v)
+                                          (some #(and (= :under-specified (dx/loss-category %))
+                                                      (contains? subjects (:subject %))
+                                                      (let [w (get-in % [:detail :loss/value])]
+                                                        (and (string? w) (= v (norm w))
+                                                             (contains? mine-fv [(dx/loss-source-field %) v]))))
+                                                losses)))
             explained? (fn [[f r v :as fact]]
                          (or (contains? mine fact)
+                             (and (not (contains? mine-fv [f v])) (under? fact))
                              (and (nil? r) (contains? by-fv [f v]))
                              ;; the record stated no role: the target's reading of none
                              (and (= r (unstated-role to)) (contains? mine [f nil v]))
@@ -1039,15 +1058,6 @@
                              (and (contains? by-fv [f v])
                                   (not (stronger-role? r (map second (by-fv [f v]))))
                                   (fact-reported? losses subjects fact #{:qualifier}))))
-            ;; a value the reader had to drop, which the export says it wrote
-            ;; in a form a reading does not place (a form as `dc:type`)
-            under?     (fn [[_ _ v]] (and (string? v)
-                                          (some #(and (= :under-specified (dx/loss-category %))
-                                                      (contains? subjects (:subject %))
-                                                      (let [w (get-in % [:detail :loss/value])]
-                                                        (and (string? w) (= v (norm w))
-                                                             (contains? mine-fv [(dx/loss-source-field %) v]))))
-                                                losses)))
             as-map   (fn [[f r v]] (cond-> {:predicate f :value v} r (assoc :role r)))]
         {:roles    {:checked     (count checked)
                     :present     (count (:present klass))
@@ -1185,7 +1195,7 @@
         ss     (filter #(contains? linked (:fragment %)) (subjects/occurrences record))
         hs     (fn [form?] (into #{} (comp (filter #(= form? (= :form (:relation %)))) (map (comp norm :heading))) ss))]
     {:classified-as (into (hs true) (comp (mapcat #(statements/texts % :medium)) (map norm)) (statements/of-area record :title))
-     :about (hs false)}))
+     :about (into #{} (comp (filter #(= :about (:relation %))) (map (comp norm :heading))) ss)}))
 
 (def ^:private la-role-paths
   "Each Linked Art role as a path of CIDOC-CRM properties from the object to a
@@ -1592,9 +1602,9 @@
 
 (defn- unmarked
   "`v` without the mark of punctuation its subfield leaves at its end, before
-   the next one; `marks`, those it may be."
+   the next one; `marks`, those it may be, or a `+` after a space."
   ([v] (unmarked v ",;:/="))
-  ([v marks] (str/replace v (re-pattern (str "\\s*[" marks "]$")) "")))
+  ([v marks] (str/replace v (re-pattern (str "(?:\\s*[" marks "]|\\s\\+)$")) "")))
 
 (defn- attests?
   "Whether function `code`, a code or a term of `record`'s format, attests
@@ -1777,6 +1787,7 @@
         subj-node (subjects/linked-nodes record)
            ;; an agent's ids are written on the node of each actor the view
            ;; states for it (ADR 0111)
+        elements (group-by (juxt :fragment :order) (subjects/element-identifiers record))
         actors  (agent-ids/actor-nodes record)
         tags    (when on (languages-by-subject to output))
         dates   (when on (on-kind #{:crm/E52_Time-Span}))
@@ -1804,6 +1815,13 @@
                             :canon/subject    (contains? (get on (view-iri n) #{}) (norm value))
                               ;; an IRI id is the node; another, an
                               ;; identifier of it (ADR 0108)
+                            ;; an element's number, an identifier of its node (ADR 0230)
+                            :canon/subject-element-id
+                            (let [{:keys [order id]} (:value/fields value)]
+                              (some #(let [ni (view-iri (:node %)) e (export/identifier-iri ni id)]
+                                       (and (contains? facts [ni export/identified-by [:iri e]])
+                                            (contains? facts [e export/symbolic-content [:lit (norm id) nil nil]])))
+                                    (elements [subject order])))
                             :canon/subject-id (or (= value (view-iri n))
                                                   (let [e (export/identifier-iri (view-iri n) value)]
                                                     (and (contains? facts [(view-iri n) export/identified-by [:iri e]])
@@ -1827,7 +1845,7 @@
                           {} (:assertions record)))
         by-frag (when on
                   (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (cov/source-keys a)))
-                          {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (*stated?* %))
+                          {} (filter #(and (= "canon" (namespace (:predicate %))) (cov/fact-text %) (*stated?* %))
                                      (:assertions record))))
         twin?   (fn [{:keys [subject predicate value]}]
                   (when-let [to-fields (and on (string? value) (not= "canon" (namespace predicate))
@@ -1836,8 +1854,8 @@
                           v (norm text) b (bare text)]
                       (some (fn [c]
                               (and (contains? to-fields (:predicate c))
-                                   (let [w (norm (:value c))]
-                                     (or (= w v) (= (bare (:value c)) b)
+                                   (let [w (norm (cov/fact-text c))]
+                                     (or (= w v) (= (bare (cov/fact-text c)) b)
                                          (and (contains? cov/combined-natives predicate)
                                               (re-find (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])")) w))))
                                    (here? c)))

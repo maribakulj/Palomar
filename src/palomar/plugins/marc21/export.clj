@@ -329,12 +329,13 @@
 
 (def ^:private note-kind->tag
   "MARC field for a note of a known `:canon/note-kind`; a general note is 500."
-  {:abstract "520" :contents "505" :credits "511"})
+  {:abstract "520" :contents "505" :credits "511" :production-credits "508" :bibliography "504" :frequency "310" :audience "521"
+   :system-requirements "538"})
 
 (def ^:private note-indicators
-  "The first indicator of a 505 and a 511: no display constant (8, 0), which
-   says nothing of the contents' completeness nor of a cast (ADR 0132)."
-  {"505" ["8" nil] "511" ["0" nil]})
+  "The first indicator of a 505, a 511 and a 521: no display constant (8, 0),
+   which says nothing of the contents' completeness nor of a cast (ADR 0132)."
+  {"505" ["8" nil] "511" ["0" nil] "521" ["8" nil]})
 
 (defn- note-fields
   "A field for each of `record`'s notes, by `:canon/note-kind`."
@@ -421,6 +422,11 @@
   {:person "600" :family "600" :corporate "610" :meeting "611" :work "630" :event "647"
    :period "648" :topic "650" :place "651" :genre "655" :term "653"})
 
+(def ^:private term-ind2
+  "The second indicator of a 653, by what its index term names (the codes of
+   `subjects/fields`); blank for anything else."
+  {:topic "0" :person "1" :corporate "2" :meeting "3" :period "4" :place "5" :genre "6"})
+
 (def ^:private scheme->ind2
   "The second indicator that names a Subject Heading and Term Source Code;
    any other code is ind2 7 and `$2`."
@@ -461,8 +467,8 @@
    have no code for: 4, not specified; `coded/term-source`),
    the main part in a MARC 21 source's own subfields (a name's dates in
    `$d`, a title in `$t`, ADR 0148), else in `$a`, each subdivision by its kind, its id in `$0`, its
-   indexing source in `$5`. A term of no stated type is a 653 of blank
-   indicators, its heading whole in `$a` and nothing else: a 653 has no
+   indexing source in `$5`. An index term is a 653, whose second
+   indicator says what it names (`term-ind2`), its heading whole in `$a` and nothing else: a 653 has no
    subdivision, scheme, id or source (ADR 0084), and its main part alone
    is a term the source does not state (ADR 0145)."
   ([s] (subject-field s nil))
@@ -486,8 +492,8 @@
                              nil))
                 :intermarc (when (= "600" tag) (form-of-name (:subfields loc) "m" "h"))
                 nil)]
-     (if (and (= :term kind) (not= :form relation))
-       ["653" [["a" (:heading s)]] [" " " "]]
+     (if (or (= :index-term relation) (and (= :term kind) (not= :form relation)))
+       ["653" [["a" (:heading s)]] [(or (when (and (= :marc21 fmt) (= "653" (:tag loc))) own) " ") (term-ind2 kind " ")]]
        [tag
         (cond-> (or (own-main s fmt loc tag) [["a" (subjects/main-part s)]])
           :always (into (for [{k :kind t :text} subdivisions] [(subdivision-code k "x") t]))
@@ -567,22 +573,26 @@
 
 (def ^:private kind-fields
   "Kind of identifier (`palomar.plugins.identifiers`) -> the field MARC 21
-   gives it, `[tag ind1 ind2]`. A number of no stated kind, or that has not
-   the form of its kind, is an 024 of unspecified type."
+   gives it, `[tag ind1 ind2]`. A number of no stated kind is an 024 of
+   unspecified type."
   {:isbn ["020" " " " "] :issn ["022" " " " "] :ismn ["024" "2" " "] :ean ["024" "3" " "] :record-number ["035" " " " "]
    :lccn ["010" " " " "] nil ["024" "8" " "]})
 
+(def ^:private malformed-codes
+  "The subfield of a field of `kind-fields` for a number that has not the form
+   of its kind: a canceled or invalid ISBN or standard number (`$z`), an
+   incorrect ISSN (`$y`)."
+  {"020" "z" "022" "y" "024" "z"})
+
 (defn- publisher-number-indicators
   "The indicators of the 028 of a publisher's number read at `loc`: the first,
-   its type, a UNIMARC 071's own, whose codes 0 to 4 are MARC 21's and whose
-   5 and 6 are its 5, other; an INTERMARC 028's by the `type` of the record it
-   is of, as the BnF converts it: an issue number (0) of a sound recording or
+   its type, what its field says (`identifiers/number-type`); an INTERMARC
+   028's by the `type` of the record it is of, as the BnF converts it: an issue number (0) of a sound recording or
    of a multimedia item, a video's (4), another (5); the second, whether a
    note or an added entry is made of it: none (0)."
   [fmt loc type]
-  [(case fmt
-     :unimarc (let [i (str (:ind1 loc))] (cond (#{"0" "1" "2" "3" "4"} i) i (#{"5" "6"} i) "5" :else "5"))
-     (case type ("i" "j" "o") "0" "g" "4" ("c" "d") "3" "5"))
+  [(or (identifiers/number-type fmt loc)
+       (case type ("i" "j" "o") "0" "g" "4" ("c" "d") "3" "5"))
    "0"])
 
 (def ^:private source-codes
@@ -591,22 +601,22 @@
 
 (def ^:private label-codes
   "Format and tag of a publisher's number -> its label's subfield."
-  {[:unimarc "071"] "b" [:intermarc "028"] "e"})
+  {[:unimarc "071"] "b" [:intermarc "023"] "e" [:intermarc "027"] "e" [:intermarc "028"] "e"})
 
 (defn- identifier-fields
   "A field for each identifier of `record` (ADR 0196): a MARC 21 source's in
    its own field, its indicators and the source of its number; any other
-   by its kind (`kind-fields`), a publisher's number in an 028 with its label."
+   by its kind (`kind-fields`), a publisher's number in an 028 with its label.
+   What a number is the number of is its `$q`; one that has not the form of its
+   kind is in the field of its kind, as invalid (`malformed-codes`)."
   [record]
   (let [fmt    (f/source-format record)
         type   (second (coded/record-type record))
         native (fn [loc c] (for [[x v] (:subfields loc)
                                  :when (and (= c x) (tx/strip-space v))]
                              [(tx/strip-space v) [[(:id record) (keyword (name fmt) (str "f" (:tag loc) "_" c)) v]]]))
-        facts  (for [a (:assertions record)
-                     :when (and (= :canon/identifier (:predicate a)) (string? (:value a)) (not (model/out-of-force? a)))]
-                 (ledger/fact a))
-        ids    (map #(assoc %1 :fact %2) (identifiers/occurrences record) facts)]
+        ids    (identifiers/occurrences record)
+        quals  (fn [{:keys [qualifies]}] (for [[_ _ v :as f] qualifies] (piece "q" (tx/strip-space v) [f])))]
     (if (= :marc21 fmt)
       (for [[loc os] (in-groups :locator ids)
             :let [{:keys [tag ind1 ind2 subfields]} loc]]
@@ -622,13 +632,15 @@
                                   [[] os] subfields))
                    [(str (or ind1 " ")) (str (or ind2 " "))]))))
       (merge-same
-       (for [{:keys [value kind locator fact]} ids]
+       (for [{:keys [value kind misfit locator fact] :as id} ids]
          (if (= :publisher-number kind)
            (field "028"
                   (into [(piece "a" value [fact])]
-                        (when-let [[l fs] (some->> (label-codes [fmt (:tag locator)]) (native locator) first)] [(piece "b" l fs)]))
+                        (concat (when-let [[l fs] (some->> (label-codes [fmt (:tag locator)]) (native locator) first)] [(piece "b" l fs)])
+                                (quals id)))
                   (publisher-number-indicators fmt locator type))
-           (let [[tag i1 i2] (kind-fields kind)] (field tag [(piece "a" value [fact])] [i1 i2]))))))))
+           (let [[tag i1 i2] (kind-fields (or kind misfit))]
+             (field tag (cons (piece (if misfit (malformed-codes tag "a") "a") value [fact]) (quals id)) [i1 i2]))))))))
 
 (defn- own-uniform-title
   "A MARC 21 source's uniform title `v`, read from 240 `loc`, in the
@@ -663,10 +675,13 @@
    `:about`; a subdivision of a kind MARC21 has no code for is a topic; a
    6XX has no place for the heading's language."
   [fmt {:keys [kind relation scheme] :as s}]
-  (let [form? (or (= :form relation) (= :genre kind))]
-    (if (and (= :term kind) (not form?))
-      (assoc s :relation :about :lang nil :scheme nil :id nil :source nil :subdivisions [])
+  (let [form? (or (= :form relation) (= :genre kind))
+        term? (or (= :index-term relation) (and (= :term kind) (not form?)))]
+    (if term?
+      (assoc s :relation :index-term :kind (if (term-ind2 kind) kind :term) :lang nil :scheme nil :id nil :element-ids {} :source nil :subdivisions [])
       (-> s
+          ;; a `$0` is the heading's: none is written of an element (ADR 0230)
+          (assoc :element-ids {})
           (assoc :kind (if form? :genre (if (subject-kind->tag kind) kind :topic))
                  :relation (if form? :form :about)
                  :lang nil
@@ -834,7 +849,7 @@
    read-back reports what a field does not carry)."
   (into #{:canon/role :canon/relator :canon/agent-authority :canon/agent-id :canon/note-kind :canon/rights-scope
           :canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
-          :canon/subject-id :canon/subject-source :canon/subject-subdivision
+          :canon/subject-id :canon/subject-element-id :canon/subject-source :canon/subject-subdivision
           :canon/statement :canon/statement-area :canon/statement-event :canon/statement-part}
         (map first) canon->marc))
 
@@ -933,14 +948,13 @@
    (ind/undefined-losses (:id record) (->marcxml record))
    (subjects/unwritten-coords record "MARC21" (partial subject-read-back (f/source-format record)))
      ;; a number that has not the form of its field's kind
-   (for [{:keys [value kind locator]} (identifiers/occurrences record)
-         :when (and (nil? kind) (#{:unimarc :intermarc} (f/source-format record))
-                    (get-in identifiers/kinds [(name (f/source-format record)) (:tag locator)]))]
+   (for [{:keys [value misfit locator]} (identifiers/occurrences record)
+         :when (and misfit (#{:unimarc :intermarc} (f/source-format record)))]
      (ledger/about
       (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/identifier
                 :value value :aspect :qualifier :cause :inexpressible
                 :message (str (pr-str value) " has not the form of the number its field (" (:tag locator)
-                              ") holds: it is written in an 024 of unspecified type")})
+                              ") holds: it is written there as an invalid one, which a MARC 21 reading leaves out")})
       [[(:id record) :canon/identifier value]]))
    (merged-subject-parts record)
      ;; a title with a part that no title statement writes (ADR 0151)

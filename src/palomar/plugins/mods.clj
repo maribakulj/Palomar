@@ -31,7 +31,7 @@
    | `originInfo[@eventType]/dateOther` (production, distribution, manufacture) | `:canon/date`, its event as `:canon/role` |
    | `originInfo/dateOther`, of no `eventType` nor `type` | `:canon/date`, `:canon/role :unspecified` (ADR 0128) |
    | `identifier`                    | `:canon/identifier`  |
-   | `abstract`, `tableOfContents`, `note` | `:canon/note` (`:canon/note-kind` `:abstract`, `:contents`; a `note[@type=performers]` `:credits`) |
+   | `abstract`, `tableOfContents`, `note` | `:canon/note` (`:canon/note-kind` `:abstract`, `:contents`; a `note` of `@type` performers `:credits`, creation/production credits, bibliography, system details their own), `targetAudience` `:audience`, `originInfo/frequency` `:frequency` |
    | `location/url`                  | `:canon/digital-object` |
    | `accessCondition` (use and reproduction, or untyped): its text, its `xlink:href` | `:canon/rights` (`displayLabel=\"digital reproduction\"`: `:canon/rights-scope :digital-surrogate`) |
    | `subject`, `genre`              | `:canon/subject`, by the subject step (`palomar.plugins.subjects`, ADR 0075) |
@@ -148,11 +148,16 @@
   (if (= "code" type) (= "cre" text) (= "creator" (text/lower text))))
 
 (defn- title-string
-  "A `titleInfo`'s title with its `nonSort` prefix (\"The\") restored."
+  "A `titleInfo`'s title with its `nonSort` prefix restored: after a space
+   (\"The\"), or joined as the two are written when the prefix ends with an
+   elision or a hyphen (\"L'\", \"al-\"), or gives its own space."
   [title-info title-elem]
-  (let [ns (some-> (child-named title-info "nonSort") text-of str/trim)
-        tt (some-> (text-of title-elem) str/trim)]
-    (if (and (seq ns) tt) (str ns " " tt) tt)))
+  (let [raw (some-> (child-named title-info "nonSort") text-of)
+        ns  (some-> raw str/trim)
+        tt  (some-> (text-of title-elem) str/trim)]
+    (cond (or (not (seq ns)) (nil? tt))                  tt
+          (and (re-find #"['’ʼ\-\[(«\"]$" ns) (= ns (str/triml raw))) (str ns tt)
+          :else                                          (str ns " " tt))))
 
 (defn- part-title-string
   "The title proper of an untyped `titleInfo` (`title-string`) with the
@@ -188,7 +193,7 @@
   "Top-level MODS elements this V1 parser reads; every other top-level element is
    reported as import loss rather than silently dropped."
   #{"titleInfo" "name" "originInfo" "identifier" "abstract" "tableOfContents" "note" "location"
-    "recordInfo" "accessCondition" "subject" "genre"})
+    "recordInfo" "accessCondition" "subject" "genre" "targetAudience"})
 
 (defn- href-of
   "The `xlink:href` of element `e`, if any."
@@ -207,10 +212,12 @@
   [ac]
   (contains? #{nil "use and reproduction" "useAndReproduction"} (get-in ac [:attrs :type])))
 
-(defn- performers-note?
-  "True for a `<note type=\"performers\">`, the MODS form of a MARC 511 credits note."
-  [nt]
-  (= "performers" (get-in nt [:attrs :type])))
+(def ^:private typed-notes
+  "The `note/@type` values that say a kind of note (`canonical/note-kinds`),
+   as the Library of Congress's MARC conversion writes them, to the native
+   predicate of that note: a 511, a 508, a 504 and a 538."
+  {"performers" "performers-note" "creation/production credits" "production-credits-note"
+   "bibliography" "bibliography-note" "system details" "system-requirements-note"})
 
 (defn- assertion
   "A native `:mods/<pred>` assertion, with the XPath of the element it was read
@@ -537,7 +544,14 @@
      (assertion rid "table-of-contents" v (step "tableOfContents" i)))
    (for [[i nt] (indexed-children mods "note")
          :let [v (text-of nt)] :when v]
-     (assertion rid (if (performers-note? nt) "performers-note" "note") v (step "note" i)))
+     (assertion rid (get typed-notes (get-in nt [:attrs :type]) "note") v (step "note" i)))
+   (for [[i au] (indexed-children mods "targetAudience")
+         :let [v (text-of au)] :when v]
+     (assertion rid "audience-note" v (step "targetAudience" i)))
+   (for [[i oi] (indexed-children mods "originInfo")
+         [j f]  (indexed-children oi "frequency")
+         :let [v (text-of f)] :when v]
+     (assertion rid "frequency-note" v (str (step "originInfo" i) "/" (step "frequency" j))))
    ;; a url that is also the location of a related item is that item's
    ;; (the LoC writes a MARC 856 42 both ways), kept native (ADR 0121)
    (let [related (set (for [ri (children-named mods "relatedItem")
@@ -603,6 +617,7 @@
   (let [nm (local-name c)]
     (case nm
       "publisher" (publication-origin? oi)
+      "frequency" true
       ("dateIssued" "dateCreated") (if (nil? (get-in c [:attrs :encoding]))
                                      (read-plain-date? oi nm c)
                                      (not-any? #(nil? (get-in % [:attrs :encoding])) (children-named oi nm)))
@@ -614,7 +629,7 @@
 (defn- origin-losses
   "One import-edge `:loss/dropped` per distinct value of an `originInfo`
    child the reader does not read (`read-origin-child?`): a place, an
-   agent (MODS 3.8's publisher), an edition, an issuance, a frequency, a
+   agent (MODS 3.8's publisher), an edition, an issuance, a
    copyright or capture date, a date's machine form beside its
    transcription (ADR 0139). Its value is reported, so that no source value
    is dropped silently."
@@ -804,6 +819,21 @@
    {:mapping/id :map/mods-performers :mapping/from :mods/performers-note :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :credits :as :canon/note-kind}}
+   {:mapping/id :map/mods-production-credits :mapping/from :mods/production-credits-note :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :production-credits :as :canon/note-kind}}
+   {:mapping/id :map/mods-bibliography :mapping/from :mods/bibliography-note :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :bibliography :as :canon/note-kind}}
+   {:mapping/id :map/mods-system-requirements :mapping/from :mods/system-requirements-note :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :system-requirements :as :canon/note-kind}}
+   {:mapping/id :map/mods-audience :mapping/from :mods/audience-note :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :audience :as :canon/note-kind}}
+   {:mapping/id :map/mods-frequency :mapping/from :mods/frequency-note :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :frequency :as :canon/note-kind}}
    {:mapping/id :map/mods-note :mapping/from :mods/note :mapping/to :canon/note
     :mapping/transform [:trim]}
    {:mapping/id :map/mods-url :mapping/from :mods/url :mapping/to :canon/digital-object

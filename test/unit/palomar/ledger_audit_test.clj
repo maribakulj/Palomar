@@ -108,11 +108,12 @@
            (:invented (altered #(str/replace % "Doré, Gustave</subfield>" "Doré, Gustave</subfield><subfield code=\"c\">Sir</subfield>")))))))
 
 (deftest one-number-of-two-headings-is-lost-where-it-is-lost
-  (testing "INTERMARC 600 $3 of a subdivision, on no canonical field, is declared
-            though another heading of the record has that number (BnF 34774792)"
+  (testing "INTERMARC 600 $3 of a subdivision, which identifies an element and no
+            heading, is declared though another heading of the record has that
+            number (BnF 34774792)"
     (let [r (first (filter #(= :bnf/cb34774792z (:id %))
                            (:records (convert/to-wemi :intermarc {} (slurp "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-victor-hugo-start1-max30.xml")))))]
-      (is (some #(and (= :intermarc/f600_3 (get-in % [:detail :loss/source-field])) (= "11932770" (get-in % [:detail :loss/value])))
+      (is (some #(and (= :canon/subject-element-id (get-in % [:detail :loss/source-field])) (= "11932770" (get-in % [:detail :loss/value :id])))
                 (mex/export-losses r)))
       (is (= :faithful (fid/verdict (fid/audit-record :marc21 r)))))))
 

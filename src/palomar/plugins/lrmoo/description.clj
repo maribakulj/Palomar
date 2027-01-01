@@ -57,6 +57,8 @@
                       :manufacture-place :manufacture-address :manufacturer :manufacture-date)
      :physical    (in :physical :extent :details :dimensions :accompanying)
      :series      (in :series :title :parallel :other :responsibility :part-number :part-name :number :issn)
+     :series-entry (in :series-entry :title :part-number :part-name :number :issn)
+     :host        (in :host :title :number :issn)
      :language    (merge (in :language :text :sung)
                          (lost other-expression :intermediate :original :summary :contents :title-page :title-proper :libretto
                                :accompanying :subtitles))
@@ -80,6 +82,8 @@
    :manufacture    {:label "Manufacture Statement"}
    :copyright      {:label "Copyright Statement"}
    :series         {:label "Series Statement"}
+   :series-entry   {:label "Series Entry"}
+   :host           {:label "Host Publication Statement"}
    :life-dates     {:label "Life Dates Statement"}})
 
 (defn statement-type

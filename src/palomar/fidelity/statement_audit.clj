@@ -21,6 +21,8 @@
             [clojure.string :as str]
             [palomar.ledger :as ledger]
             [palomar.model :as model]
+            [palomar.plugins.export-coverage :as cov]
+            [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.statement-export :as se]
             [palomar.plugins.statements :as statements]
             [palomar.xml :as rx]))
@@ -58,16 +60,19 @@
                                (text l)])
       "subject"             (when (= ["cartographics"] (map local (children e)))
                               (for [c (children e) k (children c)] [[:mods "cartographics" (local k)] (text k)]))
-      "relatedItem"         (when (= "series" type)
-                              (mapcat (fn [k] (if (= "titleInfo" (local k)) (titles [:mods "series"] k) [[[:mods "series" (local k) (attribute k :type)] (text k)]]))
-                                      (children e)))
+      "relatedItem"         (if (= "host" type)
+                              (for [k (children e) l (if (#{"titleInfo" "part"} (local k)) (children k) [k])]
+                                [[:mods "host" (local l) (attribute l :type)] (text l)])
+                              (when (= "series" type)
+                                (mapcat (fn [k] (if (= "titleInfo" (local k)) (titles [:mods "series"] k) [[[:mods "series" (local k) (attribute k :type)] (text k)]]))
+                                        (children e))))
       nil)))
 
 (defn- dc-leaves
   "The leaf of Dublin Core element `e`, a series' description without its
    label."
   [e]
-  (when-let [n (#{"title" "publisher" "date" "language" "format" "description" "type"} (local e))]
+  (when-let [n (#{"title" "publisher" "date" "language" "format" "description" "type" "relation"} (local e))]
     (let [[_ series] (when (= "description" n) (re-matches #"(?s)(?:Collection : |Series: )(.*)" (text e)))]
       [(if series [[:dc "series"] series] [[:dc n] (text e)])])))
 
@@ -86,7 +91,8 @@
       [:dc "date"]        [#{:publication :coded-date} #{:date :first :second}]
       [:dc "language"]    [:language #{:text :sung}]
       [:dc "format"]      [:physical physical]
-      [:dc "series"]      [:series #{:title :parallel :other :responsibility :part-number :part-name :number}]
+      [:dc "relation"]    [:host #{:title}]
+      [:dc "series"]      [#{:series :series-entry} #{:title :parallel :other :responsibility :part-number :part-name :number}]
       [:mods "title" nil]            [:title title]
       [:mods "title" "translated"]   [:title #{:parallel :remainder}]
       [:mods "note" "statement of responsibility"] [:title #{:responsibility}]
@@ -109,23 +115,27 @@
       [:mods "originInfo" "dateOther" "production"]   [:publication #{:date}]
       [:mods "originInfo" "dateOther" "distribution"] [:publication #{:date}]
       [:mods "originInfo" "dateOther" "manufacture"]  [:publication #{:date :manufacture-date}]
-      [:mods "series" "title" nil]           [:series #{:title}]
+      [:mods "host" "title" nil]             [:host #{:title}]
+      [:mods "host" "text" nil]              [:host #{:number}]
+      [:mods "host" "identifier" "issn"]     [:host #{:issn}]
+      [:mods "host" "identifier" nil]        [:host #{:issn}]
+      [:mods "series" "title" nil]           [#{:series :series-entry} #{:title}]
       [:mods "series" "title" "translated"]  [:series #{:parallel}]
       [:mods "series" "note" "statement of responsibility"] [:series #{:responsibility}]
-      [:mods "series" "identifier" "issn"]   [:series #{:issn}]
-      [:mods "series" "identifier" nil]      [:series #{:issn}]}
+      [:mods "series" "identifier" "issn"]   [#{:series :series-entry} #{:issn}]
+      [:mods "series" "identifier" nil]      [#{:series :series-entry} #{:issn}]}
      (into {} (for [[part kinds] objects] [[:mods "language" part] [:language kinds]]))
      (into {} (for [t [nil "translated"]
                     [n kinds] {"subTitle" #{:other :remainder} "partNumber" #{:part-number} "partName" #{:part-name}}]
                 [[:mods n t] [:title kinds]]))
      (into {} (for [t [nil "translated"]
                     [n kinds] {"subTitle" #{:other} "partNumber" #{:part-number :number} "partName" #{:part-name}}]
-                [[:mods "series" n t] [:series kinds]])))))
+                [[:mods "series" n t] [#{:series :series-entry} kinds]])))))
 
 (def ^:private one-part
   "The places that hold one part each: a name, a place, a code."
   #{"publisher" "place" "language" "type" "dateIssued" "dateCreated" "copyrightDate" "dateOther" "scale" "projection"
-    "coordinates" "partNumber" "partName" "form" "identifier"})
+    "coordinates" "partNumber" "partName" "form" "identifier" "text"})
 
 (def ^:private origin-events
   "What a MODS `originInfo` states, by its `eventType` and the element of its
@@ -204,6 +214,31 @@
         (when got (recur (rest leaves) (if free? from (long (:order (peek got)))) (into acc (map :order) got))))
       (seq acc))))
 
+(defn- apart-numbers
+  "`{:held :rest}` of the top-level MODS elements `es` of `record`: the facts
+   of the identifiers, and of what qualifies them, that an `identifier` of `@invalid`, or the part of a
+   `relatedItem` of type `constituent`, holds as the source gives them (one
+   without the form of its kind, a part's under that part's name), and the
+   elements that are neither."
+  [record es]
+  (let [ids (identifiers/occurrences record)
+        hit (fn [e]
+              (case (local e)
+                "identifier" (when (= "yes" (attribute e :invalid))
+                               (some #(when (and (:misfit %) (not (:part? %)) (= (norm (:value %)) (norm (text e)))) %) ids))
+                "relatedItem" (when (= "constituent" (attribute e :type))
+                                (let [[part id & more] (children e) t (first (children part))]
+                                  (when (and (empty? more) (= ["part" "identifier" "text"] (map local [part id t])))
+                                    (some #(when (and (:part? %) (= (norm (:value %)) (norm (text id))) (= (norm (:qualifier %)) (norm (text t)))
+                                                      (= (some? (:misfit %)) (= "yes" (attribute id :invalid))))
+                                             %)
+                                          ids))))
+                nil))
+        ;; what an identifier at its own place is the number of
+        label (fn [e] (when-let [l (when (and (map? e) (= "identifier" (local e))) (attribute e :displayLabel))]
+                        (mapcat :qualifies (filter #(and (= (norm (:value %)) (norm (text e))) (= (norm (:qualifier %)) (norm l))) ids))))]
+    (reduce (fn [m e] (if-let [v (when (map? e) (hit e))] (update m :held into (cons (:fact v) (:qualifies v))) (-> m (update :held into (label e)) (update :rest conj e)))) {:held #{} :rest []} es)))
+
 (defn audit
   "`{:part :fact :rest}` for the `output` of `record` to `to` (`:dc` or
    `:mods`), `losses` those its export declared; nil when the record has no
@@ -211,8 +246,9 @@
 
    `:judge` gives an assertion's fact, `{:subject :predicate :value}` or a part
    of a statement (its `:whole`), its `{:class :loss}`: of a statement's part;
-   of the native subfields it was read from; and of the canonical title, date
-   or agent read from the same field, which the parts say. Nil for any other
+   of the native subfields it was read from; of the canonical title, date
+   or agent read from the same field, which the parts say; and of an
+   identifier MODS keeps apart (`apart-numbers`). Nil for any other
    fact. `:said?` says whether an assertion is such a canonical value, and
    `:rest` is the output without the elements the statements explain."
   [to record output losses]
@@ -226,6 +262,10 @@
           ;; two statements may say the same (a coded year and a transcribed
           ;; one): the one the export does not say it left out comes first
           unlost (map (fn [s] (update s :parts (fn [ps] (remove #(lost (se/part-fact s %)) ps)))) ss)
+          {:keys [held] es :rest} (if (= :mods to) (apart-numbers record (:content root)) {:held #{} :rest (:content root)})
+          apart? (fn [{:keys [subject predicate value]}] (or (contains? held [subject predicate value])
+                       ;; the native subfield the identifier was read from
+                                                             (and (contains? (cov/native-targets predicate) :canon/identifier) (contains? held [subject :canon/identifier value]))))
           [used kept]
           (reduce (fn [[used kept] e]
                     (let [ls  (when (map? e) (seq (leaves e)))
@@ -234,7 +274,7 @@
                       (if hit
                         [(update used (first hit) (fnil into #{}) (second hit)) kept]
                         [used (conj kept e)])))
-                  [{} []] (:content root))
+                  [{} []] es)
           judge  (fn [s p]
                    (cond (contains? (get used (:fragment s)) (:order p)) {:class :present}
                          (lost (se/part-fact s p))                       {:class :reported :loss (lost (se/part-fact s p))}
@@ -260,9 +300,11 @@
                                  (filter #(str/includes? v (:text %)) (:parts s)))]
                        (judge s p))))]
       {:judge (fn [{:keys [subject predicate value whole] :as c}]
-                (if (= :canon/statement-part predicate)
-                  (judge (by-id subject) whole)
+                (cond
+                  (= :canon/statement-part predicate) (judge (by-id subject) whole)
+                  (apart? c) {:class :present}
+                  :else
                   (or (when-let [js (seq (native c))] (worst js))
                       (some (fn [a] (when-let [[s ps] (said a)] (worst (map #(judge s %) ps)))) (of-fact [subject predicate value])))))
-       :said? (fn [a] (boolean (said a)))
+       :said? (fn [a] (boolean (or (said a) (apart? a))))
        :rest  (if root (xml/emit-str (cond->> (assoc root :content kept) coll? vector coll? (assoc doc :content))) output)})))

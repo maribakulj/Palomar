@@ -51,8 +51,11 @@
       (let [mods (out from :mods src)]
         (is (str/includes? mods "<topic>Alpha</topic>") mods)
         (is (str/includes? mods "<topic>Beta</topic>") mods))
-      (let [about (get (json/read-str (out from :linked-art src)) "about")]
-        (is (= #{"Alpha" "Beta"} (set (map #(get % "_label") about))) (pr-str about)))
+      (testing "a statement about the text of type index term, and nothing it is about (ADR 0230)"
+        (let [doc   (json/read-str (out from :linked-art src))
+              terms (for [s (get doc "referred_to_by") :when (some #(= "Index Term" (get % "_label")) (get s "classified_as"))] (get s "content"))]
+          (is (= ["Alpha" "Beta"] (sort terms)) (pr-str doc))
+          (is (nil? (get doc "about")))))
       (let [marc (out from :marc21 src)]
         (is (not (re-find #"Alpha[ ,]+Beta" marc)) marc)
         (is (str/includes? marc ">Alpha<") marc)

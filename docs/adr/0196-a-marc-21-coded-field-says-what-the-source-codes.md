@@ -1,6 +1,6 @@
 # 0196 — A MARC 21 coded field says what its source codes, and a number is in its field
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0231](./0231-an-identifier-says-what-it-is-the-number-of.md))
 - Date: 2026-12-31
 - Applies: [ADR 0190](./0190-the-floor-carries-the-areas-of-the-description.md)
 - Amends: [ADR 0105](./0105-a-marc21-number-field-is-an-identifier.md): an identifier is written in the field of its kind

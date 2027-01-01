@@ -230,3 +230,7 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0224](./0224-dublin-core-names-who-the-bnf-s-names.md) | An agent of a copy is not written, a presumed author is a contributor | Accepted |
 | [0225](./0225-a-publication-field-is-read-group-by-group.md) | A publication field is read group by group | Accepted |
 | [0226](./0226-one-record-in-the-bnf-s-two-formats-has-one-expression.md) | One record in the BnF's two formats has one Expression, and one Work | Accepted |
+| [0230](./0230-a-subject-says-what-its-field-says.md) | A subject says what its field says: which element a number identifies, and what a term is to the resource | Accepted |
+| [0231](./0231-an-identifier-says-what-it-is-the-number-of.md) | An identifier says what it is the number of, and a malformed one is not of its kind | Accepted |
+| [0233](./0233-a-note-is-read-by-what-its-field-is-for.md) | A note is read by what its field is for, and one on a copy is declared | Accepted |
+| [0234](./0234-a-series-has-a-heading-and-a-part-a-host.md) | A series has a heading and a part a host; a uniform title is read in INTERMARC too | Accepted |
