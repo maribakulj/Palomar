@@ -91,7 +91,7 @@
   (let [nts (map tokens (distinct (remove nil? [name core])))]
     (apply max 0.0 (for [f  (remove str/blank? (concat [(:label candidate)] (:variants candidate)
                                                    ;; the headings whole, when the label leaves some of it out
-                                                   (:headings candidate)))
+                                                       (:headings candidate)))
                          :let [ft (tokens f)]
                          nt nts]
                      (jaccard nt ft)))))

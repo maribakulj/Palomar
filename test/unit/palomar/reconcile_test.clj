@@ -6,7 +6,6 @@
             [palomar.agent-dates :as dates]
             [palomar.agent-match :as fs]
             [palomar.model :as model]
-            [palomar.identity-claims :as idc]
             [palomar.reconcile :as rec]))
 
 (defn- record-with-agent [rid label iri]

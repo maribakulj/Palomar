@@ -4,12 +4,9 @@
    outright proposals join; a curator's acceptance is a hard must-link),
    revision through curation in the IR, conflicts recorded in the IR, batches
    kept apart, and the identity relation each output writes."
-  (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is testing]]
+  (:require [clojure.test :refer [deftest is testing]]
             [palomar.agent-cluster :as ac]
-            [palomar.agent-dates :as dates]
-            [palomar.model :as model]
-            [palomar.identity-claims :as idc]))
+            [palomar.agent-dates :as dates]))
 
 (def ^:private d dates/parse-life-dates)
 
@@ -157,26 +154,3 @@
       (is (= (:cluster-of res) (:cluster-of (ac/cluster (update input :links reverse)))) (str "seed " seed))))
   (testing "some graphs join the two authorities, by the ISNI they both state"
     (is (pos? (count (filter #(let [c (:cluster-of (ac/cluster (random-input %)))] (= (c :i0) (c :i1))) (range 300)))))))
-
-;; ---------------------------------------------------------------------------
-;; In the IR
-;; ---------------------------------------------------------------------------
-
-(def ^:private dumas-iri "http://example.org/authority/dumas")
-
-(defn- named [rid nm]
-  (model/record {:id rid :kind :doc
-                 :assertions [(model/assertion {:subject rid :predicate :canon/agent :value nm})]}))
-
-(defn- prop
-  "An outright (or `decision`) proposal of the mention named `nm` in record
-   `rid`, dated `dt` (or not), for the Dumas authority (undated, or dated
-   `auth-dt`), of weight `w`."
-  ([rid nm dt w] (prop rid nm dt w :propose))
-  ([rid nm dt w decision] (prop rid nm dt w decision nil))
-  ([rid nm dt w decision auth-dt]
-   (let [m (cond-> {:name nm :record rid} dt (assoc :dates (d dt)))]
-     {:name nm :authority-id dumas-iri :authority-label "Dumas, Alexandre" :certifiable? true :status :proposed
-      :score 0.97 :match-weight w :decision decision :mention m
-      :evidence (cond-> {:name-score 1.0 :comparison {:name :exact :form :heading :dates :unknown}}
-                  dt (assoc :dates (cond-> {:verdict :unknown :mention (d dt)} auth-dt (assoc :candidate (d auth-dt)))))})))

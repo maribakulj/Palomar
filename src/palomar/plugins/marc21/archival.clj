@@ -90,7 +90,7 @@
         fields (concat
                 (for [v (strings record :ead/unitid)] (datafield "099" " " "9" [["a" v]]))
                 (map-indexed (fn [i [n el role]] (let [[tag ind1] (name-field el (zero? i))]
-                                              (datafield tag ind1 " " [["a" n] ["e" (or role "creator")]])))
+                                                   (datafield tag ind1 " " [["a" n] ["e" (or role "creator")]])))
                              cs)
                 ;; the first indicator says whether a main entry is written
                 (when (or title date)

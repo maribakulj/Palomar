@@ -37,9 +37,9 @@
   [r name iri]
   (let [ms (filter #(= name (:name %)) (mentions/mentions r))]
     (first (idc/align [r] (for [m ms]
-                                         {:name name :authority-id iri :authority-label name :score 1.0 :certifiable? true
-                                          :status :proposed :decision :propose :match-weight 12.0
-                                          :mention {:id (:id m) :record (:id r)}})))))
+                            {:name name :authority-id iri :authority-label name :score 1.0 :certifiable? true
+                             :status :proposed :decision :propose :match-weight 12.0
+                             :mention {:id (:id m) :record (:id r)}})))))
 
 (defn- claims [r] (filterv #(= identity/authority-match (:predicate %)) (:assertions r)))
 

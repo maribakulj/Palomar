@@ -11,7 +11,6 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins :as plug]
-            [palomar.plugins.agents :as agents]
             [palomar.plugins.dc :as dc]
             [palomar.plugins.eac :as eac]
             [palomar.plugins.intermarc :as intermarc]
@@ -22,7 +21,6 @@
             [palomar.plugins.mods :as mods]
             [palomar.plugins.oai :as oai]
             [palomar.plugins.unimarc :as unimarc]
-            [palomar.identity-claims :as idc]
             [palomar.reconcile :as reconcile]
             [palomar.runtime :as runtime]))
 

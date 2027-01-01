@@ -799,31 +799,31 @@
         found           (filter #(= identity-check/code (:code %)) export-loss)
         unsourced       (filter #(= unsourced-code (:code %)) export-loss)]
     (with-account
-     (cond->
-     {:output  output
-      :records written
+      (cond->
+       {:output  output
+        :records written
      ;; an OAI response's deleted records: a synchroniser
      ;; must remove them, so they are part of the result, not dropped
-      :deleted (vec deleted)
-      :invalid (invalid-report bad)
-      :loss    (cond-> (assoc (lr/conversion-report (concat ingest projection-loss export-loss)
-                                                    {:records (count records)})
-                              :withheld-proposals withheld)
+        :deleted (vec deleted)
+        :invalid (invalid-report bad)
+        :loss    (cond-> (assoc (lr/conversion-report (concat ingest projection-loss export-loss)
+                                                      {:records (count records)})
+                                :withheld-proposals withheld)
                 ;; identity claims the export found in conflict: no owl:sameAs (ADR 0061)
-                 (seq found) (assoc :identity-conflicts (vec found))
+                   (seq found) (assoc :identity-conflicts (vec found))
                 ;; facts stated with no provenance: said, not lost
-                 (seq unsourced) (assoc :unsourced-facts {:records (count unsourced)
-                                                          :facts   (reduce + (map (comp :count :detail) unsourced))}))}
-      guard? (assoc :quarantine quarantine)
+                   (seq unsourced) (assoc :unsourced-facts {:records (count unsourced)
+                                                            :facts   (reduce + (map (comp :count :detail) unsourced))}))}
+        guard? (assoc :quarantine quarantine)
       ;; records the target cannot write (ADR 0131)
-      (< written (count records)) (assoc :refused (- (count records) written))
+        (< written (count records)) (assoc :refused (- (count records) written))
       ;; records that state no identifier: not converted, in any mode (ADR 0122)
-      (seq none) (assoc :unidentified none)
+        (seq none) (assoc :unidentified none)
       ;; different records of one identifier: none written; a repeat, once (ADR 0127)
-      (seq cs) (assoc :collisions cs)
-      (seq rs) (assoc :repeats rs)
-      (seq bare) (assoc :no-metadata bare)
-      token      (assoc :resumption-token token)))))
+        (seq cs) (assoc :collisions cs)
+        (seq rs) (assoc :repeats rs)
+        (seq bare) (assoc :no-metadata bare)
+        token      (assoc :resumption-token token)))))
 
 (defn convert-report
   "Convenience: `convert` plus the human-readable loss report appended, for CLI /
@@ -977,13 +977,13 @@
         refused  (:refused result 0)
         written  (- (:n result) (:held result) refused)]
     (with-account
-     (cond-> {:records written
-             :invalid {:records (:invalid result) :errors (:errors result)}
-             :loss    (cond-> (assoc (lr/finalize (:acc result) {:records written})
-                                     :withheld-proposals (:withheld result))
-                        (pos? ur) (assoc :unsourced-facts {:records ur :facts uf}))}
-      guard? (assoc :quarantined (:held result))
-      (pos? refused) (assoc :refused refused)
-      (seq (:unidentified result)) (assoc :unidentified (:unidentified result))
-      (seq @clashes) (assoc :collisions (vec (for [[id ats] @clashes] {:id id :at ats})))
-      (seq @repeats) (assoc :repeats @repeats)))))
+      (cond-> {:records written
+               :invalid {:records (:invalid result) :errors (:errors result)}
+               :loss    (cond-> (assoc (lr/finalize (:acc result) {:records written})
+                                       :withheld-proposals (:withheld result))
+                          (pos? ur) (assoc :unsourced-facts {:records ur :facts uf}))}
+        guard? (assoc :quarantined (:held result))
+        (pos? refused) (assoc :refused refused)
+        (seq (:unidentified result)) (assoc :unidentified (:unidentified result))
+        (seq @clashes) (assoc :collisions (vec (for [[id ats] @clashes] {:id id :at ats})))
+        (seq @repeats) (assoc :repeats @repeats)))))

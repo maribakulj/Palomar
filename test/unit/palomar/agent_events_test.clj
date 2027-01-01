@@ -10,13 +10,11 @@
             [palomar.agent-events :as ae]
             [palomar.agent-match :as fs]
             [palomar.mentions :as mentions]
-            [palomar.model :as model]
             [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.lido :as lido]
             [palomar.plugins.marc21 :as marc21]
             [palomar.plugins.oai :as oai]
             [palomar.plugins.unimarc :as unimarc]
-            [palomar.identity-claims :as idc]
             [palomar.reconcile :as rec]))
 
 ;; ---------------------------------------------------------------------------

@@ -18,8 +18,7 @@
             [palomar.plugins.lrmoo.dataset :as dataset]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.linked-art :as linked-art]
-            [palomar.identity-claims :as idc]
-))
+            [palomar.identity-claims :as idc]))
 
 (def ^:private isni "https://isni.org/isni/0000000122762442")
 (def ^:private ark "http://catalogue.bnf.fr/ark:/12148/cb11901063m")
@@ -77,7 +76,7 @@
     (is (= {:reconciliation 2 :equivalence 1 :cluster 1 :local 1} (frequencies (map :kind (vals identity/relations))))))
   (testing "an outright proposal is a matchesAuthority, a review candidate a resemblesAuthority"
     (let [[a b] (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
-                                  [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" isni :review nil)])]
+                           [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" isni :review nil)])]
       (is (= [:proposed] (map :status (claims a identity/authority-match))))
       (is (= [:proposed] (map :status (claims b identity/authority-candidate))))
       (is (not-any? #(= "skos" (namespace (:predicate %))) (mapcat :assertions [a b])) "no SKOS predicate")))
@@ -101,7 +100,7 @@
 
 (deftest owl-same-as-only-for-an-accepted-identity-to-the-entity-itself
   (let [records (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
-                                  [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" ark)])
+                           [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" ark)])
         [a b]   (curate-all records)]
     (testing "a proposal is no fact: a plain export writes nothing of it"
       (is (not-any? #(or (str/includes? % "matchesAuthority") (str/includes? % "sameAs") (str/includes? % skos))
@@ -166,7 +165,7 @@
         (is (some #(= identity/authority-match (get-in % [:detail :loss/source-field])) (linked-art/export-losses q)))))
     (testing "an authority whose stated type is not the actor's is no equivalent"
       (let [[q] (curate-all (idc/align [r] [(-> (prop (:id r) nm ark) (assoc :entity-type "corporateBody")
-                                                       (assoc-in [:mention :kind] :person))]))]
+                                                (assoc-in [:mention :kind] :person))]))]
         (is (not-any? #(contains? % "equivalent") (mapcat persons (la q {}))))))))
 
 (def ^:private homonym-dc
@@ -194,7 +193,7 @@
         (is (empty? (claims acc identity/authority-match)))))
     (testing "a claim about the creator's occurrence: its local agent is the Person, which bears the equivalent; the Group none"
       (let [[acc] (curate-all (idc/align [r] [(-> (prop :dc/x "Dumas, Alexandre" isni) (assoc :entity-type "person")
-                                                         (assoc-in [:mention :id] [:dc/x "dc:creator" 0]))]))
+                                                  (assoc-in [:mention :id] [:dc/x "dc:creator" 0]))]))
             as    (actors (la acc))
             [p]   (filter #(= "Person" (get % "type")) as)]
         (is (= [{"id" isni "type" "Person" "_label" "Dumas, Alexandre"}] (get p "equivalent")))
@@ -204,7 +203,7 @@
           (is (not-any? #(= identity/authority-match (get-in % [:detail :loss/source-field])) (linked-art/export-losses acc))))))
     (testing "a claim about the publisher's occurrence: the publisher is no actor, and the name is of two local agents: the creator's Person takes no equivalent by it, and it is reported"
       (let [[acc] (curate-all (idc/align [r] [(-> (prop :dc/x "Dumas, Alexandre" isni) (assoc :entity-type "person")
-                                                         (assoc-in [:mention :id] [:dc/x "dc:publisher" 0]))]))]
+                                                  (assoc-in [:mention :id] [:dc/x "dc:publisher" 0]))]))]
         (is (seq (claims acc identity/authority-match)))
         (is (not-any? #(contains? % "equivalent") (actors (la acc))))
         (is (some #(and (= identity/authority-match (get-in % [:detail :loss/source-field]))
@@ -241,7 +240,7 @@
 
 (deftest an-old-ir-document-with-skos-identity-claims-still-loads
   (let [[a b]  (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
-                                 [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" isni :review nil)])
+                          [(prop :doc/a "Dumas, Alexandre" isni) (prop :doc/b "Dumas, Alexandre" isni :review nil)])
         a'     (first (accept-all [a]))
         b'     (:record (idc/confirm b (first (claims b identity/authority-candidate)) "same person" {:by "curator"}))
         now    [a' b']
@@ -324,8 +323,8 @@
 
 (deftest the-export-checks-identity-conflicts-itself
   (let [records (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
-                                  [(prop :doc/a "Dumas, Alexandre" isni :propose "1802-1870")
-                                   (prop :doc/b "Dumas, Alexandre" isni :propose "1824-1895")])]
+                           [(prop :doc/a "Dumas, Alexandre" isni :propose "1802-1870")
+                            (prop :doc/b "Dumas, Alexandre" isni :propose "1824-1895")])]
     (testing "two curated claims to one authority whose dates cannot be one person's, never clustered: no owl:sameAs"
       (let [acc (curate-all records)
             res (convert/export-records :ntriples acc {})]
@@ -339,13 +338,13 @@
           (is (seq (same-as-lines :ntriples [(first acc)]))))))
     (testing "compatible dates: both are owl:sameAs"
       (let [ok (curate-all (idc/align [(named :doc/a "Dumas, Alexandre") (named :doc/b "Dumas, Alexandre")]
-                                             [(prop :doc/a "Dumas, Alexandre" isni :propose "1802-1870")
-                                              (prop :doc/b "Dumas, Alexandre" isni :propose "1802-1870")]))]
+                                      [(prop :doc/a "Dumas, Alexandre" isni :propose "1802-1870")
+                                       (prop :doc/b "Dumas, Alexandre" isni :propose "1802-1870")]))]
         (is (= 2 (count (same-as-lines :ntriples ok))))))
     (testing "one local agent accepted for two authorities: neither"
       (let [two (curate-all (idc/align [(named :doc/a "Dumas, Alexandre")]
-                                              [(prop :doc/a "Dumas, Alexandre" isni)
-                                               (prop :doc/a "Dumas, Alexandre" "https://isni.org/isni/0000000121032683")]))
+                                       [(prop :doc/a "Dumas, Alexandre" isni)
+                                        (prop :doc/a "Dumas, Alexandre" "https://isni.org/isni/0000000121032683")]))
             res (convert/export-records :ntriples two {})]
         (is (empty? (filter #(str/includes? % "sameAs") (lines (:output res)))))
         (is (= #{:two-authorities} (set (map #(get-in % [:detail :reason]) (filter #(= :reconcile/export-identity-conflict (:code %)) (:loss res))))))))))
@@ -368,7 +367,7 @@
   (let [nm      "Dumas, Alexandre"
         obj     (lido-production nm "1700")
         [a b]   (idc/align [obj (named :doc/b nm)]
-                                  [(prop (:id obj) nm isni) (prop :doc/b nm isni :propose "1802-1870")])
+                           [(prop (:id obj) nm isni) (prop :doc/b nm isni :propose "1802-1870")])
         acc     (curate-all [a b])
         res     (convert/export-records :ntriples acc {})
         found   (filter #(= :reconcile/export-identity-conflict (:code %)) (:loss res))]
@@ -391,7 +390,7 @@
 (deftest the-gates-of-owl-same-as
   (let [one (fn [iri & {:as more}]
               (curate-all (idc/align [(named :doc/a "Dumas, Alexandre")]
-                                            [(merge-with merge (prop :doc/a "Dumas, Alexandre" iri) more)])))
+                                     [(merge-with merge (prop :doc/a "Dumas, Alexandre" iri) more)])))
         sa? (fn [rs] (boolean (seq (same-as-lines :ntriples rs))))]
     (testing "BnF: only data.bnf.fr's #about names the person; the catalogue form is no entity IRI"
       (is (not (sa? (one "http://catalogue.bnf.fr/ark:/12148/cb11901063m#about"))))

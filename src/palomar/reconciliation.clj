@@ -919,7 +919,7 @@
                      :let [l (first (filter #(= (:id m) (:mention %)) links))]]
                  (str "    " (pr-str (:id m)) " " (pr-str (:name m))
                       (when l (str "  " (name (:basis l)) (when (:weight l) (text/fmt " w %.3f" (:weight l)))
-                                (when (not= authority (:authority l)) (str " <" (:authority l) ">"))))))))
+                                   (when (not= authority (:authority l)) (str " <" (:authority l) ">"))))))))
             clusters)
     (when (seq candidates)
       (cons "  For review:"

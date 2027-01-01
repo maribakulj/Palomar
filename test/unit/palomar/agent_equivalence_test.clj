@@ -13,10 +13,8 @@
             [palomar.agent-dates :as dates]
             [palomar.agent-equivalence :as eq]
             [palomar.eval.gnd-person-reconciliation-test :as gt]
-            [palomar.model :as model]
             [palomar.plugins.authorities :as authorities]
-            [palomar.plugins.gnd :as gnd]
-            [palomar.identity-claims :as idc]))
+            [palomar.plugins.gnd :as gnd]))
 
 (def ^:private bnf-iri "http://catalogue.bnf.fr/ark:/12148/cb119010630")
 (def ^:private bnf2-iri "http://catalogue.bnf.fr/ark:/12148/cb11901062n")
@@ -181,15 +179,6 @@
 ;; ---------------------------------------------------------------------------
 ;; In the IR: the authorities' statements read from their entries
 ;; ---------------------------------------------------------------------------
-
-(defn- named [rid nm]
-  (model/record {:id rid :kind :doc
-                 :assertions [(model/assertion {:subject rid :predicate :canon/agent :value nm})]}))
-
-(defn- prop [rid nm iri w]
-  {:name nm :authority-id iri :authority-label nm :certifiable? true :status :proposed
-   :score 0.97 :match-weight w :decision :propose :mention {:name nm :record rid}
-   :evidence {:name-score 1.0 :comparison {:name :exact :form :heading :dates :unknown}}})
 
 ;; ---------------------------------------------------------------------------
 ;; Where the statements come from

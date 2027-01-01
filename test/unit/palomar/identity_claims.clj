@@ -72,8 +72,8 @@
          xid   (model/assertion-id exact)
          bs    (get-in close [:provenance :bindings])]
      {:record (update r2 :assertions (partial mapv #(if (and (= xid (model/assertion-id %)) (nil? (get-in % [:provenance :bindings])))
-                                             (assoc-in % [:provenance :bindings] bs)
-                                             %)))})))
+                                                      (assoc-in % [:provenance :bindings] bs)
+                                                      %)))})))
 
 (defn same-agents
   "`records`, each two occurrences `mentions/same-agent-proposals` finds
@@ -87,7 +87,7 @@
                             (add-entity (model/entity {:id a :kind kind :key (get ks a)}))
                             (add-entity (model/entity {:id b :kind kind :key (get ks b)}))
                             (add-claim
-                                    (model/assertion {:subject s :predicate identity/same-agent :value (model/reference o) :status :proposed
-                                                      :provenance (model/provenance {:pass :infer :rule :test/same-agent :derivation [(:id r)]})})))))
+                             (model/assertion {:subject s :predicate identity/same-agent :value (model/reference o) :status :proposed
+                                               :provenance (model/provenance {:pass :infer :rule :test/same-agent :derivation [(:id r)]})})))))
                     r (mentions/same-agent-proposals r))))
         records))

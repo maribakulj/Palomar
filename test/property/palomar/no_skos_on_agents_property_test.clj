@@ -246,7 +246,7 @@
                f (sort-by str (file-seq (io/file "test/fixtures/documentary" dir)))
                :when (and (.isFile ^java.io.File f) (re-find #"\.(xml|json)$" (.getName ^java.io.File f)))
                :let [path (str f)
-                     read-as (fn [fmt] (try (:records (convert/to-wemi fmt (if (= fmt :dc) {:record-id :dc/x} {}) (slurp path)))
+                     read-as (fn [fmt] (try (:records (convert/to-wemi fmt (case fmt :dc {:record-id :dc/x} :oai {:metadata-prefix (if (= from :lido) "lido" "oai_dc")} {}) (slurp path)))
                                             (catch Exception _ nil)))
                      ;; an OAI-PMH response carries its records (LIDO harvests)
                      rs   (or (seq (read-as from)) (read-as :oai))]

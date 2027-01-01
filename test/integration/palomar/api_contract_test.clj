@@ -136,7 +136,7 @@
   (let [src    (slurp (fixtures :marc21))
         result (api/convert {:from :marc21 :to :ntriples :source src})
         report (:loss result)]
-    (is (= #{:output :records :loss :deleted :invalid} (set (keys result))))
+    (is (= #{:output :records :loss :account :deleted :invalid} (set (keys result))))
     (is (every? (set (keys report))
                 [:total :distinct-losses :by-category :by-edge :by-aspect :source-fields :records]))
     (is (= #{:output :loss :withheld :written} (set (keys (api/export :ntriples (pivot :marc21))))))
