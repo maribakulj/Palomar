@@ -110,6 +110,8 @@
                 ;; DC document, several are wrapped to stay one XML document
                 :collection ["<collection>" "</collection>"] :wrap-one? false}
    :marc21     {:render marc21-export/->marcxml      :losses marc21-export/export-losses
+                ;; what the export says of each fact, for the audit (ADR 0168)
+                :ledger marc21-export/export-ledger
                 :accepts #{:bibliographic :digital}
                 :collection ["<collection xmlns=\"http://www.loc.gov/MARC21/slim\">" "</collection>"]}
    ;; archives (ADR 0050): every unit with its hierarchy, or the fonds alone
@@ -531,6 +533,13 @@
                            (when (not= 1 (count found)) "s") ": the export is refused (:require-provenance?)")
                       {:unsourced n :records (count found)
                        :facts (vec (take 10 (mapcat (comp :facts :detail) found)))})))))
+
+(defn ledger-of
+  "The `:ledger` function of exporter `to` (`(fn [record] ledger)`: for each
+   fact of a record, where the export writes it or why not,
+   `palomar.ledger`), or nil for an exporter that keeps none."
+  [to]
+  (get-in exporters [to :ledger]))
 
 (defn scopes-of
   "The `:scopes` function of exporter `to` (`(fn [record output] …)`: where,

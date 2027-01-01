@@ -18,7 +18,7 @@
    it attests any, and `:authorities` and `:ids`, the authority records and
    the identifiers its source gives it (`:canon/agent-authority`,
    `:canon/agent-id`, ADR 0110), when it gives any. `:role` is nil when the
-   source did not state one."
+   source did not state one. `subject` gives the occurrence's subject."
   [record]
   (let [live (remove model/out-of-force? (:assertions record))
         coords (fn [p] (reduce (fn [m {:keys [subject predicate value]}]
@@ -35,10 +35,16 @@
     (for [{:keys [subject predicate value]} live
           :when (and (= :canon/agent predicate) (string? value))
           :let  [rs (get rels subject) as (get auth subject) is (get ids subject)]]
-      (cond-> {:name value :role (get role subject)}
+      (cond-> ^{::subject subject} {:name value :role (get role subject)}
         (seq rs) (assoc :relators (vec (distinct rs)))
         (seq as) (assoc :authorities (vec (distinct as)))
         (seq is) (assoc :ids (vec (distinct is)))))))
+
+(defn subject
+  "The subject agent occurrence `o` (`occurrences`) is stated on. It is
+   metadata: two occurrences that say the same are equal."
+  [o]
+  (::subject (meta o)))
 
 (defn creators
   "The names of `record`'s creators: agents with role `:creator`. A
