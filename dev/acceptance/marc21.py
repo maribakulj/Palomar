@@ -97,13 +97,15 @@ def structure_faults(cf, df):
     return out
 def show(t, s): return t + " " + " ".join("$%s %s" % x for x in s)
 def field_faults(t, i1, i2, s):
-    f = FIELD.get(t); out = []; bad = lambda what: out.append((what, show(t, s)))
+    linked = s[0][1][:3] if t == "880" and s and s[0][0] == "6" else None      # 880: the indicators and subfields of the field it repeats in another script
+    f = FIELD.get(linked or t); out = []; bad = lambda what: out.append((what, show(t, s)))
+    if t == "880" and linked is None: bad("880 without $6, the field it is linked to"); return out
     if f is None: bad("field %s is not in MARC 21" % t); return out
     for k, i in enumerate((i1, i2)):
         if i not in f["ind"][k]: bad("%s: indicator %d is %r" % (t, k + 1, i))
     n = Counter(c for c, _ in s)
     for c in n:
-        if c not in f["codes"]: bad("%s has no subfield $%s" % (t, c))
+        if c not in f["codes"] and not (linked and c == "6"): bad("%s has no subfield $%s" % (t, c))
         elif n[c] > 1 and c in f["once"]: bad("non-repeatable subfield repeated: %s $%s" % (t, c))
     for c, v in s:
         if c == "0" and not re.match(r"\(\S+\)|https?://", v): bad("$0 without its source in parentheses (Appendix A)")
