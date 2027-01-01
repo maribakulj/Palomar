@@ -8,7 +8,6 @@
    the lanes; and a candidate an identifier alone brings is for review at
    most."
   (:require [clojure.edn :as edn]
-            [clojure.java.io :as io]
             [clojure.set :as set]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]

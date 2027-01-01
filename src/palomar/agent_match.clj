@@ -397,8 +397,7 @@
 
 (defn level-frequencies
   "Per feature, the share of each level among `comparisons` (`level-counts`),
-   with `alpha` pseudo-counts per level: (n + alpha) / (N + alpha K). Used
-   inside EM; a model's weights are never read from pseudo-counts (`model`)."
+   with `alpha` pseudo-counts per level: (n + alpha) / (N + alpha K). A model's weights are never read from pseudo-counts (`model`)."
   [comparisons alpha]
   (into {}
         (for [[f {:keys [n counts]}] (level-counts comparisons)
