@@ -42,6 +42,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   that place, and no longer guesses which loss is about which value. The MARC
   21 retention figures are lower than before: a native value whose characters
   happen to be elsewhere in the output no longer counts as written.
+- **The audit of an RDF view has its own terms** (ADR 0176). It no longer
+  builds what it expects with the exporter's functions, so a term written for
+  another, a note, an identifier or a type left out is flagged, also when the
+  exporter declares it lost.
 - **The V1 perimeter** (ADR 0079). The conversions the V1 guarantees are
   those the campaign measures on real corpora: seven source formats
   (MARC21, UNIMARC, INTERMARC, MODS, Dublin Core, LIDO, IIIF, and OAI-PMH
