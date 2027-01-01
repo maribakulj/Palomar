@@ -73,12 +73,27 @@
     (when-let [[_ skipped] (re-matches #"((?:[^*]*[\s'’\[(])?)\*(?=[\p{L}\p{N}])[^*]*" (str v))]
       (count skipped))))
 
+(def ^:private title-tags
+  "The fields of titles, per family: a title may be a mark alone (`=`, `/`)."
+  {"marc21"    #{"130" "210" "222" "240" "242" "243" "245" "246" "247" "440" "490" "730" "740" "773" "830"}
+   "unimarc"   #{"200" "225" "410" "461" "464" "500" "501" "510" "512" "513" "514" "515" "516" "517" "518" "520" "530" "531" "532" "540" "541" "545"}
+   "intermarc" #{"144" "145" "222" "225" "243" "245" "247" "295" "410" "461" "464" "740" "745" "749"}})
+
+(defn marks-alone?
+  "Whether `v`, a subfield of field `tag` of family `ns`, is nothing but the
+   punctuation ISBD sets between two elements (`:`, ` / `), what is left of a
+   subfield that lost its text. A full stop, a dash, a question mark may be a
+   value."
+  [ns tag v]
+  (boolean (and v (not (contains? (title-tags ns) tag)) (re-matches #"[\s:;,/=]*[:;,/=][\s:;,/=]*" v))))
+
 (defn read-value
   "A subfield's text as Palomar reads it: without its non-sorting marks and,
    in a title field `tag` of family `ns`, its filing mark
-   (`filing-position`): they are sorting instructions, no text."
+   (`filing-position`): they are sorting instructions, no text. Nil when it has
+   none but punctuation (`marks-alone?`)."
   [ns tag v]
-  (when v
+  (when (and v (not (marks-alone? ns tag v)))
     (let [t (str/replace v non-sorting-mark "")]
       (if-let [n (filing-position ns tag t)] (str (subs t 0 n) (subs t (inc n))) t))))
 
@@ -100,6 +115,22 @@
               :value        (read-value ns tag v)
               :message      (str "the non-sorting part marked in " (pr-str (read-value ns tag v))
                                  " is not kept: the value is read without its marks")})))
+
+(defn- marks-alone-losses
+  "One import-edge loss per subfield of `elem`'s data fields that holds
+   punctuation alone (`marks-alone?`): it says nothing, and is not read."
+  [ns record-id elem]
+  (for [field (:content elem)
+        :when (= "datafield" (local-name field))
+        sf    (:content field)
+        :let  [code (attr sf "code") v (text-of sf) tag (attr field "tag")]
+        :when (and (= "subfield" (local-name sf)) code (marks-alone? ns tag v))]
+    (dx/loss {:category     :dropped
+              :subject      record-id
+              :edge         :import
+              :source-field (keyword ns (str "f" tag "_" code))
+              :value        v
+              :message      (str (pr-str v) " is punctuation alone, and no value: not read")})))
 
 (defn elements
   "Depth-first seq of every element map in a parsed data.xml `tree`."
@@ -393,7 +424,7 @@
       :fragments  (field-fragments ns locate rid elem)
       :assertions (vec (concat (leader-assertion ns rid elem)
                                (field-occurrence-assertions ns rid elem)))
-      :diagnostics (cond-> (vec (non-sorting-losses ns rid elem)) none (conj none))})))
+      :diagnostics (cond-> (into (vec (non-sorting-losses ns rid elem)) (marks-alone-losses ns rid elem)) none (conj none))})))
 
 (defn parse-records
   "Parse a MARCXML `xml-string` into a vector of IR Records. The caller supplies

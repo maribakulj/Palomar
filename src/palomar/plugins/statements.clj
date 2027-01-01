@@ -558,7 +558,7 @@
                          own? (or (str/starts-with? text (str/triml mark))
                                   ;; the end of a title brings its own mark
                                   (and (= :remainder kind) (boolean (re-find #"^[.,;:=/]" text))))
-                         base (str/replace acc (if (= :accompanying kind) #"\s*[/:;=,]\s*$|\s+\+\s*$" #"\s*[/:;=,]\s*$") "")]
+                         base (str/replace acc (if (= :accompanying kind) #"(?<!\s)\s*[/:;=,]\s*$|(?<!\s)\s+\+\s*$" #"(?<!\s)\s*[/:;=,]\s*$") "")]
                      [(cond (str/blank? acc) text
                             (#{:qualifier :country :director} kind) (str base " (" text ")")
                             own?             (str base " " text)
@@ -567,7 +567,7 @@
                             :else            (str base mark text))
                       (assoc seen kind true :last kind)]))
                  ["" {}] ps))
-        (if (= :physical area) #"\s+\+\s*$" #"\z") "")))))
+        (if (= :physical area) #"(?<!\s)\s+\+\s*$" #"\z") "")))))
 
 (defn supplied?
   "Whether title statement `s` is one the cataloguer made, which the resource

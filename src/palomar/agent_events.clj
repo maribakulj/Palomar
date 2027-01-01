@@ -104,8 +104,9 @@
    interval holding both; nil when it is not read."
   [s]
   (or (dates/parse-point s)
-      (let [[a b] (or (next (re-matches #"(.+?)\s+[-–—]\s+(.+)" s))
-                      (next (re-matches #"([^-–—]+)[-–—]([^-–—]+)" s)))
+      (let [[a b] (when (dates/readable? s)
+                    (or (next (re-matches #"(.+?)\s+[-–—]\s+(.+)" s))
+                        (next (re-matches #"([^-–—]+)[-–—]([^-–—]+)" s))))
             pa (some-> a dates/parse-point)
             pb (some-> b dates/parse-point)]
         (when (and pa pb)

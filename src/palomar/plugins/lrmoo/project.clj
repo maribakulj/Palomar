@@ -34,6 +34,7 @@
             [palomar.plugins.lrmoo.described :as described]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.statement-export :as statement-export]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
             [palomar.text :as text]))
@@ -133,6 +134,14 @@
                   {:id (of "3") :title (of "a")}))))
           (:fragments record))))
 
+(defn- unmarked
+  "Title `t` of `record` without the ISBD mark that ends a MARC 21 subfield and
+   introduces the next one (`Ala itke, aitini =`): it is no part of the title. A
+   title that is a mark alone is kept."
+  [record t]
+  (let [v (when (and t (= :marc21 (mentions/source-format record))) (str/trim (statement-export/unmarked t)))]
+    (if (str/blank? v) t v)))
+
 (defn- wemi-productions
   "WEMI productions from the canonical floor: Manifestation and the Expression
    it embodies always, a record with no title too; Work when it has a title and
@@ -173,7 +182,7 @@
       ;; the Expression it embodies is its own (ADR 0070): keyed by the record,
       ;; R4 stated; the Work below is string-key inference -> :proposed, and
       ;; keys on the uniform title when present.
-      title      (conj (assert-prod manif :lrmoo/R33_has_string title (with-evidence-of prov record title) :asserted))
+      title      (conj (assert-prod manif :lrmoo/R33_has_string (unmarked record title) (with-evidence-of prov record title) :asserted))
       ;; the Expression is the record's own (ADR 0041, 0070): which other
       ;; record carries the same one, the floor cannot say; the Work, keyed by
       ;; creator and title, is what clusters editions, proposed
@@ -192,10 +201,10 @@
                       ;; kind is part of the content hash (`mint-entity-id`).
                       (cond-> [(entity-prod expr :lrmoo/F2_Expression ekey prov)
                                (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)]
-                        work-title (conj (assert-prod expr :lrmoo/R33_has_string expr-title (with-evidence-of prov record ev-title)))
+                        work-title (conj (assert-prod expr :lrmoo/R33_has_string (unmarked record expr-title) (with-evidence-of prov record ev-title)))
                         work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
                                     (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov wst)])
-                        (and work wttl) (conj (assert-prod work :lrmoo/R33_has_string wttl (with-evidence-of prov record ev-title) wst))))))))
+                        (and work wttl) (conj (assert-prod work :lrmoo/R33_has_string (unmarked record wttl) (with-evidence-of prov record ev-title) wst))))))))
 
 (def mapped-source-fields
   "Canonical predicates the WEMI projection represents. Every other `:canon/*`

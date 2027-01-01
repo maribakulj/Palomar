@@ -409,8 +409,24 @@
   (vec (distinct (keep #(when-not (:canon/rights-scope %) (:value %))
                        (qualified/occurrences record :canon/rights [:canon/rights-scope])))))
 
-(defn- objects [record s p]
-  (keep #(when (and (= s (:subject %)) (= p (:predicate %))) (:value %)) (:assertions record)))
+(defn- indexed
+  "`record` with an index of its claims' values by subject and property, which
+   `objects` reads: a document looks up every node of every event."
+  [{:keys [assertions] :as record}]
+  (vary-meta record assoc ::index
+             {:of assertions
+              :by (delay (persistent! (reduce (fn [m {:keys [subject predicate value]}]
+                                                (if (nil? value) m (let [k [subject predicate]] (assoc! m k (conj (get m k []) value)))))
+                                              (transient {}) assertions)))}))
+
+(defn- objects
+  "The values of property `p` of node `s` of `record`, in order, by its index
+   (`indexed`) when it is of these very claims."
+  [record s p]
+  (let [{:keys [of by]} (::index (meta record))]
+    (if (and by (identical? of (:assertions record)))
+      (get @by [s p])
+      (keep #(when (and (= s (:subject %)) (= p (:predicate %))) (:value %)) (:assertions record)))))
 
 (defn- targets [record s p] (keep #(when (model/reference-value? %) (:value/target %)) (objects record s p)))
 
@@ -479,13 +495,15 @@
    what was done in it, a part each (P9, `by-publisher`); the activities it was
    used for (P16, its distribution); the production of its copies (R27)."
   [record manif-id]
-  (let [by (fn [p] (distinct (for [a (:assertions record)
+  (let [record (indexed record)
+        kinds  (events/kinds record)
+        by (fn [p] (distinct (for [a (:assertions record)
                                    :when (and (= p (:predicate a)) (= manif-id (get-in a [:value :value/target])))]
                                (:subject a))))]
     (concat
      (for [ev (by :lrmoo/R24_created)
            ;; a kind no field states is none (ADR 0134)
-           :let [kind (get (events/kinds record) ev)
+           :let [kind (get kinds ev)
                  at   #(event-of record % kind)]
            e (by-publisher (at ev) (map at (distinct (targets record ev :crm/P9_consists_of))))]
        e)
@@ -671,11 +689,11 @@
   (let [;; a form the record states is a classification (`subject-refs`), not a
         ;; statement or a designation of the medium
         ruled  (fn [a] (get-in a [:provenance :rule]))
-        record (update record :assertions
-                       (fn [as] (remove #(and (= manif (:subject %))
-                                              (or (= :rule.subjects/term (ruled %))
-                                                  (and (= :rule.subjects/link (ruled %)) (= :crm/P2_has_type (:predicate %)))))
-                                        as)))]
+        record (indexed (update record :assertions
+                                (fn [as] (remove #(and (= manif (:subject %))
+                                                       (or (= :rule.subjects/term (ruled %))
+                                                           (and (= :rule.subjects/link (ruled %)) (= :crm/P2_has_type (:predicate %)))))
+                                                 as))))]
     {:statements (vec (for [n (distinct (targets record manif :crm/P67i_is_referred_to_by))
                             :let [t (first (objects record n :crm/P190_has_symbolic_content))] :when t]
                         {"type" "LinguisticObject" "content" t "classified_as" (types-of record n :crm/P2_has_type)}))
@@ -1284,7 +1302,8 @@
    actor of an accepted identity claim carries the authority as its
    `equivalent` (`with-equivalents`)."
   [record]
-  (let [eqs  (equivalents record)
+  (let [record (indexed record)
+        eqs  (equivalents record)
         docs (documents* record)
         amb  (if (seq eqs) (unclear-names record docs) #{})]
     (mapv #(with-equivalents % eqs amb) docs)))

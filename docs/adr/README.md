@@ -246,3 +246,8 @@ decision from being read as shipped code (an audit honesty rule).
 | [0272](./0272-a-performance-is-an-activity.md) | A performance is an activity | Accepted |
 | [0273](./0273-a-trade-mark-is-a-note-where-nothing-is-made-for-it.md) | A trade mark is a note where a format has nothing for it | Accepted |
 | [0274](./0274-the-type-of-a-resource-is-said-by-its-codes.md) | The type of a resource is said by its codes too | Accepted |
+| [0250](./0250-a-mark-says-what-a-year-is-of.md) | A mark says what a year is of | Accepted |
+| [0251](./0251-nothing-is-said-of-an-agent-whose-name-is-out-of-force.md) | Nothing is said of an agent whose name is out of force | Accepted |
+| [0252](./0252-the-audit-holds-an-output-against-tables-of-its-own.md) | The audit holds an output against tables of its own | Accepted |
+| [0253](./0253-a-subfield-that-is-read-is-written-or-declared.md) | A subfield that is read is written or declared | Accepted |
+| [0254](./0254-a-record-takes-a-time-proportional-to-its-length.md) | A record takes a time proportional to its length | Accepted |

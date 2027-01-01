@@ -55,7 +55,8 @@
             [palomar.plugins.statements :as statements]
             [palomar.plugins.trade-marks :as trade-marks]
             [palomar.plugins.subjects :as subjects]
-            [palomar.plugins.transforms :as tx]))
+            [palomar.plugins.transforms :as tx]
+            [palomar.text :as text]))
 
 (def canon->marc
   "Ordered canonical→MARC `[predicate tag subfield]`: the field of a value
@@ -177,14 +178,24 @@
            (into [c (if (and (#{"c" "d"} nxt) (not= numeration from) (not (str/ends-with? v ","))) (str v ",") v)] more))
          ps (concat (rest ps) [nil]))))
 
+(defn- words [s] (re-seq #"[\p{L}\p{N}]+" (text/norm (str s))))
+
+(defn- gives?
+  "Whether a heading of entry element `a` and source subfields `sfs` is that of the
+   name `nm`: it begins it, and every word of it is in them. A name a curator
+   corrected is not."
+  [sfs a nm]
+  (let [as (words a) ns (words nm)]
+    (boolean (and a (= as (take (count as) ns)) (every? (into #{} (mapcat (comp words second)) sfs) ns)))))
+
 (defn- person-heading
   "The parts `[code value source-code]` of a person's heading from its source
-   subfields `sfs` (`person-parts`), its `$a` the first, when the name `nm` the
-   floor holds begins with that `$a`; else the name whole in `$a`."
+   subfields `sfs` (`person-parts`), its `$a` the first, when they give the name
+   `nm` the floor holds (`gives?`); else the name whole in `$a`."
   [fmt sfs nm]
   (let [{a-codes :a :as spec} (get person-parts fmt)
         a (when spec (mentions/heading sfs a-codes))]
-    (if-not (and a (str/starts-with? (str nm) a))
+    (if-not (gives? sfs a nm)
       [["a" nm]]
       (let [;; MARC 21 writes a numeration (`$b`) only in a forename heading:
             ;; after a surname and its forenames it is an addition (`$c`)
@@ -203,12 +214,15 @@
    entry element in `$a` and its subordinate units in `$b`, a meeting's
    (`meeting?`, `mentions/meeting?`) a 111/711, its units in `$e`. The first
    indicator, the form of the name, is a MARC 21 source's own, else the one the
-   source's heading establishes (`names/form`, ADR 0248). A body's name of no
+   source's heading establishes (`names/form`, ADR 0248); a name its source
+   does not give (`gives?`) is whole in `$a`. A body's name of no
    established form is a 720 of its kind (`:unformed?`): none is guessed (ADR
    0159). An agent no occurrence states the kind of (a MARC21 720, ADR 0106) is
    a 720 of no kind, and never the main entry (ADR 0116)."
-  [record frags m meeting? main? {nm :name}]
-  (let [fmt   (get-in m [:source :format])
+  [record frags m meeting? main? {nm :name :as o}]
+  (let [fixed? (some #(and (= :curate/supersede (get-in % [:provenance :rule])) (= [(agents/subject o) :canon/agent nm] [(:subject %) (:predicate %) (:value %)]))
+                     (:assertions record))
+        fmt   (get-in m [:source :format])
         src   (get-in m [:source :field])
         sfs   (get-in m [:source :subfields])
         loc   (some-> (get-in m [:source :evidence]) first :fragment frags)
@@ -233,7 +247,7 @@
                    ;; (ADR 0164), and its number, date and place, `$n $d
                    ;; $c`, which its heading holds and its `$0` names
                    ;; with it (ADR 0167)
-                   :parts (if a
+                   :parts (if (and (gives? sfs a nm) (not fixed?))
                             (cons ["a" a] (for [[c v] sfs :when (contains? part c)] [(if meeting? c "b") v]))
                             [["a" nm]])})
         ;; a person's numeration, titles and dates in their own subfields
@@ -345,22 +359,41 @@
                :message (str "identifier " v " of " nm (or none (if (= :canon/agent-authority p) no-organization " is no URI: no $1 writes it")))})
      [[(agents/subject o) p v]])))
 
+(defn- native-locators
+  "`(key a)` of each of `record`'s `pred` assertions -> the locator of the
+   native field it was read from (its evidence's fragment)."
+  [record pred key]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
+    (into {} (for [a (:assertions record)
+                   :when (= pred (:predicate a))
+                   :let [loc (some frags (keep :fragment (model/evidence-of a)))]
+                   :when loc]
+               [(key a) loc]))))
+
 (def ^:private note-kind->tag
   "MARC field for a note of a known `:canon/note-kind`; a general note is 500."
   {:abstract "520" :contents "505" :credits "511" :production-credits "508" :bibliography "504" :frequency "310" :audience "521"
    :system-requirements "538"})
 
 (def ^:private note-indicators
-  "The first indicator of a 505, a 511 and a 521: no display constant (8, 0),
-   which says nothing of the contents' completeness nor of a cast (ADR 0132)."
-  {"505" ["8" nil] "511" ["0" nil] "521" ["8" nil]})
+  "The first indicator of a 505, a 511 and a 521 whose source states none: no
+   display constant (8, 0), which says nothing of the contents' completeness nor
+   of a cast (ADR 0132)."
+  {"505" "8" "511" "0" "521" "8"})
 
 (defn- note-fields
-  "A field for each of `record`'s notes, by `:canon/note-kind`."
+  "A field for each of `record`'s notes, by `:canon/note-kind`, with the first
+   indicator of the MARC 21 field it was read from, when that field has the
+   same tag and its value is one MARC 21 defines (a 521 of `1`, an interest age
+   level)."
   [record]
-  (for [{:keys [value coord] :as o} (qualified/values record :canon/note :canon/note-kind)
-        :let [tag (get note-kind->tag coord "500")]]
-    (field tag [(piece "a" value [[(qualified/subject o) :canon/note value]])] (note-indicators tag))))
+  (let [locs (if (= :marc21 (f/source-format record)) (native-locators record :canon/note :subject) {})]
+    (for [{:keys [value coord] :as o} (qualified/values record :canon/note :canon/note-kind)
+          :let [tag  (get note-kind->tag coord "500")
+                loc  (locs (qualified/subject o))
+                own  (when (= tag (:tag loc)) (let [i (str (:ind1 loc))] (when (contains? (first (ind/defined tag)) i) i)))
+                ind1 (or own (note-indicators tag))]]
+      (field tag [(piece "a" value [[(qualified/subject o) :canon/note value]])] (when ind1 [ind1 nil])))))
 
 (defn- mark-fields
   "A 500 for each trade mark `record` names (`palomar.plugins.trade-marks`), in
@@ -563,17 +596,6 @@
         main   (cond-> [whole] (and scheme (not plain?) (scheme->ind2 scheme)) (conj [fragment :canon/subject-scheme scheme]))
         facts  (concat (repeat n-main main) (map-indexed (fn [i fs] (cond->> fs (< i (count subs)) (cons whole))) tail))]
     (field tag (map (fn [[c v] fs] (piece c v fs)) sfs facts) inds)))
-
-(defn- native-locators
-  "`(key a)` of each of `record`'s `pred` assertions -> the locator of the
-   native field it was read from (its evidence's fragment)."
-  [record pred key]
-  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
-    (into {} (for [a (:assertions record)
-                   :when (= pred (:predicate a))
-                   :let [loc (some frags (keep :fragment (model/evidence-of a)))]
-                   :when loc]
-               [(key a) loc]))))
 
 (defn- merged-subject-parts
   "A loss for each subject of `record` whose main part its source states in

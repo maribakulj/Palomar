@@ -191,7 +191,7 @@
              (se/title-groups s))
      (for [p (se/written s "form")]
        ;; the general material designation is a term of the cataloguing rules MARC 21's 245 $h follows
-       (wrap "physicalDescription" "" [(el "form" (if (= "h" (some (fn [[c v]] (when (= v (:text p)) c)) (:subfields locator))) " authority=\"gmd\"" "") (:text p))])))))
+       (wrap "physicalDescription" "" [(el "form" (if (= "h" (some (fn [[c v]] (when (= v (:text p)) c)) (:subfields locator))) " authority=\"gmd\"" "") (se/unmarked (:text p)))])))))
 
 (def ^:private origin-dates
   "What a publication statement states (`statement-export/nature`) -> the

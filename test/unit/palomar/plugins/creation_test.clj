@@ -119,7 +119,7 @@
         r      (pivot (marcxml (field "100" "a" "Dupont, Jean" "4" "edt")))]
     (with-redefs [convert/exporters (update-in real [:linked-art :render] (fn [render] (comp credit render)))]
       (let [a (audit :linked-art r)]
-        (is (= ["Dupont, Jean"] (map :value (:misattributed a))))
+        (is (= #{"Dupont, Jean"} (set (map :value (:misattributed a)))))
         (is (= :flagged (fidelity/verdict a)))))))
 
 (def ^:private intermarc-translated

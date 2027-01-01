@@ -105,13 +105,18 @@
   "`s` without trailing `,` `;` `:` and, unless it is part of a `..`, a final
    ISBD period."
   [s]
-  (let [s (str/replace s #"[\s,;:]+$" "")]
+  (let [s (str/replace s #"(?<![\s,;:])[\s,;:]+$" "")]
     (if (re-find #"[^.]\.$" s) (subs s 0 (dec (count s))) s)))
+
+(defn readable?
+  "Whether `s` may be a date: a text of more than 200 characters names none."
+  [s]
+  (and (string? s) (<= (count s) 200)))
 
 (defn parse-point
   "The interval of years a date `s` names (see the ns doc), or nil."
   [s]
-  (let [text (some-> s str/trim not-empty)]
+  (let [text (when (readable? s) (not-empty (str/trim s)))]
     (when (and text
                (not (era? text))
                ;; `182.`: a decade, or a three-digit year and an ISBD period
@@ -210,7 +215,7 @@
   [s]
   (when-let [text (some-> s str/trim not-empty)]
     (merge {:text text}
-           (when-not (era? text) (read-life (clean text))))))
+           (when (and (readable? text) (not (era? text))) (read-life (clean text))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Combining what a source says (EAC-CPF's attributes and date sets)

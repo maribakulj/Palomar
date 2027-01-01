@@ -230,11 +230,13 @@
     :mapping/qualifier {:value :system-requirements :as :canon/note-kind}}
    {:mapping/id :map/unimarc-references-321
     :mapping/from [:unimarc/f321_a :unimarc/f321_c] :mapping/to :canon/note
+    :mapping/combine-anchor :any
     :mapping/combine ", " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/doc "321, an index, abstract or reference outside the resource, `$a`, and the place in it, `$c`."}
    {:mapping/id :map/unimarc-piece-464
     :mapping/from [:unimarc/f464_t :unimarc/f464_o] :mapping/to :canon/note
+    :mapping/combine-anchor :any
     :mapping/combine " : " :mapping/combine-within :field :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}

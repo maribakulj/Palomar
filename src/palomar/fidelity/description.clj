@@ -236,7 +236,7 @@
   [record]
   (for [s (statements/of-area record :publication)
         g (or (events/part-groups (:parts s)) [(:parts s)])]
-    (into #{} (mapcat (fn [{:keys [kind text]}] (cond-> [(plain text)] (= :agent kind) (conj (plain (events/agent-name text)))))) g)))
+    (into #{} (mapcat (fn [{:keys [kind text]}] (cond-> [(plain text)] (= :agent kind) (into (keep #(some-> % plain)) [(events/agent-name text)])))) g)))
 
 (defn linked-art-errors
   "The errors (see the ns doc) of the Linked Art `output` of MARC-family

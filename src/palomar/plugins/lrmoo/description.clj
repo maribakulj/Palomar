@@ -152,7 +152,7 @@
 (defn- unmarked
   "`t` without the ISBD mark a MARC 21 subfield ends with, before the next."
   [t]
-  (some-> t (str/replace #"\s+[/:;=,+]\s*$" "")))
+  (some-> t (str/replace #"(?<!\s)\s+[/:;=,+]\s*$" "")))
 
 (defn- stated-event
   "The key of `statement-types` a publication statement `s` has: the event it
@@ -379,7 +379,7 @@
    (case area
      :title       (concat (when-let [t (full-title s)]
                             (when-not (contains? (titles record manif) (cov/twin-text t)) [(claim manif :lrmoo/R33_has_string t ev)]))
-                          (mapcat #(typed manif (medium-type %) ev) (distinct (statements/texts s :medium))))
+                          (mapcat #(typed manif (medium-type %) ev) (distinct (map statement-export/unmarked (statements/texts s :medium)))))
      :language    (when expr
                     (for [c (distinct (statements/texts s :text :sung)) :let [l (language c)] :when l
                           p [(entity l) (claim expr :crm/P72_has_language (model/reference (:id l)) ev)]]
@@ -533,4 +533,7 @@
              (if (contains? trade-marks/natives predicate)
                (contains? marks f)
                (when-let [k (statements/kind-of (keyword (namespace predicate)) (tags f) code)]
-                 (every? #(kinds [f k %]) (if (= "041" (tags f)) (re-seq #"[a-z]{3}" value) [(tx/strip-space value)])))))))))))
+                 ;; a language field holds codes, several of them run together
+                 ;; or not; any other value is read by no statement
+                 (let [vs (if (= "041" (tags f)) (when (re-matches #"\s*(?:[a-z]{3})+\s*" value) (re-seq #"[a-z]{3}" value)) [(tx/strip-space value)])]
+                   (and (seq vs) (every? #(kinds [f k %]) vs))))))))))))

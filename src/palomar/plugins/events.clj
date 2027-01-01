@@ -82,12 +82,12 @@
    goes too (`(S. l. n. d.)`, `(S. l.`, ADR 0114); one inside the value
    stays (`Washington (D.C.)`)."
   [s]
-  (let [v (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") str/trim)
+  (let [v (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") str/trim)
         v (cond (and (str/starts-with? v "(") (str/ends-with? v ")")) (subs v 1 (dec (count v)))
                 (and (str/starts-with? v "(") (not (str/includes? v ")"))) (subs v 1)
                 (and (str/ends-with? v ")") (not (str/includes? v "("))) (subs v 0 (dec (count v)))
                 :else v)
-        v (str/trim (str/replace v #"[\s:;,/=]+$" ""))]
+        v (str/trim (str/replace v #"(?<![\s:;,/=])[\s:;,/=]+$" ""))]
     (when-not (str/blank? v) v)))
 
 (def ^:private unnamed-forms
@@ -169,7 +169,7 @@
    that hold nothing but words of functions (`X [distrib.]`, `X [prod.
    délégué]`, `X (éd., diff.)`), or `X distrib.`."
   (let [word "(?:distrib(?:\\.|ut(?:eur|rice|or|ion)s?)?|diff(?:\\.|useur|usion)?|prod(?:\\.|uct(?:eur|rice|or)s?)?|[eé]d(?:\\.|it(?:\\.|eur|or)s?)?|publ(?:\\.|isher)?|d[eé]l[eé]gu[eé]e?s?|ex[eé]cuti(?:f|ve)s?|associ[eé]e?s?)"]
-    (re-pattern (str "(?iu)\\s*(?:[\\[(]\\s*" word "(?:(?:\\s*[,;&/]\\s*|\\s+(?:et|and)\\s+|\\s+)" word ")*\\s*[\\])]|\\sdistrib\\.?)\\s*[:;,]?\\s*$"))))
+    (re-pattern (str "(?iu)(?<!\\s)\\s*(?:[\\[(]\\s*" word "(?:(?:\\s*[,;&/]\\s*|\\s+(?:et|and)\\s+|\\s+)" word ")*\\s*[\\])]|\\sdistrib\\.?)\\s*[:;,]?\\s*$"))))
 
 (defn distributor?
   "Whether the transcribed name `s` says of its agent that it distributes, and
@@ -180,50 +180,93 @@
    publisher too."
   [s]
   (let [v     (str/trim (str/replace (str s) #"^[\s\[(]+" ""))
-        after (second (re-find #"[\[(]([^\[\]()]*)[\])]*\s*[:;,]?\s*$" v))]
+        after (second (re-find #"[\[(]([^\[\]()]*)[\])]*$" (str/replace v #"(?<![\s:;,])[\s:;,]+$" "")))]
     (boolean
      (or (re-find function-before v)
          (re-find #"(?iu)\sdistrib\.?\s*$" v)
          (and after (re-find distributes after) (not (re-find publishes after)))))))
 
+(def ^:private second-agent
+  "A distributor's function set after a name and before another one: `Le Seuil,
+   diff. Belin`, `Le Seuil [distrib. Sodis]`."
+  #"(?<![\s,;/\[(])\s*[,;/\[(][\s,;/\[(]*(?iu:distrib(?:\.|u(?:[eé]|tion|teur))|distributed|diff(?:\.|us(?:[eé]|ion|eur)))(?iu:\s+(?:by|par))?[\s:]+\p{Lu}")
+
 (defn- unwrapped
   "`s` without the one pair of square brackets that encloses the whole of it,
    other brackets within (`[Arrow films [distrib.]]`)."
   [s]
-  (let [[_ in] (re-matches #"(?s)\s*\[(.*\[.*)\]\s*" s)
+  (let [[_ in] (re-matches #"(?s)\s*\[(.*)\]\s*" s)
         depths (reductions (fn [d c] (case c \[ (inc d) \] (dec d) d)) 0 in)]
-    (if (and in (not-any? neg? depths)) in s)))
+    (if (and in (str/includes? in "[") (not-any? neg? depths)) in s)))
 
 (defn agent-name
   "The name of the agent the transcribed publisher statement `s` names, clean
    (`clean`) and without the function it is given there (`distrib. Abeille
    musique` is Abeille musique, `Téléota [prod. délégué]` Téléota): the
-   function is what the agent did, and no part of its name. Nil when nothing
-   is left."
+   function is what the agent did, and no part of its name. A firm's name may
+   hold the word (`Hachette diffusion`): it is kept whole. Nil when nothing is
+   left, and for a statement of two agents (`Le Seuil, diff. Belin`), the name of
+   neither."
   [s]
-  (-> (unwrapped (str s))
-      (str/replace function-after "")
-      (as-> v (let [[_ open body] (re-matches #"(?s)([\s\[(]*)(.*)" v)] (str open (str/replace body function-before ""))))
-      clean))
+  (let [v (str/replace (unwrapped (str s)) function-after "")
+        [_ open body] (re-matches #"(?s)([\s\[(]*)(.*)" v)]
+    (when-not (re-find second-agent body)
+      (clean (str open (str/replace body function-before ""))))))
 
-(def ^:private years "\\[?\\d{2}(?:\\d{2}|\\d[.?]|\\.\\.)\\]?(?:\\s*[-/]\\s*(?:\\[?\\d{2,4}\\]?)?)?")
+(def ^:private year
+  "A year as a date statement transcribes it, in brackets or not, whole or not
+   (`1998`, `[199?]`, `19..`), with the one that ends its period when it has one
+   (`1998-1999`, `1998-`)."
+  "\\[?\\d{2}(?:\\d{2}|\\d[.?-]|\\.\\.)\\]?(?:\\s?[-/]\\s?(?:\\[?\\d{2,4}\\]?)?)?")
+
+(def ^:private day
+  "What may stand between a mark and its year: `en`, `:`, a day, a month, a
+   quarter (`D.L. 4e trim. 1998`)."
+  (str "(?:(?:en|le|in|:)\\s?)?(?:\\d{1,2}(?:er|st|nd|rd|th)?\\s)?"
+       "(?:(?:\\d(?:er|e|[eè]me)\\s)?trim(?:\\.|estre)?\\s|(?:janv|f[eé]vr?|mars|avr|mai|juin|juil|ao[uû]t|sept|oct|nov|d[eé]c|jan|feb|mar|apr|may|june?|july?|aug)\\p{L}{0,6}\\.?\\s)?"))
+
+(def date-marks
+  "What a date statement may write by a year to say that it is not a date of
+   publication: `[nature mark ..]`, each mark a regular expression of the whole
+   word, symbol or abbreviation (case aside). A mark stands before its year, or
+   after it in brackets that hold nothing else. A single letter is a mark with
+   no full stop: `c1998` is a copyright, `c. 1850` a date about 1850.
+
+   - `:copyright`: `cop.`, `copyright`, `©`, `(c)`, `c`; of a recording, `℗`,
+     `(p)`, `P`;
+   - `:distribution`: `distrib.`;
+   - `:manufacture`, the printing: `impr.`, `imp.`, `imprimé`, `achevé
+     d'imprimer`, `printed`, `printing`;
+   - `:unspecified`, which no target has a name for: a legal deposit (`DL`,
+     `D.L.`, `DLE`, `dépôt légal`), a recording (`enr.`, `enregistré`), a
+     production (`prod.`)."
+  [[:copyright    "cop\\.?(?: film)?" "copr\\.?" "copyright" "©" "℗" "\\([cp]\\)" "[cp](?!\\.)"]
+   [:distribution "distrib\\.?"]
+   [:manufacture  "impr?\\.?" "imprim[eé]e?s?" "impression" "ach(?:\\.|ev[eé]e?) d['’]impr(?:\\.|imer)?" "print(?:ed|ing)"]
+   [:unspecified  "d\\.? ?l\\.?(?: ?e\\.?)?" "d[eé]p[oô]t l[eé]gal" "enr\\.?" "enregistr(?:[eé]e?s?|ements?)" "prod\\.?"]])
+
+(def ^:private marked-dates
+  "`[nature pattern]` of each nature of `date-marks`: one of its marks with its
+   year, before it, in brackets after it, or (`1998 printing`) alone after it."
+  (for [[nature & marks] date-marks
+        :let [m (str "(?:" (str/join "|" marks) ")")]]
+    [nature (re-pattern (str "(?iu)(?<![\\p{L}\\p{N}.])(?:" m "(?![\\p{L}])\\s?-?" day year
+                             "|" year "\\s?[\\[(]\\s?" m "(?![\\p{L}])\\s?" day "[\\])]"
+                             (when (= :manufacture nature) (str "|" year "\\sprinting(?!\\p{L})")) ")"))]))
 
 (defn date-nature
-  "What the transcribed date `s` of a publication area dates, when it says so and
-   it is not the publication: `:copyright` (`cop. 1998`, `c1998`, `P 1998`, `©
-   1998`, `1998 (cop.)`), `:distribution` (`distrib. 1998`), `:manufacture` (the
-   printing, `impr. 1888`), or `:unspecified`, a legal deposit or a recording
-   (`DL 1998`, `1930 (enr.)`), which no target has a name for. Nil for any other
-   date, and for one that gives a year of no such mark too (`1999, cop. 1998`)."
+  "What the transcribed date `s` of a publication area dates, when every year
+   in it has a mark (`date-marks`) that says it is not that of the publication:
+   `:copyright`, `:distribution`, `:manufacture`, or `:unspecified`, which two
+   marks of two natures are as well (`DL 1998, cop. 1997`). Nil for any other
+   date: one with no mark, and one that gives a year of no mark too (`1999,
+   cop. 1998`)."
   [s]
-  (let [mark  (fn [words] (re-pattern (str "(?iu)(?<!\\p{L})(?:" words ")\\s*[-.]?\\s*" years "|" years "\\s*[\\[(]\\s*(?:" words ")\\.?[^\\])]*[\\])]")))
-        marks [[:copyright    (mark "cop\\.?|copyright|©|℗|[cp]")]
-               [:distribution (mark "distrib\\.?")]
-               [:manufacture  (mark "impr\\.?|print(?:ed|ing)")]
-               [:unspecified  (mark "DLE?|d[eé]p[oô]t l[eé]gal|enr\\.?|enregistr\\p{L}*|prod\\.?")]]
-        bare  (reduce (fn [v [_ re]] (str/replace v re "")) (str s) marks)]
-    (when-not (re-find #"\d{2}" bare)
-      (some (fn [[k re]] (when (re-find re (str s)) k)) marks))))
+  (let [s     (str/replace (str s) #"\s+" " ")
+        [bare found] (reduce (fn [[v ks] [k re]] (let [w (str/replace v re " ")] [w (cond-> ks (not= v w) (conj k))]))
+                             [s []] marked-dates)]
+    (when (and (seq found) (not (re-find #"\d{2}" bare)))
+      (if (next found) :unspecified (first found)))))
 
 (defn- groups
   "The indexes of the `parts` of a publication area (`part-events`), group by

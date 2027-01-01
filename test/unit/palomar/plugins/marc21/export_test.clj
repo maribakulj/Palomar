@@ -15,6 +15,7 @@
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.marc21.export :as mex]
             [palomar.plugins.statements :as statements]
+            [palomar.plugins.subjects :as subjects]
             [palomar.runtime :as runtime]))
 
 (def ^:private fixture
@@ -26,11 +27,11 @@
 
 (defn- ->canonical
   "Import MARCXML `xml`, return the normalised floor record whose id matches `id`
-   (or the first record when `id` is nil), with its statements."
+   (or the first record when `id` is nil), with its statements and its subjects."
   [xml id]
   (let [recs (marc21/ingest xml {})
         rec  (if id (first (filter #(= id (:id %)) recs)) (first recs))]
-    (statements/add-statements :marc21 (:record (runtime/run-phase rec (compiled) :normalize)))))
+    (subjects/add-subjects :marc21 (statements/add-statements :marc21 (:record (runtime/run-phase rec (compiled) :normalize))))))
 
 (defn- floor-literals [record pred]
   (->> (:assertions record)

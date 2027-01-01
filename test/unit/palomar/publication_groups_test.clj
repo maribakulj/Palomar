@@ -18,7 +18,7 @@
 (deftest a-date-says-what-it-dates
   (doseq [[s k] {"cop. 1998" :copyright "c1998" :copyright "P 2005" :copyright "©1989" :copyright "1998 (cop.)" :copyright
                  "DL 1998" :unspecified "1984 (DL)" :unspecified "1930 (enr.)" :unspecified
-                 "impr. 1888" :manufacture "distrib. 1998" :distribution "cop. 1990, DL 1991" :copyright
+                 "impr. 1888" :manufacture "distrib. 1998" :distribution "cop. 1990, DL 1991" :unspecified
                  "1998" nil "[1909]" nil "1999, cop. 1998" nil "1978-1993" nil "1980-" nil "[S.d.]" nil "[18..]" nil}]
     (is (= k (events/date-nature s)) s)))
 

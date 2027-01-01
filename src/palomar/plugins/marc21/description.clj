@@ -162,14 +162,31 @@
   [(for [p (:parts s)] (if (and (statements/supplied? s) (= :proper (:kind p))) (assoc p :text (statements/bracketed (:text p)) ::of p) p))
    (fn [p] (of (or (::of p) p)))])
 
+(defn- varying-title
+  "`{:fields :losses}` of title statement `s`, given beside the 245: a 246, a
+   varying form of title, which has no statement of responsibility; `of` gives
+   the facts of a part. A statement with no title proper names no other title:
+   it is not written."
+  [record s of]
+  (let [kinds (into #{} (map :kind) (:parts s))
+        title? (if (kinds :proper) #{:proper :other :remainder :parallel :further :part-number :part-name :medium} #{})
+        {:keys [laid lost]} (title-subfields (filter (comp title? :kind) (:parts s)) of)
+        why   (if (kinds :proper)
+                "is part of a title given beside the 245: the 246 it is written in has no place for it"
+                "is in a title field with no title proper, beside the 245: a 246 is another title, which it does not give")]
+    {:fields (when (seq laid) [(field "246" (pieces-of laid) ["3" " "])])
+     :losses (concat (for [p (:parts s) :when (not (title? (:kind p)))] (loss-of record s p why))
+                     (for [p lost] (loss-of record s p "is a second medium designation: the 246 $h is not repeatable")))}))
+
 (defn- title-fields
-  "`{:fields :losses}` of the title statements `ss`. The first is the 245,
-   the one field of its tag. A title field its source repeats for another
+  "`{:fields :losses}` of the title statements `ss`. The first that has a title
+   proper is the 245, the one field of its tag. A title field its source repeats for another
    script is the alternate graphic representation of the 245 (880, linked by
    `$6`); any other title the record gives (an INTERMARC 243 beside a 245) is
-   a 246, a varying form of title, which has no statement of responsibility."
+   a 246 (`varying-title`)."
   [record ss of main?]
-  (let [main   (or (first (remove #(= "243" (:tag (:locator %))) ss)) (first ss))
+  (let [own    (remove #(= "243" (:tag (:locator %))) ss)
+        main   (or (some #(when (some (comp #{:proper} :kind) (:parts %)) %) own) (first own) (first ss))
         others (remove #(identical? main %) ss)
         script? (fn [s] (and (= (:tag (:locator s)) (:tag (:locator main))) (not= (latin? s) (latin? main))))
         alts   (filter script? others)
@@ -184,20 +201,17 @@
         filed  (fn [s tag] (let [sfs (pieces-of (:laid (lay s)))] (ind/filing-loss (:id record) tag (or (first-a sfs) (:value (first sfs))) (filing s))))
         ind1   (if main? "1" "0")
         link   (fn [s to] (piece "6" to (take 1 (coded/area-facts s))))
-        num    (fn [i] (text/fmt "%02d" (inc i)))]
+        num    (fn [i] (text/fmt "%02d" (inc i)))
+        varying (for [s others :when (not (script? s))] (varying-title record s (of s)))]
     {:fields (concat
               [(field "245" (concat (map-indexed (fn [i _] (link main (str "880-" (num i)))) alts) sfs) [ind1 (digit main sfs)])]
               (map-indexed (fn [i s] (let [sfs (pieces-of (:laid (lay s)))]
                                        (field "880" (cons (link s (str "245-" (num i))) sfs) [ind1 (digit s sfs)]))) alts)
-              (for [s others :when (not (script? s))
-                    :let [ps (filter #(contains? #{:proper :other :parallel :further :part-number :part-name :medium} (:kind %)) (:parts s))]
-                    :when (seq ps)]
-                (field "246" (pieces-of (:laid (title-subfields ps (of s)))) ["3" " "])))
+              (mapcat :fields varying))
      :losses (concat
               (keep identity (cons (filed main "a 245") (map #(filed % "an 880") alts)))
-              (for [s ss p (:lost (lay s))] (loss-of record s p "is a second medium designation: the 245 $h is not repeatable"))
-              (for [s others :when (not (script? s)) p (:parts s) :when (contains? #{:responsibility :other-author} (:kind p))]
-                (loss-of record s p "is part of a title given beside the 245: the 246 it is written in has no place for it")))}))
+              (for [s (cons main alts) p (:lost (lay s))] (loss-of record s p "is a second medium designation: the 245 $h is not repeatable"))
+              (mapcat :losses varying))}))
 
 ;; --- the other areas ----------------------------------------------------------------
 
@@ -459,6 +473,8 @@
         math   (for [s (area :material) :let [ps (filter #(math-spec (:kind %)) (:parts s))] :when (seq ps)] (assoc s :parts ps))]
     {:losses (concat losses (unplaced-losses record)
                      (se/event-losses record (map (fn [s] (assoc s :parts (map #(assoc % :at true) (:parts s)))) (area :classification)) "MARC 21" #(= :bnf (:event %)))
+                     (for [s (area :performance) p (:parts s)]
+                       (loss-of record s p "is of a performance, where and when it was given: no field is written for it"))
                      (for [s (area :series-entry) :let [l (ind/filing-loss (:id record) "an 830" (or (first (statements/texts s :title)) ""))] :when l] l))
      :fields
      (concat
@@ -511,13 +527,21 @@
                 [[] (:parts s)] subfields)]
     (field tag pieces [(str (or ind1 " ")) (str (or ind2 " "))])))
 
-(defn- own-fields [record by-place of]
+(defn- own-fields
+  "`{:fields :losses}` of `record`'s statements, from a MARC 21 source: each its
+   own field (`own-field`), but a field MARC 21 does not repeat, once; a second
+   title is a 246 (`varying-title`)."
+  [record by-place of]
   (let [ss     (remove #(= "008" (:tag (:locator %))) (statements/occurrences record))
         again? (fn [s] (and (single-tags (:tag (:locator s))) (pos? (:occurrence (:locator s)))
-                            (some #(and (= (:tag (:locator s)) (:tag (:locator %))) (< (:occurrence (:locator %)) (:occurrence (:locator s)))) ss)))]
-    {:fields (for [s ss :when (not (again? s))] (own-field s (by-place (f/place (:locator s))) (of s)))
-     :losses (for [s ss :when (again? s) p (:parts s)]
-               (loss-of record s p (str "is in a second " (:tag (:locator s)) ", a field MARC 21 does not repeat: not written")))}))
+                            (some #(and (= (:tag (:locator s)) (:tag (:locator %))) (< (:occurrence (:locator %)) (:occurrence (:locator s)))) ss)))
+        ;; a second 245 is another title
+        second-titles (for [s ss :when (and (again? s) (= :title (:area s)))] (varying-title record s (of s)))]
+    {:fields (concat (for [s ss :when (not (again? s))] (own-field s (by-place (f/place (:locator s))) (of s)))
+                     (mapcat :fields second-titles))
+     :losses (concat (mapcat :losses second-titles)
+                     (for [s ss :when (and (again? s) (not= :title (:area s))) p (:parts s)]
+                       (loss-of record s p (str "is in a second " (:tag (:locator s)) ", a field MARC 21 does not repeat: not written"))))}))
 
 ;; --- all of them -------------------------------------------------------------------
 

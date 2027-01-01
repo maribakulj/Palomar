@@ -202,6 +202,12 @@
    judge."
   #{"008" "044" "246" "880" "080" "082" "084" "210" "222" "243" "247" "765" "767" "770" "772" "774" "775" "776" "777" "780" "785" "787" "856"})
 
+(def ^:private note-constants
+  "Note tag -> the values MARC 21 defines for its first indicator, and the one
+   that says nothing of the note."
+  {"505" [#{"0" "1" "2" "8"} #{"8"}] "511" [#{"0" "1"} #{"0"}] "520" [#{" " "0" "1" "2" "3" "4" "8"} #{" "}]
+   "521" [#{" " "0" "1" "2" "3" "4" "8"} #{"8"}]})
+
 (defn- expected-indicators
   "What the indicators of a field `tag` written for `facts` may be, `[set
    set]`, nil for one not checked: those MARC 21 fixes for what the field
@@ -220,9 +226,11 @@
     (case tag
       ;; its type is judged by the number's own kind (`md/number-ok?`)
       "024"                          [nil (or (of :ind2) blank)]
-      "505"                          [#{"8"} blank]
-      "511"                          [#{"0"} blank]
-      ("500" "520" "540") [blank blank]
+      ;; what a note is displayed after, which its MARC 21 source says: of any
+      ;; other, no display constant
+      ("505" "511" "520" "521")      (let [[defined none] (note-constants tag)]
+                                       [(or (not-empty (into #{} (filter defined) (of :ind1))) none) blank])
+      ("500" "504" "508" "310" "538" "540") [blank blank]
       ;; the address of a reproduction is that of a version of the resource
       "856"                          (if (some #(= :canon/statement-part (second %)) facts) [#{" " "4"} #{"1"}] [blank blank])
       "240"                          [(or (of :ind1) #{"1"}) (of :ind2)]
