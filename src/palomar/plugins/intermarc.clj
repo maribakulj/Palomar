@@ -46,13 +46,22 @@
   [code]
   (boolean (and code (re-matches #"4\d\d\d" code) (<= 4010 (parse-long code) 4990))))
 
+(defn of-copy?
+  "Whether the heading `tag` of first function code `code` names someone who did
+   something to a copy, and no agent of the resource: its function is a copy's
+   (`copy-function?`), or it is a 703 or a 713 of no participant (`0920`). The
+   BnF converts a participant's to a UNIMARC 702 or 712 `460`, and writes it in
+   Dublin Core as a contributor (ADR 0270)."
+  [tag code]
+  (or (copy-function? code) (and (contains? #{"703" "713"} tag) (not= "0920" code))))
+
 (defn- locate
-  "An INTERMARC datafield locator's own key: `:copy \"copy\"` when its first
-   function code (`$4`) is a copy's (`copy-function?`), which the agent
-   mappings leave out (ADR 0104)."
-  [{:keys [subfields] :as loc}]
+  "An INTERMARC datafield locator's own key: `:copy \"copy\"` when it names
+   someone of a copy (`of-copy?`), which the agent mappings leave out (ADR
+   0104)."
+  [{:keys [tag subfields] :as loc}]
   (let [f4 (some (fn [[c v]] (when (= "4" c) (some-> v str clojure.string/trim))) subfields)]
-    (cond-> loc (copy-function? f4) (assoc :copy "copy"))))
+    (cond-> loc (of-copy? tag f4) (assoc :copy "copy"))))
 
 (defn- policies
   "The MARCXChange family policies for the INTERMARC spoke (shared by
@@ -119,7 +128,8 @@
    collaborator), as 720-727 and 730-737, its publishers, distributors,
    producers and manufacturers, are (ADR 0242), a person `$a, $m`, a group
    `$a` and its `$b` units; a heading whose function is a copy's
-   (`copy-function?`) is none, nor 703, a provenance. The 100 authority link
+   (`copy-function?`) is none, nor is a 703 or a 713 but a participant's
+   (`of-copy?`), a contributor. The 100 authority link
    (BnF id / ISNI) is not carried: the floor is string-only (ADR 0003); that
    identity lives on the enriched `derive-wemi` rung."
   [{:mapping/id :map/intermarc-title :mapping/from :intermarc/f245_a :mapping/to :canon/title
@@ -196,6 +206,16 @@
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-collaborator-712
     :mapping/from [:intermarc/f712_a :intermarc/f712_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-participant-703
+    :mapping/from [:intermarc/f703_a :intermarc/f703_m :intermarc/f703_h :intermarc/f703_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f703_e}
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-participant-713
+    :mapping/from [:intermarc/f713_a :intermarc/f713_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}

@@ -1,6 +1,6 @@
 # 0223 — A performance is no Manifestation, and a serial is one in a state
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR 0272](./0272-a-performance-is-an-activity.md)
 - Date: 2027-01-01
 - Amends: [ADR 0016](./0016-wemi-derivation.md)
 

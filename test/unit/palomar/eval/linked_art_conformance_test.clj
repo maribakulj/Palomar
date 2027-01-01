@@ -349,8 +349,8 @@
 (deftest every-fixture-s-documents-validate
   (testing "each document of every bibliographic fixture, of every class, is valid against the schema of its class (ADR 0243)"
     (let [schema  (fn [t] (.getSchema @registry (SchemaLocation/of (str iri-base ({"LinguisticObject" "text" "VisualItem" "image" "DigitalObject" "digital"
-                                                                                   "PropositionalObject" "abstract" "HumanMadeObject" "object"} t) ".json"))))
-          schemas (into {} (map (juxt identity #(delay (schema %)))) ["LinguisticObject" "VisualItem" "DigitalObject" "PropositionalObject" "HumanMadeObject"])
+                                                                                   "PropositionalObject" "abstract" "HumanMadeObject" "object" "Activity" "event"} t) ".json"))))
+          schemas (into {} (map (juxt identity #(delay (schema %)))) ["LinguisticObject" "VisualItem" "DigitalObject" "PropositionalObject" "HumanMadeObject" "Activity"])
           from    (fn [f] (let [h (slurp f)]
                             (cond (re-find #"(?i)format=\"intermarc\"" h) :intermarc
                                   (re-find #"(?i)format=\"unimarc\"" h)   :unimarc

@@ -29,6 +29,7 @@
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.description :as description]
             [palomar.plugins.lrmoo.ntriples :as nt]
+            [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.subjects :as subjects]
             [palomar.text :as text]))
@@ -201,9 +202,10 @@
        (model/sha256-hex (str entity-iri "|" v) 16)))
 
 (defn manifestation
-  "The record's one Manifestation, or nil when it has none or several."
+  "The one resource the record describes, its Manifestation, a performance or a
+   made thing (`view/described`), or nil when it has none or several."
   [record]
-  (let [fs (filter #(= :lrmoo/F3_Manifestation (:kind %)) (:entities record))]
+  (let [fs (view/described record)]
     (when (= 1 (count fs)) (first fs))))
 
 (defn- identifier-triples
@@ -695,7 +697,7 @@
         ;; a floor keeping a heading's $a holds the entry element
         ;; of the name written (`Verne` of `Verne, Jules`)
         heads?  (fn [v] (some #(or (= v %) (str/starts-with? % (str v ",")) (str/starts-with? % (str v " ("))) written))
-        titles  (strings-on record #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation})
+        titles  (strings-on record #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation :crm/E7_Activity :crm/E22_Human-Made_Object})
         dates   (strings-on record #{:crm/E52_Time-Span})
         note?   (record-note? record (:assertions record))
         actors  (agent-ids/actor-nodes record)

@@ -27,6 +27,14 @@
 (defn works          [record] (entities-of record :lrmoo/F1_Work))
 (defn expressions    [record] (entities-of record :lrmoo/F2_Expression))
 (defn manifestations [record] (entities-of record :lrmoo/F3_Manifestation))
+(defn described
+  "The entities that are the resource `record` describes: its Manifestations, or,
+   of a record of a performance or of a made thing (`content/described-class`),
+   the E7 Activity or the E22 Human-Made Object keyed by the record alone."
+  [record]
+  (or (not-empty (manifestations record))
+      (filterv #(and (#{:crm/E7_Activity :crm/E22_Human-Made_Object} (:kind %)) (= [(:kind %) [(str (:id record))]] (:key %))) (:entities record))))
+
 (defn items          [record] (entities-of record :lrmoo/F5_Item))
 
 (defn entity-by-id

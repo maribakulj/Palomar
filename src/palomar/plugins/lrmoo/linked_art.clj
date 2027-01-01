@@ -435,7 +435,9 @@
   {"LinguisticObject"    #{"language" "about" "subject_to" "used_for"}
    "VisualItem"          #{"conceptually_part_of" "about" "subject_to" "used_for"}
    "DigitalObject"       #{"used_for"}
-   "PropositionalObject" #{"conceptually_part_of" "about" "subject_to"}})
+   "PropositionalObject" #{"conceptually_part_of" "about" "subject_to"}
+   "HumanMadeObject"     #{"used_for"}
+   "Activity"            #{}})
 
 (defn- has? [class property] (contains? (class-properties class) property))
 
@@ -582,7 +584,7 @@
    R4 (to its Expression) and that Expression's R3 (to its Work) — never the
    record's first Expression or Work."
   [record]
-  (for [m (view/manifestations record)
+  (for [m (view/described record)
         :let [e (first (view/expression-of record (:id m)))
               w (when e (first (view/work-of record e)))]]
     {:manif m :expr e :work w}))
@@ -596,13 +598,16 @@
    says it is made of (`content/types`, ADR 0200): a text (written, or
    spoken) is a `LinguisticObject`, with pictures too when its leader says it
    is a text or an electronic one; images and maps are a `VisualItem`;
-   programs and data a `DigitalObject`. Music, notated or recorded, a
-   performance, an object, a mixture and what the record does not say are a
-   `PropositionalObject`, which every Manifestation is. A record of a format
-   with no such code is one of a text."
+   programs and data a `DigitalObject`. Music, notated or recorded, a published
+   object, a mixture and what the record does not say are a
+   `PropositionalObject`, which every Manifestation is. A performance is an
+   `Activity`, and a made thing a `HumanMadeObject` (`content/described-class`).
+   A record of a format with no such code is one of a text."
   [record]
   (let [ts (content/types record)]
     (cond
+      (content/performance? record)              "Activity"
+      (content/object? record)                   "HumanMadeObject"
       (nil? ts)                                  "LinguisticObject"
       (empty? ts)                                "PropositionalObject"
       (every? #{:txt :spw} ts)                   "LinguisticObject"
@@ -650,7 +655,7 @@
                          (or (contains? ids iri) (and (nil? type) (contains? names (cov/twin-text name)))))))]
     {:parts    (vec (distinct (for [[a u] uses :when (and (made? a u) (:type u))]
                                 (done-by {"type" "Creation" "classified_as" [(function-ref u)]} "carried_out_by" a))))
-     :assigned (vec (distinct (for [[a u] uses :when (and (#{:author :related} (:in u)) (not (made? a u))
+     :assigned (vec (distinct (for [[a u] uses :when (and (#{:author :related :performance} (:in u)) (not (made? a u))
                                                           (or (:type u) (not (said (cov/twin-text (:name a))))))
                                     :let [f (function-ref u)]]
                                 (done-by (cond-> {"type" "AttributeAssignment"}
@@ -704,6 +709,15 @@
       title     (assoc "_label" title)
       (seq ids) (assoc "equivalent" (mapv (fn [i] {"id" i "type" "PropositionalObject"}) ids)))))
 
+(defn- performed
+  "Where and when the performance `node` of `record` took place, and who carried it
+   out, as properties of its own `Activity`: an event of no kind (`event-of`),
+   whose agents are those of its parts, which Linked Art gives an Activity no
+   place for: their functions are assignments (`agent-objs`)."
+  [record node]
+  (let [e (event-of record node nil)]
+    (dissoc (event-activity (assoc e :types [] :agents (vec (distinct (mapcat #(:agents (event-of record % nil)) (targets record node :crm/P9_consists_of)))))) "type" "classified_as")))
+
 (defn- text-doc
   "The Linked Art document of one Manifestation (`manifestation-class`): the
    resource as published (Linked Art has no edition level, so the Expression folds into it). With
@@ -718,7 +732,8 @@
         title      (or (first names) work-title)
         others     (map #(dissoc (name-obj %) "classified_as") (rest names))
         class      (manifestation-class record)
-        creators   (when record-fields? (persons record (text-creators record)))
+        ;; what has no Creation relates its author by function (`agent-objs`)
+        creators   (when (and record-fields? (not (#{"Activity" "HumanMadeObject"} class))) (persons record (text-creators record)))
         publishers (when record-fields? (seq (remove events/unnamed? (agents/with-role record :publisher))))
         {events true untold false} (group-by #(activity? record class %) (events-of record (:id manif)))
         {:keys [parts assigned]} (when record-fields? (agent-objs record creators (concat publishers (mapcat (comp (partial map second) :agents) (concat events untold)))))
@@ -728,8 +743,11 @@
         ;; the text is subject to
         rights     (when record-fields? (own-rights record))
         right?     (fn [r] (and (has? class "subject_to") (rights-uri? r)))
+        shown      (when (and record-fields? (= "Activity" class)) (performed record (:id manif)))
         notes      (when record-fields?
                      (-> statements
+                         ;; a performer of no stated kind
+                         (into (get shown "referred_to_by"))
                          (into (event-statements record untold (map #(get % "content") statements)))
                          ;; the publisher no event of a class without events says
                          (into (when (and (empty? events) (not (has? class "used_for")))
@@ -752,10 +770,11 @@
                                           (when record-fields? (event-assignments untold))
                                           (when (and works (not (has? class "conceptually_part_of"))) [(relation "conceptually_part_of" works)])
                                           (when (and (seq abouts) (not (has? class "about"))) [(relation "about" abouts)]))))]
-    (cond-> {"@context" context
-             "id"       (text-iri manif)
-             "type"     class
-             "_label"   (or title untitled)}
+    (cond-> (merge {"@context" context
+                    "id"       (text-iri manif)
+                    "type"     class
+                    "_label"   (or title untitled)}
+                   (when shown (dissoc shown "referred_to_by")))
       (or title (seq idents)) (assoc "identified_by" (-> (if title [(name-obj title)] [])
                                                          (into others)
                                                          (into idents)))
@@ -808,7 +827,7 @@
    metadata's agents are the presented thing's, not the manifest's, and are
    reported as loss (`export-losses`)."
   [record]
-  (let [ms     (view/manifestations record)
+  (let [ms     (view/described record)
         names  (distinct (mapcat #(titles-of record (:id %)) ms))
         url    (let [s (:source record)] (when (and (string? s) (re-find #"^https?://" s)) s))
         ;; a DigitalObject has no `subject_to` (digital.json): its rights, a

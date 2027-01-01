@@ -56,8 +56,13 @@
       (is (= :flagged (verdict :marc21 r #(str/replace % "tag=\"773\" ind1=\"0\"" "tag=\"830\" ind1=\" \""))))
       (is (= :flagged (verdict :mods r #(str/replace % "type=\"host\"" "type=\"series\"")))))))
 
-(deftest a-link-down-or-of-no-stated-direction-is-declared
-  (doseq [[fmt field] [[:intermarc ["455" "2 " "t" "Une partie"]] [:intermarc ["490" "  " "t" "Un album"]] [:unimarc ["462" " 0" "t" "Une partie"]] [:unimarc ["463" " 0" "t" "Un album"]]]
+(deftest a-link-goes-the-way-its-field-says
+  (doseq [[area field] [[:related ["455" "2 " "t" "Une partie"]] [:host ["490" "  " "t" "Un album"]]]
+          :let [r (pivot :intermarc (mxc :intermarc field))]]
+    (is (= [[(last field)]] (map #(map :text (:parts %)) (statements/of-area r area))) (pr-str field))))
+
+(deftest a-link-of-no-stated-direction-is-declared
+  (doseq [[fmt field] [[:unimarc ["462" " 0" "t" "Une partie"]] [:intermarc ["455" "  " "t" "Une partie"]]]
           :let [r (pivot fmt (mxc fmt field))]]
     (testing (pr-str field)
       (is (empty? (statements/of-area r :host)))

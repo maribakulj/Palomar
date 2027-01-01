@@ -44,11 +44,14 @@
             [palomar.diagnostics :as dx]
             [palomar.plugins.dc :as dc]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.credits :as credits]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.links :as links]
             [palomar.plugins.statement-export :as se]
             [palomar.plugins.statements :as statements]
+            [palomar.plugins.trade-marks :as trade-marks]
             [palomar.plugins.subjects :as subjects]
             [palomar.retention :as retention]))
 
@@ -56,6 +59,11 @@
 (def ^:private no-maker "it names who made the resource, not who makes it available, which is what dc:publisher says")
 (def ^:private no-part-language "dc:language says a language of the resource, not of a part of it or of its original")
 (def ^:private no-material "DCMES has no element for it")
+
+(def ^:private no-related "dc:relation names a related resource, and does not describe it")
+(def ^:private no-number "a dc:relation would not say what the number is")
+(def ^:private described-title {:proper "description" :qualifier "description" :other "description" :part-number "description" :part-name "description" :date "description"})
+(def ^:private described-show {:title "description" :other "description" :imprint "description" :date "description"})
 
 (def statement-table
   "Where the parts of a record's statements go in Dublin Core
@@ -95,6 +103,21 @@
    :host        {:title "relation"
                  :number (se/none "dc:relation names a related resource, and not the place of the resource in it")
                  :issn (se/none "a dc:relation would not say what the number is")}
+   ;; a title of the resource, as the BnF writes a parallel title; what the
+   ;; catalogue groups publications under is no title of theirs, and is described
+   :variant     {:label (se/none "DCMES has no element for what a title is") :proper "title" :qualifier "title" :other "title" :part-number "title"
+                 :part-name "title" :date "title"
+                 :responsibility (se/none "DCMES has no element for a statement of responsibility; the agents it names are written from their headings")}
+   [:variant :form]       described-title
+   [:variant :collective] described-title
+   [:variant :cartographic-series] described-title
+   :related     {:title "relation" :other "relation" :url "relation"
+                 :imprint (se/none no-related) :date (se/none no-related) :number (se/none no-related) :reference (se/none no-related)
+                 :holder (se/none no-related) :issn (se/none no-number) :isbn (se/none no-number)}
+   [:related :show]      described-show
+   [:related :same-show] described-show
+   :classification (let [no (se/none "DCMES has no element for a class mark: a dc:subject would be read as a term, and the BnF writes none")]
+                     {:number no :edition no :caption no :scheme no})
    :language    {:text "language" :sung "language"
                  :intermediate (se/none no-part-language) :original (se/none no-part-language) :summary (se/none no-part-language)
                  :contents (se/none no-part-language) :title-page (se/none no-part-language) :title-proper (se/none no-part-language)
@@ -149,6 +172,12 @@
                       :publication (for [p (se/written s)] [(:at p) (if (= "publisher" (:at p)) (se/unmarked (:text p)) (:text p))])
                       :coded-date  [["date" (year-range s)]]
                       :performance (when-let [v (se/performance-text s)] [["description" v]])
+                      :variant     (let [t (se/compose area (remove #(= :label (:kind %)) (se/written s)))]
+                                     [(if-let [w (and (seq (se/written s "description")) (se/note-words (:event s)))] ["description" (str w " : " t)] ["title" t])])
+                      :related     (if (seq (se/written s "description"))
+                                     [["description" (str (se/note-words (:event s)) " : " (se/show-text s))]]
+                                     (cons ["relation" (se/compose area (remove #(= :url (:kind %)) (se/written s)))]
+                                           (for [p (se/written s) :when (= :url (:kind p))] ["relation" (:text p)])))
                       :physical    [["format" (se/compose area (se/written s))]]
                       (:series :series-entry) (when-let [v (se/compose area (se/written s))] [["description" (str (series-label s) v)]])
                       (for [p (se/written s)] [(:at p) (:text p)]))]
@@ -164,6 +193,7 @@
    [:canon/date       "date"]
    [:canon/identifier "identifier"]
    [:canon/relation   "relation"]       ; source also -> relation (lossy)
+   [:canon/digital-object "relation"]   ; the address of a copy, or of the site that offers it
    [:canon/note       "description"]
    [:canon/rights     "rights"]])
 
@@ -183,9 +213,11 @@
       ;; `agents/occurrences` reads the same literals, in the same order
       (->> (map vector occs (agents/occurrences record))
            (filter (fn [[_ o]] (agents/written? o)))
-           (map (fn [[q o]] (cond-> q (:canon/role q) (assoc :canon/role (agents/written-role o)))))
+           (map (let [dates (credits/life-dates record)]
+                  (fn [[q o]] (cond-> (assoc q ::dates (dates o)) (:canon/role q) (assoc :canon/role (agents/written-role o))))))
            (remove #(= :provider (:canon/role %))))
       (cond->> occs
+        (= :canon/digital-object p) (filter (let [urls (into #{} (map :value) (links/addresses record))] (comp urls :value)))
         ;; the number of a part would identify the whole
         (= :canon/identifier p) (filter (comp (identifiers/of-resource? record) :value))))))
 
@@ -199,6 +231,8 @@
         (and (= :canon/subject p) (subjects/trade-code? {:relation (:canon/subject-relation occ) :heading (:value occ)})) "description"
         :else                                      local))
 
+(def ^:private dated-elements #{"creator" "contributor"})
+
 (defn- xml-escape [s]
   (-> (str s)
       (str/replace "&" "&amp;")
@@ -208,16 +242,20 @@
 (defn- attr-escape [s]
   (str/replace (xml-escape s) "\"" "&quot;"))
 
-(defn- dc-line [local {value :value lang :canon/lang}]
+(defn- dc-line
+  "The element `local` of an occurrence: its value, and for a creator or a
+   contributor the dates of its life after the name, as the BnF's own Dublin Core
+   writes them, `Boll, André (1896-1983)`."
+  [local {value :value lang :canon/lang dates ::dates}]
   (str "  <dc:" local
        (when lang (str " xml:lang=\"" (attr-escape lang) "\""))
-       ">" (xml-escape value) "</dc:" local ">"))
+       ">" (xml-escape (cond-> value (and dates (dated-elements local)) (str " (" (:text dates) ")"))) "</dc:" local ">"))
 
 (defn ->dc-xml
   "Render `record`'s canonical content as a Dublin Core XML `<metadata>` document,
    or `nil` if it carries no exportable canonical field."
   [record]
-  (let [stated (statement-values (placed record))
+  (let [stated (statement-values (sort-by #(not= :title (:area %)) (placed record)))
         rest-  (se/uncovered record)
         line   (fn [el] (for [v (stated el)] (dc-line el {:value v})))
         lines  (concat
@@ -227,6 +265,7 @@
                                         (for [occ (occurrences rest- p) :when (some? (:value occ))] (dc-line (element p local occ) occ))
                                         (when (= :canon/agent p) (line "publisher")))]
                   l)
+                (for [{:keys [text]} (trade-marks/occurrences record)] (dc-line "description" {:value (trade-marks/note text)}))
                 (mapcat line ["language" "format" "type"]))]
     (when (seq lines)
       (str "<metadata xmlns:dc=\"" dc/dc-uri "\">\n"
@@ -291,6 +330,14 @@
                   (dx/loss {:category :under-specified :subject (:id record) :edge :export
                             :source-field :canon/subject :value (:heading s) :cause :inexpressible
                             :message (str "form " (pr-str (:heading s)) " written as dc:type, which a Dublin Core reading takes for no subject")}))
+                (let [urls (into #{} (map :value) (links/addresses record))]
+                  (for [v (distinct (keep #(when (= :canon/digital-object (:predicate %)) (:value %)) (:assertions record))) :when (not (urls v))]
+                    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/digital-object :value v
+                              :message (str "digital object " (pr-str v) " is not written by the Dublin Core export")})))
+                (for [v (distinct (map :value (links/addresses record)))]
+                  (dx/loss {:category :under-specified :subject (:id record) :edge :export
+                            :source-field :canon/digital-object :value v :cause :inexpressible
+                            :message (str (pr-str v) " is the address of the resource or of a copy of it: written as dc:relation, which does not say so")}))
                 (for [s (subjects/occurrences record) :when (subjects/trade-code? s)]
                   (dx/loss {:category :under-specified :subject (:id record) :edge :export
                             :source-field :canon/subject :value (:heading s) :cause :inexpressible
@@ -298,10 +345,14 @@
                 ;; DC describes the resource: a field about the record or a
                 ;; copy has no element (ADR 0091)
                 (map #(cond-> % (retention/record-field? (dx/loss-source-field %)) (assoc-in [:detail :loss/cause] :inexpressible))
-                     (cov/unexpressed record written "Dublin Core"))
+                     (credits/without-told
+                      ;; a trade mark is written in words
+                      (remove #(contains? trade-marks/natives (dx/loss-source-field %)) (cov/unexpressed record written "Dublin Core"))
+                      (for [o (occurrences record :canon/agent) :when (dated-elements (element :canon/agent "contributor" o)) f (:facts (::dates o))] f)))
                 (subjects/unwritten-coords record "Dublin Core" subject-read-back)
                 (let [ss (placed record)]
-                  (concat (se/losses record ss "Dublin Core") (distribution-losses record ss)))
+                  (concat (se/losses record ss "Dublin Core") (distribution-losses record ss)
+                          (se/event-losses record ss "Dublin Core" #(empty? (se/written % "description")))))
                 (identifiers/part-losses record "Dublin Core")
                 (cov/provider-losses record "Dublin Core")
                 (cov/occurrence-losses record "Dublin Core")

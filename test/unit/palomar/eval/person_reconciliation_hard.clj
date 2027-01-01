@@ -709,9 +709,11 @@
 (defn- headings
   "A record's headings, from the common mention extraction: persons
    `{:tag :key :surname :forename :id :roles :name :dates :variants
-   :pseudonyms}` and groups `{:tag :name :id}`."
+   :pseudonyms}` and groups `{:tag :name :id}`. The participants of a 703 or
+   713 are left out: the benchmark was frozen before they were read as agents
+   (ADR 0270)."
   [record {:keys [served pseudonyms]}]
-  (let [ms (filter #(and (= :agent (:type %)) (= :intermarc (get-in % [:source :format]))) (mentions/mentions record))
+  (let [ms (filter #(and (= :agent (:type %)) (= :intermarc (get-in % [:source :format])) (not (#{"703" "713"} (get-in % [:source :field])))) (mentions/mentions record))
         h  (fn [m] (let [sfs (get-in m [:source :subfields])
                          id  (sub sfs "3")
                          a   (served id)]

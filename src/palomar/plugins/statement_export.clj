@@ -5,7 +5,7 @@
    A target's **table** maps each area to its parts' kinds, and each kind to the
    element that holds it (a string the target's writer knows) or to a `none`:
    the target has no element for it, and why. An entry keyed `[area event]`
-   says what differs for a publication area of that event (`nature`).
+   says what differs for an area of that event (a publication's, `nature`).
 
    `placed` gives each part its element (`:at`) or its reason not to be written
    (`:lost`): the table's, or what the part itself says (a formula that names no
@@ -99,7 +99,7 @@
   "What `table` says of the part `p` of statement `s`, a title part by the kind
    it is (`:as`)."
   [table {:keys [area] :as s} p]
-  (or (get-in table [[area (when (= :publication area) (nature s p))] (:kind p)])
+  (or (get-in table [[area (if (= :publication area) (nature s p) (:event s))] (:kind p)])
       (get-in table [area (:as p (:kind p))])
       {:cause :unimplemented :why "it has no place in the export's table"}))
 
@@ -264,6 +264,28 @@
                                          :else                        (str text " : " t))})
                           {:text ""} ps))))))
 
+(def note-words
+  "The event of a statement that a target writes in words, as a note or after an
+   explanatory label -> the words, those of the BnF's own records where it has
+   them (its UNIMARC 300 for an INTERMARC 440)."
+  {:show "Document relatif au spectacle" :same-show "Autre représentation du même spectacle" :performed-work "Œuvre représentée"
+   :reproduced-as "Reproduit comme" :reproduction-of "Reproduction de" :reviewed "Document analysé"
+   :form "Titre de forme" :collective "Titre de regroupement" :expanded "Titre développé" :modernized "Titre en forme moderne"
+   :cataloguer "Titre ajouté par le catalogueur" :cartographic-series "Vedette de série"})
+
+(defn event-losses
+  "One `:under-specified` loss per statement of `ss` (`placed`) written in
+   `target` where nothing says what its event is (`unsaid?`, a predicate on the
+   statement): that a title is the cover's, that a resource is the continuation."
+  [record ss target unsaid?]
+  (for [{:keys [area event fragment] :as s} ss :when (and event (statements/event-label area event) (seq (written s)) (unsaid? s))]
+    (ledger/about
+     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/statement-event
+               :value event :aspect :qualifier :cause :inexpressible
+               :message (str (pr-str (:text (first (written s)))) " is written in " target " without what it is: "
+                             (statements/event-label area event))})
+     [[fragment :canon/statement-event event]])))
+
 (defn publisher-groups
   "The written parts of publication statement `s`, in the runs a target writes
    apart: those of one event (`nature`), and, when the field tells several
@@ -298,3 +320,10 @@
   [area parts]
   (statements/compose {:area area :parts (for [{:keys [kind as text]} parts :let [t (unmarked text)] :when (not (str/blank? t))]
                                            {:kind (or as kind) :text t})}))
+
+(defn show-text
+  "The performance that the related resource of placed statement `s` is, as the
+   BnF's own UNIMARC note gives it: `Coriolan : drame. - Lyon : Théâtre
+   romain de Fourvière, 19530704`."
+  [s]
+  (compose :related (written s)))

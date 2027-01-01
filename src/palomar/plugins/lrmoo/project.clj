@@ -31,6 +31,7 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.lrmoo.described :as described]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.qualified :as qualified]
             [palomar.rules :as rules]
@@ -294,7 +295,7 @@
    dropped canonical fields, the language under-specification, and an uncertain-
    title ambiguity collapse (ADR 0015 / 0013)."
   [record]
-  (-> (wemi-productions record)
+  (-> (vec (or (described/productions record :rule.lrmoo/project) (wemi-productions record)))
       (into (dropped-losses record))
       (into (language-losses record))
       (into (ambiguity-losses record))))

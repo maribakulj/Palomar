@@ -17,8 +17,8 @@
    link is to the authority of the title, whose record is the work's, and an
    original and its translations carry the same one (ADR 0171). A record
    without `f145` realises a Work keyed by the author and the transcribed
-   title, proposed. A record of a performance (type `v`) has no such view: an
-   event is no Manifestation (ADR 0223).
+   title, proposed. A record of a performance (type `v`) or of a made thing has
+   no such view: neither is a Manifestation (`palomar.plugins.lrmoo.described`).
    Commit policy (ADR 0014/0016): claims resting on a determinate identifier
    (the ARK, the `145 $3` link) are `:asserted` (certified); the Work of the
    author and the title stays `:proposed`. The string-key floor projection
@@ -32,7 +32,7 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
-            [palomar.plugins.content :as content]
+            [palomar.plugins.lrmoo.described :as described]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.statements :as statements]
             [palomar.rules :as rules]
@@ -195,25 +195,15 @@
         t  (count fs)]
     {:mapped m :total t :pct (if (pos? t) (quot (* 100 m) t) 0)}))
 
-(defn- performance-loss
-  "Why a performance has no WEMI view: the record describes an event. It is no
-   Manifestation, and LRMoo's own class of it, the F31 Performance, performs
-   one identified Work, which a `Spectacle` record seldom names (a programme
-   has several)."
-  [record]
-  {:kind  :diagnostic
-   :value (dx/loss {:category :dropped :subject (:id record) :edge :projection :source-field :intermarc/leader :aspect :class
-                    :severity :warning :cause :unimplemented
-                    :message  "the record describes a performance, an event, not a publication: no Work, Expression or Manifestation is made of it, and the RDF views and Linked Art do not write it"})})
-
 (defn runner
   "WEMI-derivation productions for one record: the WEMI projection plus a loss
-   diagnostic per dropped source field (ADR 0015 / 0016). A performance has no
-   projection (ADR 0223), and is declared whole."
+   diagnostic per dropped source field (ADR 0015 / 0016). A performance and a
+   made thing are no Manifestation: each is the one node it is
+   (`palomar.plugins.lrmoo.described`)."
   [record]
-  (if (content/performance? record)
-    [(performance-loss record)]
-    (-> (wemi-productions record) (into (loss-productions record)) (into (further-link-losses record)))))
+  (-> (vec (or (described/productions record :rule.intermarc/derive-wemi) (wemi-productions record)))
+      (into (loss-productions record))
+      (into (further-link-losses record))))
 
 (def rule
   "Compiled `:infer` WEMI-derivation rule (ADR 0016)."
@@ -233,7 +223,7 @@
    reported (`isni/unread`). A family has no ISNI of a person, and the 100 of a
    copy's former owner names no agent of the resource: neither makes one."
   [record]
-  (let [mains (for [m (when-not (content/performance? record) (mentions/mentions record))
+  (let [mains (for [m (mentions/mentions record)
                     :when (and (= "100" (get-in m [:source :field])) (= :agent (:type m)) (= :person (:kind m)))
                     :let [v (some (fn [[c v]] (when (= "1" c) (not-empty (str/trim (str v))))) (get-in m [:source :subfields]))]
                     :when v]

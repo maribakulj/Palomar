@@ -757,12 +757,13 @@
     f))
 
 (defn- term-type
-  "The E55 Type of the text of a term: `:index-term`, or `:form-term` for a
-   form or genre term of no stated level."
+  "The E55 Type of the text of a term: `:index-term`, `:form-term` for a form or
+   genre term of no stated level, or `:subject-heading` for what a performance or
+   a made thing is indexed under."
   [k]
   (let [key ["statement" (name k)]]
     {:id (model/mint-entity-id :crm/E55_Type key) :key key
-     :label (case k :index-term "Index Term" :form-term "Genre or Form Term")}))
+     :label (case k :index-term "Index Term" :form-term "Genre or Form Term" :subject-heading "Subject Heading")}))
 
 (defn listed?
   "Whether the vocabulary subject `s` is of lists its heading: one with no
@@ -802,6 +803,12 @@
      F3 —P67i_is_referred_to_by→ E33 —P67_refers_to→ node   a form of no stated level
      F3 —P67i_is_referred_to_by→ E33                 an index term
 
+   A record of a performance or of a made thing (`view/described`) has no
+   Expression. Its E7 or E22 has the forms as its types, and a subject is a text
+   applied to it: neither class is one that CIDOC CRM says is about something.
+
+     E7 or E22 —P67i_is_referred_to_by→ E33 —P67_refers_to→ node   what it is indexed under
+
    An E33 is the term as it is applied to the resource, a text with its type;
    P67 says that it refers to the resource, and no more. The elements of a
    heading that have their own authority number are nodes too, and the heading
@@ -809,15 +816,18 @@
    —P15_was_influenced_by→ element, the pattern of Linked Art for a compound
    concept."
   [record]
-  (let [ms (view/manifestations record)]
+  (let [ms (view/described record)]
     (if (not= 1 (count ms))
       []
-      (let [rid  (:id record)
+      (let [other? (not= :lrmoo/F3_Manifestation (:kind (first ms)))
+            rid  (:id record)
             manif (:id (first ms))
             [expr status] (own-expression record)
             expr (or expr (first (view/expression-of record manif)))
             subj (fn [{:keys [relation] :as s}]
                    (cond (= :index-term relation)           [:index manif :asserted]
+                         (and other? (not= :form relation)) [:subject manif :asserted]
+                         (and other? (not= :either (form-level s))) [:type manif :asserted]
                          (not= :form relation)              (when expr [:about expr (or status :proposed)])
                          (= :either (form-level s))         [:text manif :asserted]
                          (= :manifestation (form-level s))  [:type manif :asserted]
@@ -860,8 +870,9 @@
                         (case how
                           :about [(claim pr on :crm/P129_is_about (refer node) st)]
                           :type  [(claim pr on :crm/P2_has_type (refer node) st)]
-                          :text  (let [[id ps] (text-of px s :form-term nil)]
-                                   (conj ps (claim px on :crm/P67i_is_referred_to_by (refer id)) (claim pr id :crm/P67_refers_to (refer node)))))
+                          (:text :subject)
+                          (let [[id ps] (text-of px s (if (= :text how) :form-term :subject-heading) nil)]
+                            (conj ps (claim px on :crm/P67i_is_referred_to_by (refer id)) (claim pr id :crm/P67_refers_to (refer node)))))
                        ;; listed by its scheme's authority document (ADR 0107)
                         (when (listed? s) (lists pr s node))))))
                 ;; after the subjects: an element that is one of them too has

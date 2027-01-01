@@ -33,4 +33,4 @@
 (deftest the-work-has-its-whole-title
   (let [r (of :intermarc ["145" "  " "3" "17153343" "a" "Turrican" "h" "II" "i" "The final fight" "m" "anglais"])]
     (doseq [to [:linked-art :ntriples]] (is (str/includes? (mxc/out to r) "\"Turrican. II. The final fight\"") to)
-      (is (= {} (mxc/faults r [to]))))))
+           (is (= {} (mxc/faults r [to]))))))

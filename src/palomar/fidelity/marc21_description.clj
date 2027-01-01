@@ -26,6 +26,31 @@
    :begins {"a" #{:proper} "n" #{:part-number} "p" #{:part-name} "b" title-words "c" #{:responsibility} "h" #{:medium}}
    :holds  {"n" title-words "p" title-words "b" title-words "c" (into title-words #{:responsibility :part-number :part-name})}})
 
+(def ^:private link
+  "A linking entry of MARC 21: what each subfield says of the related resource."
+  {:area :related
+   :begins {"t" #{:title} "n" #{:imprint :date :holder} "g" #{:number :date} "o" #{:reference} "x" #{:issn} "z" #{:isbn}}
+   :holds {"t" #{:title :other} "n" #{:date :imprint}}})
+
+(def ^:private named
+  "Field, or `[field second-indicator]` -> which title of the resource, which
+   related resource or which scheme of class mark it holds."
+  {["246" "1"] #{:parallel} ["246" "4"] #{:cover} ["246" " "] #{:other :expanded :modernized :cataloguer :cartographic-series :form} "247" #{:former}
+   "222" #{:key} "210" #{:abbreviated} "243" #{:collective} "080" #{:udc} "082" #{:dewey} "084" #{:bnf nil} ["856" "1"] #{:reproduced-as}
+   "770" #{:supplement} "772" #{:parent} "777" #{:issued-with} "775" #{:other-edition} "776" #{:other-medium} "767" #{:translated-as} "765" #{:translation-of}
+   "774" #{:part :contained-title} ["787" " "] #{:other} ["787" "8"] #{:show :same-show :performed-work :reproduced-as :reproduction-of :reviewed}
+   ["780" "0"] #{:continues} ["780" "1"] #{:continues-in-part} ["780" "2"] #{:supersedes} ["780" "3"] #{:supersedes-in-part} ["780" "4"] #{:merger-of}
+   ["780" "5"] #{:absorbed} ["780" "6"] #{:absorbed-in-part} ["780" "7"] #{:separated-from}
+   ["785" "0"] #{:continued-by} ["785" "1"] #{:continued-in-part-by} ["785" "2"] #{:superseded-by} ["785" "3"] #{:superseded-in-part-by}
+   ["785" "4"] #{:absorbed-by} ["785" "5"] #{:absorbed-in-part-by} ["785" "6"] #{:split-into} ["785" "7"] #{:merged-to-form} ["785" "8"] #{:changed-back-to}})
+
+(def ^:private introductions
+  "What an `$i` that no source gives may say -> the source fields that say it."
+  {"Document relatif au spectacle :" #{"440"} "Autre représentation du même spectacle :" #{"443" "448"} "Œuvre représentée :" #{"744" "745"}
+   "Reproduit comme :" #{"376" "456"} "Reproduction de :" #{"455"} "Document analysé :" #{"470"} "Titre de forme :" #{"143" "503"}
+   "Titre développé :" #{"750" "532"} "Titre en forme moderne :" #{"750" "518"} "Titre ajouté par le catalogueur :" #{"750" "751" "540"}
+   "Vedette de série :" #{"217" "540"}})
+
 (def ^:private meanings
   "Descriptive tag -> its `:area`, the kinds of part that may begin each of
    its subfields, and the ones that may follow another in it (`:holds`).
@@ -33,7 +58,17 @@
    once `$b` is open."
   {"245" title-fields
    "880" title-fields
-   "246" (assoc title-fields :begins {"a" #{:proper} "n" #{:part-number} "p" #{:part-name} "b" title-words "h" #{:medium}} :holds {"n" title-words "p" title-words "b" title-words})
+   "246" {:area #{:title :variant}
+          :begins {"i" #{:label} "a" #{:proper :other} "n" #{:part-number} "p" #{:part-name} "b" title-words "h" #{:medium} "f" #{:date} "g" #{:other}}
+          :holds  {"a" #{:proper :qualifier} "n" title-words "p" title-words "b" title-words "f" #{:date} "g" #{:other}}}
+   "247" {:area :variant :begins {"a" #{:proper} "b" #{:other} "n" #{:part-number} "p" #{:part-name} "f" #{:date}} :holds {"b" #{:other}}}
+   "222" {:area :variant :begins {"a" #{:proper} "b" #{:qualifier}}}
+   "210" {:area :variant :begins {"a" #{:proper} "b" #{:qualifier}}}
+   "243" {:area :variant :begins {"a" #{:proper} "f" #{:date}} :holds {"a" #{:other :part-number :part-name}}}
+   "080" {:area :classification :begins {"a" #{:number} "2" #{:edition}}}
+   "082" {:area :classification :begins {"a" #{:number} "2" #{:edition}}}
+   "084" {:area :classification :begins {"a" #{:number}}}
+   "856" {:area :related :begins {"u" #{:url}}}
    "250" {:area :edition :begins {"a" #{:edition :additional} "b" #{:additional :parallel :responsibility}}
           :holds {"a" #{:edition :additional} "b" #{:edition :additional :parallel :responsibility}}}
    "254" {:area :material :begins {"a" #{:music-format}} :holds {"a" #{:music-format}}}
@@ -52,6 +87,7 @@
    "773" {:area :host :begins {"t" #{:title} "g" #{:number} "x" #{:issn}} :holds {"t" #{:title} "g" #{:number}}}
    "830" {:area :series-entry :begins {"a" #{:title} "n" #{:part-number} "p" #{:part-name} "v" #{:number} "x" #{:issn}}
           :holds {"a" #{:title} "v" #{:number}}}
+   "765" link "767" link "770" link "772" link "774" link "775" link "776" link "777" link "780" link "785" link "787" link
    "041" {:area :language
           :begins {"a" #{:text} "b" #{:summary} "d" #{:sung} "e" #{:libretto} "f" #{:contents} "g" #{:accompanying} "h" #{:original}
                    "j" #{:subtitles} "k" #{:intermediate}}
@@ -294,7 +330,7 @@
   "Source format and field of a name -> what bears it."
   (into {} (for [[fmt ks] {:unimarc {:person ["600" "700" "701" "702"] :family ["602" "720" "721" "722"] :body ["601" "710" "711" "712"]}
                            :intermarc {:person ["100" "101" "600" "700" "701" "702" "703" "720" "721" "722" "725" "726" "727"]
-                                       :body ["110" "111" "610" "710" "711" "712" "723" "730" "731" "732" "735" "736" "737"]}}
+                                       :body ["110" "111" "610" "710" "711" "712" "713" "723" "730" "731" "732" "735" "736" "737"]}}
                  [k tags] ks t tags] [[fmt t] k])))
 
 (def ^:private person-codes
@@ -381,6 +417,10 @@
        (not (#{:unimarc :intermarc} fmt)) true
        (= "040" tag)                      (and (re-find #"^f(801|017)_" src) (contains? (get (cataloguing fmt all) code) value))
        (re-find #"^f(801|017)_" src)      false
+       ;; a trade mark, which a note says is one
+       (= ({:intermarc "f723" :unimarc "f716"} fmt) (first (str/split src #"_")))
+       (and (= ["500" "a"] [tag code]) (str/starts-with? (str value) "Marque : ")
+            (boolean (some (fn [l] (every? (fn [[_ v]] (str/includes? (str value) (str/trim (str v)))) (filter #(#{"a" "b"} (first %)) (:subfields l)))) locs)))
        (re-find #"^[167]00$" (str tag))   (and (= "d" code) (person-part-ok? fmt locs "d" value)
                                                (some (fn [l] (let [a (first (said-in l "a"))]
                                                                (and a (name-kinds [fmt (:tag l)])
@@ -420,7 +460,9 @@
         lead    (subs v 0 pos)
         begins? (boolean (re-matches #"[\s\[(]*" lead))]
     (boolean
-     (and (= area want)
+     (and (if (set? want) (contains? want area) (= area want))
+          (or (not (#{:variant :related :classification} area))
+              (contains? (or (named [tag (str ind2)]) (named tag)) event))
           (contains? (get (if begins? begins holds) code) kind)
           (case tag "264" (= event (events (str ind2))) "260" (nil? event) true)
           (or (not marked?) (nil? mark)
@@ -435,13 +477,13 @@
 (def ^:private split-areas
   "The areas one source field may be written in several MARC 21 fields of: a
    300 or a 255 for each run of its subfields, a 254 or a 256 beside it."
-  #{:physical :material})
+  #{:physical :material :related})
 
 (def ^:private free-areas
   "The areas of no order between their kinds: those whose parts are codes,
    and a link to a host, whose number and ISSN are each in a subfield that
    says what it is."
-  #{:language :country :coded-date :host})
+  #{:language :country :coded-date :host :related :classification})
 
 (defn statement-verdicts
   "`{part-fact true|false}` for each part of `statements` the ledger gives a
@@ -544,6 +586,10 @@
                        (residue (str v) (map #(if (= :iso-3166 (:kind %)) (get-in @codes [:countries (:text %)] "") (:text %)) ps)))]
           :when (re-find #"[\p{L}\p{N}]" left)]
       {:predicate (keyword "marc21" (str "f" tag "_" c)) :value (str/trim left)})
+    (for [[[tag n] {:keys [subfields]}] (sort-by key fields) :when (and (not= :marc21 fmt) (contains? #{"246" "787"} tag))
+          [i [c v]] (map-indexed vector subfields)
+          :when (and (= "i" c) (empty? (claims [tag n i])) (not-any? #(contains? (introductions v) (:tag %)) (src [tag n])))]
+      {:predicate (keyword "marc21" (str "f" tag "_i")) :value v})
     (for [[[tag n] {:keys [value]}] fields :when (= "008" tag)
           [nm v] (invented-codes fmt (str value) (claims [tag n nil]) coded)]
       {:predicate (keyword "marc21" (str "f" nm)) :value v})

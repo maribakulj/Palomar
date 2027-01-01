@@ -68,6 +68,41 @@
   [record]
   (and (= :intermarc (format-of record)) (= \v (leader-char record 22))))
 
+(declare types)
+
+(def ^:private number-fields
+  "The fields of the number a publisher or a book trade gives an edition."
+  #{:intermarc/f020_a :intermarc/f028_a :intermarc/f038_a :unimarc/f010_a :unimarc/f071_a :unimarc/f073_a})
+
+(defn object?
+  "Whether the resource of BnF `record` is a made thing, and no edition of a
+   content: a three-dimensional form alone (`tdf`: a prop, a costume, a model, a
+   medal), of a type of record for objects, which no edition number says was
+   published in many copies."
+  [record]
+  (let [fmt (format-of record)]
+    (boolean (and (contains? ({:intermarc #{\o \p} :unimarc #{\r}} fmt #{}) (leader-char record (first (leader-types fmt [nil]))))
+                  (= #{:tdf} (types record))
+                  (not-any? #(number-fields (:predicate %)) (:assertions record))))))
+
+(defn described-class
+  "The CIDOC CRM class of what `record` describes when that is no publication, and
+   so no Manifestation: a performance, an E7 Activity; a made thing, an E22
+   Human-Made Object. Nil for any other."
+  [record]
+  (cond (performance? record) :crm/E7_Activity
+        (object? record)      :crm/E22_Human-Made_Object))
+
+(def ^:private names
+  "Content -> its name, the value of MODS's `typeOfResource`."
+  [[:txt "text"] [:cri "cartographic"] [:ntm "notated music"] [:prm "sound recording-musical"] [:spw "sound recording-nonmusical"] [:snd "sound recording"]
+   [:sti "still image"] [:tdi "moving image"] [:tdf "three dimensional object"] [:software "software, multimedia"]])
+
+(defn type-names
+  "The names of the contents of `record`'s resource (`types`), by MODS's list."
+  [record]
+  (let [ts (types record)] (for [[t n] names :when (contains? ts t)] n)))
+
 (defn types
   "The set of contents of `record`'s resource (see the ns doc), empty when it
    states none, nil for a record of no MARC-family format."

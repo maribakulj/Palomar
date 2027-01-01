@@ -24,6 +24,12 @@
 
 (def tags "The tags of the fields of a mark." (into #{} (map (comp first val)) fields))
 
+(defn note
+  "The text `t` of a mark as a note of its own says it, where a target has no type
+   of note for one."
+  [t]
+  (str "Marque : " t))
+
 (defn- text-of
   "The text of the mark of subfields `sfs`, by the field's spec: `Thomson TO7
    (1982-1984, ordinateurs)`; nil when it has no name."

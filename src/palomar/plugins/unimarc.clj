@@ -48,18 +48,29 @@
    published: its 210 states no publication (ADR 0137)."
   #{"b" "d" "f"})
 
+(defn- level
+  "Which way the links to a 462 or a 463 of the record `e` of label `l` go:
+   `down`, to the parts of a set (a collection, or a record of the highest
+   level); `up`, from a part to the one piece it is in; nil when the record does
+   not say."
+  [l e]
+  (let [pieces (count (filter #(and (map? %) (= "463" (marcxml/attr % "tag"))) (:content e)))]
+    (cond (or (= "c" (subs l 7 8)) (= "1" (subs l 8 9))) "down"
+          (= 1 pieces)                                   "up")))
+
 (defn- policies
   "The MARCXChange family policies for the UNIMARC spoke (shared by `ingest`/`stream`);
    UNIMARC and INTERMARC differ only in the `ns`, and a UNIMARC record of a
    manuscript type marks its fields `:unpublished` (ADR 0137), one of no 200 and
-   a 540 `:untitled` (ADR 0242)."
+   a 540 `:untitled` (ADR 0242), one that links to a 462 or a 463 with its `:level`."
   [opts]
   (assoc (marcxml/mxc-policies "unimarc" opts)
          :record-locate (fn [e] (let [l    (marcxml/leader-of e)
                                       tags (into #{} (comp (filter map?) (map #(marcxml/attr % "tag"))) (:content e))]
                                   (cond-> nil
                                     (and l (> (count l) 6) (manuscript-types (subs l 6 7))) (assoc :unpublished "unpublished")
-                                    (and (tags "540") (not (tags "200")))                    (assoc :untitled "540"))))))
+                                    (and (tags "540") (not (tags "200")))                    (assoc :untitled "540")
+                                    (and l (> (count l) 8) (or (tags "462") (tags "463")))   (assoc :level (level l e)))))))
 
 (defn ingest
   "Parse a UNIMARC MARCXChange `xml-string` into a vector of Records with native

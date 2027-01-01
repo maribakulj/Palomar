@@ -24,6 +24,9 @@
                     :linked-art #(str/replace % #"\[(Portefeuille[^\]]*)\]" "$1")}]
       (is (= :flagged (mxc/verdict to model f)) to))))
 
+(deftest a-made-title-of-one-subfield-is-found-in-its-brackets
+  (is (= {} (mxc/faults (mxc/record-of :intermarc "00388c0 m 2200027   45p " ["243" "1 " "a" "Baton de chef" "d" "Objet"])))))
+
 (deftest brackets-are-not-doubled
   (let [r (mxc/record :intermarc ["243" "1 " "a" "[Plume trouvée]"])]
     (is (= ["00 $a[Plume trouvée]"] (mxc/marc (mxc/out :marc21 r) "245")))

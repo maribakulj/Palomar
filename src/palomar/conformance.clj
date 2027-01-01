@@ -96,7 +96,7 @@
   "A stable identifier: a Manifestation authority IRI, or a `:canon/identifier` —
    Linked Art's `identified_by` Identifier."
   [record]
-  (boolean (or (some :iri (view/manifestations record))
+  (boolean (or (some :iri (view/described record))
                (some #(and (= :canon/identifier (:predicate %)) (string? (:value %)))
                      (:assertions record)))))
 
@@ -112,8 +112,8 @@
    :checks
    [{:id :root-linguistic-object
      :severity :error
-     :message "no Manifestation: nothing to export as the root LinguisticObject (the text of an edition)"
-     :conformant? #(seq (view/manifestations %))}
+     :message "no Manifestation, performance or made thing: nothing to export as the root document"
+     :conformant? #(seq (view/described %))}
     {:id :has-name
      :severity :error
      :message "no title: Linked Art requires an identified_by Primary Name"
