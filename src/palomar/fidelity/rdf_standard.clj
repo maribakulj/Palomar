@@ -30,6 +30,19 @@
 (def appellation-class "http://www.cidoc-crm.org/cidoc-crm/E41_Appellation")
 (def identifier-class "http://www.cidoc-crm.org/cidoc-crm/E42_Identifier")
 
+;; the named graphs of a dataset, and the class of each (ADR 0029)
+(def facts-graph      "urn:palomar:graph:facts")
+(def proposals-graph  "urn:palomar:graph:proposals")
+(def history-graph    "urn:palomar:graph:history")
+(def provenance-graph "urn:palomar:graph:provenance")
+
+(def graph-classes
+  "Named graph -> the IRI of its class, which the default graph states."
+  {facts-graph      "urn:palomar:vocab#FactGraph"
+   proposals-graph  "urn:palomar:vocab#ProposalGraph"
+   history-graph    "urn:palomar:vocab#HistoryGraph"
+   provenance-graph "urn:palomar:vocab#ProvenanceGraph"})
+
 (defn viewable?
   "True for a predicate the RDF view must express, or declare lost: any of a
    vocabulary it writes (`namespaces`), and an identity relation between
@@ -132,7 +145,7 @@
            (keep identity [own])))))
 
 (defn predicate-iris
-  "The IRIs target `to` may write predicate `p` as; an identity relation between
+  "The IRIs target `to` writes predicate `p` as, each of them; an identity relation between
    agents, each term its rule gives it (`owl:sameAs` or its own, ADR 0061)."
   [to p]
   (if (identity/relation? p)
@@ -140,6 +153,6 @@
     (in-view to (term-iri p) (some-> (crm-properties p) list))))
 
 (defn class-iris
-  "The classes target `to` may type an entity of `kind` with."
+  "The classes target `to` types an entity of `kind` with, each of them."
   [to kind]
   (if-let [own (term-iri kind)] (in-view to own (crm-classes kind)) #{}))

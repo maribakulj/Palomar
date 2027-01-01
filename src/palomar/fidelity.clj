@@ -46,6 +46,7 @@
             [palomar.diagnostics :as dx]
             [palomar.fidelity.ledger-audit :as ledger-audit]
             [palomar.fidelity.rdf-standard :as rdf-standard]
+            [palomar.identity :as identity]
             [palomar.inferences :as inferences]
             [palomar.mentions :as mentions]
             [palomar.model :as model]
@@ -55,7 +56,6 @@
             [palomar.plugins.events :as events]
             [palomar.plugins.lido :as lido]
             [palomar.plugins.export-coverage :as cov]
-            [palomar.plugins.lrmoo.dataset :as dataset]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.rdf-read :as rr]
@@ -339,17 +339,11 @@
         klass   (group-by #(cond (present %) :present
                                  (lost? %)   :reported
                                  :else       :unaccounted)
-                          rels)
-        ;; each entity the view describes is typed
-        untyped (for [e (:entities record)
-                      :let [cs (rdf-standard/class-iris to (:kind e))]
-                      :when (and (seq cs) (some #(= (iri (:id e)) (first %)) seen)
-                                 (not-any? #(contains? seen [(iri (:id e)) rdf-standard/rdf-type %]) cs))]
-                  {:subject (:id e) :predicate :rdf/type :target (:kind e)})]
+                          rels)]
     {:checked     (count rels)
      :present     (count (:present klass))
      :reported    (count (:reported klass))
-     :unaccounted (into (vec (:unaccounted klass)) untyped)}))
+     :unaccounted (vec (:unaccounted klass))}))
 
 (def ^:private string-predicates
   "The predicates whose string the RDF view writes on an appellation the
@@ -508,9 +502,9 @@
   [to record g]
   (let [as (:assertions record)]
     (cond
-      (= g dataset/facts-graph)     (filter model/in-force? as)
-      (= g dataset/proposals-graph) (filter model/pending? as)
-      (= g dataset/history-graph)   (filter model/out-of-force? as)
+      (= g rdf-standard/facts-graph)     (filter model/in-force? as)
+      (= g rdf-standard/proposals-graph) (filter model/pending? as)
+      (= g rdf-standard/history-graph)   (filter model/out-of-force? as)
       (convert/keeps-history? to)   as
       :else                         (filter *stated?* as))))
 
@@ -527,17 +521,62 @@
           by-g    (group-by #(:iri (nth % 3 nil)) quads)
           dataset? (contains? dataset-targets to)]
       (vec (for [[g qs] by-g
-                 :when (not (and dataset? (= g dataset/provenance-graph)))
+                 :when (not (and dataset? (= g rdf-standard/provenance-graph)))
                  :let  [ok (if (and dataset? (nil? g))
                              ;; the default graph only says what each named graph is
-                             (set (for [[n c] dataset/graph-classes]
-                                    [n rdf-standard/rdf-type [:iri (str export/vocab-base c)]]))
+                             (set (for [[n c] rdf-standard/graph-classes] [n rdf-standard/rdf-type [:iri c]]))
                              (expected-triples to record (in-scope to record g)))]
                  [s p o] qs
                  :let  [t [(:iri s) (:iri p) (term o)]]
                  :when (not (contains? ok t))]
              (cond-> {:subject (:iri s) :predicate (:iri p) :object (or (:iri o) (:lit o))}
                g (assoc :graph g)))))))
+
+(defn- required-triples
+  "The triples the RDF view of `record`'s assertions `as` must hold: for each
+   assertion it expresses, every one `forms` gives (the additive CRM view
+   writes a relation under both its terms), with its notes and the identifiers
+   of its entities; and for each entity `described`, by its IRI, every class
+   of its kind. An identity claim between agents is left to `relation-audit`:
+   its rule may write it as one term or another, or as none (ADR 0061)."
+  [to record as described]
+  (let [iri   (iri-of record)
+        langs (string-languages record)
+        here  (filter #(described (iri (:id %))) (:entities record))]
+    (-> (set (for [e here c (rdf-standard/class-iris to (:kind e))] [(iri (:id e)) rdf-standard/rdf-type [:iri c]]))
+        (into (comp (remove #(identity/relation? (:predicate %))) (mapcat #(forms to iri langs %)) cat) as)
+        (into (identifier-forms record iri as))
+        (into (entity-identifier-forms (assoc record :entities here) iri))
+        (into (subject-id-forms record iri as))
+        (into (agent-id-forms record iri as))
+        (into (note-forms record iri as)))))
+
+(defn- omission-audit
+  "The triples an RDF `doc` of target `to` must hold and does not
+   (`required-triples`), each in the graph its assertion's status puts it in:
+   the other half of `invention-audit`. What the view expresses it must
+   write, whatever loss says it did not (ADR 0176). The `relations`
+   `relation-audit` already found missing are not said twice."
+  [to record doc relations]
+  (let [iri      (iri-of record)
+        said     (into #{} (for [{:keys [subject predicate target]} relations p (rdf-standard/predicate-iris to predicate)]
+                             [(iri subject) p [:iri (iri target)]]))
+        by-g     (group-by #(:iri (nth % 3 nil)) (if (str/blank? doc) [] ((relation-parsers to) doc)))
+        dataset? (contains? dataset-targets to)
+        missing  (fn [g required]
+                   (let [has (into #{} (map (fn [[s p o]] [(:iri s) (:iri p) (term o)])) (by-g g))]
+                     (for [[s p o :as t] (required (into #{} (mapcat (fn [[s _ [k v]]] (cond-> [s] (= :iri k) (conj v)))) has))
+                           :when (not (or (contains? has t) (contains? said t)))]
+                       (cond-> {:subject s :predicate p :target (second o)} g (assoc :graph g)))))]
+    (vec (distinct
+          (if dataset?
+            (concat
+             (missing nil (fn [_] (for [[n c] rdf-standard/graph-classes :when (by-g n)] [n rdf-standard/rdf-type [:iri c]])))
+             (for [g [rdf-standard/facts-graph rdf-standard/proposals-graph rdf-standard/history-graph]
+                   :let [as (in-scope to record g)]
+                   m (missing g #(required-triples to record as %))]
+               m))
+            (missing nil #(required-triples to record (in-scope to record nil) %)))))))
 
 (defn- literals-by-subject
   "For an RDF `doc` of target `to`: subject IRI → the normalised literals it
@@ -1832,7 +1871,8 @@
                                                    (value-reported? all (:id record) r (attribs (:subject r)))
                                                    (reported? all (:id record) r)))])]
     (cond-> (tally to checked klass lost)
-      (relation-parsers to) (assoc :relations (relation-audit to record output all)
+      (relation-parsers to) (assoc :relations (let [rels (relation-audit to record output all)]
+                                                (update rels :unaccounted into (omission-audit to record output (:unaccounted rels))))
                                    :invented (invention-audit to record output)
                                    :misattributed (into (misattributed record (if facts (creation-actors facts) {}))
                                                         (actor-errors record)))
