@@ -39,6 +39,7 @@ for _line in """
 243 NR 01 0123456789 6afhlor 8dgkmnps
 245 NR 01 0123456789 6abcfghsz 78knp
 246 R 0123 #012345678 56abfhi 78gnp
+247 R 01 01 6abfhx 78gnp
 250 R # # 36ab 78
 254 NR # # 6a 8
 255 R # # 6abcdefg 78

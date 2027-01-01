@@ -73,7 +73,7 @@ def main():
     pages = sorted(glob.glob(os.path.join(work, "in", "*.xml")))
     if not pages: print("no records in", os.path.join(work, "in"), file=sys.stderr); sys.exit(2)
     if not o.checked and not converted(work, o.palomar, o.heap): print("the conversion did not run to its end", file=sys.stderr); sys.exit(2)
-    t1 = time.time(); ok = trusted(o.vocab); run = accept.Run(o.vocab, o.bnf_dc)
+    t1 = time.time(); ok = trusted(o.vocab); run = accept.Run(o.vocab, o.bnf_dc, accept.loaded(work))
     for src in pages: accept.check_source(run, work, src, accept.TARGETS)
     run.cross(); report.write(run, out, time.time() - t1); vs = verdicts(run); text = page(run, vs, ok)
     with open(os.path.join(out, "verdict.md"), "w", encoding="utf-8") as f: f.write(text)

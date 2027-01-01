@@ -14,11 +14,12 @@ B264 = {"0": ("production", "prod_place", "producer", "prod_date"), "1": ("publi
 B260 = {"a": "place", "b": "publisher", "c": "date", "e": "print_place", "f": "printer", "g": "print_date"}
 MEANING = {  # tag -> {subfield: meaning}; '*' for the other subfields
  "020": {"a": "isbn", "z": "isbn_bad", "q": "qualifier"}, "022": {"a": "issn", "l": "issn", "*": "isbn_bad"}, "024": {"a": "id", "z": "isbn_bad", "q": "qualifier"}, "028": {"a": "pubno", "b": "pubno", "q": "qualifier"}, "035": {"a": "id"}, "040": {"*": "admin"}, "010": {"a": "id"}, "015": {"a": "id"},
- "041": {"a": "lang", "h": "lang_orig", "*": "lang_other"}, "044": {"a": "country21"}, "130": {"*": "uniform"}, "240": {"*": "uniform"}, "242": {"*": "title_alt"}, "246": {"*": "title_alt"}, "222": {"*": "title_alt"}, "210": {"*": "title_alt"}, "740": {"*": "title_alt"},
+ "041": {"a": "lang", "h": "lang_orig", "*": "lang_other"}, "044": {"a": "country21"}, "130": {"*": "uniform"}, "240": {"*": "uniform"}, "242": {"*": "title_alt"}, "243": {"*": "uniform"}, "246": {"*": "title_alt", "i": "label"}, "247": {"*": "title_alt"}, "222": {"*": "title_alt"}, "210": {"*": "title_alt"}, "740": {"*": "title_alt"},
  "245": {"a": "title_main", "b": "subtitle", "c": "resp", "n": "part", "p": "part", "h": "gmd"}, "250": {"*": "edition"}, "254": {"*": "music_format"}, "255": {"*": "carto_math"}, "256": {"*": "file_type"}, "260": B260,
  "300": {"a": "extent", "b": "illus", "c": "dims", "e": "accomp"}, "310": {"*": "frequency"}, "336": {"*": "rdacontent"}, "337": {"*": "rdacontent"}, "338": {"*": "rdacontent"}, "362": {"*": "numbering"},
  "490": {"*": "series"}, "830": {"*": "series"}, "440": {"*": "series"}, "505": {"*": "contents"}, "520": {"*": "abstract"}, "856": {"u": "url", "*": "note"}, "080": {"*": "class"}, "082": {"*": "class"}, "084": {"*": "class"}}
 NAMES = ("100", "110", "111", "700", "710", "711", "720")
+RELATED = ("760", "762", "765", "767", "770", "772", "773", "774", "775", "776", "777", "780", "785", "786", "787")
 SUBJECTS = {"600": "name", "610": "corp", "611": "corp", "630": "title", "647": None, "648": "time", "650": "topic", "651": "geo", "653": None, "655": "genre"}
 
 def marc21(path):
@@ -49,11 +50,14 @@ def field(d, t, i1, i2, s):
         vals = [norm(v) for c, v in s if c not in "0123456780"]
         src = {"0": "lcsh", "4": "unnamed", "7": (g("2") or [""])[0]}.get(i2) if t != "653" else None
         d.add("genre" if t == "655" else "subject", " ".join(vals), t, vals=vals, kind=SUBJECTS[t], ids=g("0"), scheme=src); return
+    if t in RELATED:
+        vals = [norm(v) for c, v in s if c not in "0123456789iw" and norm(v)]
+        d.add("related", " ".join(vals), t, rel=("marc", t, i2), words=g("i"), vals=vals, numbers=[({"x": "issn", "z": "isbn"}[c], norm(v)) for c, v in s if c in "xz"]); return
     m = MEANING.get(t, {"*": "note"} if t[0] == "5" else {"*": "series"} if t[0] == "7" else {"*": "unknown"}); kind = None; items = []
     if t == "264": kind, *el = B264.get(i2, B264["1"]); m = dict(zip("abc", el))
     for c, v in s:
-        if c in "2068" and t != "490": continue
-        d.add(m.get(c, m.get("*", "unknown")), v, p(c), ind=i1 + i2, **({"scheme": {"080": "udc", "082": "ddc"}.get(t, (g("2") or [None])[0]), "edition": (g("2") or [None])[0] if t != "084" else None} if t in ("080", "082", "084") else {}), **({"of": g("az")} if c == "q" and t in ("020", "024", "028") else {}))
+        if c in "20568" and t != "490": continue
+        d.add(m.get(c, m.get("*", "unknown")), v, p(c), ind=i1 + i2, **({"scheme": {"080": "udc", "082": "ddc"}.get(t, (g("2") or [None])[0]), "edition": (g("2") or [None])[0] if t != "084" else None} if t in ("080", "082", "084") else {}), **({"of": " ".join(norm(v) for k, v in s if k not in "i568")} if m.get(c) == "label" else {}), **({"of": g("az")} if c == "q" and t in ("020", "024", "028") else {}))
         if t in ("260", "264") and c in "abc": items.append(({"a": "place", "b": "name", "c": "date"}[c], norm(v)))
     if items: d.events.append({"kind": kind, "strict": kind is not None, "path": t, "items": items, "sequence": t == "260"})
     made = [({"e": "place", "f": "name", "g": "date"}[c], norm(v)) for c, v in s if t == "260" and c in "efg"]
@@ -64,7 +68,7 @@ def name(d, t, i1, s, g, p):
     d.add("agent", nm, t, name=nm, dates=g("d") if t in ("100", "700") else [], codes=g("4"), texts=g("e" if t[1:] != "11" else "j"), ids=g("01"),
           kind={"0": "family" if i1 == "3" else "personal", "1": "corporate", "2": {"1": "personal", "2": "group"}.get(i1)}[t[1]], as_="creator" if t[0] == "1" else None)
     for c, v in s:
-        if c not in "abcqn4e01td2jui": d.add("unknown", v, p(c))
+        if c not in "abcqn4e015td2jui": d.add("unknown", v, p(c))
 
 # ------------------------------------------------------------ the format alone
 DATE_TYPE = set("bceikmnpqrstud|")

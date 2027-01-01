@@ -17,6 +17,10 @@ def isbn_ok(s):
     """Length and check digit (ISO 2108)."""
     if re.fullmatch(r"\d{9}[\dX]", s): return sum((10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(s)) % 11 == 0
     return bool(re.fullmatch(r"97[89]\d{10}", s)) and sum(int(c) * (3 if i % 2 else 1) for i, c in enumerate(s)) % 10 == 0
+NOID = "0123456789bcdfghjkmnpqrstvwxz"
+def ark_ok(s):
+    """The last character of a BnF ARK checks the others (NOID check digit algorithm): of cb119343463, the last 3."""
+    m = re.search(r"ARK:?/?12148/(\w+)", s, re.I); a = m and m.group(1).lower(); return not a or NOID[sum(i * max(NOID.find(c), 0) for i, c in enumerate(a[:-1], 1)) % 29] == a[-1]
 def ean_ok(s): return bool(re.fullmatch(r"\d{13}|\d{8}", s)) and sum(int(c) * (3 if i % 2 else 1) for i, c in enumerate(reversed(s))) % 10 == 0
 NUMBER = ("pubno", "isbn", "issn", "ismn", "ean", "badid")
 NONE = re.compile(r"[\[(]?\s*(sans|no|ohne)\s+(r[ée]f(érence|\.)?|num[ée]ro|n[°o]\.?|number|nummer)\s*[\])]?\.?", re.I)

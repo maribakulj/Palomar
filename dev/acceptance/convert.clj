@@ -6,8 +6,12 @@
 ;; <output>.records.jsonl, one line {"ark", "fields": {source field: number}} for each record.
 (require '[clojure.java.io :as io] '[clojure.string :as str] '[clojure.data.json :as json] '[palomar.cli :as cli])
 
-;; the time the lot is loaded, as production gives it: fixed, so that two runs write the same
-(def loaded "2027-01-01T12:00:00")
+;; the time the lot is loaded, as production gives it: that of <workdir>/loaded.txt, or a fixed one, which is then written there, so
+;; that two runs write the same and that the checker knows what MARC 21 005 must say
+(def loaded
+  (let [f (io/file (first *command-line-args*) "loaded.txt")]
+    (when-not (.exists f) (spit f "2027-01-01T12:00:00"))
+    (str/trim (slurp f))))
 
 (defn lost-fields
   "The losses of the export, by source field, in the loss report (JSON text) of one file."

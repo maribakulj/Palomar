@@ -116,8 +116,10 @@ class Record:
                         for x in dict.fromkeys([lab, lab2] + ys):
                             if x: add("subject", x, tag, n, c, p)
                         vals.append((c, lab or lab2)); continue
-                    add("subject", v, tag, n, c, p); vals.append((c, v))
-                if vals: self.subj.append((tag, n, subj[tag], vals, [v for c, v in subs if c == "3"], next((v for c, v in subs if c == "2"), "")))
+                    add("subject", v, tag, n, c, p)
+                    if (tag, c) != ("649", "z"): vals.append((c, v))        # INTERMARC 649 $z PNAV MARQUES: the index the term is for, no part of the term
+                kind = T.KIND_615.get(ind[1], subj[tag]) if im and tag == "615" else subj[tag]
+                if vals: self.subj.append((tag, n, kind, vals, [v for c, v in subs if c == "3"], next((v for c, v in subs if c == "2"), "")))
                 if tag == "608": self.facts += [Fact("genre", f.value, tag, n, f.code, f.pos) for f in self.facts if f.n == n and f.role == "subject"]
                 continue
             m = T.UM214.get(ind[1], T.UM["210"]) if tag == "214" and not im else roles.get(tag)

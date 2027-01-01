@@ -5,7 +5,7 @@ findings, are tested on the count of what is missing.      python3 -I selftest.p
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re, tempfile
-import accept, cases, cases_model, lot, outputs, fixtures as X, lost, source, tables as T
+import accept, cases, cases_links, cases_model, lot, outputs, fixtures as X, lost, source, tables as T
 from fixtures import BOOK, CORP, FILM, SHOW, TWO, COPY
 
 def sub(a, b, n=1):
@@ -216,10 +216,10 @@ class Bench:
         p = os.path.join(self.d, name)
         with open(p, "w", encoding="utf-8") as f: f.write(text)
         return p
-    def run(self, fmt, target, text, src=None, said=""):
+    def run(self, fmt, target, text, src=None, said="", loaded=None):
         """said: the converter's own report. By default it names the performance, which MARC 21 cannot hold."""
         self.file("x.loss", said or ("(1 record the target cannot write)" if target == "marc21" and src is None else ""))
-        r = accept.Run(self.vocab); r.check_file(src or self.src[fmt], fmt, target, self.file("x." + target, text), os.path.join(self.d, "x.report.json")); return r
+        r = accept.Run(self.vocab, loaded=loaded); r.check_file(src or self.src[fmt], fmt, target, self.file("x." + target, text), os.path.join(self.d, "x.report.json")); return r
     def source(self, fmt, *records): return source.read(self.file("c.xml", X.wrap(records)), fmt)
 def correct(b):
     """The correct outputs raise nothing at all. -> {output: families}, faults"""
@@ -241,7 +241,8 @@ def tell(what, fs, fam, lv):
     print("%-8s %-70s %s" % (("FALSE ALARM" if fam is None else "MISSED") if bad else "accepted" if fam is None else "seen", what, "; ".join(sorted({f["level"] + " " + f["family"] for f in (hit if fam else fs)})) or "-")); return bad
 def patterns(b):
     """The patterns of cases.py: the right output accepted, the wrong one seen."""
-    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL)
+    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL + cases_links.LINKS)
+    bad += sum(tell("im→marc21 " + what, b.run("im", "marc21", out, b.source("im", cases.im()), loaded=when).find, fam, lv) for what, when, out, fam, lv in cases_links.TIME)
     bad += sum(tell(what, b.run("im", "ntriples", out, b.source("im", *recs)).find, fam, F) for what, recs, out, fam in cases.SHARED)
     for what, a, outa, u, outu, ref, fam, lv in cases.CROSS:
         r = accept.Run(b.vocab); d = outputs.Doc(BOOK); r.ref = {BOOK: d}
@@ -251,7 +252,7 @@ def patterns(b):
     gone = X.GOOD["im", "dc"]; gone = re.sub(r"<metadata><dc:title>Annuaire.*?</metadata>", "", gone, flags=re.S)
     bad += tell("a record left out, and reported", b.run("im", "dc", gone, said="incomplete: 4 of 5 records written; refused 1").find, None, F)
     bad += tell("two records left out, one reported", b.run("im", "dc", re.sub(r"<metadata>\s*<dc:title>Volte.*?</metadata>", "", gone, flags=re.S), said="incomplete: 4 of 5 records written; refused 1").find, "does not say so", B)
-    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
+    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases_links.LINKS) + len(cases_links.TIME) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
 def counted(b):
     bad = 0; n = lambda r, el: sum(k for (_, _, name, st), k in r.miss.items() if name == el and st in ("missing", "truncated", "altered"))
     for fmt, what, t, m, el in LOST:
