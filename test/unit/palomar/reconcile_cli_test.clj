@@ -1,6 +1,6 @@
 (ns palomar.reconcile-cli-test
-  "`palomar reconcile` from the command line (lot N2): `--engine historical`
-   (the default, its output byte for byte what it was) or `probabilistic`,
+  "`palomar reconcile` from the command line (lot N2): `--engine probabilistic`
+   (the default) or `historical` (its output byte for byte what it was),
    `reconcile explain` and `reconcile clusters`; the CLI decides what the
    API decides; the run manifest names the engine and the model."
   (:require [clojure.edn :as edn]
@@ -24,18 +24,18 @@
 
 (defn- records [] (:records (api/pivot :intermarc {} (slurp bib))))
 
-(deftest the-default-engine-writes-what-reconcile-wrote-before
+(deftest the-historical-engine-writes-what-reconcile-wrote-before
   (let [bib   (unnumbered/copy bib) ; the numbers the records state drop proposals (ADR 0210)
         recs  (:records (api/pivot :intermarc {} (slurp bib)))
         pool  (api/read-authorities persons)
         names (distinct (map :name (mapcat agents/occurrences recs)))
         old   (str (reconcile/format-agent-reconciliation (reconcile/reconcile-agents recs)) "\n"
                    (reconcile/format-proposals (reconcile/propose-agent-links names (:entries pool) {:threshold 0.5})))
-        a     (cli/run ["reconcile" bib "--from" "intermarc" "--authorities" persons])
-        b     (cli/run ["reconcile" bib "--from" "intermarc" "--authorities" persons "--engine" "historical"])]
+        run   (fn [& more] (cli/run (into ["reconcile" bib "--from" "intermarc" "--authorities" persons] more)))
+        a     (run "--engine" "historical")]
     (is (zero? (:exit a)) (:err a))
     (is (= old (:out a)) "byte for byte the output of lot M8")
-    (is (= (:out a) (:out b)) "--engine historical is the default")
+    (is (= (:out (run)) (:out (run "--engine" "probabilistic"))) "--engine probabilistic is the default")
     (testing "and without --authorities, the reconciliation by authority id alone"
       (is (= (reconcile/format-agent-reconciliation (reconcile/reconcile-agents recs))
              (:out (cli/run ["reconcile" bib "--from" "intermarc"])))))))
@@ -204,8 +204,8 @@
         mp  (tmp ".edn")
         run (fn [m & more] (apply vector "reconcile" bib "--from" "intermarc" "--authorities" persons "--manifest" (str m) more))
         shipped (api/reconciliation-model)]
-    (is (zero? (:exit (cli/run (run mh)))))
-    (is (zero? (:exit (cli/run (run mp "--engine" "probabilistic")))))
+    (is (zero? (:exit (cli/run (run mh "--engine" "historical")))))
+    (is (zero? (:exit (cli/run (run mp)))))
     (let [h (read-edn (slurp mh)) p (read-edn (slurp mp))]
       (testing "the historical engine and its name-only rule"
         (is (= :historical (get-in h [:reconcile :engine])))

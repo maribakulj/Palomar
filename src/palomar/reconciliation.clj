@@ -4,12 +4,12 @@
    `reconcile` verb both call it, so the two decide alike.
 
    **Engines.**
-   - `:historical` (the default) is `reconcile` as it was before this engine:
-     the distinct names of the canonical floor (`agents/occurrences`)
+   - `:historical`, the default until 2027-01, kept by name: the distinct names of the canonical floor (`agents/occurrences`)
      matched by token-set similarity at 0.5 (`reconcile/propose-agent-links`),
      beside the reconciliation by authority id (`reconcile/reconcile-agents`),
      less the proposals that the records' own authority numbers contradict.
-   - `:probabilistic` reads every mention of the batch (`palomar.mentions`:
+   - `:probabilistic` (the default: no false merge in the project's external
+     test, where the other makes 63 in 566 mentions) reads every mention of the batch (`palomar.mentions`:
      name, dates, kind, roles, events, read from the source, not the
      floor), and decides each with `reconcile/agent-candidates` under a
      Fellegi-Sunter model (`palomar.agent-match`): propose, review or
@@ -65,7 +65,7 @@
   "The engines a reconciliation runs with."
   #{:historical :probabilistic})
 
-(def default-engine :historical)
+(def default-engine :probabilistic)
 
 (def lane-names
   "The candidate lanes a probabilistic run may name (`palomar.candidates`)."
@@ -513,7 +513,7 @@
 
 (defn reconcile
   "Reconcile the agents of `records` against `pool` (nil: none) with
-   `(:engine opts)`, `:historical` by default (see the ns doc). Returns
+   `(:engine opts)`, `default-engine` unless given (see the ns doc). Returns
 
      {:engine :model :pool? :agents (reconcile/reconcile-agents) :decisions [..]}
 
@@ -823,8 +823,7 @@
        (when confidence (text/fmt "  confidence %.4f" confidence))))
 
 (defn- format-decisions [{:keys [model pool? decisions floor-names]}]
-  (if-not pool?
-    "Probabilistic decisions: no authority pool to match against."
+  (when pool?
     (let [freq (frequencies (map :decision decisions))]
       (str/join "\n"
                 (concat
@@ -858,7 +857,7 @@
   (str (case engine
          :historical    (str (reconcile/format-agent-reconciliation agents)
                              (when pool? (str "\n" (reconcile/format-proposals (:proposals result)))))
-         :probabilistic (str (reconcile/format-agent-reconciliation agents) "\n" (format-decisions result)))
+         :probabilistic (str (reconcile/format-agent-reconciliation agents) (when-let [t (format-decisions result)] (str "\n" t))))
        (when-let [t (format-same-agents same-agent-proposals)] (str "\n" t))))
 
 (defn- weights-line

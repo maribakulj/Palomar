@@ -1663,6 +1663,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Changed
 
+- `reconcile` runs the probabilistic engine by default: 0 false merges in the
+  external test, against 63 for the former default, which `--engine historical`
+  keeps (ADR 0058, amendment). Without `--authorities` the output is the same.
 - **Docstrings and comments describe the code, not its history**
   (remediation 2026-12, D3). `CONTRIBUTING.md` states the convention: a
   docstring in the present tense, with no reference to an audit, a

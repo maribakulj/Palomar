@@ -1,6 +1,6 @@
 (ns palomar.reconciliation-test
   "A reconciliation run from the public API (lot N2, ADR 0058 amendment):
-   the historical engine, unchanged and the default; the probabilistic one,
+   the historical engine, kept by name; the probabilistic one, the default,
    fed every mention of the batch (`palomar.mentions`) and scored by the
    shipped Fellegi-Sunter model; `explain` for one mention; the clusters of
    the batch's mentions."
@@ -63,14 +63,13 @@
 (defn- decision-of [result id]
   (first (filter #(= id (:mention %)) (:decisions result))))
 
-(deftest the-historical-engine-is-the-default-and-unchanged
+(deftest the-historical-engine-is-kept-by-name-and-unchanged
   (let [pool  (api/read-authorities persons)
         names (distinct (map :name (mapcat agents/occurrences @records)))
         old   (reconcile/propose-agent-links names (:entries pool) {:threshold 0.5})
-        res   (api/reconcile @records pool)]
-    (testing "no engine named is the historical engine"
-      (is (= :historical (:engine res)))
-      (is (= res (api/reconcile @records pool {:engine :historical}))))
+        res   (api/reconcile @records pool {:engine :historical})]
+    (testing "no engine named is the one that made no false merge in the external test"
+      (is (= (api/reconcile @records pool {:engine :probabilistic}) (api/reconcile @records pool))))
     (testing "it matches the canonical floor's distinct names, as before lot N2"
       (is (seq old))
       (is (= old (:proposals res)))

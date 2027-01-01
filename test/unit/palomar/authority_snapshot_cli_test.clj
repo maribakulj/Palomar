@@ -44,7 +44,7 @@
 
 (deftest reconcile-reads-an-index-and-proposes-as-a-full-scan-would
   (let [out   (index! "2026-11-09")
-        {:keys [exit] :as res} (cli/run ["reconcile" bib "--from" "intermarc" "--authorities" (str out)])
+        {:keys [exit] :as res} (cli/run ["reconcile" bib "--from" "intermarc" "--authorities" (str out) "--engine" "historical"])
         recs  (:records (convert/to-wemi :intermarc {} (slurp bib)))
         names (distinct (map :name (mapcat agents/occurrences recs)))
         full  (reconcile/propose-agent-links names (:entries (index/read-index out)))]

@@ -10,7 +10,7 @@
      palomar report        <input-file> --from <fmt> --to <fmt> [--record-id <id>]
      palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]
      palomar inspect       <input-file> --from <fmt> [--record-id <id>]
-     palomar reconcile     <input-file> --from <fmt> [--authorities <file|index>] [--engine historical|probabilistic] [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
+     palomar reconcile     <input-file> --from <fmt> [--authorities <file|index>] [--engine probabilistic|historical] [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar reconcile clusters <input-file> --from <fmt> --authorities <file|index> [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar authorities index <dump> --out <index> [--built YYYY-MM-DD]
@@ -88,7 +88,7 @@
     "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]"
     "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
-    "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
+    "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine probabilistic|historical]"
     "                        [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
     "  palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
     "  palomar reconcile clusters <input-file> --from <fmt> --authorities <file|index> [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
@@ -107,16 +107,17 @@
     "  --record-id   record id for single-record spokes (Dublin Core; default: from the filename)"
     "  --authorities reconcile: a MADS or SKOS authority file (RDF/XML, or N-Triples as .nt), an EAC-CPF record, BnF INTERMARC authority records,"
     "                or an authority index (palomar authorities index) to match names against; a dump is never read here"
-    "  --engine      reconcile: historical (default; the canonical floor's names, by token-set similarity) or"
-    "                probabilistic (every mention, with its dates, roles and events, scored by a Fellegi-Sunter model;"
-    "                a confidence only where the model's calibration proves it). explain and clusters are probabilistic"
-    "  --model       reconcile --engine probabilistic, explain, clusters: a model parameter file (EDN, counts for every"
+    "  --engine      reconcile: probabilistic (default; every mention, with its dates, roles and events, scored by a"
+    "                Fellegi-Sunter model; a confidence only where the model's calibration proves it) or historical (the"
+    "                canonical floor's names, by token-set similarity). explain and clusters are probabilistic. In both, the"
+    "                authority numbers the records state (a BnF $3, ISNI, GND, LCNAF) decide first (ADR 0210)"
+    "  --model       reconcile, explain, clusters: a model parameter file (EDN, counts for every"
     "                feature, 0 < prior < 1, 0 < review <= propose < 1, no :calibration); default the shipped"
     "                palomar/models/agent-match.edn, fitted in-sample on the BnF M2 records and not calibrated;"
     "                palomar/models/agent-match-n3.edn names the one fitted on the hard benchmark's train split (N4)"
-    "  --lanes       reconcile --engine probabilistic, explain, clusters: the candidate lanes, comma-separated: name (default;"
+    "  --lanes       reconcile, explain, clusters: the candidate lanes, comma-separated: name (default;"
     "                the decisions as before) and identifier (the ids the mention states: INTERMARC $1, MARC21 $0 and $1,"
-    "                UNIMARC $o, LIDO actorID, EAC-CPF entityId and otherRecordId, against the authorities' ids; never a $3;"
+    "                UNIMARC $o, LIDO actorID, EAC-CPF entityId and otherRecordId, against the authorities' ids;"
     "                a candidate no name agrees with is for review at most). The historical engine reads the name lane alone"
     "  --mention     reconcile explain: the mention id, as EDN, e.g. '[:bnf/cb123 \"700\" 0]'"
     "  --built       authorities index: the build date the index records (default: today, UTC); same dump and date, same bytes"
@@ -929,7 +930,7 @@ error: nothing is read")}}
 (defn- reconcile-problem
   "Why the `reconcile` flags cannot run, or nil."
   [sub {:strs [engine model format mention authorities lanes]}]
-  (let [eng (some-> engine keyword)
+  (let [eng (or (some-> engine keyword) reconciliation/default-engine)
         ls  (when lanes (parse-lanes lanes))]
     (cond
       (and engine (not (reconciliation/engines eng)))
@@ -940,7 +941,7 @@ error: nothing is read")}}
 
       (and lanes (not sub) (not= :probabilistic eng) (not= #{:name} (set ls)))
       (str "--lanes " lanes " is the probabilistic engine's: the historical engine reads the name lane alone;"
-           " give --engine probabilistic")
+           " drop --engine historical")
 
       (and format (not (#{"text" "edn"} format)))
       (str "reconcile --format must be text or edn, got " (pr-str format))
@@ -949,7 +950,7 @@ error: nothing is read")}}
       (str "reconcile " sub " is the probabilistic engine's: the historical engine reads names, not mentions")
 
       (and model (not sub) (not= :probabilistic eng))
-      "--model is the probabilistic engine's: give --engine probabilistic"
+      "--model is the probabilistic engine's: drop --engine historical"
 
       (and model (not (.isFile (io/file model))))
       (str "model file not found: " model)
@@ -962,15 +963,15 @@ error: nothing is read")}}
 
       (and (= "explain" sub) (not (vector? (try (edn/read-string mention) (catch Exception _ nil)))))
       (str "reconcile explain needs --mention <id>, a mention id as EDN (e.g. '[:bnf/cb123 \"700\" 0]'),"
-           " as `reconcile --engine probabilistic` lists them"))))
+           " as `reconcile` lists them"))))
 
 (defn- do-reconcile
   "Cross-record agent reconciliation (ADR 0018) to stdout. By authority id
    (ISNI) always; with `--authorities`, the agents are matched against an
    authority file or index (an index is looked up by its blocking
-   keys, offline) by `--engine`: `historical` (the default, the canonical
-   floor's names by token-set similarity, its output unchanged) or
-   `probabilistic` (every mention, scored by a Fellegi-Sunter model).
+   keys, offline) by `--engine`: `probabilistic` (the default: every mention,
+   scored by a Fellegi-Sunter model) or `historical` (the canonical floor's
+   names by token-set similarity).
    `--lanes` names the probabilistic engine's candidate
    lanes (`palomar.candidates`); the historical engine refuses any but
    `name`. `reconcile explain --mention <id>` says why one mention was decided

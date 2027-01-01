@@ -111,7 +111,7 @@
 (deftest the-default-cli-output-is-unchanged
   (let [base ["reconcile" bib "--from" "intermarc" "--authorities" persons]]
     (doseq [extra [["--engine" "probabilistic"] ["--engine" "probabilistic" "--format" "edn"]
-                   ["--format" "edn"] []]]
+                   ["--format" "edn"] []]] ; the default engine
       (testing (pr-str extra)
         (let [a (apply run (concat base extra))
               b (apply run (concat base extra ["--lanes" "name"]))]
@@ -170,17 +170,18 @@
 (deftest the-historical-engine-refuses-every-lane-but-the-name
   (let [pool (api/read-authorities persons)]
     (testing "from the CLI: exit 2, nothing written"
-      (doseq [args [["--lanes" "identifier"] ["--lanes" "name,identifier"] ["--engine" "historical" "--lanes" "identifier"]]]
+      (doseq [args [["--engine" "historical" "--lanes" "name,identifier"] ["--engine" "historical" "--lanes" "identifier"]]]
         (let [{:keys [exit out err]} (apply run "reconcile" bib "--from" "intermarc" "--authorities" persons args)]
           (is (= 2 exit) (pr-str args))
           (is (= "" out))
           (is (str/includes? err "historical")))))
     (testing "the name lane is what it reads: accepted, its output unchanged"
-      (is (= (:out (run "reconcile" bib "--from" "intermarc" "--authorities" persons))
-             (:out (run "reconcile" bib "--from" "intermarc" "--authorities" persons "--lanes" "name"))))
-      (is (= (assoc (api/reconcile @verne pool) :lanes [:name]) (api/reconcile @verne pool {:lanes [:name]}))))
+      (is (= (:out (run "reconcile" bib "--from" "intermarc" "--authorities" persons "--engine" "historical"))
+             (:out (run "reconcile" bib "--from" "intermarc" "--authorities" persons "--engine" "historical" "--lanes" "name"))))
+      (is (= (assoc (api/reconcile @verne pool {:engine :historical}) :lanes [:name])
+             (api/reconcile @verne pool {:engine :historical :lanes [:name]}))))
     (testing "from the API"
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"historical" (api/reconcile @verne pool {:lanes [:identifier]})))
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"historical" (api/reconcile @verne pool {:engine :historical :lanes [:identifier]})))
       (is (thrown-with-msg? clojure.lang.ExceptionInfo #"historical"
                             (api/reconcile @verne pool {:engine :historical :lanes [:name :identifier]}))))))
 
