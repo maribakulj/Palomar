@@ -37,7 +37,8 @@ Dublin Core of the same records does:
 - a series is a `dc:description` ("Collection : …"), as at the BnF.
   `dc:relation` recommends an identifier of the related resource, and does
   not say the relation is to a series. Its ISSN is declared lost, since a
-  description would not say whose number it is;
+  description would not say whose number it is, and so is a number whose
+  field gives no title, which would read as the series' name;
 - edition, scale, numbering and country have no element.
 
 **MODS 3.7**, as the Library of Congress maps MARC 21 to it: one

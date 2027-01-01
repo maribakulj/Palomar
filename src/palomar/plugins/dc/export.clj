@@ -92,17 +92,22 @@
    :country     {:iso-3166 (se/none "DCMES has no element for a country of publication") :marc (se/none "DCMES has no element for a country of publication")}
    :coded-date  {:type (se/none "DCMES has no element for a type of date") :first "date" :second "date"}})
 
-(defn- undetermined
-  "Why the part `p` of a language statement is no language: the code of an
-   undetermined one."
-  [_ {:keys [kind text]}]
-  (when (and (= "und" text) (#{:text :sung} kind)) {:cause :inexpressible :why "it codes that the language is not known, and names none"}))
+(defn- unsayable
+  "Why a part of statement `s` would be read as what it is not, or nil: the code
+   of an undetermined language, the number of a series whose title the field
+   does not give."
+  [{:keys [area parts]} {:keys [kind text]}]
+  (cond
+    (and (= :language area) (= "und" text) (#{:text :sung} kind))
+    {:cause :inexpressible :why "it codes that the language is not known, and names none"}
+    (and (= :series area) (not-any? #(#{:title :parallel} (:kind %)) parts))
+    {:cause :inexpressible :why "its field gives no title of the series, whose name it would be read as"}))
 
 (defn- placed
   "The statements of `record`, each part where Dublin Core has it
    (`statement-export/placed`)."
   [record]
-  (se/placed statement-table record undetermined))
+  (se/placed statement-table record unsayable))
 
 (defn- series-label
   "What a `dc:description` of a series starts with: the BnF's own label, in

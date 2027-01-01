@@ -173,6 +173,11 @@
               "<relatedItem type=\"series\"><titleInfo><title>Folio</title><partNumber>38</partNumber></titleInfo><identifier type=\"issn\">1284-151X</identifier></relatedItem>"))
     (is (= ["Collection : Folio ; 38"] (elements (dc/->dc-xml r) "description")))
     (is (contains? (lost (dc/export-losses r)) [:issn "1284-151X"]) "a description would not say whose number it is"))
+  (testing "a number without the title of its series is not written as its name"
+    (let [r (record :unimarc ["200" "  " "a" "T"] ["225" "  " "v" "10"])]
+      (is (empty? (elements (dc/->dc-xml r) "description")))
+      (is (contains? (lost (dc/export-losses r)) [:number "10"]))
+      (is (has? (mods/->mods-xml r) "<partNumber>10</partNumber>"))))
   (is (= ["Series: Folio ; 38"] (elements (dc/->dc-xml (record :marc21 ["245" "10" "a" "T"] ["490" "0 " "a" "Folio ;" "v" "38"])) "description"))))
 
 (deftest edition-numbering-and-material-are-mods-only

@@ -3,8 +3,8 @@
    UNIMARC 200 `$a $h $i`, INTERMARC 245 `$a $h $i` are one title (ADR
    0151). \"Annual report.\" alone names the publication the part belongs
    to, another resource. MARC 21 writes a MARC 21 source's title in its own
-   subfields; a title written in one `$a` from another source is reported,
-   as MODS reports a part written in its title."
+   subfields, and MODS and Dublin Core write the parts as their own (ADR 0192);
+   a title written in one `$a` from another source is reported."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
@@ -36,11 +36,18 @@
 
 (def ^:private sources
   {:marc21    [(marcxml (field "245" "1" "0" "a" "Annual report." "n" "Part 2," "p" "Statistics /" "c" "by Louis."))
-               "Annual report. Part 2, Statistics /"]
+               "Annual report. Part 2, Statistics /"
+               "<dc:title>Annual report. Part 2, Statistics</dc:title>"
+               "<title>Annual report.</title><partNumber>Part 2</partNumber><partName>Statistics</partName>"]
    :unimarc   [(mxc "UNIMARC" ["200" "1" " " "a" "Aspasie" "h" "Acte 2" "i" "Le tombeau"])
-               "Aspasie. Acte 2. Le tombeau"]
+               "Aspasie. Acte 2. Le tombeau"
+               ;; ISBD introduces a part's name after its number by a comma
+               "<dc:title>Aspasie. Acte 2, Le tombeau</dc:title>"
+               "<title>Aspasie</title><partNumber>Acte 2</partNumber><partName>Le tombeau</partName>"]
    :intermarc [(mxc "INTERMARC" ["245" "1" " " "a" "Histoire naturelle des serpens" "h" "Tome second"])
-               "Histoire naturelle des serpens. Tome second"]})
+               "Histoire naturelle des serpens. Tome second"
+               "<dc:title>Histoire naturelle des serpens. Tome second</dc:title>"
+               "<title>Histoire naturelle des serpens</title><partNumber>Tome second</partNumber>"]})
 
 (defn- titles [from src]
   (set (keep #(when (and (= :canon/title (:predicate %)) (string? (:value %))) (:value %))
@@ -55,10 +62,11 @@
          (titles :unimarc (mxc "UNIMARC" ["200" "1" " " "a" "Deux boucles" "a" "Femme en parure"])))))
 
 (deftest every-target-writes-the-part
-  (doseq [[from [src t]] sources to [:dc :mods :linked-art :ntriples]]
+  (doseq [[from [src t & written]] sources to [:dc :mods :linked-art :ntriples]]
     (testing [from to]
-      (let [out (:output (convert/convert {:from from :to to :source src}))]
-        (is (str/includes? out (str/replace t #"\s*/$" "")) out)
+      (let [out (:output (convert/convert {:from from :to to :source src}))
+            t   (str/replace t #"\s*/$" "")]
+        (is (str/includes? out (get (zipmap [:dc :mods] written) to t)) out)
         (is (= :faithful (fid/verdict (fid/audit {:from from :to to :source src}))))))))
 
 (deftest marc21-writes-a-marc21-title-in-its-subfields
@@ -68,7 +76,7 @@
     (is (= :faithful (fid/verdict (fid/audit {:from :marc21 :to :marc21 :source src}))))))
 
 (deftest a-part-written-in-the-title-is-reported
-  (doseq [[from to] [[:unimarc :marc21] [:marc21 :mods]]]
+  (doseq [[from to] [[:unimarc :marc21]]]
     (let [[src] (sources from)
           r      (first (:records (convert/to-wemi from {} src)))
           losses ((get-in (var-get #'convert/exporters) [to :losses]) r)]
