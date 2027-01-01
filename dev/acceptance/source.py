@@ -139,9 +139,11 @@ class Record:
         """The title of the record: 200, 245, 243; for a serial described by its key title alone (INTERMARC 222, of which the BnF's
         UNIMARC makes a 540 or a 530 with no 200), that title."""
         return self.get("title")[:1] or [f for f in self.get("key_title", "added_title") if f.code == "a"][:1]
-    def described_on(self):
-        """The dates of the performance a show's record describes: 265, or else the coded date (044 $c, $e, without its first letter)."""
-        ds = [f.value for f in self.get("perf_date")] or [f.value.lstrip("abcdefghijklmnopqrstuvwxyz") for f in self.get("codeddate") if f.code in "ce"]
+    def described_on(self, coded=False):
+        """The dates of the performance a show's record describes: 265, or else the coded date (044 $c, $e, without its first letter).
+        coded: that date too, where the record gives two (265 18950212, 044 $e d18960212, in cb39459463h)."""
+        ds = [f.value for f in self.get("perf_date")]; code = [f.value.lstrip("abcdefghijklmnopqrstuvwxyz") for f in self.get("codeddate") if f.code in "ce"]
+        ds = ds + code if coded else ds or code
         return {compact(d) for d in ds if compact(d)}
     def get(self, *roles): return [f for r in roles for f in self.byrole.get(r, ())]
     def raw(self, *tags):

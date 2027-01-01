@@ -225,9 +225,10 @@ def shown(rec, c, said, value, add):
     show (its date is never later; 044 $e codes it d when it is the one described, r when that one is a revival)."""
     own = [(f.tag, {compact(x.value) for x in rec.fbyn[f.n] if compact(x.value)}) for f in {x.n: x for x in rec.facts if x.tag in ("265", "315") and x.n in rec.fbyn}.values() if not cover(toks(value), rec.fbyn[f.n])[1]]
     told = rec.described_on(); raw = rec.raw("265", "315", "044"); std = "INTERMARC 265 (performance), 315 (first performance), 044"; only_date = len(compact(value)) >= 4 and any(d.startswith(compact(value)) for d in told) and re.fullmatch(r"[\d\s./-]+", value)
+    either = rec.described_on(True); possible = any(t == "315" and d and d <= either for t, d in own)
     described = any(t == "265" for t, _ in own) or only_date or any(t == "315" and d and d <= told for t, d in own); first = any(t == "315" for t, _ in own)
     if not own and not only_date: return False
-    if said == "described" and not described: add("false", "E another performance (315) given as the one described (265)", c, raw, std)
+    if said == "described" and not (described or possible): add("false", "E another performance (315) given as the one described (265)", c, raw, std)
     elif said == "first" and not first: add("false", "E the performance described (265) given as the first one", c, raw, std)
     elif said == "other" and described: add("false", "E the performance described given as another one", c, raw, std)
     return True
