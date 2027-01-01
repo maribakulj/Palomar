@@ -23,12 +23,15 @@
 (defn- wemi? [k] (= "lrmoo" (namespace k)))
 
 (defn- floor
-  "`record` without its WEMI view: what the projection starts from."
+  "`record` without its WEMI view: what the projection starts from, and without
+   the authority numbers of its agents, which the projection adds to the key of
+   the Work and the rules do not read."
   [record]
   (let [ents (set (keep #(when (wemi? (:kind %)) (:id %)) (:entities record)))]
     (-> record
         (update :entities (partial filterv #(not (wemi? (:kind %)))))
-        (update :assertions (partial filterv #(not (or (wemi? (:predicate %)) (ents (:subject %))))))
+        (update :assertions (partial filterv #(not (or (wemi? (:predicate %)) (ents (:subject %))
+                                                       (#{:canon/agent-authority :canon/agent-id} (:predicate %))))))
         (dissoc :diagnostics))))
 
 (defn- graph
@@ -40,7 +43,8 @@
 
 (defn- in-scope?
   "One string title, flat on the record, at most one uniform title, whole
-   the work's name (`marcxml/uniform-work-title`, ADR 0155), at most one
+   the work's name (`marcxml/uniform-work-title`, ADR 0155) and none of a UNIMARC
+   record, whose Expression it does not key (ADR 0226), at most one
    creator, and no title language: the records `project` does not choose for."
   [r]
   (let [lits (fn [p] (distinct (keep #(when (and (= p (:predicate %)) (string? (:value %))) [(:subject %) (:value %)])
@@ -48,7 +52,7 @@
     (and (<= (count (lits :canon/title)) 1)
          (every? #(= (:id r) (first %)) (lits :canon/title))
          (seq (lits :canon/title))
-         (<= (count (lits :canon/uniform-title)) 1)
+         (<= (count (lits :canon/uniform-title)) (if (= "unimarc" (namespace (:kind r))) 0 1))
          (every? #(= (:id r) (first %)) (lits :canon/uniform-title))
          (let [w (marcxml/uniform-work-title r)]
            (or (nil? w) (= [w] (map second (lits :canon/uniform-title)))))

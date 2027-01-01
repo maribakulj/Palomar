@@ -53,6 +53,10 @@
 
 (def ^:private text-record (delay (intermarc "a" text-fields)))
 
+(def ^:private own-record
+  "The same record of a text that is its author's own, no translation."
+  (delay (intermarc "a" (assoc text-fields 0 ["041" "a" "fre"]))))
+
 (defn- triples [record] (export/triples record))
 
 (defn- value [t] (if (map? t) (or (:iri t) (:lit t)) t))
@@ -102,7 +106,7 @@
       (is (set/subset? #{"Le titre" "Le titre : le sous-titre"} (set (strings-of ts manif)))))))
 
 (deftest every-agent-is-stated-in-its-function
-  (let [r    @text-record
+  (let [r    @own-record
         uses (into {} (for [{n :name us :uses} (contributions/occurrences r)] [n (mapv (juxt :in :code) us)]))
         ts   (triples r)
         doing (fn [n] (for [a (objects ts "P14_carried_out_by") :when (some #{n} (strings-of ts a))
@@ -122,6 +126,13 @@
     (testing "a copy's agent is a loss"
       (is (not-any? #{"Legrand, Anne"} (map value (mapcat rest ts))))
       (is (some #(= :intermarc/f700_a (dx/loss-source-field %)) (export/export-losses r))))))
+
+(deftest the-author-of-a-translated-text-is-related-to-it
+  (let [os (into {} (for [{n :name us :uses} (contributions/occurrences @text-record)] [n (mapv (juxt :in :code) us)]))]
+    (is (= [[:related "0070"]] (os "Durand, Paul")) "041 $c eng: the French text is not the author's")
+    (is (= [["Durand, Paul" "Auteur du texte"]]
+           (for [a (get (first (linked-art/documents @text-record)) "attributed_by") :when (get a "_label")]
+             [(get-in a ["assigned" 0 "_label"]) (get a "_label")])))))
 
 (deftest a-certain-year-is-a-birth-and-an-uncertain-one-is-not
   (let [ts (triples @text-record)
@@ -172,7 +183,7 @@
     (is (= "PropositionalObject" (get (first (linked-art/documents (unimarc "j" [["200" "a" "T"]]))) "type")))))
 
 (deftest linked-art-says-what-the-record-describes
-  (let [d    (first (linked-art/documents @text-record))
+  (let [d    (first (linked-art/documents @own-record))
         said (into {} (for [s (get d "referred_to_by")] [(get-in s ["classified_as" 0 "_label"]) (get s "content")]))]
     (is (= [{"id" "http://id.loc.gov/vocabulary/iso639-2/fre" "type" "Language" "_label" "fre"}] (get d "language")))
     (is (= "2e édition" (said "Edition Statement")))

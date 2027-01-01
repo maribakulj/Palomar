@@ -54,6 +54,7 @@
             [palomar.retention :as retention]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.authorship :as authorship]
             [palomar.plugins.events :as events]
             [palomar.plugins.lido :as lido]
             [palomar.plugins.export-coverage :as cov]
@@ -1502,6 +1503,30 @@
            :when e]
        e))))
 
+(defn- isni?
+  "Whether the 16 characters `d` are an ISNI: fifteen digits, not all zeros, and
+   the check character ISO 7064 MOD 11-2 gives them."
+  [d]
+  (boolean (and (re-matches #"\d{15}[\dX]" d) (not (re-matches #"0{15}." d))
+                (let [sum (reduce (fn [t c] (* 2 (+ t (Character/digit (char c) 10)))) 0 (subs d 0 15))
+                      c   (mod (- 12 (mod sum 11)) 11)]
+                  (= (subs d 15) (if (= 10 c) "X" (str c)))))))
+
+(defn- identity-errors
+  "The agents of a MARC `record` whose IRI is an ISNI its source does not give
+   them (ADR 0222): the IRI's 16 characters are no ISNI, or no `$1` or `$o` of
+   the field the agent was read from says the same. Each is `{:predicate :value
+   :name :reason :identity}`."
+  [record]
+  (when (authorship/marc? record)
+    (let [locs (into {} (map (juxt :id :locator)) (:fragments record))
+          said (fn [e] (for [f (keep :fragment (model/evidence-of e)) [c v] (:subfields (locs f)) :when (#{"1" "o"} c)]
+                         (str/replace (str v) #"(?i)^\s*isni|[\s-]" "")))]
+      (for [{:keys [iri kind] :as e} (:entities record)
+            :let [[_ n] (re-matches #"https?://(?:www\.)?isni\.org/isni/(.*)" (str iri))]
+            :when (and n (agents/identified-kinds kind) (not (and (isni? n) (some #{n} (said e)))))]
+        {:predicate :rdf/about :value iri :name (str/join ", " (said e)) :reason :identity}))))
+
 (defn- design-actors
   "The names (`bare`) of the actors `record` states carried out a designing
    event: of a LIDO design event, in a role that is not passive, with no
@@ -1519,29 +1544,34 @@
                 (bare (:name a))))))
 
 (defn- misattributed
-  "The creations an output states that the responsibility `record` attests
-   does not justify (ADR 0071, decision 6): `[{:predicate
-   :crm/P14_carried_out_by :value name :created kind}]` for each actor of
-   `actors` (`{:work names :expression names}`) that is no author
-   (`agents/authors`, or a presumed one, ADR 0072) of a Work's creation, nor, of an Expression's, a
-   translator (`agents/translators`) or, when the record names none, an
-   author; of a design's, an actor of a designing event of the source in a
-   role that is not passive, with no qualifier saying that another made it
-   or that it only took part (`design-actors`, ADR 0142). A name compares as
-   `heads?` does, whole (ADR 0147). An agent the floor does not hold (an INTERMARC added
-   entry, which its mapping does not lift) is read from the source's
-   occurrence, as the creation reads it (`mentions/attested-relators`)."
+  "The creations an output states that the responsibility `record` attests does
+   not justify (ADR 0071, 0220): `[{:predicate :crm/P14_carried_out_by :value
+   name :created kind}]` for each actor of `actors` (`{:work names :expression
+   names}`) that is none of those the record states made it. Of a MARC record
+   (`authorship/makers`): a Work's, a main author or a presumed one; an
+   Expression's, the translators of a translated text, else a main author when
+   the content is its own; none of whom the floor gives another function. Of any
+   other: an author (`agents/authors`), and, of an Expression, a translator when
+   the record names one. Of a design's, an actor of a designing event of the
+   source in a role that is not passive, with no qualifier saying that another
+   made it or that it only took part (`design-actors`, ADR 0142). A name compares
+   as `heads?` does, whole (ADR 0147). It reads the record as the exports do: what it cannot see, the reading
+   itself, `palomar.gold-test` checks."
   [record actors]
-  (let [held    (into #{} (map (comp bare :name)) (agents/occurrences record))
-        unheld  (for [m (mentions/mentions record)
-                      :let [n (bare (mentions/full-name record m))]
-                      :when (and (= :agent (:type m)) (not (held n)))]
-                  [n (:responsibility m) (mentions/attested-relators m)])
-        authors (into (into #{} (map bare) (concat (agents/authors record) (agents/presumed-authors record)))
-                      (for [[n role rs] unheld :when (or (agents/author? role rs) (agents/presumed-author? role rs))] n))
-        trans   (into (into #{} (map bare) (agents/translators record))
-                      (for [[n _ rs] unheld :when (agents/translator? rs)] n))
-        allowed {:work authors :expression (if (seq trans) trans authors) :design (design-actors record)}
+  (let [floor   (group-by (comp bare :name) (agents/occurrences record))
+        ;; the names of `os` the floor does not say did something else
+        names   (fn [did? os] (into #{} (comp (map (comp bare :name))
+                                              (remove (fn [n] (when-let [fs (floor n)] (not-any? #(did? (:role %) (:relators %)) fs)))))
+                                    os))
+        author? (fn [role rs] (or (agents/author? :creator rs) (agents/presumed-author? role rs)))
+        allowed (assoc (if (authorship/marc? record)
+                         (let [{:keys [authors translators own?]} (authorship/makers record)
+                               trans (names (fn [_ rs] (agents/translator? rs)) translators)]
+                           {:work       (names author? authors)
+                            :expression (cond (seq translators) trans own? (names author? authors) :else #{})})
+                         (let [authors (into #{} (map bare) (concat (agents/authors record) (agents/presumed-authors record)))]
+                           {:work authors :expression (or (not-empty (into #{} (map bare) (agents/translators record))) authors)}))
+                       :design (design-actors record))
         fits?   (fn [n ok] (some #(heads? #{n} %) ok))]
     (vec (for [[k names] (sort-by key actors) n (sort names)
                :when (not (fits? n (allowed k)))]
@@ -1900,9 +1930,11 @@
                                    :invented (invention-audit to record output)
                                    :misattributed (-> (misattributed record (if facts (creation-actors facts) {}))
                                                       (into (actor-errors record))
+                                                      (into (identity-errors record))
                                                       (into (description/rdf-errors record facts view-iri))))
       (= :linked-art to)    (assoc :misattributed (-> (misattributed record (linked-art-text-creators output))
                                                       (into (actor-errors record))
+                                                      (into (identity-errors record))
                                                       (into (linked-art-kind-errors record output))
                                                       (into (description/linked-art-errors record output))))
       (reimport-opts to)    (merge (if stated

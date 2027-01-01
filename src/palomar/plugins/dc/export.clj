@@ -168,8 +168,9 @@
     (if (= :canon/agent p)
       ;; each agent in the role DC writes it in (`agents/written-role`):
       ;; `agents/occurrences` reads the same literals, in the same order
-      (->> (map (fn [q o] (cond-> q (:canon/role q) (assoc :canon/role (agents/written-role o))))
-                occs (agents/occurrences record))
+      (->> (map vector occs (agents/occurrences record))
+           (filter (fn [[_ o]] (agents/written? o)))
+           (map (fn [[q o]] (cond-> q (:canon/role q) (assoc :canon/role (agents/written-role o)))))
            (remove #(= :provider (:canon/role %))))
       occs)))
 
@@ -282,6 +283,7 @@
                 (cov/occurrence-losses record "Dublin Core")
                 (cov/scope-losses record "dc:rights")
                 (cov/role-losses record "Dublin Core")
+                (cov/copy-agent-losses record "Dublin Core")
                 (cov/date-event-losses record "Dublin Core"))))
 
 (defn exporter

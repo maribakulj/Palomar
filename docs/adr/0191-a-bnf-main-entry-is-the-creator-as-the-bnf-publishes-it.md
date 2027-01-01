@@ -1,6 +1,7 @@
 # 0191 — A BnF main entry is the creator, as the BnF publishes it
 
 - Status: Accepted
+- Partially superseded by: [ADR 0224](./0224-dublin-core-names-who-the-bnf-s-names.md) (an agent of a copy, a presumed author)
 - Date: 2026-12-31
 - Partially supersedes: [ADR 0153](./0153-a-main-entry-that-is-no-author-is-a-contributor-in-every-target.md) and [ADR 0180](./0180-a-function-palomar-cannot-read-presumes-no-author.md), for BnF sources in Dublin Core and MODS
 

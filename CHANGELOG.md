@@ -18,6 +18,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A gold file of records read by hand** (`test/fixtures/record-gold`): what the
+  RDF view and Linked Art must and must not say of fifteen records, checked by a
+  reader of its own.
+
 - **MARC 21 writes the whole description** (ADR 0195, 0196, 0197). A record
   read from INTERMARC, UNIMARC or MARC 21 is written with its leader, its 008,
   its languages and countries (041, 044), its title (one 245, with its parts
@@ -632,6 +636,29 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The creator of the whole is the main author** (ADR 0220). A UNIMARC 702, a
+  MARC 21 700, the composer of a film or the author of a song's words was
+  published as the creator of the resource; each is now a part of its creation,
+  in its function. INTERMARC and UNIMARC records of one resource name the same
+  creators.
+- **The author of a work is not the maker of its translation, coded or named,
+  nor of its recording** (ADR 0221). The author is related to the resource in
+  the function the record gives.
+- **An identity IRI is a valid ISNI, and of the agent of its own field** (ADR
+  0222). `IdKantar 506205` and a number of zeros named persons, and a homonym
+  took another's ISNI. The Work proposed for an author and a title is keyed by
+  the author's authority number too. The ids of these persons, and of these
+  proposed Works, change.
+- **An INTERMARC performance is no Manifestation** (ADR 0223): the RDF views and
+  Linked Art refuse the record, and say why.
+- **Dublin Core and MODS do not name the agent of a copy**, and write a presumed
+  author of a BnF record as a contributor (ADR 0224).
+- **A distributor is no publisher, and `cop.`, `P` or `DL` no publication date**
+  (ADR 0225), in the graph, Linked Art, MODS and, for the dates, Dublin Core.
+- **One BnF record read in two formats has one Expression** (ADR 0226). The id
+  of the Expression of a UNIMARC record whose uniform title is unlike its
+  transcribed one changes. Its 500 `$3`, and an INTERMARC 144 `$3`, name the
+  Work, stated.
 - **MODS**: a part's number and title are `partNumber` and `partName`, no
   longer merged in the title; a `location/url` that is no URI is declared
   lost, no longer written against the schema.

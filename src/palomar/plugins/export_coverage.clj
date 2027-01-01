@@ -345,12 +345,33 @@
   [record target]
   (for [[nm role w] (distinct (for [o (agents/occurrences record)
                                     :let [w (agents/written-role o)]
-                                    :when (not= w (:role o))]
+                                    :when (and w (not= w (:role o)))]
                                 [(:name o) (:role o) w]))]
     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/agent
               :value nm :aspect :qualifier :cause :inexpressible
               :message (str (pr-str nm) " is a " (name role) " by its field, but no function the record codes for it makes it an author: "
                             target " writes it as a " (name w))})))
+
+(defn copy-agent-losses
+  "One `:dropped` loss per agent `target` does not write because its every
+   function is one of a copy (`agents/written?`): a former owner, a donor, a
+   binder made nothing of the resource; and one per native value its name was
+   read from."
+  [record target]
+  (let [names (into #{} (comp (remove agents/written?) (map :name)) (agents/occurrences record))
+        live  (when (seq names) (filter #(and (string? (:value %)) (not (model/out-of-force? %))) (:assertions record)))
+        told  (into #{} (comp (filter agents/written?) (map :name)) (agents/occurrences record))
+        keys  (into #{} (mapcat source-keys) (filter #(and (= :canon/agent (:predicate %)) (names (:value %)) (not (told (:value %)))) live))
+        loss  (fn [p v message] (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
+                                          :value v :aspect :value :cause :inexpressible :message message}))]
+    (concat
+     (for [nm names]
+       (loss :canon/agent nm (str (pr-str nm) " did something to one copy, by every function the record codes for it: "
+                                  target " describes the resource, and does not name it")))
+     (for [{p :predicate v :value :as a} live
+           :when (and (contains? (native-targets p) :canon/agent) (some keys (source-keys a)))]
+       (ledger/about (loss p v (str (pr-str p) " " (pr-str v) " names an agent of one copy, which " target " does not name"))
+                     [(ledger/fact a)])))))
 
 (defn scope-losses
   "One `:under-specified` loss per rights statement scoped to the digital

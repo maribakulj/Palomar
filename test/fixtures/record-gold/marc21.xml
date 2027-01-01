@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<collection xmlns="http://www.loc.gov/MARC21/slim">
+<record>
+  <leader>01000cam a22002894a 4500</leader>
+  <controlfield tag="001">gold-omens</controlfield>
+  <controlfield tag="003">XX-Test</controlfield>
+  <controlfield tag="008">900101s1990    nyu           000 1 eng  </controlfield>
+  <datafield tag="100" ind1="1" ind2=" "><subfield code="a">Gaiman, Neil,</subfield><subfield code="e">author.</subfield></datafield>
+  <datafield tag="245" ind1="1" ind2="0"><subfield code="a">Good omens :</subfield><subfield code="b">the nice and accurate prophecies of Agnes Nutter, witch /</subfield><subfield code="c">Neil Gaiman, Terry Pratchett.</subfield></datafield>
+  <datafield tag="264" ind1=" " ind2="1"><subfield code="a">New York :</subfield><subfield code="b">Workman Publishing,</subfield><subfield code="c">1990.</subfield></datafield>
+  <datafield tag="264" ind1=" " ind2="2"><subfield code="a">Toronto :</subfield><subfield code="b">Thomas Allen &amp; Son</subfield></datafield>
+  <datafield tag="264" ind1=" " ind2="4"><subfield code="c">©1989</subfield></datafield>
+  <datafield tag="336" ind1=" " ind2=" "><subfield code="a">text</subfield><subfield code="b">txt</subfield><subfield code="2">rdacontent</subfield></datafield>
+  <datafield tag="700" ind1="1" ind2=" "><subfield code="a">Pratchett, Terry,</subfield><subfield code="e">author.</subfield></datafield>
+</record>
+<record>
+  <leader>01000cam a2200289 a 4500</leader>
+  <controlfield tag="001">gold-quixote</controlfield>
+  <controlfield tag="003">XX-Test</controlfield>
+  <controlfield tag="008">030101s2003    nyu           000 1 eng  </controlfield>
+  <datafield tag="041" ind1="1" ind2=" "><subfield code="a">eng</subfield><subfield code="h">spa</subfield></datafield>
+  <datafield tag="100" ind1="1" ind2=" "><subfield code="a">Cervantes Saavedra, Miguel de,</subfield><subfield code="d">1547-1616.</subfield></datafield>
+  <datafield tag="240" ind1="1" ind2="0"><subfield code="a">Don Quixote.</subfield><subfield code="l">English</subfield></datafield>
+  <datafield tag="245" ind1="1" ind2="0"><subfield code="a">Don Quixote /</subfield><subfield code="c">Miguel de Cervantes.</subfield></datafield>
+  <datafield tag="260" ind1=" " ind2=" "><subfield code="a">New York :</subfield><subfield code="b">Ecco,</subfield><subfield code="c">c2003.</subfield></datafield>
+</record>
+</collection>

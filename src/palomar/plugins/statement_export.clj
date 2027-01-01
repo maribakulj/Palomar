@@ -34,12 +34,16 @@
    unpublished (ADR 0136), `:unspecified` for a UNIMARC 210 of an unpublished
    resource and for a 214 or 264 of no known indicator (ADR 0128, 0137), and nil
    for an imprint, which is a publication's. A part `p` of a kind
-   `manufacture-*` is of a manufacture, whatever its field."
+   `manufacture-*` is of a manufacture, whatever its field; and one whose own
+   words say that it is a distributor, a copyright date or another date than the
+   publication's (`events/part-events`) is of that."
   ([s] (nature s nil))
-  ([{:keys [event locator]} p]
-   (let [{:keys [tag ind2 unpublished]} locator]
+  ([{:keys [event locator parts]} p]
+   (let [{:keys [tag ind2 unpublished]} locator
+         own (when p (some (fn [[q e]] (when (= (:order p) (:order q)) e)) (map vector parts (events/part-events parts))))]
      (cond
        (and p (str/starts-with? (name (:kind p)) "manufacture"))        :manufacture
+       own                                                              own
        event                                                            event
        (and unpublished (= "260" tag))                                  :creation
        (or (#{"214" "264"} tag) (and (= "210" tag) (or unpublished (= "1" ind2)))) :unspecified

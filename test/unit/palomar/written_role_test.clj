@@ -100,12 +100,12 @@
        "<mxc:datafield tag=\"245\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"a\">Almanach</mxc:subfield></mxc:datafield>"
        "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
 
-(deftest a-bnf-main-entry-of-a-presumed-author-is-the-creator
-  (testing "INTERMARC 0071, Auteur présumé du texte: the main entry of a BnF record (ADR 0191)"
+(deftest a-bnf-main-entry-of-a-presumed-author-is-a-contributor
+  (testing "INTERMARC 0071, Auteur présumé du texte: the BnF's own Dublin Core writes a contributor (ADR 0119, 0224)"
     (let [r   (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0071"))))
           out (:output (convert/export-records :dc [r] {}))]
-      (is (str/includes? out "<dc:creator>Maréchal, Sylvain</dc:creator>") out)
-      (is (not (str/includes? out "<dc:contributor>")) out)
+      (is (str/includes? out "<dc:contributor>Maréchal, Sylvain</dc:contributor>") out)
+      (is (not (str/includes? out "<dc:creator>")) out)
       (doseq [to [:dc :mods :linked-art]]
         (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to)))))
   (testing "INTERMARC 0070, Auteur du texte, stays a creator"

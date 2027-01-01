@@ -302,7 +302,7 @@
       (is (nil? (carried-out-by doc)))
       (is (= ["Martin, Jean" "Martin, Jean"] (creator-statements doc)))))
   (testing "Linked Art: two creators of one name of a stated kind are two actors, each its local agent"
-    (let [r   (marc21 "m2" (df "100" "1" "a" "Martin, Jean") (df "700" "1" "a" "Martin, Jean" "4" "aut"))
+    (let [r   (marc21 "m2" (df "100" "1" "a" "Martin, Jean") (df "100" "1" "a" "Martin, Jean" "4" "aut"))
           ms  (martins r)
           doc (first (linked-art/documents r))]
       (is (= 2 (count ms)))

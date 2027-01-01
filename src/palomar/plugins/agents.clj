@@ -52,6 +52,17 @@
   [record]
   (vec (distinct (keep #(when (= :creator (:role %)) (:name %)) (occurrences record)))))
 
+(defn work-key
+  "What `record`'s first creator brings to the key of the Work its title
+   proposes: the name, with the authority number and the identifiers its source
+   gives it, so that two authors of one name whose sources tell them apart are
+   not proposed one Work. Nil with no creator."
+  [record]
+  (when-let [{:keys [name authorities ids]} (first (filter #(= :creator (:role %)) (occurrences record)))]
+    (if-let [told (seq (concat authorities ids))]
+      (into [name] (sort told))
+      name)))
+
 (def author-relators
   "The MARC21 relator codes that say an agent created the Work
    (`:canon/relator`, ADR 0071, 0072 and 0073): the author and the creator,
@@ -108,6 +119,18 @@
   [role relators]
   (boolean (and (= :creator role) (some presumed-author-codes relators) (not-any? marc21-code? relators))))
 
+(def ^:private copy-codes
+  "The relators of who did something to one copy of a resource (a binder, a
+   donor, a former owner), but INTERMARC's, a range: as MARC 21 names them, or
+   kept in their scheme."
+  #{"bnd" "dnr" "fmo" "unimarc:110" "unimarc:320" "unimarc:390"})
+
+(defn copy-agent?
+  "Whether every function `relators` state is one of a copy
+   (`copy-codes`, INTERMARC 4010 to 4990): the agent is none of the resource."
+  [relators]
+  (boolean (and (seq relators) (every? #(or (copy-codes %) (re-matches #"intermarc:4\d{3}" %)) relators))))
+
 (defn creation-unasserted?
   "Whether an occurrence of responsibility `role` attesting `relators` is a
    creator by its field (a main entry) that codes a function and is no author
@@ -118,19 +141,33 @@
 
 (defn written-role
   "The role a target that says creator or contributor (Dublin Core, MODS)
-   writes occurrence `o` (`occurrences`) in (ADR 0119, 0153): its `:role`,
-   but a contributor for a creator whose coded functions do not make it an
-   author (`creation-unasserted?`), as no target names it a creator. A
-   contributor stays one, whatever its function: a contributor is no false statement of a co-author, and a creator would
-   be of some (a librettist, a UNIMARC 702 author, for the BnF). The floor
-   keeps the field's role (ADR 0071). A main entry of a BnF record stays the
-   creator, whatever its function: the BnF's own Dublin Core of the same
-   records names it so (ADR 0191), and the graph, which says who created
-   what, does not (`author?`)."
+   writes occurrence `o` (`occurrences`) in, by what its source and its coded
+   functions say, or nil for an agent it does not write:
+   - an agent whose every function is one of a copy (`copy-agent?`) made nothing
+     of the resource, and is not written;
+   - a creator whose coded functions do not make it an author
+     (`creation-unasserted?`) is a contributor; but the main entry of a BnF
+     record stays the creator, as the BnF's own Dublin Core of the same records
+     writes it, unless it is an author the BnF codes as presumed
+     (`presumed-author?`), which that Dublin Core writes a contributor;
+   - any other keeps its `:role`. A contributor stays one, whatever its
+     function: a contributor is no false statement of a co-author, and a creator
+     would be of some (a librettist, a UNIMARC 702 author, for the BnF).
+   The floor keeps the field's role, and the graph, which says who created what,
+   its own reading (ADR 0119, 0153, 0191, 0224)."
   [{:keys [role relators] :as o}]
-  (if (and (creation-unasserted? role relators) (not (contains? #{"intermarc" "unimarc"} (::family (meta o)))))
-    :contributor
-    role))
+  (let [bnf? (contains? #{"intermarc" "unimarc"} (::family (meta o)))]
+    (cond
+      (and (#{:creator :contributor} role) (copy-agent? relators))  nil
+      (and (creation-unasserted? role relators)
+           (or (not bnf?) (presumed-author? role relators)))        :contributor
+      :else                                                         role)))
+
+(defn written?
+  "Whether a target that says creator or contributor writes occurrence `o` at
+   all: not one who did something to one copy only (`written-role`)."
+  [o]
+  (or (nil? (:role o)) (some? (written-role o))))
 
 (defn translator?
   "Whether an occurrence attesting `relators` is a translator (`trl`)."

@@ -1,6 +1,7 @@
 # 0070 — The Expression a record carries is its own, and stated
 
 - Status: Accepted
+- Partially superseded by: [ADR 0221](./0221-the-author-of-a-work-is-not-the-maker-of-its-translation.md) (the author of a translation whose translator is not coded)
 - Date: 2026-12-19
 - Amends: [ADR 0069](./0069-the-creator-is-the-actor-of-a-creation.md)
   (which event the creator carries out, and how sure it is),

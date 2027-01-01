@@ -89,8 +89,9 @@
         k ["statement" (name place)]]
     {:id (model/mint-entity-id :crm/E55_Type (or iri k)) :kind :crm/E55_Type :key (or iri k) :iri iri :label label}))
 
-(def distributing
+(defn distributing
   "The type of the activity of who distributes a Manifestation (Getty AAT)."
+  []
   (let [iri (str aat "300137595")]
     {:id (model/mint-entity-id :crm/E55_Type iri) :kind :crm/E55_Type :key iri :iri iri :label "Distributing"}))
 
@@ -192,11 +193,17 @@
 
 (defn- other-events
   "The events a publication statement `s` states that create no Manifestation:
-   its distribution, and the manufacture of its copies, `[kind parts]`."
-  [{:keys [event] :as s}]
-  (let [own  (when (#{:distribution :manufacture} event) [[event (event-parts s [:place :agent :date])]])
-        made [:manufacture (event-parts s [:manufacture-place :manufacturer :manufacture-date])]]
-    (filter #(some seq (vals (second %))) (concat own [made]))))
+   its distribution, and the manufacture of its copies, `[kind parts]`: each by
+   the field's own event, or by what a name or a date of it says
+   (`events/part-events`)."
+  [{:keys [event parts] :as s}]
+  (let [said (map vector parts (events/part-events parts))
+        of   (fn [k kinds] (event-parts (assoc s :parts (for [[p e] said :when (= k (or e event))] p)) kinds))]
+    (filter #(some seq (vals (second %)))
+            [[:distribution (of :distribution [:place :agent :date])]
+             [:manufacture (merge-with (comp distinct concat)
+                                       (of :manufacture [:place :agent :date])
+                                       (event-parts s [:manufacture-place :manufacturer :manufacture-date]))]])))
 
 (defn- event-claims
   "The claims of event `kind` of statement `s` about Manifestation `manif`."
@@ -211,7 +218,7 @@
     (concat
      [(entity {:id id :kind cls :key key})
       (claim id (if (= :distribution kind) :crm/P16_used_specific_object :lrmoo/R27_materialized) (model/reference manif) ev)]
-     (when (= :distribution kind) (typed id distributing ev))
+     (when (= :distribution kind) (typed id (distributing) ev))
      (when (seq dates)
        (let [tkey [id (vec dates)] t (model/mint-entity-id :crm/E52_Time-Span tkey)]
          (into [(entity {:id t :kind :crm/E52_Time-Span :key tkey}) (claim id :crm/P4_has_time-span (model/reference t) ev)]

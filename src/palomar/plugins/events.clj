@@ -20,7 +20,14 @@
    event by its tag, or by its second indicator (MARC 264: 0 production, 1
    publication; UNIMARC 214: 0 publication, 1 production; INTERMARC 260: 1 publication, 2 and 4
    distribution); a distribution, manufacture or copyright
-   statement is not an F30 and makes no event. The claims are `:asserted`: the
+   statement is not an F30 and makes no event. A field that gives several names
+   and dates is read group by group (`part-events`): a name whose transcribed
+   function says that it distributes (`distrib. Abeille musique`, `Belin
+   [diff.]`) is no publisher, and a copyright, legal deposit or recording date
+   is no date of publication; neither is a part of the event, and a field whose
+   every name is a distributor's states none. The names and places left are of
+   one event, as an edition shared by two publishers is created once (R24 is
+   one to many). The claims are `:asserted`: the
    field states the event, and each claim is scoped to its record, so none
    guesses an identity (ADR 0042, amending ADR 0036, where they were
    `:proposed`). Each carries the source evidence of the subfield it came
@@ -142,6 +149,80 @@
          (not (re-find #"\d" (str s)))
          (or (< 5 (count letters)) (str/includes? (str s) ".")))))
 
+(def ^:private distributes #"(?iu)(?<!\p{L})(?:distrib(?:\.|u[eé]|ut(?:eur|or|ed|ion)|(?!\p{L}))|diff(?:us[eé]|\.)|vertrieb|auslieferung)")
+
+(def ^:private publishes
+  "What says that a name with a distributor's function publishes or produces too:
+   `[éd., distrib.]`."
+  #"(?iu)(?<!\p{L})(?:[eé]d(?:\.|it)|publ|pub\.|prod|verl)")
+
+(defn distributor?
+  "Whether the transcribed name `s` says of its agent that it distributes, and
+   nothing more: a function set apart from the name, before it (`distrib. X`,
+   `distributed by X`, `diff. X`) or after it (`X [distrib.]`, `X (diff.)`). A
+   name that holds the word is a name (`Association pour la diffusion du
+   patrimoine`), and one with two functions (`[éd., distrib.]`) is the
+   publisher too."
+  [s]
+  (let [v     (str/trim (str/replace (str s) #"^[\s\[(]+" ""))
+        after (second (re-find #"[\[(]([^\[\]()]*)[\])]*\s*[:;,]?\s*$" v))]
+    (boolean
+     (or (re-find #"(?iu)^(?:distrib\.|distribu[eé] par|distributed\b|distributeur\b\s*:|diff\.|diffus[eé] par|diffusion\s*:|distribution\s*:)" v)
+         (re-find #"(?iu)\sdistrib\.?\s*$" v)
+         (and after (re-find distributes after) (not (re-find publishes after)))))))
+
+(def ^:private years "\\[?\\d{2}(?:\\d{2}|\\d[.?]|\\.\\.)\\]?(?:\\s*[-/]\\s*(?:\\[?\\d{2,4}\\]?)?)?")
+
+(defn date-nature
+  "What the transcribed date `s` of a publication area dates, when it says so and
+   it is not the publication: `:copyright` (`cop. 1998`, `c1998`, `P 1998`, `©
+   1998`, `1998 (cop.)`), `:distribution` (`distrib. 1998`), `:manufacture` (the
+   printing, `impr. 1888`), or `:unspecified`, a legal deposit or a recording
+   (`DL 1998`, `1930 (enr.)`), which no target has a name for. Nil for any other
+   date, and for one that gives a year of no such mark too (`1999, cop. 1998`)."
+  [s]
+  (let [mark  (fn [words] (re-pattern (str "(?iu)(?<!\\p{L})(?:" words ")\\s*[-.]?\\s*" years "|" years "\\s*[\\[(]\\s*(?:" words ")\\.?[^\\])]*[\\])]")))
+        marks [[:copyright    (mark "cop\\.?|copyright|©|℗|[cp]")]
+               [:distribution (mark "distrib\\.?")]
+               [:manufacture  (mark "impr\\.?|print(?:ed|ing)")]
+               [:unspecified  (mark "DLE?|d[eé]p[oô]t l[eé]gal|enr\\.?|enregistr\\p{L}*|prod\\.?")]]
+        bare  (reduce (fn [v [_ re]] (str/replace v re "")) (str s) marks)]
+    (when-not (re-find #"\d{2}" bare)
+      (some (fn [[k re]] (when (re-find re (str s)) k)) marks))))
+
+(defn part-events
+  "What each of the `parts` of a publication area (`{:kind :text}`, kinds `:place`,
+   `:address`, `:agent`, `:date` and any other, in the source's order) is of,
+   when its own words say so and it is not what its field states: one of
+   `:distribution`, `:copyright`, `:manufacture`, `:unspecified`, or nil, by
+   part, in order.
+
+   A group is a place, or several, with the names that follow and their date
+   (`Paris : A ; Lyon : B, 1998`). A distributor is one by its own name
+   (`distributor?`); its place is the distribution's when no other name of its
+   group is there; a date is of what it says (`date-nature`), else of the
+   distribution when every name of the field distributes."
+  [parts]
+  (let [parts  (vec parts)
+        groups (first
+                (reduce (fn [[gs named?] i]
+                          (let [k (:kind (parts i))]
+                            (if (and (= :place k) named?)
+                              [(conj gs [i]) false]
+                              [(conj (pop gs) (conj (peek gs) i)) (boolean (or named? (#{:agent :date} k)))])))
+                        [[[]] false] (range (count parts))))
+        agents (fn [is] (filter #(= :agent (:kind (parts %))) is))
+        dist?  (fn [i] (distributor? (:text (parts i))))
+        all?   (fn [is] (let [as (agents is)] (and (seq as) (every? dist? as))))
+        whole? (all? (range (count parts)))]
+    (into [] (for [g groups i g
+                   :let [{:keys [kind text]} (parts i)]]
+               (case kind
+                 :agent            (when (dist? i) :distribution)
+                 (:place :address) (when (all? g) :distribution)
+                 :date             (or (date-nature text) (when whole? :distribution))
+                 nil)))))
+
 (defn- occurrences
   "The event-stating field occurrences of `record`: `{:fragment id :tag t
    :locator loc :subfields {code [[value evidence]…]}}`, in fragment order."
@@ -166,6 +247,18 @@
        :subfields (reduce (fn [m {:keys [code value ev]}] (update m code (fnil conj []) [value ev]))
                           {} hs)})))
 
+(defn- own-parts
+  "Field occurrence `occ` with the subfields that are of the event its field
+   states (`part-events`), and `:distributed?`, whether its every name is a
+   distributor's."
+  [{:keys [spec locator] :as occ}]
+  (let [kinds  (into {} (for [k [:place :agent :date]] [(get spec k) k]))
+        parts  (for [[c v] (:subfields locator) :let [k (kinds c)] :when k] {:kind k :code c :text (str/trim (str v))})
+        others (into #{} (keep (fn [[p e]] (when e [(:code p) (:text p)]))) (map vector parts (part-events parts)))]
+    (-> occ
+        (assoc :distributed? (let [as (filter #(= :agent (:kind %)) parts)] (boolean (and (seq as) (every? #(distributor? (:text %)) as)))))
+        (update :subfields (fn [m] (into {} (for [[c vs] m] [c (vec (remove #(others [c (str/trim (first %))]) vs))])))))))
+
 (defn field-kind
   "The event kind field spec `spec` (`field-events`) states for second
    indicator `ind2`: its `:kind`, or, a map, its entry for `ind2`, else its
@@ -173,10 +266,12 @@
   [spec ind2]
   (let [k (:kind spec)] (if (map? k) (get k ind2 (:else k)) k)))
 
-(defn- kind-of [{:keys [spec locator]}]
-  (if (and (:unpublished locator) (contains? spec :unpublished))
-    (:unpublished spec)
-    (field-kind spec (:ind2 locator))))
+(defn- kind-of [{:keys [spec locator distributed?]}]
+  (if distributed?
+    :distribution
+    (if (and (:unpublished locator) (contains? spec :unpublished))
+      (:unpublished spec)
+      (field-kind spec (:ind2 locator)))))
 
 (defn- event-productions
   "The productions of one field occurrence `occ` about Manifestation `manif`:
@@ -226,7 +321,7 @@
   (let [ms (view/manifestations record)]
     (if (= 1 (count ms))
       (vec (mapcat #(event-productions (:id record) (:id (first ms)) %)
-                   (filter #(contains? event-kinds (kind-of %)) (occurrences record))))
+                   (filter #(contains? event-kinds (kind-of %)) (map own-parts (occurrences record)))))
       [])))
 
 (defn kinds
@@ -237,7 +332,7 @@
   [record]
   (let [ms (view/manifestations record)]
     (if (= 1 (count ms))
-      (into {} (for [o (occurrences record)
+      (into {} (for [o (map own-parts (occurrences record))
                      :let [k (kind-of o)]
                      :when (contains? event-kinds k)]
                  [(model/mint-entity-id :lrmoo/F30_Manifestation_Creation [(:id (first ms)) (:fragment o)]) k]))
