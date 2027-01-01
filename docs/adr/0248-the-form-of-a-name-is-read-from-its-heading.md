@@ -30,8 +30,9 @@ record of the sample, and are not read. The heading tells, in both formats:
 | `$a` is the name of a country | 1 | France. Dépôt de la guerre; Hongrie |
 | no unit (`$b`) | 2 | The Beatles; Bibliothèque municipale |
 | a unit, and a qualifier or a word for a body in `$a` | 2 | Société de géographie. Bibliothèque |
+| no unit, and a qualifier that says what body it is (`atelier`) | 2 | Chambéry (France ; atelier monétaire) |
 | a comma in `$a` | not told: may be inverted | Lanoux, Claude |
-| one word, qualified by a country; or a country and a qualifier that is no date | not told: may be a town | Turin (Italie ; atelier monétaire) |
+| one word, qualified by a country; or a country and a qualifier that is no date | not told: may be a town | Turin (Italie) |
 | any other with a unit | not told: may be a jurisdiction | Paris. Direction du logement |
 
 Another library's UNIMARC keeps its own indicator. The names of countries and

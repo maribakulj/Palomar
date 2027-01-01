@@ -261,6 +261,9 @@
     :mapping/transform [:trim]
     :mapping/qualifier {:value :audience :as :canon/note-kind}
     :mapping/doc "521 $a, the target audience; its source $b is not read."}
+   {:mapping/id :map/marc21-access-506 :mapping/from :marc21/f506_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :access :as :canon/note-kind}}
    {:mapping/id :map/marc21-system-requirements-538 :mapping/from :marc21/f538_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :system-requirements :as :canon/note-kind}

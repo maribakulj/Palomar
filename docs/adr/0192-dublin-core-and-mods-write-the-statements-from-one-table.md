@@ -21,10 +21,13 @@ statement gives are written from it, and not again from `:canon/title`,
 before.
 
 **In both.** A formula for no place, publisher or date is not written. The
-coded date is written only when no transcribed one is; two coded years are a
-period only for the types of date that say so. The language of an original
-is declared lost: `dc:language` and `mods:language` are the language of the
-resource's content.
+coded date is written only when no transcribed one holds its years: `1875-1895`
+stands beside `[1900]`, and `1900` does not. Two coded years are a
+period only for the types of date that say so. `dc:language` and
+`mods:language` are the language of the resource's content; the language of an
+original is that of another text. MODS says so, a `relatedItem type="original"` of
+that `language`, and `otherType="intermediate translation"`; Dublin Core has it, and the
+language of a summary or of subtitles, in words: `Langue de l'original : eng`.
 
 **Dublin Core**, where DCMI's definitions leave a choice, as the BnF's own
 Dublin Core of the same records does:
@@ -39,6 +42,8 @@ Dublin Core of the same records does:
   not say the relation is to a series. Its ISSN is declared lost, since a
   description would not say whose number it is, and so is a number whose
   field gives no title, which would read as the series' name;
+- the date of a copyright is a `dc:date` when its own words say that it is one
+  (`cop. 2000`), and is declared otherwise;
 - edition, scale, numbering and country have no element.
 
 **MODS 3.7**, as the Library of Congress maps MARC 21 to it: one

@@ -201,14 +201,14 @@
 
 ;; --- what Dublin Core and MODS write ----------------------------------------------
 
-(deftest an-agent-of-a-copy-is-not-written-and-is-declared
+(deftest an-agent-of-a-copy-is-said-of-the-copy
   (doseq [r [(im "i" ["051" "a" "sti"] ["100" "a" "Bannel" "m" "Clément" "4" "4030"] ["245" "a" "Recueil"])
              (um "k" ["200" "a" "Recueil"] ["700" "a" "Bannel" "b" "Clément" "4" "390"])]
           to [:dc :mods :ntriples :linked-art]
-          :let [{:keys [output loss]} (convert/export-records to [r] {})]]
-    (is (not (str/includes? output "Bannel")) (name to))
-    (is (some #(or (str/includes? (pr-str %) "Bannel") (#{:intermarc/f100_a :unimarc/f700_a} (get-in % [:detail :loss/source-field]))) loss)
-        (str (name to) ": declared"))
+          :let [{:keys [output loss]} (update (convert/export-records to [r] {}) :output str/replace "\\u00e9" "é")]]
+    (is (str/includes? output "Ancien possesseur : Bannel, Clément") (name to))
+    (is (not (re-find #"[>\"]Bannel" output)) (str (name to) ": no agent of the resource"))
+    (is (not-any? #(#{:intermarc/f100_a :unimarc/f700_a} (get-in % [:detail :loss/source-field])) loss) (name to))
     (is (faithful? r)))
   (testing "one function of the resource is enough"
     (is (str/includes? (:output (convert/export-records :dc [(um "k" ["200" "a" "R"] ["700" "a" "Un" "b" "Jean" "4" "390" "4" "600"])] {})) "Un, Jean"))))

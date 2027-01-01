@@ -143,7 +143,7 @@
       :canon/identifier     (when (and (contains? #{"010" "015" "016" "017" "020" "022" "024" "025" "028" "030" "032" "035" "037"} tag) (or (in? #{"a"}) (and (contains? #{"020" "024"} tag) (in? #{"z"})) (and (= "022" tag) (in? #{"y"})))) {})
       :canon/digital-object (when (and (= "856" tag) (in? #{"u"})) {})
       :canon/note           (when (in? #{"a"})
-                              (case tag "500" {:canon/note-kind #{nil}} "505" {:canon/note-kind #{:contents}}
+                              (case tag "500" {:canon/note-kind #{(when (some #(= "5" (first %)) (:subfields l)) :holding)}} "506" {:canon/note-kind #{:access}} "505" {:canon/note-kind #{:contents}}
                                     "511" {:canon/note-kind #{:credits}} "520" {:canon/note-kind #{:abstract}}
                                     "504" {:canon/note-kind #{:bibliography}} "508" {:canon/note-kind #{:production-credits}}
                                     "310" {:canon/note-kind #{:frequency}} "521" {:canon/note-kind #{:audience}}
@@ -200,7 +200,7 @@
   "The fields Palomar's own MARC 21 reader makes no statement of, or another one
    than the area of their source: what they say is `marc21-description`'s alone to
    judge."
-  #{"008" "044" "246" "880" "080" "082" "084" "210" "222" "243" "247" "765" "767" "770" "772" "774" "775" "776" "777" "780" "785" "787" "856"})
+  #{"008" "044" "500" "246" "880" "080" "082" "084" "210" "222" "243" "247" "765" "767" "770" "772" "774" "775" "776" "777" "780" "785" "787" "856"})
 
 (def ^:private note-constants
   "Note tag -> the values MARC 21 defines for its first indicator, and the one
@@ -230,7 +230,7 @@
       ;; other, no display constant
       ("505" "511" "520" "521")      (let [[defined none] (note-constants tag)]
                                        [(or (not-empty (into #{} (filter defined) (of :ind1))) none) blank])
-      ("500" "504" "508" "310" "538" "540") [blank blank]
+      ("500" "504" "506" "508" "310" "538" "540") [blank blank]
       ;; the address of a reproduction is that of a version of the resource
       "856"                          (if (some #(= :canon/statement-part (second %)) facts) [#{" " "4"} #{"1"}] [blank blank])
       "240"                          [(or (of :ind1) #{"1"}) (of :ind2)]
@@ -451,7 +451,7 @@
              {:class :misplaced}
              (cond
                (not= "canon" (namespace predicate))
-               {:class (if (every? #(md/native-ok? fmt predicate (source f) locs % (fields [(:tag %) (:occurrence %)])) at) :present :misplaced)}
+               {:class (if (every? #(md/native-ok? fmt org predicate (nth f 2) (source f) locs % (fields [(:tag %) (:occurrence %)])) at) :present :misplaced)}
                ;; a part: what MARC 21 says of its subfield, and the area and
                ;; event Palomar's reader takes the field for, where it reads it
                (contains? parts f)
@@ -567,6 +567,11 @@
                                       (some #(and (= p (second %)) (some->> (wording/function-name (nth % 2)) (str "marc21:") (.equalsIgnoreCase (str v)))) (get stated place)))
                                  ;; a note that says a trade mark, whose subfields claim it
                                  (and (= :canon/note p) (some #(re-find #"/f7(?:23|16)_" (str (second %))) (get stated place)))
+                                 ;; one that says a class mark, a part
+                                 (and (= :canon/note p) (= "500" (first place)) (some #(= :canon/statement-part (second %)) (get stated place)))
+                                 ;; the agent of a copy, whose subfields claim it
+                                 (and (#{:canon/agent :canon/relator :canon/agent-authority} p) (md/copy-entry? (fields place))
+                                      (some #(not= "canon" (namespace (second %))) (get stated place)))
                                  ;; judged by the parts it is made of
                                  (= :canon/statement-part p)
                                  (and (= :canon/identifier p) (own? (fields place) "a" v))

@@ -56,7 +56,7 @@
     (is (str/includes? mo "<copyrightDate>P 2005</copyrightDate>") mo)
     (is (not (str/includes? mo "dateIssued")) mo)
     (is (re-find #"eventType=\"distribution\"" mo) mo)
-    (is (not (re-find #"<dc:date>P 2005" (out :dc r))))
+    (is (re-find #"<dc:date>P 2005" (out :dc r)) "a date that says itself what it is of")
     (is (faithful? r))))
 
 (deftest a-field-of-a-distributor-states-no-publication

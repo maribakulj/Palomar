@@ -63,13 +63,18 @@
   "The title fields where the BnF writes a filing mark, per family."
   {"unimarc" #{"200" "540"} "intermarc" #{"222" "243" "245"}})
 
+(def ^:private filing-link?
+  "Per family, the fields of a link to another resource, whose `$t` is the title of its
+   record, filing mark included: the UNIMARC 4XX, the INTERMARC 4XX and 76X to 79X."
+  {"unimarc" #"4\d\d" "intermarc" #"4\d\d|7[6-9]\d"})
+
 (defn filing-position
   "Where the text of a title subfield `v` of field `tag` starts filing by the
    BnF's `*` (`The *Cambridge historical journal`: 4), or nil when it has no
    such mark: one `*` alone, before a letter or a digit, at the start or after
    a space, an apostrophe or a bracket (ADR 0190)."
   [ns tag v]
-  (when (contains? (filing-fields ns) tag)
+  (when (or (contains? (filing-fields ns) tag) (some-> (filing-link? ns) (re-matches (str tag))))
     (when-let [[_ skipped] (re-matches #"((?:[^*]*[\s'’\[(])?)\*(?=[\p{L}\p{N}])[^*]*" (str v))]
       (count skipped))))
 

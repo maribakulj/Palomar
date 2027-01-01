@@ -144,11 +144,11 @@
       (is (= ["1981"] (elements (dc/->dc-xml (r "r" "1981" "1885")) "date"))))
     (testing "a year partly unknown is no year"
       (is (empty? (elements (dc/->dc-xml (r "s" "19.." "    ")) "date")))))
-  (testing "a copyright date, which Dublin Core does not write, leaves it the coded one; MODS has the former"
+  (testing "a copyright date dates no publication: it leaves the coded one"
     (let [r (record :marc21 ["008" "150506s1968    fr            000 0 fre d"] ["245" "10" "a" "T"] ["264" " 4" "c" "P 1968"])]
-      (is (= ["1968"] (elements (dc/->dc-xml r) "date")))
+      (is (= ["1968" "P 1968"] (elements (dc/->dc-xml r) "date")))
       (is (has? (mods/->mods-xml r) "<copyrightDate>P 1968</copyrightDate>"))
-      (is (not (has? (mods/->mods-xml r) "w3cdtf"))))))
+      (is (has? (mods/->mods-xml r) "<dateOther encoding=\"w3cdtf\">1968</dateOther>")))))
 
 (deftest languages-are-the-resource-s
   (let [r (record :marc21 ["041" "1 " "a" "fre" "b" "eng" "h" "ger"] ["245" "10" "a" "T"])
@@ -156,9 +156,10 @@
     (is (= ["fre"] (elements (dc/->dc-xml r) "language")))
     (is (has? m "<language><languageTerm type=\"code\" authority=\"iso639-2b\">fre</languageTerm></language>"))
     (is (has? m "<language objectPart=\"summary\"><languageTerm type=\"code\" authority=\"iso639-2b\">eng</languageTerm></language>"))
-    (is (not (has? m "ger")) "the original's is no language of the resource")
-    (is (= [[:original "ger"]] (filter #(= :original (first %)) (lost (mods/export-losses r)))))
-    (is (every? (lost (dc/export-losses r)) [[:original "ger"] [:summary "eng"]])))
+    (is (= 1 (count (re-seq #"ger<" m))) "the original's is no language of the resource")
+    (is (re-find #"<relatedItem type=\"original\"><language><languageTerm[^>]*>ger</languageTerm></language></relatedItem>" m))
+    (is (every? (set (elements (dc/->dc-xml r) "description")) ["Language of the original : ger" "Language of the summary : eng"]))
+    (is (not-any? #{:original :summary} (map first (concat (lost (mods/export-losses r)) (lost (dc/export-losses r)))))))
   (testing "codes of another list are not said to be ISO 639-2"
     (is (not (has? (mods/->mods-xml (record :marc21 ["041" "07" "a" "fra" "2" "iso639-3"] ["245" "10" "a" "T"])) "iso639-2b")))))
 

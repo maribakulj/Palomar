@@ -90,7 +90,7 @@
 (deftest the-plugin-conforms-and-composes-with-the-other-spokes
   (testing "MODS is a well-formed plugin; its mapping ids don't collide with DC/MARC21"
     (is (= :palomar/mods (:id mods/plugin)))
-    (is (= 27 (count (:mapping mods/plugin))))              ; +uniform-title, +contents, +performers, +accessCondition (2), +name-relator (ADR 0109), +name-authority, +name-identifier (ADR 0110), +dateOther of three events (ADR 0120)
+    (is (= 29 (count (:mapping mods/plugin))))              ; +uniform-title, +contents, +performers, +accessCondition (2), +name-relator (ADR 0109), +name-authority, +name-identifier (ADR 0110), +dateOther of three events (ADR 0120), +notes of access and of holdings
     (let [reg (reduce plug/register plug/empty-registry [mods/plugin dc/plugin marc21/plugin])]
       (is (some? (mapping/compile-mappings (plug/all-mappings reg)
                                            (plug/effective-transforms reg)))))))

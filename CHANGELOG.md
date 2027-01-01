@@ -39,6 +39,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   `typeOfResource`, RDF and Linked Art the content, when no designation says it.
   A trade mark is a description in Dublin Core and a note, `Marque : …`, in
   MARC 21 (ADR 0273).
+- **What was declared lost and can be said truly is said** (ADR 0192, 0198, 0248, 0259,
+  0270, 0272 to 0274). Former owners, donors and binders are named as such, of the copy.
+  The language of an original, of a performance or of a prop, the country and the period
+  a record codes, the number of a part and the label of a number are texts about the
+  resource in RDF and Linked Art. Dublin Core has class marks with their scheme, uniform
+  titles and copyright dates that say they are, and the coded type. MODS has the codes
+  of the functions no list names, and the ARK of each BnF authority record, computed from its
+  number. INTERMARC 385 and 393 and UNIMARC 371 are read. **Breaking:** a class mark
+  of the BnF's own scheme is a MARC 21 500 and no longer an 084 without `$2`.
+  The graph says in words a uniform title that no stated work has, Dublin Core what a
+  variant title is. The filing mark `*` is no text in the title of a link, and the
+  language of a collective title is `$l` of 243.
 
 - **A year is of what its mark says** (ADR 0250). `1976 (printemps)`, `1998
   (Paris)` and `c. 1850` were copyright dates; `D.L. 1998` and `imp. 1888`

@@ -86,8 +86,8 @@
       (is (= ["http://id.loc.gov/vocabulary/iso639-2/fre"] (objects ts expr "P72_has_language"))))
     (testing "its code identifies it"
       (is (= ["fre"] (strings-of ts "http://id.loc.gov/vocabulary/iso639-2/fre"))))
-    (testing "the original's language is a loss"
-      (is (some #(= :intermarc/f041_c (dx/loss-source-field %)) (export/export-losses @text-record))))
+    (testing "the original's language is no loss: a text says it"
+      (is (not-any? #(= :intermarc/f041_c (dx/loss-source-field %)) (export/export-losses @text-record))))
     (testing "a code that names no language states none, and one the list does not have is Palomar's node"
       (is (nil? (description/language "zxx")))
       (is (nil? (:iri (description/language "qaa"))))
@@ -100,7 +100,9 @@
             "Edition Statement"           "2e édition"
             "Publication Statement"       "Paris : Éditions du Sud, 1950"
             "Physical Statement"          "200 p. ; 20 cm"
-            "Series Statement"            "La collection ; 12"}
+            "Series Statement"            "La collection ; 12"
+            "Language of the Original"    "eng"
+            "Provenance Statement"        "Ancien possesseur : Legrand, Anne (19..-....)"}
            (statements-by-type ts manif)))
     (testing "the whole title is a second name of the Manifestation"
       (is (set/subset? #{"Le titre" "Le titre : le sous-titre"} (set (strings-of ts manif)))))))
@@ -123,9 +125,10 @@
     (testing "an agent of no function is related to the Manifestation, and no more"
       (is (= [["Dubois, Marie"]] (map #(strings-of ts %) (objects ts "P141_assigned"))))
       (is (empty? (objects ts "P177_assigned_property_of_type"))))
-    (testing "a copy's agent is a loss"
+    (testing "a copy's agent is no agent of the resource: a text says who it is"
       (is (not-any? #{"Legrand, Anne"} (map value (mapcat rest ts))))
-      (is (some #(= :intermarc/f700_a (dx/loss-source-field %)) (export/export-losses r))))))
+      (is (some #(= "Ancien possesseur : Legrand, Anne (19..-....)" %) (map value (mapcat rest ts))))
+      (is (not-any? #(= :intermarc/f700_a (dx/loss-source-field %)) (export/export-losses r))))))
 
 (deftest the-author-of-a-translated-text-is-related-to-it
   (let [os (into {} (for [{n :name us :uses} (contributions/occurrences @text-record)] [n (mapv (juxt :in :code) us)]))]

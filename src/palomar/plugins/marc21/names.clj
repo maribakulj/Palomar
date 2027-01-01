@@ -11,7 +11,8 @@
    name of a country; under its own name (2) when it has no subordinate unit,
    or has one and is qualified by a place, or is named by a word for a body (an
    institute, a society). A name with a comma may be inverted, one word
-   qualified by a country may be a town's, and a name with a unit may be a
+   qualified by a country may be a town's, unless another qualifier says what body it is
+   (`Turin $c Italie $q atelier monétaire`, the mint of Turin), and a name with a unit may be a
    jurisdiction's: of these nothing says the form, and it is nil."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -58,6 +59,12 @@
    instr`, an instrumental ensemble."
   #"(?i)ens\.? (instr|voc)\.?")
 
+(def ^:private body-qualifier
+  "A qualifier that says that its heading, which does not read as a body's, is
+   one's: entered under its own name, in direct order, with a general
+   designation (AACR2 24.4B)."
+  #"(?i)ateliers?\b.*")
+
 (defn- body-form [fmt {:keys [subfields]}]
   (let [{:keys [unit qualifiers]} (codes fmt)
         a    (or (first (all-of subfields "a")) "")
@@ -65,7 +72,7 @@
         [place other] ((juxt filter remove) country? (mapcat #(all-of subfields %) qualifiers))]
     (cond
       (or (str/blank? a) (str/includes? a ", "))                                                    nil
-      ;; `Turin $c Italie $q atelier monétaire`: a town's mint
+      (and (not u?) (some #(re-matches body-qualifier %) other))                                     "2"
       (and (seq place) (or (not (str/includes? a " ")) (some #(not (re-find #"\d" %)) other)))      nil
       (country? a)                                                                                  "1"
       (or (not u?) (seq place) (seq other))                                                         "2"

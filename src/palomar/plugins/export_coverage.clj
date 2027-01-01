@@ -398,8 +398,9 @@
                                           :value v :aspect :value :cause :inexpressible :message message}))]
     (concat
      (for [nm names]
-       (loss :canon/agent nm (str (pr-str nm) " did something to one copy, by every function the record codes for it: "
-                                  target " describes the resource, and does not name it")))
+       (ledger/about (loss :canon/agent nm (str (pr-str nm) " did something to one copy, by every function the record codes for it: "
+                                                target " describes the resource, and does not name it"))
+                     (for [a live :when (and (= :canon/agent (:predicate a)) (= nm (:value a)))] (ledger/fact a))))
      (for [{p :predicate v :value :as a} live
            :when (and (contains? (native-targets p) :canon/agent) (some keys (source-keys a)))]
        (ledger/about (loss p v (str (pr-str p) " " (pr-str v) " names an agent of one copy, which " target " does not name"))

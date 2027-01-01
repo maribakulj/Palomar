@@ -55,9 +55,10 @@
       (is (str/includes? (out :mods r) "displayLabel=\"rel.\">84-313-0000-0</identifier>"))
       (doseq [to [:dc :ntriples :linked-art]]
         (testing to
-          (is (not (str/includes? (out to r) "84-313-0561-4")))
+          (is (str/includes? (out to r) "ISBN 84-313-0561-4 (vol. 1)") "a text about the set")
+          (is (not (re-find #"(<dc:identifier>|content\":\"|\")84-313-0561-4" (out to r))) "no identifier of it")
           (is (str/includes? (out to r) "84-313-0000-0"))
-          (is (contains? (lost to r :canon/identifier) "84-313-0561-4"))))
+          (is (not (contains? (lost to r :canon/identifier) "84-313-0561-4")))))
       (doseq [to targets] (is (= :faithful (verdict to r)) to)))))
 
 (deftest the-number-of-the-volume-the-record-describes-is-its-own

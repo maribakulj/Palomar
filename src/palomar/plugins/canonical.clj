@@ -78,7 +78,9 @@
    `:credits` the performers (MARC 511, UNIMARC 323), `:production-credits`
    (MARC 508, UNIMARC 322), `:bibliography` (MARC 504, UNIMARC 320),
    `:frequency` (MARC 310, UNIMARC 326), `:audience` (MARC 521, UNIMARC 333),
-   `:system-requirements` (MARC 538, UNIMARC 337; ADR 0233) or `:attribution` (a IIIF `requiredStatement`, written
+   `:system-requirements` (MARC 538, UNIMARC 337; ADR 0233), `:access`, who may consult it (MARC 506,
+   UNIMARC 371), `:holding`, what the library has of it (INTERMARC 393 and 385,
+   a MARC 500 of `$5`; ADR 0270), or `:attribution` (a IIIF `requiredStatement`, written
    \"label: value\"; added 2026-11-09). A general note has none. It lets the
    MARC, MODS and IIIF exports write each note back to its own field.
 
@@ -188,7 +190,7 @@
 
 (def note-kinds
   "The values a `:canon/note-kind` coord takes on a `:canon/note` fragment."
-  #{:abstract :contents :credits :attribution :production-credits :bibliography :frequency :audience :system-requirements})
+  #{:abstract :contents :credits :attribution :production-credits :bibliography :frequency :audience :system-requirements :holding :access})
 
 (defn documentary?
   "True if `predicate` is one of the canonical documentary

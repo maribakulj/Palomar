@@ -40,6 +40,7 @@
             [palomar.model :as model]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.asides :as asides]
             [palomar.plugins.credits :as credits]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.identifiers :as identifiers]
@@ -53,7 +54,6 @@
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.statements :as statements]
-            [palomar.plugins.trade-marks :as trade-marks]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.transforms :as tx]
             [palomar.text :as text]))
@@ -273,6 +273,53 @@
 
 (declare publication-field)
 
+(defn- of-copy
+  "The agents of one copy `record`, of a BnF format, names
+   (`asides/copy-agents`). A MARC 21 record's are written in the field it gives
+   them, whose function says it."
+  [record]
+  (when (#{:intermarc :unimarc} (f/source-format record)) (asides/copy-agents record)))
+
+(defn- resource-agents
+  "`record`'s agent occurrences (`agents/occurrences`) but those of one copy
+   (`of-copy`), which have fields of their own."
+  [record]
+  (let [fs    (into #{} (map :fragment) (of-copy record))
+        copy? (into #{} (for [a (:assertions record) :when (and (= :canon/agent (:predicate a)) (some (comp fs :fragment) (model/evidence-of a)))] (:subject a)))]
+    (remove (comp copy? agents/subject) (agents/occurrences record))))
+
+(defn- main-creator
+  "The name of the main entry of `record`: its first creator, one of a copy none."
+  [record]
+  (some #(when (= :creator (:role %)) (:name %)) (resource-agents record)))
+
+(defn- copy-agent-fields
+  "An added entry for each agent of one copy of the resource (`of-copy`): its
+   heading, its function, by its MARC relator (`asides/copy-relators`) or its
+   source's name for it, its authority record, and in `$5` the institution whose
+   copy it is, as MARC 21 has for an added entry that is a copy's (ADR 0270)."
+  [record]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
+    (for [{:keys [mention fragment relators] nm :name} (of-copy record)
+          :let [{:keys [tag ind1 parts]} (heading record frags mention (mentions/meeting? record mention) false {:name nm})
+                of     (fn [codes t] (asides/native-facts record fragment (fn [c v] (and (codes c) (= (str t) (str/trim v))))))
+                told   (fn [v] (asides/native-facts record fragment (fn [c x] (and (not (#{"3" "1" "0" "o" "4"} c)) (not (str/blank? x))
+                                                                                   (str/includes? (str v) (str/replace (str/trim x) #"[\s,;:]+$" ""))))))
+                codes  (distinct (:relators mention))
+                fmt    (get-in mention [:source :format])
+                sayers (for [c codes :let [k (str (name fmt) ":" c)]] [c (asides/copy-relators k) (credits/function-label k)])
+                ;; what the floor keeps of it, when its field is one of an agent of the resource
+                floor  (let [as (filter #(some (comp #{fragment} :fragment) (model/evidence-of %)) (:assertions record))
+                             s  (into #{} (comp (filter #(= :canon/agent (:predicate %))) (map :subject)) as)]
+                         (fn [p v] (for [a as :when (and (s (:subject a)) (= p (:predicate a)) (= v (:value a)))] (ledger/fact a))))]]
+      (field tag (concat (map-indexed (fn [i [c v]] (piece c v (cond->> (told v) (zero? i) (concat (floor :canon/agent nm))))) parts)
+                         (for [[c r l] sayers :when (and (nil? r) l)] (piece "e" l (concat (floor :canon/relator (str (name fmt) ":" c)) (of #{"4"} c))))
+                         (when (and (empty? relators) (not-any? last sayers)) [(piece "e" asides/copy-agent-words nil)])
+                         (for [r relators] (piece "4" r (concat (floor :canon/relator r) (mapcat (fn [[c x]] (when (= r x) (concat (floor :canon/relator (str (name fmt) ":" c)) (of #{"4"} c)))) sayers))))
+                         (for [[c v] (get-in mention [:source :subfields]) :when (= "3" c) :let [n (source/authority-number record (str/trim v))] :when n] (piece "0" n (concat (floor :canon/agent-authority (str/trim v)) (of #{"3"} (str/trim v)))))
+                         (when-let [o (source/organization record)] [(piece "5" o nil)]))
+             [ind1 nil]))))
+
 (defn- agent-fields
   "A field for each of `record`'s agents, by role:
    the first creator (`agents/creators`; an agent of no stated role is
@@ -286,9 +333,9 @@
    two fields say which is which. A publisher whose fact is `written?`, in the
    publication statement it was read from, is not written again."
   [record written?]
-  (let [occs  (agents/occurrences record)
+  (let [occs  (resource-agents record)
         [pub pub-inds] (publication-field record)
-        main  (first (agents/creators record))
+        main  (main-creator record)
         main? (fn [{nm :name role :role}] (and (= nm main) (= :creator role)))
         frags (into {} (map (juxt :id :locator)) (:fragments record))
         of    (mentions/mention-finder record)
@@ -373,7 +420,9 @@
 (def ^:private note-kind->tag
   "MARC field for a note of a known `:canon/note-kind`; a general note is 500."
   {:abstract "520" :contents "505" :credits "511" :production-credits "508" :bibliography "504" :frequency "310" :audience "521"
-   :system-requirements "538"})
+   :system-requirements "538" :access "506"
+   ;; of the library its `$5` names
+   :holding "500"})
 
 (def ^:private note-indicators
   "The first indicator of a 505, a 511 and a 521 whose source states none: no
@@ -385,7 +434,7 @@
   "A field for each of `record`'s notes, by `:canon/note-kind`, with the first
    indicator of the MARC 21 field it was read from, when that field has the
    same tag and its value is one MARC 21 defines (a 521 of `1`, an interest age
-   level)."
+   level); one of what a library holds has that library in `$5`."
   [record]
   (let [locs (if (= :marc21 (f/source-format record)) (native-locators record :canon/note :subject) {})]
     (for [{:keys [value coord] :as o} (qualified/values record :canon/note :canon/note-kind)
@@ -393,17 +442,16 @@
                 loc  (locs (qualified/subject o))
                 own  (when (= tag (:tag loc)) (let [i (str (:ind1 loc))] (when (contains? (first (ind/defined tag)) i) i)))
                 ind1 (or own (note-indicators tag))]]
-      (field tag [(piece "a" value [[(qualified/subject o) :canon/note value]])] (when ind1 [ind1 nil])))))
+      (field tag (cond-> [(piece "a" value [[(qualified/subject o) :canon/note value]])]
+                   (= :holding coord) (conj (piece "5" (source/organization record) nil)))
+             (when ind1 [ind1 nil])))))
 
 (defn- mark-fields
   "A 500 for each trade mark `record` names (`palomar.plugins.trade-marks`), in
    words: MARC 21 has no heading for a mark."
   [record]
-  (for [{:keys [text fragment]} (trade-marks/occurrences record)]
-    (field "500" [(piece "a" (trade-marks/note text)
-                         (for [a (:assertions record)
-                               :when (and (trade-marks/natives (:predicate a)) (some #(= fragment (:fragment %)) (model/evidence-of a)))]
-                           (ledger/fact a)))])))
+  (for [{:keys [note facts]} (asides/occurrences record :marc21)]
+    (field "500" [(piece "a" note facts)])))
 
 (defn- creation-in-imprint?
   "True when the record written is of a type MARC 21 says unpublished
@@ -902,7 +950,7 @@
                      f (case p
                          :canon/title (title-fields record written? (some #(= "245" (:tag %)) own) main?)
                          :canon/uniform-title (uniform-title-fields record)
-                         :canon/agent (agent-fields record written?)
+                         :canon/agent (concat (agent-fields record written?) (copy-agent-fields record))
                          :canon/note  (concat (note-fields record) (mark-fields record))
                          :canon/date  (date-fields record written?)
                          :canon/rights (rights-fields record)
@@ -1141,10 +1189,10 @@
    (cov/occurrence-losses record "MARC21")
    ;; a creator after the first is a 700 added entry, which a MARC21 reader
    ;; takes for a contributor: the role is not carried
-   (let [main     (first (agents/creators record))
+   (let [main     (main-creator record)
          unformed (into #{} (map :name) (unformed-agents record))]
      (for [[_ os] (in-groups :name (filter #(and (= :creator (:role %)) (not= main (:name %)) (not (unformed (:name %))))
-                                           (agents/occurrences record)))
+                                           (resource-agents record)))
            :let [nm (:name (first os))]]
        (ledger/about
         (dx/loss {:category     :under-specified
@@ -1158,6 +1206,14 @@
                   :cause        :unimplemented
                   :message      (str "co-creator " nm " is written as a 700 added entry, read as a contributor: MARC21 keeps one main entry, so the creator role is not carried")})
         (for [o os] [(agents/subject o) :canon/agent nm]))))
+   ;; the heading of an agent of one copy, entered as the resource's first
+   (let [left (into #{} (map agents/subject) (resource-agents record))]
+     (for [o (agents/occurrences record) :when (and (= :creator (:role o)) (not (left (agents/subject o))))]
+       (ledger/about
+        (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/agent :value (:name o)
+                  :aspect :qualifier :cause :inexpressible
+                  :message (str (:name o) " did something to one copy, by every function the record codes for it: written as an added entry of that copy, and not as the creator its field is of")})
+        [[(agents/subject o) :canon/agent (:name o)]])))
    (for [f (pivot-dropped-fields record)]
      (ledger/about
       (dx/loss {:category     :dropped

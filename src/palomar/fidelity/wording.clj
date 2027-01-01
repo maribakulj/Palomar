@@ -12,10 +12,12 @@
             [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [palomar.agent-equivalence :as eq]
             [palomar.model :as model]
             [palomar.plugins.content :as content]
             [palomar.plugins.marc21.source :as source]
             [palomar.plugins.statements :as statements]
+            [palomar.plugins.subjects :as subjects]
             [palomar.xml :as rx]))
 
 (defn- local [e] (some-> (:tag e) name))
@@ -140,6 +142,40 @@
   [s]
   (str/replace (str/trim (str s)) #"[\s,;:/=]+$" ""))
 
+(defn- own-code
+  "`v` when it is a function code of the BnF's own lists, `intermarc:3200`."
+  [v]
+  (re-matches #"(?:intermarc|unimarc):\d+" (str v)))
+
+(defn- ark-number
+  "The number of the BnF's authority record the catalogue ARK `uri` names, when
+   the check character of the ARK is that number's; nil for any other URI."
+  [uri]
+  (when-let [[_ n] (re-matches #"http://catalogue\.bnf\.fr/ark:/12148/cb(\d{8})." (str uri))] (when (= uri (eq/bnf-ark n)) n)))
+
+(defn- subject-numbers
+  "What the `@valueURI` of `e`, a MODS `subject` or `genre`, and of its children
+   say of the subject of `record` with that heading: `{:held :errors}`, the
+   facts of its authority numbers, and the ARKs that are none of its."
+  [subjects native e]
+  (let [kids  (filter map? (:content e))
+        said  (concat (when-let [n (ark-number (get-in e [:attrs :valueURI]))] [[:whole n]])
+                      (for [[i k] (map-indexed vector kids) :let [n (ark-number (get-in k [:attrs :valueURI]))] :when n] [i n]))
+        heads (filter (fn [s] (= (letters (text e)) (letters (apply str (if (seq (:subdivisions s)) (subjects/main-part s) (:heading s)) (map :text (:subdivisions s)))))) subjects)
+        facts (fn [s [i n]]
+                (let [f (:fragment s)]
+                  (if (= :whole i)
+                    (when (= n (:id s)) (cons [f :canon/subject-id n] (native f n)))
+                    (let [order (if (zero? i) 0 (:order (nth (vec (:subdivisions s)) (dec i) nil)))]
+                      (when (and order (= n (get (:element-ids s) order)))
+                        (list* [f :canon/subject-element-id {:value/kind :structured :value/fields {:order order :id n}}]
+                               ;; the number alone, as a part of it is judged
+                               [f :canon/subject-element-id n] (native f n)))))))]
+    (when (seq said)
+      (if (some (fn [s] (every? #(seq (facts s %)) said)) heads)
+        {:held (mapcat (fn [s] (mapcat #(facts s %) said)) heads)}
+        {:errors (for [[_ n] said] {:predicate :canon/subject-id :value n :reason :authority-number})}))))
+
 (defn- credited
   "The agents of `record` as its own fields give them: `{:name :dates :functions
    :numbers}`, `:functions` from what an output may say to the fact it is,
@@ -159,7 +195,7 @@
                                           "unimarc" (and (= "f" code) (re-find #"^7[02][0-2]$" tag)) "marc21" (and (= "d" code) (re-find #"^[17]00$" tag)) false))))]]
       {:name  (:value a)
        :dates (when f (when-let [b (first (filter life (by-f f)))] [(letters (:value b)) (fact b)]))
-       :functions (into {} (for [b own :when (= :canon/relator (:predicate b)) :let [n (function-name (:value b))] :when n] [n (fact b)]))
+       :functions (into {} (for [b own :when (= :canon/relator (:predicate b)) :let [n (or (function-name (:value b)) (own-code (:value b)))] :when n] [n (fact b)]))
        ;; with the field's own subfield, read into the number
        :numbers   (into {} (for [b own :when (= :canon/agent-authority (:predicate b))]
                              [(plain-number (:value b)) (into #{(fact b)} (comp (filter #(and (= (:value b) (:value %)) (re-find #"_[03]$" (name (:predicate %))))) (map fact)) (when f (by-f f)))]))})))
@@ -189,20 +225,40 @@
         mods   (fn [e]
                  (let [kids  (filter map? (:content e))
                        life? (fn [k] (and (= "namePart" (local k)) (= "date" (get-in k [:attrs :type]))))
-                       term  (fn [k] (when (= "role" (local k)) (some #(when (and (map? %) (= "roleTerm" (local %)) (= "text" (get-in % [:attrs :type])) (nil? (get-in % [:attrs :authority]))) (text %)) (:content k))))
+                       term  (fn [k] (when (= "role" (local k))
+                                       (some (fn [t] (when (and (map? t) (= "roleTerm" (local t)))
+                                                       (let [{:keys [type authority]} (:attrs t)]
+                                                         (cond (and (= "text" type) (nil? authority)) (text t)
+                                                               ;; a code, of the list it says it is of
+                                                               (and (= "code" type) (#{"intermarc" "unimarc"} authority)) (str authority ":" (text t))))))
+                                             (:content k))))
+                       uri   (ark-number (get-in e [:attrs :valueURI]))
                        local-id (fn [k] (when (and (= "nameIdentifier" (local k)) (= "local" (get-in k [:attrs :type]))) (plain-number (text k))))
                        nm    (str/join " " (for [k kids :when (and (= "namePart" (local k)) (not (life? k)))] (text k)))
-                       dates (some #(when (life? %) (text %)) kids) fs (remove #{"creator"} (keep term kids)) ns (keep local-id kids)]
+                       dates (some #(when (life? %) (text %)) kids) fs (remove #{"creator"} (keep term kids)) ns (distinct (concat (keep local-id kids) (when uri [uri])))]
                    (if (or dates (seq fs) (seq ns))
-                     (do (check nm dates fs ns) (assoc e :content (remove #(and (map? %) (or (life? %) (when-let [t (term %)] (not= "creator" t)) (local-id %))) (:content e))))
+                     (do (check nm dates fs ns) (assoc (cond-> e uri (update :attrs dissoc :valueURI)) :content (remove #(and (map? %) (or (life? %) (when-let [t (term %)] (not= "creator" t)) (local-id %))) (:content e))))
                      e)))
         dc     (fn [e]
                  (let [v (text e) [_ nm dates] (re-matches #"(?s)(.*) \(([^()]*)\)" v)]
                    (if (and nm (dated (str (unended nm) " (" (letters dates) ")"))) (do (check nm dates nil nil) (assoc e :content [nm])) e)))
+        native (when doc
+                 (let [live (remove model/out-of-force? (:assertions record))
+                       ev   (fn [a] (into #{} (keep :fragment) (model/evidence-of a)))
+                       of   (reduce (fn [m a] (if (= :canon/subject (:predicate a)) (update m (:subject a) (fnil into #{}) (ev a)) m)) {} live)]
+                   (fn [f n] (for [a live :when (and (= n (:value a)) (re-find #"_3$" (name (:predicate a))) (some (of f #{}) (ev a)))] [(:subject a) (:predicate a) (:value a)]))))
+        topics (when (= :mods to) (subjects/occurrences record))
+        subject (fn [e]
+                  (let [{facts :held wrong :errors :as r} (subject-numbers topics native e)
+                        bare (fn [x] (if (and (map? x) (ark-number (get-in x [:attrs :valueURI]))) (update x :attrs dissoc :valueURI) x))]
+                    (swap! held into facts)
+                    (swap! errors into wrong)
+                    (cond-> e r (-> bare (update :content (partial map bare))))))
         walk   (fn walk [e] (if-not (map? e) e
                                     (case (local e)
                                       ("modsCollection" "mods" "metadata") (update e :content (partial mapv walk))
                                       "name" (if (= :mods to) (mods e) e)
+                                      ("subject" "genre") (if (= :mods to) (subject e) e)
                                       ("creator" "contributor") (if (= :dc to) (dc e) e)
                                       e)))
         out    (when doc (walk doc))]
@@ -214,6 +270,11 @@
   "MODS's `typeOfResource` -> the content it says."
   {"text" :txt "cartographic" :cri "notated music" :ntm "sound recording-musical" :prm "sound recording-nonmusical" :spw "sound recording" :snd
    "still image" :sti "moving image" :tdi "three dimensional object" :tdf "software, multimedia" :software})
+
+(defn content-name?
+  "Whether `v` is the name of a content in that list."
+  [v]
+  (contains? contents-of-type v))
 
 (defn content-names
   "The names MODS has for the contents `record` codes."
@@ -231,13 +292,25 @@
 
 (defn- content-type-errors
   "A content `record` codes, and gives no designation of, that `output`, of `to`
-   `:ntriples` or `:linked-art`, does not name."
+   `:dc`, `:ntriples` or `:linked-art`, does not name."
   [to record output]
   (when (and (not (str/blank? output)) (every? #(empty? (statements/texts % :medium)) (statements/of-area record :title)))
     (let [said (case to
+                 :dc         (into #{} (comp (filter #(= "type" (local %))) (map text)) (elements (document output)))
                  :ntriples   (into #{} (map second) (rdf-strings output))
                  :linked-art (into #{} (comp (mapcat #(tree-seq coll? seq %)) (filter map?) (keep #(get % "_label"))) (documents output)))]
       (for [n (content-names record) :when (not (said n))] {:predicate :canon/content :value n :reason :resource-type}))))
+
+(defn- dc-type-errors
+  "A `dc:type` of Dublin Core `output` that is the name of a content `record` does not
+   code, and no form or designation of a medium it gives."
+  [record output]
+  (let [given (into (into #{} (map letters) (content-names record))
+                    (map letters)
+                    (concat (keep #(when (= :form (:relation %)) (:heading %)) (subjects/occurrences record))
+                            (mapcat #(statements/texts % :medium) (statements/of-area record :title))))]
+    (for [e (elements (document output)) :when (and (= "type" (local e)) (contents-of-type (text e)) (not (given (letters (text e)))))]
+      {:predicate :canon/content :value (text e) :reason :resource-type})))
 
 (defn errors
   "The errors (see the ns doc) of the `output` of `record` to `to`."
@@ -246,9 +319,10 @@
    (:errors (agent-details to record output))
    (when (and (= :marc21 to) (bnf? record)) (level-errors output))
    (when (= :marc21 to) (time-errors record output))
+   (when (= :dc to) (dc-type-errors record output))
    (when (= :mods to) (language-errors output))
    (when (= :mods to) (resource-type-errors record output))
-   (when (#{:ntriples :linked-art} to) (content-type-errors to record output))
+   (when (#{:dc :ntriples :linked-art} to) (content-type-errors to record output))
    (when (intermarc? record)
      (let [made (into #{} (map letters) (made-titles record))]
        (when (seq made)

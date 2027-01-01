@@ -11,7 +11,7 @@
                                 [:unimarc "200" ["722" "  " "3" "15304037" "a" "Dupain-Triel (famille)" "4" "350"] "Dupain-Triel (famille)"]]
           :let [r (mxc/record fmt field [title "1 " "a" "Plan"])]]
     (testing nm
-      (is (str/includes? (mxc/out :mods r) (str "<name type=\"family\"><namePart>" nm "</namePart>")))
+      (is (re-find (re-pattern (str "<name type=\"family\" valueURI=\"[^\"]*\"><namePart>" (java.util.regex.Pattern/quote nm) "</namePart>")) (mxc/out :mods r)))
       (is (str/includes? (mxc/out :dc r) (str "<dc:contributor>" nm "</dc:contributor>")))
       (is (str/starts-with? (first (mxc/marc (mxc/out :marc21 r) "700")) "3_ $a"))
       (is (re-find #"E74_Group" (mxc/out :ntriples r)))

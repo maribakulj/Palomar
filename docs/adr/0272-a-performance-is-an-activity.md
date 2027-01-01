@@ -24,11 +24,16 @@ and a time.
    it by function (E13 with P177, `attributed_by`): a record does not tell
    the functions in the production from those in the work.
 4. Its forms and its subjects are said as those of a made thing (ADR 0271).
-5. **What it performs is not stated as a link.** A 745 or 740 that names the work
+5. **What it codes** is a text about it: its language ("Language Statement", Getty AAT
+   300435433), for P72 is a property of a text and an E7 is none; and its country, which
+   the field defines as that of a publication or a production. It is never the place
+   of the performance: the records of performances given in Antwerp code France. MODS has
+   that country in a note of that `displayLabel`, and the year of the day in a
+   `dateOther type="performance"`.
+6. **What it performs is not stated as a link.** A 745 or 740 that names the work
    is a typed text about it.
 
 ## Consequences
 
 No record is refused for these targets. MARC 21 still writes none: its leader has
-no type of record for an event, and the BnF converts none to UNIMARC. The
-language code is declared.
+no type of record for an event, and the BnF converts none to UNIMARC.

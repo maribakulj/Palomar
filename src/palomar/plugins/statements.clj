@@ -520,6 +520,15 @@
       (nil? b)                             {:text (str a "-")}
       :else                                {:why "its second year is not known whole"})))
 
+(defn coded-apart
+  "The period the coded date statement `s` of `record` gives (`coded-period`),
+   when no date a field of the record transcribes holds its years: `1875-1895`
+   beside `[1894]`. Nil when one does, or when it gives none."
+  [record s]
+  (when-let [t (:text (coded-period s))]
+    (let [said (for [x (occurrences record) :when (#{:publication :performance} (:area x)) d (texts x :date :manufacture-date)] d)]
+      (when-not (some (fn [d] (every? #(str/includes? d %) (re-seq #"\d+" t))) said) t))))
+
 (defn period-years
   "The kinds of the parts of coded date statement `s` its period
    (`coded-period`) is made of."

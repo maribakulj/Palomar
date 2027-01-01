@@ -17,7 +17,8 @@ corpus do not have.
    own list. A performance has none: MODS has no value for an event.
 2. In RDF, and so in Linked Art, the resource has the name of its content as a type
    (P2) when no designation says what it is. The names are MODS's.
-3. The audit compares the element with the codes of the record, both ways.
+3. Dublin Core has the same names in `dc:type`, under the same condition.
+4. The audit compares the element with the codes of the record, both ways.
 
 ## Consequences
 

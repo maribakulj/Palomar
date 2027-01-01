@@ -32,7 +32,7 @@
     (is (str/includes? (out :mods r) "<titleInfo type=\"alternative\" otherType=\"Variant title\" displayLabel=\"Titre de la planche\"><title>Le sel</title></titleInfo>"))
     (is (str/includes? (out :mods r) "<titleInfo type=\"abbreviated\" otherType=\"Abbreviated key title\"><title>Port</title></titleInfo>"))
     (is (str/includes? (out :dc r) "<dc:title>Le Port (Lyon)</dc:title>"))
-    (is (contains? (mxc/lost :dc r) [:intermarc/f750_k "Titre de la planche"]))
+    (is (str/includes? (out :dc r) "<dc:description>Titre de la planche : Le sel</dc:description>"))
     (is (contains? (mxc/lost :dc r) [:canon/statement-event :former]))
     (faithful r)))
 
@@ -50,7 +50,7 @@
     (is (str/includes? (out :mods r) "otherType=\"Form title\"><title>Méthode (Anglais), 1650</title>"))
     (is (some #{"1_ $iTitre de forme :$aMéthode (Anglais),$f1650"} (marc (out :marc21 r) "246")))
     (is (str/includes? (out :dc r) "<dc:description>Vedette de série : Série cartographique. Paris : Cadastre : 1:1 000, 1937</dc:description>"))
-    (is (= ["10 $aCorrespondance. anglais,$f1980-"] (marc (out :marc21 u) "243")))
+    (is (= ["10 $aCorrespondance.$langlais,$f1980-"] (marc (out :marc21 u) "243")))
     (faithful r) (faithful u)))
 
 (deftest a-class-mark-has-its-scheme
@@ -58,13 +58,14 @@
         u (um ["676" "  " "a" "782.421 66" "v" "23"] ["686" "  " "a" "104" "2" "Cadre de classement de la Bibliographie nationale française"])]
     (doseq [x [r u]]
       (is (= ["04 $a782.421 66$223"] (marc (out :marc21 x) "082")))
-      (is (= ["__ $a104"] (marc (out :marc21 x) "084")))
+      (is (empty? (marc (out :marc21 x) "084")) "a scheme with no code of its own (ADR 0259)")
+      (is (str/includes? (out :marc21 x) ">Cadre de classement de la Bibliographie nationale française : 104<"))
       (is (str/includes? (out :mods x) "<classification authority=\"ddc\" edition=\"23\">782.421 66</classification>"))
       (is (str/includes? (out :mods x) "<classification displayLabel=\"Cadre de classement de la Bibliographie nationale française\">104</classification>"))
       (is (str/includes? (out :ntriples x) "\"Dewey Decimal Classification\""))
       (is (str/includes? (out :linked-art x) "\"782.421 66\""))
       (is (contains? (mxc/lost :ntriples x) [(if (= x r) :intermarc/f676_v :unimarc/f676_v) nil]))
-      (is (not (str/includes? (out :dc x) "782.421")))
+      (is (str/includes? (out :dc x) "<dc:subject>Dewey Decimal Classification : 782.421 66</dc:subject>"))
       (faithful x))))
 
 (deftest a-related-resource-is-in-the-relation-its-field-states

@@ -27,7 +27,8 @@ read it; there is no other list.
   make none.
 - **The language of the original**, of an intermediate translation, of a
   summary or a table of contents is that of another text. The view states no
-  Expression but the record's own, so they are lost, and declared.
+  Expression but the record's own, so each is a text about the resource, typed
+  by whose language it is: `"eng"`, "Language of the Original".
 - **A statement** (responsibility, edition, material, numbering, publication,
   physical, series) is a text that refers to the Manifestation:
   `F3 —P67i_is_referred_to_by→ E33 —P190→ "2e édition"`, `E33 —P2→ E55`. P67
@@ -45,9 +46,12 @@ read it; there is no other list.
   would say the distributor or the printer published it.
 - **The country** is the place of the record's one publication or production,
   an `E53_Place` its ISO 3166-1 or MARC code identifies, and only for a code
-  that names a country.
-- **The coded dates** are not written: the code says what two years bound, and
-  no one event is so dated.
+  that names a country. Where the view states none, or several, it is a text
+  about the resource, "Country of Publication or Production".
+- **The coded period** dates the one publication or production when no field
+  gives it a date. Otherwise it is a text about the resource, "Date of Publication or
+  Production", unless a date transcribed holds its years. A type of date that dates no
+  publication is declared.
 
 An Expression is minted for a record with no title too; the Manifestation
 embodied none before.

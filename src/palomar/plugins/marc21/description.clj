@@ -369,7 +369,8 @@
 (defn- variant-field
   "The field of variant title `s`. Its title is `$a`, what follows it `$b`, the
    number and the name of a part `$n` and `$p`, its dates `$f`; of a key title,
-   its qualifier is `$b`. Words that come before the title are in its `$a`."
+   its qualifier is `$b`; of a collective title, what follows is its language, `$l` (the
+   `$m` of an INTERMARC 140 and of a UNIMARC 501). Words that come before the title are in its `$a`."
   [s of]
   (let [ev     (:event s)
         [tag i1 i2] (variant-fields ev ["246" "1" " "])
@@ -383,7 +384,7 @@
                                 code  (case kind :proper "a" :qualifier (if key? "b" "a") :part-number (if (= "243" tag) "a" "n") :part-name (if (= "243" tag) "a" "p")
                                             :date (case tag "243" "f" ("222" "210") "b" "f")
                                             ;; what follows its dates is its miscellaneous information
-                                            (cond (= "243" tag) "a" (codes "f") "g" :else "b"))
+                                            (cond (= "243" tag) "l" (codes "f") "g" :else "b"))
                                 mark  (mark-for (case kind :proper "." :other (if (= :collective ev) "." " :") :part-number "." :part-name (if (= :part-number prev) "," ".") :date "," nil) text)
                                 text  (if (= :qualifier kind) (if key? text (in-parentheses text)) text)]
                             [(cond
@@ -439,12 +440,18 @@
 
 (defn- class-field
   "The field of class mark `s`: an 082, assigned by another agency than the
-   Library of Congress, a full edition's, with its edition; an 080, or an 084."
+   Library of Congress, a full edition's, with its edition; an 080; an 084; or,
+   of the BnF's own scheme, a 500 that names it: an 084 takes the code of its
+   scheme in `$2`, is not for a number whose scheme has none, and the list of MARC
+   has none for this one (ADR 0255)."
   [s of]
-  (let [[tag inds ed] (case (:event s) :dewey ["082" ["0" "4"] "2"] :udc ["080" [" " " "] "2"] ["084" [" " " "] nil])]
-    (field tag (for [{:keys [kind text] :as p} (:parts s) :let [code (case kind :number "a" :edition ed nil)] :when code]
-                 (piece code text (of p)))
-           inds)))
+  (if (= :bnf (:event s))
+    (field "500" [(let [ps (filter #(= :number (:kind %)) (:parts s))]
+                    (piece "a" (str (statements/event-label :classification :bnf) " : " (str/join " ; " (map :text ps))) (mapcat of ps)))])
+    (let [[tag inds ed] (case (:event s) :dewey ["082" ["0" "4"] "2"] :udc ["080" [" " " "] "2"] ["084" [" " " "] nil])]
+      (field tag (for [{:keys [kind text] :as p} (:parts s) :let [code (case kind :number "a" :edition ed nil)] :when code]
+                   (piece code text (of p)))
+             inds))))
 
 (defn- unplaced-losses
   "The losses of the variant titles, the related resources and the class marks of
@@ -473,7 +480,6 @@
                    (field tag (pieces-of (simple spec repeats ps of')))))
         math   (for [s (area :material) :let [ps (filter #(math-spec (:kind %)) (:parts s))] :when (seq ps)] (assoc s :parts ps))]
     {:losses (concat losses (unplaced-losses record)
-                     (se/event-losses record (map (fn [s] (assoc s :parts (map #(assoc % :at true) (:parts s)))) (area :classification)) "MARC 21" #(= :bnf (:event %)))
                      (for [s (area :performance) p (:parts s)]
                        (loss-of record s p "is of a performance, where and when it was given: no field is written for it"))
                      (for [s (area :series-entry) :let [l (ind/filing-loss (:id record) "an 830" (or (first (statements/texts s :title)) ""))] :when l] l))

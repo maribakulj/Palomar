@@ -79,8 +79,11 @@
             (is (= #{place topic} (set (mapcat #(of ts % "P15_was_influenced_by") (of ts node "P94i_was_created_by")))))))
         (testing "MARC 21 and Linked Art have no place for an element's number: each is declared, under the field of the source it is in"
           (is (not (str/includes? (out :marc21 r) "11951872")))
-          (doseq [to [:marc21 :linked-art :mods]]
+          (doseq [to [:marc21 :linked-art]]
             (is (= #{{:order 0 :id "13318420"} {:order 1 :id "11951872"}} (lost to r (keyword (name fmt) "f606_3"))) to)))
+        (testing "MODS has the ARK of each on its element"
+          (is (re-find #"<topic valueURI=\"[^\"]*cb13318420.\">Fouilles archéologiques</topic><geographic valueURI=\"[^\"]*cb11951872.\">" (out :mods r)))
+          (is (empty? (lost :mods r (keyword (name fmt) "f606_3")))))
         (doseq [to targets] (is (= :faithful (verdict to r)) to))))))
 
 (deftest one-number-before-the-whole-heading-is-the-heading-s

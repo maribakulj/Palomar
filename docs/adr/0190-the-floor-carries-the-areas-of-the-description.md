@@ -37,6 +37,8 @@ same records to UNIMARC (`docs/eval/intermarc-unimarc-2026-12.md`):
 The BnF's `*`, where a title starts filing, is a sorting instruction: it is
 no text of the title, as U+0098 and U+009C are not (ADR 0079), and its place
 is kept on the field's locator (`:filing`).
+The `$t` of a link (UNIMARC 4XX; INTERMARC 4XX, 76X to 79X) is the title of the linked
+record and has the mark too: it is read the same way.
 
 `:canon/title`, `:canon/date` and the publisher among the agents are
 unchanged, and so are the ids made from them, except where a title held a

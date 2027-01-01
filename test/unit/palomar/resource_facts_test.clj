@@ -99,7 +99,7 @@
   (let [r (apply record :intermarc im-show show) m (out :mods r) d (out :dc r)
         text "Représentation : Paris (fr) : Théâtre de la Michodière (Yvonne Printemps), 19460507"]
     (testing "MODS says where and when it was given, and that it was issued or made nowhere"
-      (is (not (str/includes? m "originInfo")) m)
+      (is (not (re-find #"<originInfo[ >](?!<dateOther type=\"performance\")" m)) m)
       (is (str/includes? m (str "<note type=\"venue\">" text "</note>")) m)
       (is (str/includes? m "<note type=\"version identification\">Reprise</note>")))
     (testing "Dublin Core as the BnF writes it: the year of the event the resource is, and the account of it"
@@ -257,13 +257,16 @@
                   ["245" "1 " "a" "T" "f" "par A"] ["250" "  " "a" "2e éd."] ["256" "  " "a" "1:80 000"]
                   ["260" "  " "a" "Paris" "c" "A" "d" "1894"])
         u (record :unimarc um-text ["101" "1 " "a" "fre" "c" "eng"] ["102" "  " "a" "FR"] ["200" "1 " "a" "T" "f" "par A"] ["207" " 0" "a" "No 1"])]
-    (is (every? (lost-fields :dc r) [:intermarc/f245_f :intermarc/f250_a :intermarc/f256_a :intermarc/f260_a :intermarc/f041_c :intermarc/f008]))
-    (is (every? (lost-fields :dc u) [:unimarc/f200_f :unimarc/f207_a :unimarc/f101_c :unimarc/f102_a]))
-    (is (contains? (lost-fields :mods r) :intermarc/f041_c))))
+    (is (every? (lost-fields :dc r) [:intermarc/f245_f :intermarc/f250_a :intermarc/f256_a :intermarc/f260_a :intermarc/f008]))
+    (is (every? (lost-fields :dc u) [:unimarc/f200_f :unimarc/f207_a :unimarc/f102_a]))
+    (testing "the language of the original is said (ADR 0272)"
+      (is (str/includes? (out :dc r) "<dc:description>Langue de l'original : eng</dc:description>"))
+      (is (not-any? :intermarc/f041_c (map #(lost-fields % r) [:dc :mods]))))))
 
 (deftest the-authority-number-of-an-element-is-lost-under-its-own-field
   (let [r (record :intermarc im-text ["245" "1 " "a" "T"] ["606" "  " "3" "11937439" "a" "Négociations collectives" "3" "11932145" "y" "Italie"])]
-    (doseq [to [:dc :mods :linked-art]]
+    (is (str/includes? (out :mods r) "<topic valueURI=\"http://catalogue.bnf.fr/ark:/12148/cb11937439") "MODS has its record's ARK")
+    (doseq [to [:dc :linked-art]]
       (is (contains? (lost-fields to r) :intermarc/f606_3) (str to)))
     (is (str/includes? (out :ntriples r) "\"11937439\"") "RDF writes it, on the node of its element")
     (faithful? r)))
@@ -290,11 +293,14 @@
         u (record :unimarc um-text ["200" "1 " "a" "T"] ["210" "  " "a" "Paris" "c" "A" "d" "1763"]
                   ["702" " |" "3" "15366429" "a" "Aubert" "f" "17..?-17.." "c" "imprimeur" "4" "610"]
                   ["712" "02" "3" "15334801" "a" "France" "b" "Dépôt de la guerre" "4" "650"])
-        names (fn [x] (re-seq #"<name type=\"[a-z]+\"><namePart>[^<]*</namePart>(?:<namePart type=\"date\">[^<]*</namePart>)?<role><roleTerm[^>]*>[^<]*" (out :mods x)))]
+        names (fn [x] (re-seq #"<name type=\"[a-z]+\"[^>]*><namePart>[^<]*</namePart>(?:<namePart type=\"date\">[^<]*</namePart>)?<role><roleTerm[^>]*>[^<]*" (out :mods x)))]
     (is (= ["Aubert, imprimeur (17..?-17..)" "France. Dépôt de la guerre"] (map second (re-seq #"<dc:contributor>([^<]*)<" (out :dc r)))))
     (is (= 2 (count (names r))))
     (is (= (names u) (names r)) "as in the UNIMARC of the same record: a printer, a publisher")
-    (is (not (str/includes? (str (out :dc r) (out :mods r)) "Propriétaire")) "who owned a copy")
+    (testing "who owned a copy is an agent of none, and is said of the copy"
+      (is (not-any? #(str/includes? (second %) "Propriétaire") (re-seq #"<dc:(?:contributor|creator)>([^<]*)<" (out :dc r))))
+      (is (str/includes? (out :dc r) "<dc:description>Ancien possesseur : Propriétaire</dc:description>"))
+      (is (not (re-find #"<name[^>]*><namePart>Propriétaire" (out :mods r)))))
     (faithful? r)))
 
 (deftest a-qualifier-before-its-number-is-that-number-s

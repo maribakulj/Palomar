@@ -19,7 +19,7 @@
             [palomar.plugins.statement-export :as statement-export]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
-            [palomar.plugins.trade-marks :as trade-marks]
+            [palomar.plugins.asides :as asides]
             [palomar.text :as text]))
 
 (defn- letters
@@ -55,6 +55,13 @@
          [event label] names]
      [label [area #{event}]])))
 
+(def ^:private other-languages
+  "Label of the type of a statement of the language of another text -> the kind
+   of the part that gives it."
+  {"Language of the Intermediate Translation" :intermediate "Language of the Original" :original "Language of the Summary" :summary
+   "Language of the Table of Contents" :contents "Language of the Title Page" :title-page "Language of the Title Proper" :title-proper
+   "Language of the Libretto" :libretto "Language of the Accompanying Material" :accompanying "Language of the Subtitles" :subtitles})
+
 (def ^:private term-labels
   "Label of the type of a term applied to a resource -> the relation its
    source gives the term."
@@ -67,18 +74,21 @@
 
 (defn- stated?
   "Whether a floor statement of `ss`, or a term of `terms`, `[relation
-   heading]`, or a trade mark or an address of `marks`, says the text `t` of a statement of
+   heading]`, or a text of `marks`, each under the label of its type, says the text `t` of a statement of
    type `label`. A statement of responsibility is made of its own parts only."
   [ss terms marks label t]
   (if-let [relation (term-labels label)]
     (contains? terms [relation (text/norm t)])
     (case label
-      "Trade Mark"          (contains? marks (text/norm t))
-      "Electronic Location" (contains? marks t)
-      (when-let [[area evs] (statement-areas label)]
-        (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (statement-export/nature s)))
-                           (composed-of? (if (= :related area) (unlabelled t) t) (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
-              ss)))))
+      ("Trade Mark" "Provenance Statement" "Number of a Part" "Uniform Title") (contains? marks [label (text/norm t)])
+      "Electronic Location" (contains? marks [label t])
+      "Language Statement" (boolean (some #(and (= :language (:area %)) (some #{t} (statements/texts % :text :sung))) ss))
+      (if-let [kind (other-languages label)]
+        (boolean (some #(and (= :language (:area %)) (some #{t} (statements/texts % kind))) ss))
+        (when-let [[area evs] (statement-areas label)]
+          (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (statement-export/nature s)))
+                             (composed-of? (if (= :related area) (unlabelled t) t) (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
+                ss))))))
 
 (defn- text-languages
   "The codes `record`'s floor gives the language of its text."
@@ -119,8 +129,9 @@
                 (content/object? record)
                 (map #(cond-> % (and (= :publication (:area %)) (contains? #{nil :publication} (statement-export/nature %))) (assoc :event :production))))
         terms (into #{} (map (juxt :relation (comp text/norm :heading))) (subjects/occurrences record))
-        marks (into #{} (map (comp text/norm :text)) (trade-marks/occurrences record))
-        marks (into marks (keep #(when (= :canon/digital-object (:predicate %)) (:value %))) (:assertions record))
+        marks (into #{} (map (fn [a] [(case (:kind a) :provenance "Provenance Statement" :part-number "Number of a Part" :uniform-title "Uniform Title" "Trade Mark") (text/norm (:text a))]))
+                    (asides/occurrences record :graph))
+        marks (into marks (keep #(when (= :canon/digital-object (:predicate %)) ["Electronic Location" (:value %)])) (:assertions record))
         langs (text-languages record)
         src   (functions record)]
     (distinct
@@ -213,7 +224,7 @@
   (let [stmts (get d "referred_to_by")]
     {:languages  (concat (for [l (get d "language")] [(= "LinguisticObject" (get d "type")) (last (str/split (str (get l "id")) #"/|\\."))])
                          (for [s stmts :when (some #{"Language Statement"} (type-labels s))] [true (get s "content")]))
-     :statements (for [s stmts l (type-labels s) :when (or (statement-areas l) (term-labels l) (#{"Trade Mark" "Electronic Location"} l))] [l (get s "content")])
+     :statements (for [s stmts l (type-labels s) :when (or (statement-areas l) (term-labels l) (other-languages l) (#{"Trade Mark" "Provenance Statement" "Number of a Part" "Uniform Title" "Electronic Location"} l))] [l (get s "content")])
      :functions  (concat (for [p (get-in d ["created_by" "part"]) n (actor-names p "carried_out_by") l (or (seq (type-labels p)) [nil])] [n l])
                          (for [e (get d "used_for") l (remove activity-kinds (type-labels e)) n (actor-names e "carried_out_by")] [n l])
                          (for [a (get d "attributed_by") :when (not (relation? a)) n (actor-names a "assigned")] [n (get a "_label")]))}))

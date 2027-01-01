@@ -647,7 +647,7 @@
   [record]
   (let [linked (subjects/linked-fragments record)]
     (-> (vec (subject-losses record linked))
-        (into (when (manifestation record) (identifiers/part-losses record "the LRMoo RDF view")))
+        (into (when (manifestation record) (description/without-told (identifiers/part-losses record "the LRMoo RDF view") record)))
         (into (unwritten-losses record linked)))))
 
 (def ^:private subject-preds

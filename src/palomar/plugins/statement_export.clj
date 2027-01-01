@@ -82,7 +82,8 @@
 
 (defn- coded-date-loss
   "Why the part `p` of coded-date statement `s` is not written, or nil:
-   `dated?` when a date the record transcribes is."
+   `dated?` when a date the record transcribes is, which holds its years
+   (`statements/coded-apart`)."
   [{:keys [parts locator]} dated? {:keys [kind text]}]
   (let [type (some #(when (= :type (:kind %)) (:text %)) parts)
         year (some #(when (= :first (:kind %)) (:text %)) parts)]
@@ -110,8 +111,10 @@
   ([table record] (placed table record (constantly nil)))
   ([table record refuse]
    (let [ss     (statements/occurrences record)
+         ;; a year it may date the publication by: that of a copyright need not
          dated? (boolean (some (fn [s] (and (= :publication (:area s))
-                                            (some #(and (#{:date :manufacture-date} (:kind %)) (not (unsaid %)) (not (map? (entry table s %))))
+                                            (some #(and (#{:date :manufacture-date} (:kind %)) (not= :copyright (nature s %))
+                                                        (not (unsaid %)) (not (map? (entry table s %))))
                                                   (:parts s))))
                                ss))]
      (for [{:keys [area] :as s} ss
@@ -120,7 +123,7 @@
               (vec (for [p parts
                          :let [to    (entry table s p)
                                said  (or (when-let [w (unsaid p)] {:cause :inexpressible :why w})
-                                         (when (= :coded-date area) (coded-date-loss s dated? p))
+                                         (when (= :coded-date area) (coded-date-loss s (and dated? (not (statements/coded-apart record s))) p))
                                          (refuse s p))]]
                      (cond (map? to) (assoc p :lost to)
                            said      (assoc p :lost said)

@@ -61,9 +61,13 @@
       (let [out (:output (convert/convert {:from :intermarc :to to :source record}))]
         (is (str/includes? out "Leeuw"))
         (is (str/includes? out "West"))
-        (is (not (str/includes? out "Colbert")))
-        (is (str/includes? out "Dépôt de la guerre"))
-        (is (not (str/includes? out "Vallotti"))))))
+        (testing "a former owner is one of the copy"
+          (doseq [n ["Colbert, Jean-Baptiste" "Vallotti, Francesco Antonio"]]
+            (case to
+              :dc     (is (str/includes? out (str "<dc:description>Ancien possesseur : " n "</dc:description>")))
+              :mods   (is (re-find (re-pattern (str "<copyInformation><note[^>]*>Ancien possesseur : " n)) out))
+              :marc21 (is (re-find (re-pattern (str "tag=\"700\"[^\n]*" n "[^\n]*code=\"4\">fmo[^\n]*code=\"5\">FrPBN")) out)))))
+        (is (str/includes? out "Dépôt de la guerre")))))
   (doseq [to [:dc :mods :marc21 :ntriples :linked-art]]
     (testing (str "intermarc → " (name to) " is faithful")
       (is (= :faithful (fid/verdict (fid/audit {:from :intermarc :to to :source record})))))))

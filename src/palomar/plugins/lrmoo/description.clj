@@ -22,7 +22,10 @@
    the RDF view and in Linked Art, or why it is not. The rule here, the losses
    of both exports and the audit of both read it."
   (:require [clojure.string :as str]
+            [palomar.ledger :as ledger]
             [palomar.model :as model]
+            [palomar.plugins.asides :as asides]
+            [palomar.plugins.credits :as credits]
             [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.view :as view]
@@ -30,14 +33,10 @@
             [palomar.plugins.statements :as statements]
             [palomar.plugins.content :as content]
             [palomar.plugins.links :as links]
-            [palomar.plugins.trade-marks :as trade-marks]
             [palomar.plugins.transforms :as tx]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
             [palomar.text :as text]))
-
-(def ^:private other-expression
-  "it is the language of another text than the resource's own, and the view states no Expression but the record's")
 
 (def ^:private date-type
   "the code says how to read the two years, and the period they make is what is written")
@@ -46,9 +45,12 @@
   "Area -> part kind -> where the view writes it: `{:rdf place :linked-art
    place}`, a place nil when it is not written, with `:why`.
    `:title`, the full title, a string of the Manifestation; `:medium`, a type
-   of it; `:language`, the language of the Expression; `:country`, the place
-   of the one publication or production; `:date`, its date when no field gives
-   one (`statements/coded-period`); any other place, the statement of that
+   of it; `:language`, the language of the Expression, or the statement of it
+   when the view states none (a performance, a made thing); `:language-of`, the
+   statement of the language of another text (`language-types`); `:country`, the
+   place of the one publication or production, or the statement of it when there is none; `:date`, its date
+   when no field gives one (`statements/coded-period`), or the statement of it
+   when the date transcribed is another; any other place, the statement of that
    type (`statement-types`)."
   (let [in   (fn [place & kinds] (into {} (map #(vector % {:rdf place :linked-art place})) kinds))
         lost (fn [why & kinds] (into {} (map #(vector % {:rdf nil :linked-art nil :why why})) kinds))]
@@ -69,8 +71,8 @@
      :classification (merge (in :classification :number :scheme)
                             (lost "the text of its statement is the class mark, and nothing in it would say what this is" :edition :caption))
      :language    (merge (in :language :text :sung)
-                         (lost other-expression :intermediate :original :summary :contents :title-page :title-proper :libretto
-                               :accompanying :subtitles))
+                         (in :language-of :intermediate :original :summary :contents :title-page :title-proper :libretto
+                             :accompanying :subtitles))
      :country     (in :country :iso-3166 :marc)
      :performance (in :performance :place :country :theatre :director :date)
      :coded-date  (merge (in :date :first :second) (lost date-type :type))}))
@@ -101,6 +103,13 @@
    :version        {:label "Version Statement"}
    :classification {:label "Classification"}
    :trade-mark     {:label "Trade Mark"}
+   ;; who did something to one copy of it, and the number of one of its parts
+   :provenance     {:label "Provenance Statement" :iri (str aat "300435438")}
+   :part-number    {:label "Number of a Part"}
+   ;; of a work the view does not state
+   :uniform-title  {:label "Uniform Title"}
+   ;; the language of what has no Expression
+   :language-of    {:label "Language Statement" :iri (str aat "300435433")}
    ;; where a digital copy of it, or the resource itself, is found
    :location       {:label "Electronic Location"}
    ;; what Linked Art says as a text where it has no event to hang it on
@@ -108,13 +117,21 @@
    :date-of        {:label "Date of Publication or Production"}
    :life-dates     {:label "Life Dates Statement"}})
 
+(def language-types
+  "Part kind of a language area -> the label of the type of the statement of
+   the language of that text, which is not the resource's own."
+  {:intermediate "Language of the Intermediate Translation" :original "Language of the Original" :summary "Language of the Summary"
+   :contents "Language of the Table of Contents" :title-page "Language of the Title Page" :title-proper "Language of the Title Proper"
+   :libretto "Language of the Libretto" :accompanying "Language of the Accompanying Material" :subtitles "Language of the Subtitles"})
+
 (defn- type-of
   "The entry of `statement-types` for `place`; for `[area event]`, a variant
    title, a related resource or a class mark of a scheme, one named after what it
-   is."
+   is; for `[:language kind]`, the language of another text, one named after that
+   text."
   [place]
   (if (vector? place)
-    (let [[area event] place] {:label (statements/event-label area event)})
+    (let [[area event] place] {:label (if (= :language area) (language-types event) (statements/event-label area event))})
     (statement-types place)))
 
 (defn- place-name [place] (if (vector? place) (str/join "-" (map name place)) (name place)))
@@ -172,7 +189,7 @@
    responsibility only."
   [cls {:keys [area] :as s}]
   (for [place (distinct (keep :rdf (vals (places area))))
-        :when (or (contains? statement-types place) (#{:variant :related} place))
+        :when (or (contains? (dissoc statement-types :language-of) place) (#{:variant :related} place))
         :let [kinds (into #{} (keep (fn [[k p]] (when (= place (:rdf p)) k))) (places area))
               ;; a scheme the type of the statement names
               kinds (cond-> kinds (and (= :classification area) (:event s)) (disj :scheme))
@@ -352,14 +369,29 @@
          (into [(entity {:id t :kind :crm/E52_Time-Span :key k}) (claim id :crm/P4_has_time-span (model/reference t) ev)]
                (for [d ds] (claim t :crm/P82_at_some_time_within d ev))))))))
 
-(defn- thing-claims
-  "What the codes of the record say of the made thing of node `id`, a statement
-   each: the country and the year it was made or published in."
-  [record {:keys [text]} id ev {:keys [area fragment parts] :as s}]
+(defn- dated-by-event?
+  "Whether the coded date statement `s` of a `record` of class `cls` dates the
+   performance, or the one publication or production `e`, whose field gives no
+   date."
+  [record cls e s]
+  (or (and (not= :crm/E22_Human-Made_Object cls) (dated-by-code? record cls s))
+      (boolean (and e (:text (events/coded-date record s)) (empty? (event-dates record e))))))
+
+(defn- coded-claims
+  "What a code of the record says of its resource, of node `id`, that no node of its own
+   holds, a statement each: the country it was published or made in, when no one publication or production
+   `e` took place there; the period, when it dates none; the language, when the resource has no Expression
+   `expr`; the language of another text."
+  [record {:keys [text]} {id :id cls :kind} expr e ev {:keys [area fragment parts] :as s}]
   (case area
-    :country    (for [{c :text k :kind} parts :when (country? k c) p (text id [id "country" fragment c] (statement-type :country-of) c ev)] p)
-    :coded-date (when (dated-by-code? record :crm/E22_Human-Made_Object s)
-                  (text id [id "date" fragment] (statement-type :date-of) (:text (events/coded-date record s)) ev))
+    :country    (when-not e
+                  (for [{c :text k :kind} parts :when (country? k c) p (text id [id "country" fragment c] (statement-type :country-of) c ev)] p))
+    :coded-date (when-let [t (when-not (dated-by-event? record cls e s) (statements/coded-apart record s))]
+                  (text id [id "date" fragment] (statement-type :date-of) t ev))
+    :language   (for [[k cs] (group-by :kind parts) c (distinct (map :text cs)) :when (not (no-language c))
+                      :let [place (if (#{:text :sung} k) (when-not expr :language-of) [:language k])] :when place
+                      p (text id [id (place-name place) fragment c] (statement-type place) c ev)]
+                  p)
     nil))
 
 (defn- statement-claims
@@ -367,12 +399,10 @@
    of class `cls`, a Manifestation with its Expression `expr`, a performance or a
    made thing. Its full title is stated when it is not the title the resource
    has."
-  [record {:keys [claim typed entity] :as mk} {manif :id cls :kind} expr ev {:keys [area fragment parts] :as s}]
+  [record {:keys [claim typed entity] :as mk} {manif :id cls :kind :as resource} expr ev {:keys [area fragment parts] :as s}]
   (concat
-   (case cls
-     :crm/E7_Activity           (performance-claims record mk manif ev s)
-     :crm/E22_Human-Made_Object (thing-claims record mk manif ev s)
-     nil)
+   (when (= :crm/E7_Activity cls) (performance-claims record mk manif ev s))
+   (coded-claims record mk resource expr (event-of record) ev s)
    (for [{:keys [place text]} (statements-of cls s)
          p ((:text mk) manif [manif (place-name place) fragment] (statement-type place) text ev)]
      p)
@@ -400,12 +430,23 @@
                          (claim t :crm/P82_at_some_time_within d ev)])))
      nil)))
 
-(defn- mark-claims
-  "The claims of the trade marks `record` names: a text about Manifestation
-   `manif` each, of the type Trade Mark (`palomar.plugins.trade-marks`)."
+(defn- graph-asides
+  "What `record` says of its resource in words (`palomar.plugins.asides`), but a uniform
+   title that the work or the text it names is stated to have: one only proposed is not
+   in the view (`lrmoo.export/triples`)."
+  [record]
+  (let [named (into #{} (keep #(when (and (= :lrmoo/R33_has_string (:predicate %)) (model/asserted? %)) (:value %))) (:assertions record))]
+    (remove #(and (= :uniform-title (:kind %)) (named (:text %))) (asides/occurrences record :graph))))
+
+(defn- aside-claims
+  "The claims of what `record` says of its resource `manif` in words
+   (`palomar.plugins.asides`), a text about it each: a trade mark or a label, of the type
+   Trade Mark; the agent of a copy; the number of a part; a uniform title."
   [record mk manif]
-  (mapcat (fn [{:keys [text fragment evidence]}] ((:text mk) manif [manif "trade-mark" fragment] (statement-type :trade-mark) text evidence))
-          (trade-marks/occurrences record)))
+  (mapcat (fn [{:keys [kind text fragment evidence]}]
+            (let [place (if (= :label kind) :trade-mark kind)]
+              ((:text mk) manif (cond-> [manif (name place) fragment] (= :part-number kind) (conj text)) (statement-type place) text evidence)))
+          (graph-asides record)))
 
 (defn- content-claims
   "The claims of the contents the record codes, as types of `manif`, when no
@@ -434,7 +475,7 @@
             mk    (makers record :rule.description/describe)]
         (vec (concat (mapcat #(statement-claims record mk (first ms) (when (= 1 (count exprs)) (first exprs)) (ev (:fragment %)) %)
                              (statements/occurrences record))
-                     (mark-claims record mk manif)
+                     (aside-claims record mk manif)
                      (content-claims record mk manif)
                      (link-claims record mk manif))))
       [])))
@@ -454,29 +495,26 @@
   "Whether `view` (`:rdf` or `:linked-art`) writes part `p` of statement `s`
    of `record`: the table gives it a place, and the record a node to hang it
    on. A language must be one; a coded year, one of a period the event is dated
-   by (`dates`)."
-  [record view expr? event? dates {:keys [area] :as s} {:keys [kind text]}]
+   by (`dates`), or that is stated beside it (`statements/coded-apart`)."
+  [record view dates {:keys [area] :as s} {:keys [kind text]}]
   (let [place (get-in places [area kind view])
         [{cls :kind} & more] (view/described record)]
     (and (some? place) (some? cls) (empty? more)
          (case place
-           :language (and expr? (not (no-language text)))
-           :country  (and (or event? (= :crm/E22_Human-Made_Object cls)) (country? kind text))
+           (:language :language-of) (not (no-language text))
+           :country  (country? kind text)
            :title    (some? (full-title s))
-           :date     (and (or (contains? dates (:text (events/coded-date record s))) (dated-by-code? record cls s))
+           :date     (and (or (contains? dates (:text (events/coded-date record s))) (dated-by-code? record cls s) (statements/coded-apart record s))
                           (contains? (statements/period-years s) kind))
            true))))
 
-(defn- why [record event? {:keys [area] :as s} {:keys [kind text]} place]
+(defn- why [{:keys [area] :as s} {:keys [kind text]} place]
   (or (get-in places [area kind :why])
       (case place
-        :language (if (no-language text) (str (pr-str text) " names no language") "the record has no Expression to say it of")
-        :country  (if (country? kind text)
-                    "the record states no one publication or production to say it of"
-                    (str (pr-str text) " names no country"))
+        (:language :language-of) (when (no-language text) (str (pr-str text) " names no language"))
+        :country  (when-not (country? kind text) (str (pr-str text) " names no country"))
         :title    "its field gives no title proper"
-        :date     (cond (not event?) "the record states no one publication or production to date by it"
-                        (:why (events/coded-date record s)) (:why (events/coded-date record s))
+        :date     (cond (:why (statements/coded-period s)) (:why (statements/coded-period s))
                         (not (contains? (statements/period-years s) kind)) "its type of date gives it no part in the period"
                         :else "the date the record transcribes is written instead")
         "the record has no single Manifestation to say it of")))
@@ -488,17 +526,14 @@
    `(accept? place) -> nil | why`."
   ([record view] (parts record view (constantly nil)))
   ([record view accept?]
-   (let [ms     (view/described record)
-         expr?  (boolean (and (= 1 (count ms)) (= 1 (count (view/expression-of record (:id (first ms)))))))
-         event  (event-of record)
-         event? (some? event)
+   (let [event  (event-of record)
          dates  (set (when event (event-dates record event)))]
      (for [s (statements/occurrences record) p (:parts s)
            :let [place (get-in places [(:area s) (:kind p) view])
                  no    (when place (accept? place))
-                 w?    (and (nil? no) (written-part? record view expr? event? dates s p))]]
+                 w?    (and (nil? no) (written-part? record view dates s p))]]
        (cond-> {:statement s :part p :written? w?}
-         (not w?) (assoc :why (or no (why record event? s p place))))))))
+         (not w?) (assoc :why (or no (why s p place))))))))
 
 (defn source-key
   "The source subfield assertion `a` states, as `[field-fragment code]`, or
@@ -507,10 +542,20 @@
   (when-let [[_ code] (some->> (:predicate a) name (re-matches #"f\d{3}_(.)"))]
     (when-let [f (some :fragment (model/evidence-of a))] [f code])))
 
+(defn told
+  "The facts of `record` the views say in words (`palomar.plugins.asides`)."
+  [record]
+  (into #{} (mapcat :facts) (when (= 1 (count (view/described record))) (graph-asides record))))
+
+(defn without-told
+  "`losses` of `record` without those of the facts the views say in words (`told`)."
+  [losses record]
+  (credits/without-told losses (told record)))
+
 (defn written?
   "A predicate on `record`'s facts: true for a statement, a part of one or
    the native subfield it was read from, that `view` writes (`parts`), and for
-   a subfield of a trade mark it states."
+   a fact of what it says in words (`told`)."
   [record view & [accept?]]
   (let [urls  (into #{} (map :value) (when (and (= :rdf view) (= 1 (count (view/described record)))) (links/addresses record)))
         ps    (parts record view (or accept? (constantly nil)))
@@ -520,20 +565,20 @@
         kinds (into #{} (for [{{:keys [fragment]} :statement {:keys [kind text]} :part w :written?} ps :when w
                               e (srcs fragment)] [(:fragment e) kind text]))
         tags  (into {} (map (juxt :id (comp :tag :locator))) (:fragments record))
-        marks (into #{} (map :fragment) (when (= 1 (count (view/described record))) (trade-marks/occurrences record)))]
+        told  (told record)]
     (fn [{:keys [subject predicate value] :as a}]
       (boolean
-       (case predicate
-         :canon/statement (whole (:value/target value))
-         (:canon/statement-area :canon/statement-event) (whole subject)
-         :canon/digital-object (urls value)
-         :canon/statement-part (done [subject (get-in value [:value/fields :order])])
-         (when (string? value)
-           (when-let [[f code] (source-key a)]
-             (if (contains? trade-marks/natives predicate)
-               (contains? marks f)
-               (when-let [k (statements/kind-of (keyword (namespace predicate)) (tags f) code)]
+       (or
+        (contains? told (ledger/fact a))
+        (case predicate
+          :canon/statement (whole (:value/target value))
+          (:canon/statement-area :canon/statement-event) (whole subject)
+          :canon/digital-object (urls value)
+          :canon/statement-part (done [subject (get-in value [:value/fields :order])])
+          (when (string? value)
+            (when-let [[f code] (source-key a)]
+              (when-let [k (statements/kind-of (keyword (namespace predicate)) (tags f) code)]
                  ;; a language field holds codes, several of them run together
                  ;; or not; any other value is read by no statement
-                 (let [vs (if (= "041" (tags f)) (when (re-matches #"\s*(?:[a-z]{3})+\s*" value) (re-seq #"[a-z]{3}" value)) [(tx/strip-space value)])]
-                   (and (seq vs) (every? #(kinds [f k %]) vs))))))))))))
+                (let [vs (if (= "041" (tags f)) (when (re-matches #"\s*(?:[a-z]{3})+\s*" value) (re-seq #"[a-z]{3}" value)) [(tx/strip-space value)])]
+                  (and (seq vs) (every? #(kinds [f k %]) vs))))))))))))

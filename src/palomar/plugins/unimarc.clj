@@ -229,11 +229,15 @@
     :mapping/transform [:trim]
     :mapping/qualifier {:value :system-requirements :as :canon/note-kind}}
    {:mapping/id :map/unimarc-references-321
-    :mapping/from [:unimarc/f321_a :unimarc/f321_c] :mapping/to :canon/note
+    :mapping/from [:unimarc/f321_a :unimarc/f321_c :unimarc/f321_x :unimarc/f321_u] :mapping/to :canon/note
     :mapping/combine-anchor :any
     :mapping/combine ", " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim]
-    :mapping/doc "321, an index, abstract or reference outside the resource, `$a`, and the place in it, `$c`."}
+    :mapping/doc "321, an index, abstract or reference outside the resource, `$a`, and the place in it, `$c`, its ISSN and its address."}
+   {:mapping/id :map/unimarc-access-371 :mapping/from :unimarc/f371_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :access :as :canon/note-kind}
+    :mapping/doc "371, the conditions of access to the resource (`libre et intégral`, `payant`)."}
    {:mapping/id :map/unimarc-piece-464
     :mapping/from [:unimarc/f464_t :unimarc/f464_o] :mapping/to :canon/note
     :mapping/combine-anchor :any

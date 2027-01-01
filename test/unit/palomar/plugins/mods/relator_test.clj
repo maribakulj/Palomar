@@ -70,13 +70,13 @@
        "<mxc:datafield tag=\"702\" ind1=\" \" ind2=\"1\"><mxc:subfield code=\"a\">Martin</mxc:subfield><mxc:subfield code=\"b\">Paule</mxc:subfield><mxc:subfield code=\"4\">090</mxc:subfield></mxc:datafield>"
        "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
 
-(deftest a-relator-of-another-scheme-stays-reported
+(deftest a-function-of-another-list-names-its-list
   (let [{out :output} (convert/convert {:from :unimarc :to :mods :source unimarc-source})
         loss (:loss (convert/export-records :mods (:records (convert/to-wemi :unimarc {} unimarc-source)) {}))
         lost (set (keep #(when (= :canon/relator (get-in % [:detail :loss/source-field])) (get-in % [:detail :loss/value])) loss))]
     (is (str/includes? out "<roleTerm type=\"code\" authority=\"marcrelator\">aut</roleTerm>"))
-    (is (not (str/includes? out "090")))
-    (is (= #{"unimarc:090"} lost))))
+    (is (str/includes? out "<roleTerm type=\"code\" authority=\"unimarc\">090</roleTerm>"))
+    (is (empty? lost))))
 
 (deftest every-round-trip-is-faithful
   (doseq [[from src] [[:mods mods-source] [:marc21 marc-source] [:unimarc unimarc-source]]

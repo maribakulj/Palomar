@@ -444,13 +444,13 @@
            (into {} (for [[h c] s] [h [(:canon/subject-kind c) (:canon/subject-relation c) (:canon/subject-scheme c) (sort (:subdivisions c))]]))))))
 
 (deftest mods-writes-only-a-uri-as-a-subject-s-value-uri
-  ;; campaign S7 (BnF): a RAMEAU record number ($3) was written as
-  ;; @valueURI, which holds a URI
+  ;; campaign S7 (BnF): a RAMEAU record number ($3) is no URI; of a
+  ;; record of the BnF, the ARK it gives is (ADR 0274)
   (let [src (unimarc ["606" " " "3" "13557958" "a" "Messes (musique)" "2" "rameau"])
         {out :output loss :loss} (export :mods (pivot :unimarc src))]
-    (is (str/includes? out "<subject authority=\"rameau\"><topic>Messes (musique)</topic></subject>") out)
-    (is (some #(and (= :canon/subject-id (get-in % [:detail :loss/source-field]))
-                    (= "13557958" (get-in % [:detail :loss/value]))) loss))
+    (is (str/includes? out "<subject authority=\"rameau\" valueURI=\"http://catalogue.bnf.fr/ark:/12148/cb13557958z\"><topic>Messes (musique)</topic></subject>") out)
+    (is (not (str/includes? out "valueURI=\"13557958")))
+    (is (not-any? #(= :canon/subject-id (get-in % [:detail :loss/source-field])) loss))
     (is (= :faithful (audit-of :unimarc :mods src)))))
 
 ;; --- INTERMARC (S8, ADR 0078) -------------------------------------------------

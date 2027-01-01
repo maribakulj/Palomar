@@ -31,7 +31,7 @@
    | `originInfo[@eventType]/dateOther` (production, distribution, manufacture) | `:canon/date`, its event as `:canon/role` |
    | `originInfo/dateOther`, of no `eventType` nor `type` | `:canon/date`, `:canon/role :unspecified` (ADR 0128) |
    | `identifier`                    | `:canon/identifier`  |
-   | `abstract`, `tableOfContents`, `note` | `:canon/note` (`:canon/note-kind` `:abstract`, `:contents`; a `note` of `@type` performers `:credits`, creation/production credits, bibliography, system details their own), `targetAudience` `:audience`, `originInfo/frequency` `:frequency` |
+   | `abstract`, `tableOfContents`, `note` | `:canon/note` (`:canon/note-kind` `:abstract`, `:contents`; a `note` of `@type` performers `:credits`, creation/production credits, bibliography, system details their own), `targetAudience` `:audience`, `originInfo/frequency` `:frequency`, `accessCondition` of type restriction on access `:access`, a `copyInformation/note` of no type `:holding` |
    | `location/url`                  | `:canon/digital-object` |
    | `accessCondition` (use and reproduction, or untyped): its text, its `xlink:href` | `:canon/rights` (`displayLabel=\"digital reproduction\"`: `:canon/rights-scope :digital-surrogate`) |
    | `subject`, `genre`              | `:canon/subject`, by the subject step (`palomar.plugins.subjects`, ADR 0075) |
@@ -58,8 +58,8 @@
    Unmodelled top-level MODS elements (typeOfResource,
    classification, language, physicalDescription, relatedItem, …) are reported as
    import-edge `:loss/dropped` (ADR 0015) — report-at-ingest, like Dublin Core.
-   An `accessCondition` of another type (a restriction on access) is no rights
-   statement and is reported too.
+   An `accessCondition` of another type is no rights statement and is reported
+   too.
    Within handled containers only the core leaves are lifted. An `originInfo`
    child not read (place, agent, edition, issuance, a copyright date, a
    date's machine form beside its transcription) is reported lost with its
@@ -211,6 +211,11 @@
    typed \"use and reproduction\" (or the older `useAndReproduction`), or untyped."
   [ac]
   (contains? #{nil "use and reproduction" "useAndReproduction"} (get-in ac [:attrs :type])))
+
+(defn- restriction?
+  "True for an `accessCondition` that says who may consult the resource."
+  [ac]
+  (contains? #{"restriction on access" "restrictionOnAccess"} (get-in ac [:attrs :type])))
 
 (def ^:private typed-notes
   "The `note/@type` values that say a kind of note (`canonical/note-kinds`),
@@ -568,6 +573,17 @@
                             (some-> (get-in u [:attrs :displayLabel]) str/trim not-empty) "labelled-url"
                             :else "url")
                   v (str (step "location" i) "/" (step "url" j)))))
+   ;; what a library says of its copy, in a note of no type
+   (for [[i loc] (indexed-children mods "location")
+         [j h]   (indexed-children loc "holdingSimple")
+         [k c]   (indexed-children h "copyInformation")
+         [l n]   (indexed-children c "note")
+         :let    [v (some-> (text-of n) str/trim not-empty)]
+         :when   (and v (nil? (get-in n [:attrs :type])))]
+     (assertion rid "holding-note" v (str/join "/" [(step "location" i) (step "holdingSimple" j) (step "copyInformation" k) (step "note" l)])))
+   (for [[i ac] (indexed-children mods "accessCondition")
+         :let   [v (some-> (text-of ac) str/trim not-empty)] :when (and v (restriction? ac))]
+     (assertion rid "access-note" v (step "accessCondition" i)))
    ;; a rights statement's text and its URI (xlink:href) are each a value; a
    ;; blank text is none
    (for [[i ac] (indexed-children mods "accessCondition")
@@ -664,7 +680,7 @@
                :edge         :import
                :source-field (keyword "mods" nm)
                :message      (str nm " not modelled by the MODS floor mapping (ADR 0003)")}))
-   (for [t (distinct (keep #(when-not (use-and-reproduction? %) (get-in % [:attrs :type]))
+   (for [t (distinct (keep #(when-not (or (use-and-reproduction? %) (and (restriction? %) (not (str/blank? (text-of %))))) (get-in % [:attrs :type]))
                            (children-named mods "accessCondition")))]
      (dx/loss {:category     :dropped
                :subject      rid
@@ -828,6 +844,12 @@
    {:mapping/id :map/mods-system-requirements :mapping/from :mods/system-requirements-note :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :system-requirements :as :canon/note-kind}}
+   {:mapping/id :map/mods-access :mapping/from :mods/access-note :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :access :as :canon/note-kind}}
+   {:mapping/id :map/mods-holding :mapping/from :mods/holding-note :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :holding :as :canon/note-kind}}
    {:mapping/id :map/mods-audience :mapping/from :mods/audience-note :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :audience :as :canon/note-kind}}

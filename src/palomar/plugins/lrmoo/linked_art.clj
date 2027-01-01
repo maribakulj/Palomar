@@ -59,6 +59,7 @@
             [palomar.diagnostics :as dx]
             [palomar.identity :as identity]
             [palomar.mentions :as mentions]
+            [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.authorship :as authorship]
@@ -1766,7 +1767,7 @@
         held?   (fn [{:keys [value] :as a}]
                   (let [t (if (string? value) value (get-in value [:value/fields :text]))]
                     (or (not (string? t)) (code? a) (str/includes? @strs (cov/twin-text t)))))
-        stated? (every-pred (description/written? record :linked-art) held?)
+        stated? (some-fn (comp (description/told record) ledger/fact) (every-pred (description/written? record :linked-art) held?))
         agent?  (contributions/written? record {:dates? false})
         canon? (fn [{:keys [subject predicate value] :as a}]
                  (or (contains? links a) (stated? a) (agent? a)
@@ -1890,7 +1891,7 @@
       (into (let [{:keys [frags]} (written-subjects record)]
               (subjects/unwritten-coords record "Linked Art" #(if (contains? frags (:fragment %)) (la-read-back %) %))))
       (into (when-not (manifest? record) (structure-losses record)))
-      (into (identifiers/part-losses record "Linked Art"))))
+      (into (description/without-told (identifiers/part-losses record "Linked Art") record))))
 
 (defn exporter
   "ADR 0007 exporter: render the Linked Art view of `records` (JSON-LD documents,

@@ -160,8 +160,10 @@
     (is (str/starts-with? (heading "110" "a" "The Beatles") "110 2 $a The Beatles"))
     (is (str/starts-with? (heading "110" "a" "France" "b" "Dépôt de la guerre") "110 1 $a France$b Dépôt de la guerre"))
     (is (str/starts-with? (heading "110" "a" "Société de géographie" "b" "Bibliothèque") "110 2 $a Société de géographie$b Bibliothèque")))
+  (testing "a mint is no jurisdiction: its place is how it is called"
+    (is (str/starts-with? (heading "110" "a" "Turin" "c" "Italie" "q" "atelier monétaire") "110 2 ")))
   (testing "a body whose heading does not say: uncontrolled, and declared"
-    (doseq [kvs [["a" "Paris" "b" "Direction du logement"] ["a" "Lanoux, Claude"] ["a" "Turin" "c" "Italie" "q" "atelier monétaire"]]]
+    (doseq [kvs [["a" "Paris" "b" "Direction du logement"] ["a" "Lanoux, Claude"]]]
       (is (str/starts-with? (apply heading "110" kvs) "720 2 ") (pr-str kvs)))))
 
 (deftest a-wrong-form-of-name-is-seen

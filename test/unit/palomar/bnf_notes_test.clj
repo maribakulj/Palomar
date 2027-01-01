@@ -94,8 +94,8 @@
       (is (= :flagged (verdict :marc21 r #(str/replace % "tag=\"521\" ind1=\"8\"" "tag=\"520\" ind1=\" \"")))))))
 
 (deftest a-note-on-a-copy-or-of-unknown-meaning-is-declared-by-its-tag
-  (doseq [[fmt field] [[:unimarc ["316" "  " "a" "Exemplaire relié"]] [:unimarc ["317" "  " "a" "Ex-libris"]] [:unimarc ["371" "  " "a" "libre"]]
-                       [:unimarc ["325" "  " "t" "Reproduction"]] [:intermarc ["393" "  " "a" "560 feuilles à la BnF"]]
+  (doseq [[fmt field] [[:unimarc ["316" "  " "a" "Exemplaire relié"]] [:unimarc ["317" "  " "a" "Ex-libris"]]
+                       [:unimarc ["325" "  " "t" "Reproduction"]]
                        ;; the BnF writes "Tournage" of a print of 1714
                        [:intermarc ["314" "3 " "d" "17140000"]] [:intermarc ["314" "  " "a" "Puteaux"]]]
           :let [r (pivot fmt (mxc fmt field)) p (keyword (name fmt) (str "f" (first field) "_" (nth field 2)))]]

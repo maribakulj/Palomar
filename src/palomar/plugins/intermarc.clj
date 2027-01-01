@@ -394,14 +394,25 @@
     :mapping/doc "830 $a, a summary taken from elsewhere, which the BnF converts to a UNIMARC 330."}
    {:mapping/id :map/intermarc-abstract-330 :mapping/from :intermarc/f330_a :mapping/to :canon/note
     :mapping/transform [:trim]
-    :mapping/qualifier {:value :abstract :as :canon/note-kind}}])
+    :mapping/qualifier {:value :abstract :as :canon/note-kind}}
+   {:mapping/id :map/intermarc-holding-393 :mapping/from :intermarc/f393_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :holding :as :canon/note-kind}
+    :mapping/doc "393 $a, what the BnF holds of the resource, in words; its $c, a code of no published list, is not read."}
+   {:mapping/id :map/intermarc-holding-385
+    :mapping/from [:intermarc/f385_k :intermarc/f385_t :intermarc/f385_v :intermarc/f385_u] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" " " " ", " ". "] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :holding :as :canon/note-kind}
+    :mapping/doc "385, the volume or the set the BnF keeps the resource in, opened by its own words (`Ouvrage ou suite conservé sous la cote :`), its title, its call number and its record's address."}])
 
 (def ^:private note-fields
   "The general notes, which the BnF converts to a UNIMARC note (300, 302, 317
    and 338 to 300, 323 to 303, 350 to 304, 351 to 305, 352 to 306, 353 to
-   307, 306 to 336, 310 and 324 to their own). None describes a copy. 376, a
-   reproduction described as a resource of its own, 385, a link, and 393,
-   what the BnF holds, are not read."
+   307, 306 to 336, 310 and 324 to their own). None describes a copy; what the
+   BnF holds is a note of its own kind (385, 393). 376, a reproduction described as a
+   resource of its own, is not read."
   ["300" "302" "306" "310" "317" "323" "324" "338" "350" "351" "352" "353"])
 
 (def mapping

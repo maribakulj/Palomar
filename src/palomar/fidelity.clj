@@ -72,7 +72,7 @@
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
-            [palomar.plugins.trade-marks :as trade-marks]
+            [palomar.plugins.asides :as asides]
             [palomar.plugins.transforms :as tx]
             [palomar.spokes :as spokes]
             [palomar.xml :as rx]))
@@ -868,6 +868,8 @@
                                  (not (identity-natives predicate))
                                  (not (written-leader? record predicate v))
                                  (not (lifted? predicate v))
+                                 ;; judged against the source by `wording/dc-type-errors`
+                                 (not (and (= :dc/type predicate) (wording/content-name? value)))
                                  (not (contains? own [predicate v])))]
                   [predicate nil v])
         ;; a reader that drops a whole element names it without its value; one
@@ -876,6 +878,7 @@
         ;; by `wording/resource-type-errors`, not by its reading back
         dropped (keep (fn [l] (let [v (get-in l [:detail :loss/value])]
                                 (cond (= :mods/typeOfResource (dx/loss-source-field l)) nil
+                                      (and (= :dc/type (dx/loss-source-field l)) (wording/content-name? v)) nil
                                       (string? v) [(dx/loss-source-field l) nil (norm v)]
                                       (not= :under-specified (dx/loss-category l)) [(dx/loss-source-field l) nil :unread])))
                       (:ingest back))]
@@ -1649,14 +1652,8 @@
 
 (def ^:private described-natives
   "The native subfields read into claims about the resource that no canonical
-   string repeats: the parts of its statements but the languages of other
-   texts, and the names, functions and dates of its agents (ADR 0198, 0199);
-   the trade marks (ADR 0241)."
-  (into (into trade-marks/natives (for [p (list* :marc21/f111_j :marc21/f711_j (keys statements/native-targets))
-                                        :let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name p))]
-                                        :when (or (not (#{"041" "101"} tag))
-                                                  (#{:text :sung} (statements/kind-of (keyword (namespace p)) tag code)))]
-                                    p))
+   string repeats: the parts of its statements, and the names, functions and dates of its agents (ADR 0198, 0199)."
+  (into (into #{:marc21/f111_j :marc21/f711_j} (keys statements/native-targets))
         (for [[fmt codes] {:intermarc "ambhe4d" :unimarc "ab4f" :marc21 "ab4ed"}
               tag (keys (mentions/field-specs fmt)) :when (#{\1 \7} (first tag)) c codes]
           (keyword (name fmt) (str "f" tag "_" c)))))
@@ -1852,9 +1849,13 @@
         stated  (when (#{:dc :mods} to)
                   (statement-audit/audit to (model/filter-assertions record *stated?*) output
                                          (concat loss losses (carried-import-losses record))))
-        judged  (let [judge (or (:judge stated) (constantly nil))]
-                  (fn [{:keys [subject predicate value] :as c}] (if (contains? held [subject predicate value]) {:class :present} (judge c))))
         seen    (if (str/blank? output) #{} (into #{} (map norm) (decode (if stated (:rest stated) output))))
+        ;; what a graph says in words, each text whole
+        told    (into #{} (mapcat :facts) (when (or rdf? (= :linked-art to))
+                                            (filter #(contains? seen (norm (:text %))) (asides/occurrences (model/filter-assertions record *stated?*) :graph))))
+        judged  (let [judge (or (:judge stated) (constantly nil))]
+                  (fn [{:keys [subject predicate value] :as c}]
+                    (let [f [subject predicate value]] (if (or (contains? held f) (contains? told f)) {:class :present} (judge c)))))
            ;; an RDF output is checked node by node: a value counts as present
            ;; only on its own subject (the right text on the wrong
            ;; resource is a loss); and the strings the view derives (a WEMI
@@ -1900,7 +1901,7 @@
         placed? (fn [{:keys [subject predicate value] :as a}]
                   (and facts manif-iri (string? value) (not (str/blank? value))
                        (or (note? a) (and (= :canon/identifier predicate) (= (:id record) subject) (not (wording/no-number? value))
-                                     ;; the number of a part, which its loss says
+                                     ;; the number of a part, which a text or its loss says
                                           (own-number? value)))))
         addresses (when (and facts manif-iri)
                     (let [about (into #{} (for [[s p [k o]] facts :when (and (= manif-iri s) (= (str rdf-standard/crm-base "P67i_is_referred_to_by") p) (= :iri k))] o))]
