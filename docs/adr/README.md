@@ -216,6 +216,7 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0182](./0182-a-marcxchange-record-is-identified-by-its-ark-or-its-001.md) | A MARCXChange record is identified by its ARK, or by its 001 | Accepted |
 | [0190](./0190-the-floor-carries-the-areas-of-the-description.md) | The floor carries the areas of the description | Accepted |
 | [0191](./0191-a-bnf-main-entry-is-the-creator-as-the-bnf-publishes-it.md) | A BnF main entry is the creator, as the BnF publishes it | Accepted |
+| [0192](./0192-dublin-core-and-mods-write-the-statements-from-one-table.md) | Dublin Core and MODS write the statements from one table | Accepted |
 | [0195](./0195-the-marc-21-type-of-a-bnf-record-is-the-bnf-s-own.md) | The MARC 21 type of a BnF record is the one the BnF gives it | Accepted |
 | [0196](./0196-a-marc-21-coded-field-says-what-the-source-codes.md) | A MARC 21 coded field says what its source codes, and a number is in its field | Accepted |
 | [0197](./0197-the-marc-21-description-is-its-source-s-areas.md) | The MARC 21 description is written from its source's areas | Accepted |

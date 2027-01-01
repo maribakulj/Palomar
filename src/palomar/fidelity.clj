@@ -45,6 +45,7 @@
             [palomar.convert :as convert]
             [palomar.diagnostics :as dx]
             [palomar.fidelity.ledger-audit :as ledger-audit]
+            [palomar.fidelity.statement-audit :as statement-audit]
             [palomar.identity :as identity]
             [palomar.inferences :as inferences]
             [palomar.mentions :as mentions]
@@ -1673,7 +1674,14 @@
    export declared (`loss`) and those given."
   [to record output loss losses decode]
   (let [rdf?    (contains? relation-parsers to)
-        seen    (if (str/blank? output) #{} (into #{} (map norm) (decode output)))
+        ;; what the record's statements say is looked for in the elements that
+        ;; are for it, part by part, and anything else in the rest of the
+        ;; output (`palomar.fidelity.statement-audit`, ADR 0192)
+        stated  (when (#{:dc :mods} to)
+                  (statement-audit/audit to (model/filter-assertions record *stated?*) output
+                                         (concat loss losses (carried-import-losses record))))
+        judged  (or (:judge stated) (constantly nil))
+        seen    (if (str/blank? output) #{} (into #{} (map norm) (decode (if stated (:rest stated) output))))
            ;; an RDF output is checked node by node: a value counts as present
            ;; only on its own subject (the right text on the wrong
            ;; resource is a loss); and the strings the view derives (a WEMI
@@ -1802,7 +1810,8 @@
         paired? (fn [{:keys [subject predicate]}]
                   (and (not (str/blank? output))
                        (contains? attribs subject) (contains? attribution-predicates predicate)))
-        klass   (group-by #(cond (if (paired? %) (contains? pairs (attribs (:subject %)))
+        klass   (group-by #(cond (judged %) (:class (judged %))
+                                 (if (paired? %) (contains? pairs (attribs (:subject %)))
                                      (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %)) (or (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
                                                                                                       (contains? seen (bare (:value %)))
@@ -1814,9 +1823,9 @@
                                  :else                                                        :unaccounted)
                           checked)
         lost    (for [r (:reported klass)]
-                  [(:predicate r) (dx/loss-cause (if (paired? r)
-                                                   (value-reported? all (:id record) r (attribs (:subject r)))
-                                                   (reported? all (:id record) r)))])]
+                  [(:predicate r) (dx/loss-cause (cond (judged r)  (:loss (judged r))
+                                                       (paired? r) (value-reported? all (:id record) r (attribs (:subject r)))
+                                                       :else       (reported? all (:id record) r)))])]
     (cond-> (tally to checked klass lost)
       (relation-parsers to) (assoc :relations (relation-audit to record output all)
                                    :invented (invention-audit to record output)
@@ -1825,7 +1834,9 @@
       (= :linked-art to)    (assoc :misattributed (-> (misattributed record (linked-art-text-creators output))
                                                       (into (actor-errors record))
                                                       (into (linked-art-kind-errors record output))))
-      (reimport-opts to)    (merge (reimport-audit to record output seen all))
+      (reimport-opts to)    (merge (if stated
+                                     (reimport-audit to (update record :assertions (fn [as] (vec (remove (:said? stated) as)))) (:rest stated) seen all)
+                                     (reimport-audit to record output seen all)))
       (= :linked-art to)    (merge (linked-art-audit record output seen all)))))
 
 (defn- audit-record*

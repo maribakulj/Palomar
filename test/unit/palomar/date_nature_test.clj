@@ -50,7 +50,7 @@
   (is (= #{[nil "2000"]} (dates (rec :marc21 (marc (df "264" "1" "c" "2000"))))) "a publication")
   (testing "MODS writes it as a date of no event"
     (let [o (:output (out :mods (rec :marc21 blank-264)))]
-      (is (str/includes? o "<originInfo><dateOther>1999</dateOther></originInfo>") o)
+      (is (str/includes? o "<originInfo><place><placeTerm type=\"text\">Paris</placeTerm></place><dateOther>1999</dateOther></originInfo>") o)
       (is (not (str/includes? o "dateIssued")) o)))
   (testing "MARC21 writes the field back, of no stated event, and loses nothing of it"
     (let [{o :output loss :loss} (out :marc21 (rec :marc21 blank-264))]

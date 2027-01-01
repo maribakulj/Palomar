@@ -23,8 +23,15 @@
    (ADR 0087). What DC cannot say of a subject (kind, relation, scheme, id,
    source, subdivisions) is reported per subject (ADR 0077); a form, which a
    DC re-import does not read as a subject, is reported as such. The DCMES
-   elements with no canonical home (type, format, …) were already dropped at
-   import; they do not reappear — the round-trip's hard loss.
+   elements a Dublin Core source has and the floor does not (type, format, …)
+   were already dropped at import; they do not reappear — the round-trip's hard
+   loss.
+
+   A record of a MARC family states its description area by area
+   (`palomar.plugins.statements`): its title with its subtitle and part, its
+   publishers and dates, languages, extent and series are written from those
+   statements, and a part with no element is declared lost, by value, both by
+   `statement-table` (ADR 0192).
 
    Output is built as a string (correct XML escaping, a stable `dc:` prefix, the
    predefined `xml:` prefix for `xml:lang`) rather than via `data.xml/emit`, for
@@ -39,8 +46,100 @@
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.statement-export :as se]
             [palomar.plugins.subjects :as subjects]
             [palomar.retention :as retention]))
+
+(def ^:private no-edition "DCMES has no element for an edition, and a date or a title that carried it would be read as another")
+(def ^:private no-maker "it names who made the resource, not who makes it available, which is what dc:publisher says")
+(def ^:private no-part-language "dc:language says a language of the resource, not of a part of it or of its original")
+(def ^:private no-material "DCMES has no element for it")
+
+(def statement-table
+  "Where the parts of a record's statements go in Dublin Core
+   (`palomar.plugins.statement-export`, ADR 0192). `dc:publisher` is, by
+   DCMI, an entity responsible for making the resource available: who
+   publishes it, and who distributes it, as the BnF writes it too. A series is
+   in a `dc:description`, where the BnF writes it."
+  {:title       {:proper "title" :further "title" :other-author "title" :parallel "title" :other "title" :remainder "title"
+                 :part-number "title" :part-name "title" :medium "type"
+                 :responsibility (se/none "DCMES has no element for a statement of responsibility; the agents it names are written from their headings")}
+   :edition     {:edition (se/none no-edition) :additional (se/none no-edition) :parallel (se/none no-edition) :responsibility (se/none no-edition)}
+   :material    {:scale (se/none no-material) :projection (se/none no-material) :coordinates (se/none no-material)
+                 :resource-type (se/none no-material) :music-format (se/none no-material)}
+   :numbering   {:numbering (se/none no-material) :first (se/none no-material) :last (se/none no-material)}
+   :publication {:place (se/none "DCMES has no element for a place of publication (dc:coverage is what the resource is about)")
+                 :address (se/none "DCMES has no element for an address")
+                 :agent "publisher" :date "date"
+                 :manufacture-place (se/none "DCMES has no element for a place of manufacture")
+                 :manufacture-address (se/none "DCMES has no element for an address")
+                 :manufacturer (se/none no-maker)
+                 :manufacture-date (se/none "dc:date does not say of what event it is, and this one is of a manufacture")}
+   [:publication :production]  {:agent (se/none no-maker)}
+   [:publication :creation]    {:agent (se/none no-maker)}
+   [:publication :manufacture] {:agent (se/none no-maker)}
+   [:publication :unspecified] {:agent (se/none "its field does not say that it published the resource")}
+   [:publication :copyright]   {:agent (se/none "it names who holds the copyright, not who makes the resource available")
+                                :date (se/none "it is the date of a copyright, which dc:date would not say")}
+   :physical    {:extent "format" :details "format" :dimensions "format" :accompanying "format"}
+   :series      {:title "description" :parallel "description" :other "description" :responsibility "description"
+                 :part-number "description" :part-name "description" :number "description"
+                 :issn (se/none "a dc:description would not say it is the series' number, not the resource's")}
+   :language    {:text "language" :sung "language"
+                 :intermediate (se/none no-part-language) :original (se/none no-part-language) :summary (se/none no-part-language)
+                 :contents (se/none no-part-language) :title-page (se/none no-part-language) :title-proper (se/none no-part-language)
+                 :libretto (se/none no-part-language) :accompanying (se/none no-part-language) :subtitles (se/none no-part-language)}
+   :country     {:iso-3166 (se/none "DCMES has no element for a country of publication") :marc (se/none "DCMES has no element for a country of publication")}
+   :coded-date  {:type (se/none "DCMES has no element for a type of date") :first "date" :second "date"}})
+
+(defn- unsayable
+  "Why a part of statement `s` would be read as what it is not, or nil: the code
+   of an undetermined language, the number of a series whose title the field
+   does not give."
+  [{:keys [area parts]} {:keys [kind text]}]
+  (cond
+    (and (= :language area) (= "und" text) (#{:text :sung} kind))
+    {:cause :inexpressible :why "it codes that the language is not known, and names none"}
+    (and (= :series area) (not-any? #(#{:title :parallel} (:kind %)) parts))
+    {:cause :inexpressible :why "its field gives no title of the series, whose name it would be read as"}))
+
+(defn- placed
+  "The statements of `record`, each part where Dublin Core has it
+   (`statement-export/placed`)."
+  [record]
+  (se/placed statement-table record unsayable))
+
+(defn- series-label
+  "What a `dc:description` of a series starts with: the BnF's own label, in
+   the language of its records, or the English one for a MARC 21 record."
+  [s]
+  (if (= "490" (get-in s [:locator :tag])) "Series: " "Collection : "))
+
+(defn- group-titles
+  "The titles of placed title statement `s`, as `[\"title\" text]`: its own,
+   each with its other title information and its parts, joined as ISBD does; a
+   parallel title is a title of its own."
+  [s]
+  (let [parallel? (fn [g] (= :parallel (:as (first g))))
+        gs        (map (fn [g] (filter #(= "title" (:at %)) g)) (se/title-groups s))]
+    (for [ps (cons (mapcat identity (remove parallel? gs)) (filter parallel? gs))]
+      ["title" (se/compose :title ps)])))
+
+(defn- statement-values
+  "Element -> the values the statements `ss` (`placed`) give it, in order."
+  [ss]
+  (let [year-range (fn [s] (str/join "-" (map :text (se/written s "date"))))]
+    (reduce (fn [m [el v]] (if (str/blank? v) m (update m el (fnil conj []) v)))
+            {}
+            (for [{:keys [area] :as s} ss
+                  x (case area
+                      :title       (concat (group-titles s) (for [p (se/written s "type")] ["type" (:text p)]))
+                      :publication (for [p (se/written s)] [(:at p) (if (= "publisher" (:at p)) (se/unmarked (:text p)) (:text p))])
+                      :coded-date  [["date" (year-range s)]]
+                      :physical    [["format" (se/compose area (se/written s))]]
+                      :series      (when-let [v (se/compose area (se/written s))] [["description" (str (series-label s) v)]])
+                      (for [p (se/written s)] [(:at p) (:text p)]))]
+              x))))
 
 (def canon->dc
   "Ordered canonical→DC element map. Several DC elements collapsed onto one
@@ -100,10 +199,16 @@
   "Render `record`'s canonical content as a Dublin Core XML `<metadata>` document,
    or `nil` if it carries no exportable canonical field."
   [record]
-  (let [lines (for [[p local] canon->dc
-                    occ        (occurrences record p)
-                    :when      (some? (:value occ))]
-                (dc-line (element p local occ) occ))]
+  (let [stated (statement-values (placed record))
+        rest-  (se/uncovered record)
+        line   (fn [el] (for [v (stated el)] (dc-line el {:value v})))
+        lines  (concat
+                (for [[p local] canon->dc
+                      l         (concat (case p :canon/title (line "title") :canon/agent nil :canon/date (line "date") :canon/note (line "description") nil)
+                                        (for [occ (occurrences rest- p) :when (some? (:value occ))] (dc-line (element p local occ) occ))
+                                        (when (= :canon/agent p) (line "publisher")))]
+                  l)
+                (mapcat line ["language" "format" "type"]))]
     (when (seq lines)
       (str "<metadata xmlns:dc=\"" dc/dc-uri "\">\n"
            (str/join "\n" lines)
@@ -123,7 +228,20 @@
   "The canonical fields and coords the DC export writes (a rights scope is
    reported: `dc:rights` cannot say it; a subject's coords, per subject, by
    `subject-read-back`)."
-  (into (into #{:canon/role :canon/lang :canon/rights-scope} subjects/subject-coords) (map first) canon->dc))
+  (-> #{:canon/role :canon/lang :canon/rights-scope}
+      (into subjects/subject-coords)
+      (into se/coords)
+      (into (map first) canon->dc)))
+
+(defn- distribution-losses
+  "One `:under-specified` loss per distributor written as a `dc:publisher`,
+   which does not say that it distributes."
+  [record ss]
+  (for [s ss :when (= :distribution (se/nature s))
+        p (se/written s "publisher")]
+    (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/statement-event
+              :value (:text p) :aspect :qualifier :cause :inexpressible
+              :message (str (pr-str (:text p)) " distributes the resource: Dublin Core writes it as its publisher, who makes it available")})))
 
 (defn export-losses
   "Export-edge loss (ADR 0015) for the canonical→DC projection: agents whose role
@@ -158,6 +276,8 @@
                 (map #(cond-> % (retention/record-field? (dx/loss-source-field %)) (assoc-in [:detail :loss/cause] :inexpressible))
                      (cov/unexpressed record written "Dublin Core"))
                 (subjects/unwritten-coords record "Dublin Core" subject-read-back)
+                (let [ss (placed record)]
+                  (concat (se/losses record ss "Dublin Core") (distribution-losses record ss)))
                 (cov/provider-losses record "Dublin Core")
                 (cov/occurrence-losses record "Dublin Core")
                 (cov/scope-losses record "dc:rights")

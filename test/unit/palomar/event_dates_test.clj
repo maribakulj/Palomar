@@ -49,10 +49,12 @@
 (deftest mods-writes-the-event
   (let [o (out :mods (rec unpublished))]
     (is (str/includes? o "<originInfo eventType=\"production\"><dateOther type=\"production\">06-Oct-00</dateOther></originInfo>") o)
-    (is (str/includes? o "<originInfo eventType=\"distribution\"><dateOther type=\"distribution\">[2010]</dateOther></originInfo>") o)
+    (is (str/includes? o (str "<originInfo eventType=\"distribution\"><place><placeTerm type=\"text\">[United States]</placeTerm></place>"
+                              "<publisher>New Video</publisher><dateOther type=\"distribution\">[2010]</dateOther></originInfo>")) o)
     (is (not (str/includes? o "<dateIssued>")) o))
   (let [o (out :mods (rec published))]
-    (is (str/includes? o "<originInfo><dateIssued>2000</dateIssued></originInfo>") o)
+    (is (str/includes? o (str "<originInfo eventType=\"publication\"><place><placeTerm type=\"text\">New York</placeTerm></place>"
+                              "<publisher>Pantheon</publisher><dateIssued>2000</dateIssued></originInfo>")) o)
     (is (not (str/includes? o "<dateIssued>1999")) o))
   (testing "the MODS reader reads it back"
     (is (= #{[:production "06-Oct-00"] [:distribution "[2010]"]}

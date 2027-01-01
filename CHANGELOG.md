@@ -30,6 +30,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   as the BnF converts them. The audit judges every new field by a table
   written from MARC 21.
 
+- **Dublin Core and MODS write the areas of the description** (ADR 0192). A
+  record of a MARC family is written with its subtitle and parts, publishers,
+  languages, extent and series, and in MODS its places, responsibility,
+  edition, scale, numbering and typed identifiers. What a target has no
+  element for is declared lost part by part, from the table the writer uses.
+  The fidelity audit checks each part in the element that is for it.
 - **The MARC 21 export keeps a ledger, and the audit checks it** (ADR 0168).
   For each fact of a record the exporter says where it wrote it or which loss
   accounts for it, in the pass that writes; the audit reads the document at
@@ -617,6 +623,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **MODS**: a part's number and title are `partNumber` and `partName`, no
+  longer merged in the title; a `location/url` that is no URI is declared
+  lost, no longer written against the schema.
 - **A numeral after a surname reads as part of the name** (ADR 0168). MARC 21
   `700 $a Le Blond, Jean $c II` was read "Le Blond, Jean, II", not the "Le
   Blond, Jean II" of INTERMARC and UNIMARC: 82 of 1 032 BnF UNIMARC records
