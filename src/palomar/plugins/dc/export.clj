@@ -45,6 +45,7 @@
             [palomar.plugins.dc :as dc]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
+            [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.statement-export :as se]
             [palomar.plugins.subjects :as subjects]
@@ -85,6 +86,11 @@
    :series      {:title "description" :parallel "description" :other "description" :responsibility "description"
                  :part-number "description" :part-name "description" :number "description"
                  :issn (se/none "a dc:description would not say it is the series' number, not the resource's")}
+   :series-entry {:title "description" :part-number "description" :part-name "description" :number "description"
+                  :issn (se/none "a dc:description would not say it is the series' number, not the resource's")}
+   :host        {:title "relation"
+                 :number (se/none "dc:relation names a related resource, and not the place of the resource in it")
+                 :issn (se/none "a dc:relation would not say what the number is")}
    :language    {:text "language" :sung "language"
                  :intermediate (se/none no-part-language) :original (se/none no-part-language) :summary (se/none no-part-language)
                  :contents (se/none no-part-language) :title-page (se/none no-part-language) :title-proper (se/none no-part-language)
@@ -100,7 +106,7 @@
   (cond
     (and (= :language area) (= "und" text) (#{:text :sung} kind))
     {:cause :inexpressible :why "it codes that the language is not known, and names none"}
-    (and (= :series area) (not-any? #(#{:title :parallel} (:kind %)) parts))
+    (and (#{:series :series-entry} area) (not-any? #(#{:title :parallel} (:kind %)) parts))
     {:cause :inexpressible :why "its field gives no title of the series, whose name it would be read as"}))
 
 (defn- placed
@@ -113,7 +119,7 @@
   "What a `dc:description` of a series starts with: the BnF's own label, in
    the language of its records, or the English one for a MARC 21 record."
   [s]
-  (if (= "490" (get-in s [:locator :tag])) "Series: " "Collection : "))
+  (if (#{"490" "830"} (get-in s [:locator :tag])) "Series: " "Collection : "))
 
 (defn- group-titles
   "The titles of placed title statement `s`, as `[\"title\" text]`: its own,
@@ -137,7 +143,7 @@
                       :publication (for [p (se/written s)] [(:at p) (if (= "publisher" (:at p)) (se/unmarked (:text p)) (:text p))])
                       :coded-date  [["date" (year-range s)]]
                       :physical    [["format" (se/compose area (se/written s))]]
-                      :series      (when-let [v (se/compose area (se/written s))] [["description" (str (series-label s) v)]])
+                      (:series :series-entry) (when-let [v (se/compose area (se/written s))] [["description" (str (series-label s) v)]])
                       (for [p (se/written s)] [(:at p) (:text p)]))]
               x))))
 
@@ -171,7 +177,9 @@
       (->> (map (fn [q o] (cond-> q (:canon/role q) (assoc :canon/role (agents/written-role o))))
                 occs (agents/occurrences record))
            (remove #(= :provider (:canon/role %))))
-      occs)))
+      (cond->> occs
+        ;; the number of a part would identify the whole
+        (= :canon/identifier p) (filter (comp (identifiers/of-resource? record) :value))))))
 
 (defn- element
   "The DC element of occurrence `occ` of `p`, written by default as `local`:
@@ -179,6 +187,8 @@
   [p local occ]
   (cond (= :canon/agent p)                         (get role->dc (:canon/role occ) local)
         (= :form (:canon/subject-relation occ))    "type"
+        ;; a code of a trade list is an account of the resource, no topic
+        (and (= :canon/subject p) (subjects/trade-code? {:relation (:canon/subject-relation occ) :heading (:value occ)})) "description"
         :else                                      local))
 
 (defn- xml-escape [s]
@@ -204,7 +214,8 @@
         line   (fn [el] (for [v (stated el)] (dc-line el {:value v})))
         lines  (concat
                 (for [[p local] canon->dc
-                      l         (concat (case p :canon/title (line "title") :canon/agent nil :canon/date (line "date") :canon/note (line "description") nil)
+                      l         (concat (case p :canon/title (line "title") :canon/agent nil :canon/date (line "date") :canon/note (line "description")
+                                              :canon/relation (line "relation") nil)
                                         (for [occ (occurrences rest- p) :when (some? (:value occ))] (dc-line (element p local occ) occ))
                                         (when (= :canon/agent p) (line "publisher")))]
                   l)
@@ -219,9 +230,10 @@
    stated type it is about (ADR 0084), its heading whole, its language; no
    scheme, id, source or subdivision (ADR 0077). A form is no `dc:subject`:
    it is reported whole (`export-losses`), its kind and relation with it, so
-   none is reported as written in another role (ADR 0087)."
+   none is reported as written in another role (ADR 0087). Nor is a code of a
+   trade list, written in a `dc:description`."
   [s]
-  (cond-> (assoc s :scheme nil :id nil :source nil :subdivisions [])
+  (cond-> (assoc s :scheme nil :id nil :element-ids {} :source nil :subdivisions [])
     (not= :form (:relation s)) (assoc :kind :term :relation :about)))
 
 (def ^:private written
@@ -271,6 +283,10 @@
                   (dx/loss {:category :under-specified :subject (:id record) :edge :export
                             :source-field :canon/subject :value (:heading s) :cause :inexpressible
                             :message (str "form " (pr-str (:heading s)) " written as dc:type, which a Dublin Core reading takes for no subject")}))
+                (for [s (subjects/occurrences record) :when (subjects/trade-code? s)]
+                  (dx/loss {:category :under-specified :subject (:id record) :edge :export
+                            :source-field :canon/subject :value (:heading s) :cause :inexpressible
+                            :message (str "index term " (pr-str (:heading s)) " is a code of a trade list, no topic: written as dc:description, which a Dublin Core reading takes for no subject")}))
                 ;; DC describes the resource: a field about the record or a
                 ;; copy has no element (ADR 0091)
                 (map #(cond-> % (retention/record-field? (dx/loss-source-field %)) (assoc-in [:detail :loss/cause] :inexpressible))
@@ -278,6 +294,7 @@
                 (subjects/unwritten-coords record "Dublin Core" subject-read-back)
                 (let [ss (placed record)]
                   (concat (se/losses record ss "Dublin Core") (distribution-losses record ss)))
+                (identifiers/part-losses record "Dublin Core")
                 (cov/provider-losses record "Dublin Core")
                 (cov/occurrence-losses record "Dublin Core")
                 (cov/scope-losses record "dc:rights")

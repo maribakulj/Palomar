@@ -346,6 +346,12 @@
        (filter #(and (= pred (:predicate %)) (string? (:value %))))
        (map :value) distinct vec))
 
+(defn- own-identifiers
+  "The identifiers of the resource of `record`: not the number of a part of it
+   (`identifiers/of-resource?`), which would identify the whole."
+  [record]
+  (filter (identifiers/of-resource? record) (canon-vals record :canon/identifier)))
+
 (defn- by-value
   "`[[value occurrences] …]` of `pred` in `record` with `coords`, one per
    distinct value, in the order of first occurrence."
@@ -464,30 +470,26 @@
   (if (seq subdivisions) "Type" (get subject-types kind "Type")))
 
 (defn- subject-links
-  "The subjects the WEMI view links to Expression `expr`
-   (`subjects/add-subject-links`): `{:assertion :subject :iri}`, the subject
-   as `subjects/occurrences` reads it, its node's IRI."
-  [record expr]
-  (let [occ  (into {} (map (juxt :fragment identity)) (subjects/occurrences record))
-        ents (into {} (map (juxt :id identity)) (:entities record))]
-    (for [a (:assertions record)
-          :when (and expr (= expr (:subject a)) (#{:crm/P129_is_about :crm/P2_has_type} (:predicate a))
-                     (= :rule.subjects/link (get-in a [:provenance :rule])) (not (model/out-of-force? a)))
-          :let [node (get-in a [:value :value/target])
-                s    (some occ (keep :fragment (model/evidence-of a)))]
-          :when s]
-      {:assertion a :subject s :iri (or (:iri (ents node)) (export/entity-iri node))})))
+  "The subjects the WEMI view links (`subjects/links`), each with its node's
+   IRI, `{:assertion :subject :iri}`."
+  [record]
+  (let [ents (into {} (map (juxt :id identity)) (:entities record))]
+    (for [{:keys [node] :as l} (subjects/links record)]
+      (assoc l :iri (or (:iri (ents node)) (export/entity-iri node))))))
 
 (defn- subject-refs
-  "`[about classified]` for the text of Expression `expr`: what it is about,
+  "`[about classified]` for the one text of `record`: what it is about,
    each a reference of its kind (`subject-types`); its forms, each a `Type`
-   classified as a genre (aat:300435443)."
-  [record expr]
-  (let [ls (subject-links record expr)]
-    [(vec (for [{a :assertion {:keys [heading] :as s} :subject iri :iri} ls :when (= :crm/P129_is_about (:predicate a))]
-            {"id" iri "type" (subject-type s) "_label" heading}))
-     (vec (for [{a :assertion {:keys [heading]} :subject iri :iri} ls :when (= :crm/P2_has_type (:predicate a))]
-            {"id" iri "type" "Type" "_label" heading "classified_as" [(type-obj aat-genre "Genre")]}))]))
+   classified as a genre (aat:300435443), whether of the content or of the
+   carrier: a Linked Art text has no level for either. An index term is a
+   statement about the text (`description-objs`)."
+  [record]
+  (let [ls (subject-links record)]
+    ;; two fields of one heading have one node, one reference
+    [(vec (distinct (for [{{:keys [heading relation] :as s} :subject iri :iri} ls :when (= :about relation)]
+                      {"id" iri "type" (subject-type s) "_label" heading})))
+     (vec (distinct (for [{{:keys [heading relation]} :subject iri :iri} ls :when (= :form relation)]
+                      {"id" iri "type" "Type" "_label" heading "classified_as" [(type-obj aat-genre "Genre")]})))]))
 
 (defn la-read-back
   "Subject `s` as its Linked Art reference says it: its heading, its
@@ -496,13 +498,13 @@
    `Group` says no kind), its id when it is an IRI; no scheme, source,
    language or subdivision: a reference's `_label` has no language."
   [{:keys [kind relation] :as s}]
-  (let [t (if (= :form relation) "Type" (subject-type s))]
+  (let [t (cond (= :form relation) "Type" (= :index-term relation) (if (= :term kind) ::term "Group") :else (subject-type s))]
     (assoc s
            :kind (case t
                    "Type"  (if (= :form relation) :genre :topic)
                    "Group" nil
                    kind)
-           :id (subjects/iri-id s) :scheme nil :source nil :lang nil :subdivisions [])))
+           :id (subjects/iri-id s) :element-ids {} :scheme nil :source nil :lang nil :subdivisions [])))
 
 (defn- texts
   "One `{:manif :expr :work}` per Manifestation of `record`, each following its own
@@ -590,12 +592,20 @@
    refer to it, the designations of its medium, the languages of its text as
    `Language` references."
   [record manif expr]
-  {:statements (vec (for [n (distinct (targets record manif :crm/P67i_is_referred_to_by))
-                          :let [t (first (objects record n :crm/P190_has_symbolic_content))] :when t]
-                      {"type" "LinguisticObject" "content" t "classified_as" (types-of record n :crm/P2_has_type)}))
-   :types      (types-of record manif :crm/P2_has_type)
-   :languages  (vec (for [l (distinct (targets record expr :crm/P72_has_language))]
-                      {"id" (node-iri record l) "type" "Language" "_label" (node-label record l)}))})
+  (let [;; a form the record states is a classification (`subject-refs`), not a
+        ;; statement or a designation of the medium
+        ruled  (fn [a] (get-in a [:provenance :rule]))
+        record (update record :assertions
+                       (fn [as] (remove #(and (= manif (:subject %))
+                                              (or (= :rule.subjects/term (ruled %))
+                                                  (and (= :rule.subjects/link (ruled %)) (= :crm/P2_has_type (:predicate %)))))
+                                        as)))]
+    {:statements (vec (for [n (distinct (targets record manif :crm/P67i_is_referred_to_by))
+                            :let [t (first (objects record n :crm/P190_has_symbolic_content))] :when t]
+                        {"type" "LinguisticObject" "content" t "classified_as" (types-of record n :crm/P2_has_type)}))
+     :types      (types-of record manif :crm/P2_has_type)
+     :languages  (vec (for [l (distinct (targets record expr :crm/P72_has_language))]
+                        {"id" (node-iri record l) "type" "Language" "_label" (node-label record l)}))}))
 
 (defn- text-doc
   "The Linked Art document of one Manifestation (`manifestation-class`): the
@@ -627,10 +637,10 @@
                          (into (note-objs record))
                          (into (map rights-statement (remove rights-uri? rights)))))
         links      (when record-fields? (link-objs record))
-        [abouts forms] (when record-fields? (subject-refs record expr))
+        [abouts forms] (when record-fields? (subject-refs record))
         ;; the node's IRI is Palomar's (ADR 0158); the identifiers are
         ;; those the record states (ADR 0123)
-        idents     (if record-fields? (mapv (partial identifier-obj record) (canon-vals record :canon/identifier)) [])]
+        idents     (if record-fields? (mapv (partial identifier-obj record) (own-identifiers record)) [])]
     (cond-> {"@context" context
              "id"       (text-iri manif)
              "type"     class
@@ -699,7 +709,7 @@
         ;; URI or a text, are a rights statement about it
         notes  (into (note-objs record) (map rights-statement (canon-vals record :canon/rights)))
         digis  (digital-objs record)
-        idents (canon-vals record :canon/identifier)]
+        idents (own-identifiers record)]
     (cond-> {"@context"    context
              "id"          (or url (some-> (first ms) text-iri) (export/entity-iri (:id record)))
              "type"        "DigitalObject"
@@ -1545,7 +1555,7 @@
    written."
   [record]
   (let [ts  (texts record)
-        ls  (when (= 1 (count ts)) (subject-links record (:expr (first ts))))
+        ls  (when (= 1 (count ts)) (subject-links record))
         occ (into #{} (map :fragment) (subjects/occurrences record))]
     {:links (set (map :assertion ls))
      :frags (into (set (map (comp :fragment :subject) ls))
@@ -1721,7 +1731,8 @@
       (into (if (manifest? record) (manifest-losses record) (concat (unwritten-agent-losses record (:actors strings)) (surrogate-rights-losses record))))
       (into (let [{:keys [frags]} (written-subjects record)]
               (subjects/unwritten-coords record "Linked Art" #(if (contains? frags (:fragment %)) (la-read-back %) %))))
-      (into (when-not (manifest? record) (structure-losses record)))))
+      (into (when-not (manifest? record) (structure-losses record)))
+      (into (identifiers/part-losses record "Linked Art"))))
 
 (defn exporter
   "ADR 0007 exporter: render the Linked Art view of `records` (JSON-LD documents,

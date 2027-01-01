@@ -91,6 +91,7 @@
    :canon/subject-relation    #{:canon/subject}
    :canon/subject-scheme      #{:canon/subject}
    :canon/subject-id          #{:canon/subject}
+   :canon/subject-element-id  #{:canon/subject}
    :canon/subject-source      #{:canon/subject}
    :canon/subject-subdivision #{:canon/subject}
    :canon/statement-area      #{:canon/statement}
@@ -171,6 +172,12 @@
                               (some->> (:selector e) (vector :selector)))))
         (model/evidence-of a)))
 
+(defn fact-text
+  "The text a canonical fact holds: its string, or the authority number of an
+   element of a subject; nil for any other."
+  [{:keys [predicate value]}]
+  (cond (string? value) value (= :canon/subject-element-id predicate) (get-in value [:value/fields :id])))
+
 (defn twins
   "A function of a native string fact of `record` to the canonical facts
    that write its value: those `written?` accepts, read from the same source
@@ -179,7 +186,7 @@
    native joined with others (`combined-natives`) (ADR 0092)."
   [record written?]
   (let [by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (source-keys a)))
-                        {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (written? %))
+                        {} (filter #(and (= "canon" (namespace (:predicate %))) (fact-text %) (written? %))
                                    (:assertions record)))]
     (fn [{:keys [predicate value] :as a}]
       (when-let [to-fields (and (string? value) (native-targets predicate))]
@@ -189,7 +196,7 @@
           (distinct
            (filter (fn [c]
                      (and (contains? to-fields (:predicate c))
-                          (let [w (twin-text (:value c))]
+                          (let [w (twin-text (fact-text c))]
                             (or (= w v) (and (contains? combined-natives predicate) (re-find word w))))))
                    (mapcat by-frag (source-keys a)))))))))
 
@@ -235,9 +242,11 @@
    (`expressed?`): the value is not written."
   [record written own-ns target]
   (let [live   (remove model/out-of-force? (:assertions record))
-        canon  (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
+        canon  (into #{} (for [a live
+                               :let [v (if (= :canon/subject-element-id (:predicate a)) (get-in a [:value :value/fields :id]) (:value a))]
+                               :when (and (= "canon" (namespace (:predicate a))) (string? v))
                                k (source-keys a)]
-                           [(:predicate a) k (str/trim (:value a))]))
+                           [(:predicate a) k (str/trim v)]))
         ;; a joined native is held by a canonical value read from its field
         by-key (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
                                k (source-keys a)]

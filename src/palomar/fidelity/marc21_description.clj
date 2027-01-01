@@ -48,6 +48,9 @@
    "362" {:area :numbering :begins {"a" #{:numbering :first :last}} :holds {"a" #{:numbering :first :last}}}
    "490" {:area :series :begins {"a" #{:title :parallel :other :responsibility :part-number :part-name} "v" #{:number} "x" #{:issn}}
           :holds {"a" #{:title :parallel :other :responsibility :part-number :part-name}}}
+   "773" {:area :host :begins {"t" #{:title} "g" #{:number} "x" #{:issn}} :holds {"t" #{:title} "g" #{:number}}}
+   "830" {:area :series-entry :begins {"a" #{:title} "n" #{:part-number} "p" #{:part-name} "v" #{:number} "x" #{:issn}}
+          :holds {"a" #{:title} "v" #{:number}}}
    "041" {:area :language
           :begins {"a" #{:text} "b" #{:summary} "d" #{:sung} "e" #{:libretto} "f" #{:contents} "g" #{:accompanying} "h" #{:original}
                    "j" #{:subtitles} "k" #{:intermediate}}
@@ -64,7 +67,8 @@
    :publication {:place ";" :agent ":" :date "," :manufacturer ":" :manufacture-date ","}
    :physical    {:extent ";" :details ":," :dimensions ";" :accompanying "+"}
    :numbering   {:last "-" :first ";" :numbering ";"}
-   :series      {:title "." :parallel "=" :other ":" :responsibility "/;" :part-number "." :part-name ".," :number ";" :issn ","}})
+   :series      {:title "." :parallel "=" :other ":" :responsibility "/;" :part-number "." :part-name ".," :number ";" :issn ","}
+   :series-entry {:title "." :part-number "." :part-name ".," :number ";" :issn ","}})
 
 (def ^:private term-codes
   "The Subject Heading and Term Source Codes of the schemes the BnF names
@@ -143,15 +147,16 @@
    number, with the first indicator that types an 024."
   {[:unimarc "010"] ["020"] [:unimarc "011"] ["022"] [:unimarc "013"] ["024" "2"] [:unimarc "071"] ["028"] [:unimarc "073"] ["024" "3"]
    [:unimarc "001"] ["035"] [:unimarc "003"] ["035"]
-   [:intermarc "020"] ["020"] [:intermarc "022"] ["022"] [:intermarc "028"] ["028"] [:intermarc "038"] ["024" "3"]
+   [:intermarc "020"] ["020"] [:intermarc "022"] ["022"] [:intermarc "023"] ["028"] [:intermarc "024"] ["024" "2"] [:intermarc "027"] ["028"]
+   [:intermarc "028"] ["028"] [:intermarc "038"] ["024" "3"]
    [:intermarc "001"] ["035"] [:intermarc "003"] ["035"]})
 
 (defn number-ok?
   "Whether an identifier `v` read from the source field `loc` of format `fmt`
-   is, in `field` of the output, in the field of its kind. One that has not
-   the form of its kind (an ISBN of ten or thirteen digits) is an 024 of
-   unspecified type."
-  [fmt loc v {:keys [tag ind1]}]
+   is, in the subfield `code` of `field` of the output, in the field of its
+   kind: in `$a` when it has the form of its kind (an ISBN of ten or thirteen
+   digits), and in the subfield of a malformed one when it has not."
+  [fmt loc v code {:keys [tag ind1]}]
   (let [[want i1] (if (= :marc21 fmt) [(:tag loc)] (number-fields [fmt (:tag loc)]))
         digits    (str/replace (str v) #"[\s\p{Pd}]" "")
         formed?   (case (str want i1)
@@ -159,9 +164,11 @@
                     "022"  (re-matches #"\d{7}[\dXx]" digits)
                     "0243" (re-matches #"\d{8}|\d{13}" digits)
                     true)]
-    (if (and want formed?)
-      (and (= tag want) (or (nil? i1) (= i1 ind1)))
-      (or (= [tag ind1] ["024" "8"]) (= tag want)))))
+    (cond
+      (nil? want)      (= [tag ind1] ["024" "8"])
+      (= :marc21 fmt)  (= tag want)
+      :else            (and (= tag want) (or (nil? i1) (= i1 ind1))
+                            (= code (if formed? "a" (if (= "022" tag) "y" "z")))))))
 
 ;; --- a part in its subfield ----------------------------------------------------------
 
@@ -212,8 +219,10 @@
   #{:physical :material})
 
 (def ^:private free-areas
-  "The areas whose parts are codes, of no order between their kinds."
-  #{:language :country :coded-date})
+  "The areas of no order between their kinds: those whose parts are codes,
+   and a link to a host, whose number and ISSN are each in a subfield that
+   says what it is."
+  #{:language :country :coded-date :host})
 
 (defn statement-verdicts
   "`{part-fact true|false}` for each part of `statements` the ledger gives a
@@ -277,7 +286,8 @@
                    ["f245_ind2" i2 (if filing (contains? #{(str filing) " "} i2) (contains? #{" " "0"} i2))]]
             "041" [["f041_ind1" i1 (= i1 (get (if (= :unimarc fmt) {"0" "0" "1" "1" "2" "1"} {"0" "0" "1" "1"}) (str (:ind1 l)) " "))]
                    ["f041_ind2" i2 (= " " i2)]]
-            "490" [["f490_ind1" i1 (= "0" i1)]]
+            ;; traced (1) only beside a series added entry
+            "490" [["f490_ind1" i1 (contains? (if (some (comp #{"830"} first key) fields) #{"0" "1"} #{"0"}) i1)]]
             "362" [["f362_ind1" i1 (= i1 (if (= :unimarc fmt)
                                            (if (contains? #{"0" "1"} (str (:ind2 l))) (str (:ind2 l)) " ")
                                            (if (some #(= "r" (first %)) (:subfields l)) "1" "0")))]]

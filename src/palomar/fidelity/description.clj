@@ -17,6 +17,7 @@
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.statements :as statements]
+            [palomar.plugins.subjects :as subjects]
             [palomar.text :as text]))
 
 (defn- letters
@@ -43,16 +44,24 @@
    "Material Specific Statement" [:material] "Numbering Statement" [:numbering] "Series Statement" [:series]
    "Publication Statement" [:publication #{nil :publication}] "Production Statement" [:publication #{:production}]
    "Distribution Statement" [:publication #{:distribution}] "Manufacture Statement" [:publication #{:manufacture}]
-   "Copyright Statement" [:publication #{:copyright}]})
+   "Copyright Statement" [:publication #{:copyright}] "Series Entry" [:series-entry] "Host Publication Statement" [:host]})
+
+(def ^:private term-labels
+  "Label of the type of a term applied to a resource -> the relation its
+   source gives the term."
+  {"Index Term" :index-term "Genre or Form Term" :form})
 
 (defn- stated?
-  "Whether a floor statement of `ss` says the text `t` of a statement of type
-   `label`. A statement of responsibility is made of its own parts only."
-  [ss label t]
-  (when-let [[area evs] (statement-areas label)]
-    (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (:event s)))
-                       (composed-of? t (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
-          ss)))
+  "Whether a floor statement of `ss`, or a term of `terms`, `[relation
+   heading]`, says the text `t` of a statement of type `label`. A statement of
+   responsibility is made of its own parts only."
+  [ss terms label t]
+  (if-let [relation (term-labels label)]
+    (contains? terms [relation (text/norm t)])
+    (when-let [[area evs] (statement-areas label)]
+      (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (:event s)))
+                         (composed-of? t (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
+            ss))))
 
 (defn- text-languages
   "The codes `record`'s floor gives the language of its text."
@@ -89,12 +98,13 @@
    agent in a function its source does not give it; dates of another person."
   [record {:keys [languages dates] ss :statements fs :functions}]
   (let [floor (statements/occurrences record)
+        terms (into #{} (map (juxt :relation (comp text/norm :heading))) (subjects/occurrences record))
         langs (text-languages record)
         src   (functions record)]
     (distinct
      (concat
       (for [[own? c] languages :when (not (and own? (langs c)))] (error :crm/P72_has_language c :language-of-text))
-      (for [[label t] ss :when (not (stated? floor label t))] (error :crm/P67i_is_referred_to_by t :statement))
+      (for [[label t] ss :when (not (stated? floor terms label t))] (error :crm/P67i_is_referred_to_by t :statement))
       (for [[n c] fs :when (not ((:functions src) [(plain n) (some-> c text/norm)]))]
         (error :crm/P14_carried_out_by (str n (when c (str " (" c ")"))) :function))
       (for [[n d] dates :when (not ((:dates src) [(plain n) d]))] (error :crm/P98i_was_born (str n ", " d) :life-dates))))))
@@ -171,7 +181,7 @@
   (let [stmts (get d "referred_to_by")]
     {:languages  (concat (for [l (get d "language")] [(= "LinguisticObject" (get d "type")) (last (str/split (str (get l "id")) #"/|\\."))])
                          (for [s stmts :when (some #{"Language Statement"} (type-labels s))] [true (get s "content")]))
-     :statements (for [s stmts l (type-labels s) :when (statement-areas l)] [l (get s "content")])
+     :statements (for [s stmts l (type-labels s) :when (or (statement-areas l) (term-labels l))] [l (get s "content")])
      :functions  (concat (for [p (get-in d ["created_by" "part"]) n (actor-names p "carried_out_by") l (or (seq (type-labels p)) [nil])] [n l])
                          (for [e (get d "used_for") l (remove activity-kinds (type-labels e)) n (actor-names e "carried_out_by")] [n l])
                          (for [a (get d "attributed_by") n (actor-names a "assigned")] [n (get a "_label")]))}))

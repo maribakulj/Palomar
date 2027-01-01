@@ -94,8 +94,8 @@
             "Bible. Genesis"                                         [:work :about "lcsh" nil]
             "1900-1999"                                              [:period :about "fast" nil]
             "Paris (France)"                                         [:place :about "lcsh" nil]
-            "Dupont, Jean"                                           [:person :about nil nil]
-            "Kupferstich"                                            [:term :about nil nil]
+            "Dupont, Jean"                                           [:person :index-term nil nil]
+            "Kupferstich"                                            [:term :index-term nil nil]
             "Detective and mystery fiction."                         [:genre :form "lcgft" nil]
             "Engraving"                                              [:topic :about nil nil]}
            (into {} (for [[h c] s] [h ((juxt :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id) c)]))))
@@ -115,7 +115,7 @@
             "Congrès de Vienne"                [:meeting :about "rameau" nil]
             "Paris (France) -- Histoire"       [:place :about "rameau" nil]
             "Estampes -- 17e siècle"           [:genre :form "rameau" nil]
-            "gravure sur cuivre"               [:term :about nil nil]}
+            "gravure sur cuivre"               [:term :index-term nil nil]}
            (into {} (for [[h c] s] [h ((juxt :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id) c)]))))
     (testing "UNIMARC's $y is a place and its $z a period (not MARC21's)"
       (is (= [[1 :place "France"] [2 :period "17e siècle"]] (sort (get-in s ["Gravure -- France -- 17e siècle" :subdivisions])))))))
@@ -497,23 +497,23 @@
   (let [s (subjects (pivot :intermarc intermarc-subjects))
         coords (into {} (for [[h c] s] [h ((juxt :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id :canon/subject-source) c)]))]
     (testing "each subject field, its kind, relation, scheme (the BnF's own UNIMARC's) and authority number"
-      (is (= {"Gravure -- France -- XVIIe siècle"                          [:topic :about "rameau" "11933281" nil]
+      (is (= {"Gravure -- France -- XVIIe siècle"                          [:topic :about "rameau" nil nil]
               "Louis, XVI, 1754-1793, roi de France"                       [:person :about "rameau" "11907966" nil]
               "Clarinette, Musique de (clarinettes (2)) -- XVIIe siècle -- Parties (musique)" [:genre :form "rameau" "11933071" nil]
               "Bustes (sculpture) antiques"                                [:topic :about "rameau" "11931234" nil]
-              "Church of England -- Liturgie"                              [:corporate :about "rameau" "12045373" nil]
+              "Church of England -- Liturgie"                              [:corporate :about "rameau" nil nil]
               "France -- 1643-1715 (Louis XIV)"                            [:place :about "rameau" "11938110" nil]
               "Le Tasse, 1544-1595, Gerusalemme liberata"                  [:work :about "rameau" "12030343" nil]
               "Tibre (Italie ; cours d'eau) -- Dans l'art"                 [:place :about "rameau" "11964673" nil]
               "Paysages -- 18e siècle"                                     [:genre :form "frTICO" nil nil]
               "Illustration"                                               [:genre :form "frTICO" nil nil]
-              "Carte"                                                      [:genre :form nil nil nil]
+              "Carte"                                                      [:genre :form "frTCP" nil nil]
               "Seine, France (cours d'eau)"                                [:place :about nil "15213245" nil]
               "Cartouches (ornement)"                                      [:topic :about nil "15224031" nil]
-              "Décapitation -- Aspect symbolique"                          [:topic :about nil nil nil]
-              "Strasbourg (France)"                                        [:place :about nil nil nil]
-              "Du Four -- 17e siècle"                                      [:person :about nil nil nil]
-              "Aides"                                                      [:term :about nil nil "GMB_BNU"]}
+              "Décapitation -- Aspect symbolique"                          [:topic :index-term nil nil nil]
+              "Strasbourg (France)"                                        [:place :index-term nil nil nil]
+              "Du Four -- 17e siècle"                                      [:person :index-term nil nil nil]
+              "Aides"                                                      [:term :index-term nil nil "GMB_BNU"]}
              coords)))
     (testing "a subdivision is an element of its own, its kind by its code; a coded date gives its label"
       (is (= [[1 :place "France"] [2 :period "XVIIe siècle"]] (sort (get-in s ["Gravure -- France -- XVIIe siècle" :subdivisions]))))
@@ -540,9 +540,15 @@
   (let [r  (pivot :intermarc intermarc-subjects)
         ts (triples-of r)
         about (set (keep (fn [[_ p o]] (when (= (str crm "P129_is_about") p) o)) ts))
-        typed (set (keep (fn [[_ p o]] (when (= (str crm "P2_has_type") p) o)) ts))]
-    (is (= 13 (count about)))
-    (is (= 4 (count typed)))))
+        typed (set (keep (fn [[_ p o]] (when (= (str crm "P2_has_type") p) o)) ts))
+        names (into {} (for [[s p o] ts :when (= (str crm "P1_is_identified_by") p) [s2 p2 o2] ts :when (and (= s2 o) (= (str crm "P190_has_symbolic_content") p2))] [s o2]))
+        named? (fn [n labels] (contains? labels (names n)))]
+    (testing "about nine headings, with the four elements of a heading that have a number of their own"
+      (is (= 9 (count about))))
+    (testing "the four forms, of vocabularies of no stated level, and the four terms of a 619: applied to the resource, no type of its text"
+      (is (= 8 (count (filter (fn [[_ p]] (= (str crm "P67i_is_referred_to_by") p))
+                              (filter (fn [[_ _ o]] (and (string? o) (some (fn [[s p t]] (and (= s o) (= (str crm "P2_has_type") p) (named? t #{"Index Term" "Genre or Form Term"}))) ts))) ts)))))
+      (is (= 2 (count (filter #(named? % #{"Index Term" "Genre or Form Term"}) typed)))))))
 
 (deftest the-audit-finds-an-intermarc-record-s-subjects-carried-or-reported
   (is (= :faithful (audit-of :intermarc :marc21 intermarc-subjects)))

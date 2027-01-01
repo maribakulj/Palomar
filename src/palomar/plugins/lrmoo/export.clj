@@ -22,6 +22,7 @@
             [palomar.diagnostics :as dx]
             [palomar.identity :as identity]
             [palomar.model :as model]
+            [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.contributions :as contributions]
             [palomar.plugins.lrmoo :as lrmoo]
@@ -210,12 +211,15 @@
    Manifestation: F3 —P1_is_identified_by→ E42_Identifier
    —P190_has_symbolic_content→ \"v\" (ADR 0093). E42 is a symbolic object,
    so the string sits on it, not on an appellation of it. No type is
-   written: the floor does not say which scheme an identifier is of."
+   written: the floor does not say which scheme an identifier is of. The
+   number of a part of the resource (`identifiers/of-resource?`) identifies
+   no Manifestation of the record, and is not written."
   [record as iri]
   (when-let [m (manifestation record)]
-    (let [mi (iri (:id m))]
+    (let [mi (iri (:id m)) own? (identifiers/of-resource? record)]
       (for [v (distinct (keep #(when (and (= :canon/identifier (:predicate %)) (= (:id record) (:subject %))
-                                          (string? (:value %)) (not (str/blank? (:value %))) (not (model/out-of-force? %)))
+                                          (string? (:value %)) (not (str/blank? (:value %))) (not (model/out-of-force? %))
+                                          (own? (:value %)))
                                  (:value %))
                               as))
             :let [n (identifier-iri mi v)]
@@ -244,10 +248,13 @@
    is the node itself."
   [record as iri]
   (let [nodes (subjects/linked-nodes record)]
-    (for [v (distinct (keep #(when-let [n (and (= :canon/subject-id (:predicate %)) (not (model/out-of-force? %))
-                                               (nodes (:subject %)))]
-                               (when-let [id (subjects/written-id {:id (:value %)})] [n id]))
-                            as))
+    (for [v (distinct (concat (keep #(when-let [n (and (= :canon/subject-id (:predicate %)) (not (model/out-of-force? %))
+                                                       (nodes (:subject %)))]
+                                       (when-let [id (subjects/written-id {:id (:value %)})] [n id]))
+                                    as)
+                              ;; an element's number, on the element's node (ADR 0230)
+                              (when (some #(= :canon/subject-element-id (:predicate %)) as)
+                                (map (juxt :node :id) (subjects/element-identifiers record)))))
           :let [[n id] v
                 ni (iri n)
                 e  (identifier-iri ni id)]
@@ -637,12 +644,13 @@
    (`subjects/rdf-read-back`)."
   [record]
   (let [linked (subjects/linked-fragments record)]
-    (into (subject-losses record linked)
-          (unwritten-losses record linked))))
+    (-> (vec (subject-losses record linked))
+        (into (when (manifestation record) (identifiers/part-losses record "the LRMoo RDF view")))
+        (into (unwritten-losses record linked)))))
 
 (def ^:private subject-preds
   #{:canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
-    :canon/subject-id :canon/subject-source :canon/subject-subdivision :canon/lang})
+    :canon/subject-element-id :canon/subject-id :canon/subject-source :canon/subject-subdivision :canon/lang})
 
 (defn- subject-losses
   "What the node of a linked subject does not say (`subjects/rdf-read-back`):

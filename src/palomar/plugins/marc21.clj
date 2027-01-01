@@ -32,7 +32,7 @@
    A 700 or 710 with a `$t` names a work: of second indicator 2, one the
    resource contains, whose author is a contributor; of any other, a related
    work, whose author is not read (ADR 0086).
-   | `500/505/511/520 $a`                    | `:canon/note`        |
+   | `500/504/505/508/511/520 $a`, `310/521/538 $a`, each with its kind | `:canon/note` |
 
    Every rule trims (MARC subfields can carry significant padding, e.g. the `010`
    LCCN). The richer `100 $3`-style authority WEMI derivation INTERMARC enjoys has no
@@ -245,6 +245,26 @@
    {:mapping/id :map/marc21-contents-505 :mapping/from :marc21/f505_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}}
+   {:mapping/id :map/marc21-bibliography-504 :mapping/from :marc21/f504_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :bibliography :as :canon/note-kind}
+    :mapping/doc "504 $a, the bibliography note; its $b, a count of references, is not read."}
+   {:mapping/id :map/marc21-production-credits-508 :mapping/from :marc21/f508_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :production-credits :as :canon/note-kind}
+    :mapping/doc "508 $a, the creation and production credits."}
+   {:mapping/id :map/marc21-frequency-310 :mapping/from :marc21/f310_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :frequency :as :canon/note-kind}
+    :mapping/doc "310 $a, the current frequency of a serial; its date $b is not read."}
+   {:mapping/id :map/marc21-audience-521 :mapping/from :marc21/f521_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :audience :as :canon/note-kind}
+    :mapping/doc "521 $a, the target audience; its source $b is not read."}
+   {:mapping/id :map/marc21-system-requirements-538 :mapping/from :marc21/f538_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :system-requirements :as :canon/note-kind}
+    :mapping/doc "538 $a, the system details."}
    {:mapping/id :map/marc21-credits-511 :mapping/from :marc21/f511_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :credits :as :canon/note-kind}}

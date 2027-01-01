@@ -76,12 +76,21 @@
      "the Expression the record's Manifestation embodies has one creation, of which its contributors' work is a part"}}
 
    :rule.subjects/link
-   {:transcribes #{:crm/P71_lists}
+   {:transcribes #{:crm/P71_lists :crm/P67_refers_to :crm/P67i_is_referred_to_by}
     :infers
     {:crm/P129_is_about
      "a subject the record states is what the record's own Expression is about, the one its Manifestation embodies, as sure as that link: the record indexes what it carries, not a Work it does not identify (ADR 0075)"
      :crm/P2_has_type
-     "a form or genre the record states is the type of the record's own Expression, as sure as the link to it (ADR 0075)"}}
+     "a form or genre the record states is the type of the record's own Expression when its scheme defines forms of content, as sure as the link to it (ADR 0075), and of its Manifestation when it defines carriers (ADR 0230)"}}
+
+   ;; the texts of terms, and the elements of headings
+   :rule.subjects/term
+   {:transcribes #{:crm/P2_has_type :crm/P67i_is_referred_to_by :crm/P71_lists}
+    :infers
+    {:crm/P94i_was_created_by
+     "a heading built of elements that have their own authority records is a concept made from theirs (ADR 0230)"
+     :crm/P15_was_influenced_by
+     "the concept of a heading built of elements was made from the concept of each (ADR 0230)"}}
 
    ;; the LRMoo floor proposes its Work, and states only the record's own
    ;; Expression

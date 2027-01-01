@@ -98,6 +98,12 @@
   {:records (ingest (source->string source) opts)
    :diagnostics []})
 
+(def ^:private event-marks
+  "The marks before the country code, place, body and date of an event, as
+   the BnF writes them in UNIMARC: \"(fr) Paris, BnF, 20050608\"; the codes
+   and dates are the source's own."
+  [[" (" ")"] " " ", " ", "])
+
 (def ^:private field-mappings
   "INTERMARC→canonical mapping for the bibliographic core. INTERMARC reaches the
    WEMI pivot through the *enriched* `derive-wemi` rung (the 145 $3 authority link),
@@ -128,6 +134,16 @@
     :mapping/transform [:trim]
     :mapping/where {:parted #{"p"}}
     :mapping/doc "A title that names a part (`$h`, `$i`) is the part's, joined as ISBD gives it (ADR 0151)."}
+   {:mapping/id :map/intermarc-uniform-144 :mapping/from [:intermarc/f144_a :intermarc/f144_b :intermarc/f144_k :intermarc/f144_l :intermarc/f144_n :intermarc/f144_p :intermarc/f144_q] :mapping/to :canon/uniform-title
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/combine-repeated #{:intermarc/f144_b :intermarc/f144_k :intermarc/f144_l :intermarc/f144_n :intermarc/f144_p :intermarc/f144_q}
+    :mapping/transform [:trim]
+    :mapping/doc "144, the uniform title of a musical work, which the BnF converts to a UNIMARC 500, element by element; its $u, a number to sort by, and its $w, codes, are no part of it (ADR 0234)."}
+   {:mapping/id :map/intermarc-uniform-145 :mapping/from [:intermarc/f145_a :intermarc/f145_d :intermarc/f145_e :intermarc/f145_f :intermarc/f145_h :intermarc/f145_i :intermarc/f145_l :intermarc/f145_m :intermarc/f145_q] :mapping/to :canon/uniform-title
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/combine-repeated #{:intermarc/f145_d :intermarc/f145_e :intermarc/f145_f :intermarc/f145_h :intermarc/f145_i :intermarc/f145_l :intermarc/f145_m :intermarc/f145_q}
+    :mapping/transform [:trim]
+    :mapping/doc "145, the uniform title of a work that is no music, which the BnF converts to a UNIMARC 500, element by element; its $u, a number to sort by, and its $w, codes, are no part of it (ADR 0234)."}
    {:mapping/id :map/intermarc-agent
     :mapping/from [:intermarc/f100_a :intermarc/f100_m :intermarc/f100_h :intermarc/f100_e] :mapping/combine [", " " " ", "]
     :mapping/where {:copy [:not #{"copy"}]}
@@ -204,6 +220,14 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/intermarc-publisher-number-028 :mapping/from :intermarc/f028_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-plate-number-023 :mapping/from :intermarc/f023_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "023 $a, a plate number or another number of printed music, which the BnF converts to a UNIMARC 071 of first indicator 2 or 3 (ADR 0231)."}
+   {:mapping/id :map/intermarc-ismn-024 :mapping/from :intermarc/f024_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-matrix-number-027 :mapping/from :intermarc/f027_m :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "027 $m, a matrix number, which the BnF converts to a UNIMARC 071 of first indicator 1 (ADR 0231)."}
    {:mapping/id :map/intermarc-ean-038 :mapping/from :intermarc/f038_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/intermarc-url-856 :mapping/from :intermarc/f856_u :mapping/to :canon/digital-object
@@ -211,15 +235,86 @@
    {:mapping/id :map/intermarc-contents-327 :mapping/from :intermarc/f327_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}}
+   {:mapping/id :map/intermarc-contents-331
+    :mapping/from [:intermarc/f331_a :intermarc/f331_e :intermarc/f331_j :intermarc/f331_l] :mapping/to :canon/note
+    :mapping/combine [" ; " " : " " / " [" (" ")"]] :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :contents :as :canon/note-kind}
+    :mapping/doc "331, one piece of the contents (a track), its title, other title information, performers and duration: the BnF converts it to a UNIMARC 464, `$t Sarah (11 min 49 s)`, without the performers (ADR 0233)."}
+   {:mapping/id :map/intermarc-credits-313
+    :mapping/from [:intermarc/f313_k :intermarc/f313_a] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" ; " " "] :mapping/combine-within :field :mapping/combine-repeated {:intermarc/f313_a ", "} :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :credits :as :canon/note-kind}
+    :mapping/doc "313, the performers, its words in $k (\"Avec\"), which the BnF converts to a UNIMARC 323."}
+   {:mapping/id :map/intermarc-recording-314 :mapping/label "Enregistrement : "
+    :mapping/from [:intermarc/f314_p :intermarc/f314_a :intermarc/f314_c :intermarc/f314_d] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine event-marks :mapping/combine-within :field :mapping/combine-repeated {:intermarc/f314_d " - "} :mapping/combine-order :source
+    :mapping/where {:ind1 #{"2"}}
+    :mapping/transform [:trim]
+    :mapping/doc "314 of first indicator 2, the place and dates of the recording, which the BnF converts to a UNIMARC 305 opened by the same words. Of 3 the BnF writes \"Tournage\", a filming, of still images and of a print of 1714 too, and of another nothing: neither is read (ADR 0233)."}
+   {:mapping/id :map/intermarc-performance-315 :mapping/label "Représentation : "
+    :mapping/from [:intermarc/f315_p :intermarc/f315_a :intermarc/f315_c :intermarc/f315_d] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine event-marks :mapping/combine-within :field :mapping/combine-repeated {:intermarc/f315_d " - "} :mapping/combine-order :source
+    :mapping/where {:ind1 #{"1"}}
+    :mapping/transform [:trim]
+    :mapping/doc "315 of first indicator 1, the place and date of a performance, as the BnF's Dublin Core of the record words it."}
+   {:mapping/id :map/intermarc-first-broadcast-316 :mapping/label "Première diffusion : "
+    :mapping/from [:intermarc/f316_p :intermarc/f316_a :intermarc/f316_c :intermarc/f316_d] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine event-marks :mapping/combine-within :field :mapping/combine-repeated {:intermarc/f316_d " - "} :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "316, the country and date of the first broadcast, which the BnF converts to a UNIMARC 300 opened by the same words."}
+   {:mapping/id :map/intermarc-references-309
+    :mapping/from [:intermarc/f309_a :intermarc/f309_v] :mapping/to :canon/note
+    :mapping/combine [". " ", "] :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "309, a reference that describes the resource and the place in it, which the BnF converts to a UNIMARC 321 $a and $c."}
+   {:mapping/id :map/intermarc-indexed-in-321
+    :mapping/from [:intermarc/f321_t :intermarc/f321_x :intermarc/f321_u :intermarc/f321_v] :mapping/to :canon/note
+    :mapping/combine ", " :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "321, an index or directory that covers the serial, its ISSN and its addresses, a UNIMARC 321 too."}
+   {:mapping/id :map/intermarc-source-325 :mapping/label "Source : "
+    :mapping/from [:intermarc/f325_a :intermarc/f325_m :intermarc/f325_n :intermarc/f325_u] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "325, the document a reproduction was made from and where it is held, which the BnF converts to a UNIMARC 305 opened by the same word."}
+   {:mapping/id :map/intermarc-described-from-340
+    :mapping/from [:intermarc/f340_a :intermarc/f340_u :intermarc/f340_d] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" " [" (" ")"]] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "340, the issue the description was made from, its address and the date it was seen, which the BnF converts to a UNIMARC 303."}
+   {:mapping/id :map/intermarc-system-requirements-337
+    :mapping/from [:intermarc/f337_k :intermarc/f337_a] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [". " " : "] :mapping/combine-within :field :mapping/combine-repeated {:intermarc/f337_k ". " :intermarc/f337_a " ; "} :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :system-requirements :as :canon/note-kind}
+    :mapping/doc "337, the configurations the resource needs, each `$k` followed by its requirements, which the BnF joins the same way in a UNIMARC 337."}
+   {:mapping/id :map/intermarc-frequency-326 :mapping/from :intermarc/f326_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :frequency :as :canon/note-kind}}
+   {:mapping/id :map/intermarc-abstract-830 :mapping/from :intermarc/f830_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :abstract :as :canon/note-kind}
+    :mapping/doc "830 $a, a summary taken from elsewhere, which the BnF converts to a UNIMARC 330."}
    {:mapping/id :map/intermarc-abstract-330 :mapping/from :intermarc/f330_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :abstract :as :canon/note-kind}}])
 
 (def ^:private note-fields
-  "The general notes, which the BnF converts to a UNIMARC note (300, 302 and
-   317 to 300, 350 to 304, 352 to 306, 306 to 336, 310 and 326 to their
-   own). None describes a copy."
-  ["300" "302" "306" "310" "317" "326" "350" "352"])
+  "The general notes, which the BnF converts to a UNIMARC note (300, 302, 317
+   and 338 to 300, 323 to 303, 350 to 304, 351 to 305, 352 to 306, 353 to
+   307, 306 to 336, 310 and 324 to their own). None describes a copy. 376, a
+   reproduction described as a resource of its own, 385, a link, and 393,
+   what the BnF holds, are not read."
+  ["300" "302" "306" "310" "317" "323" "324" "338" "350" "351" "352" "353"])
 
 (def mapping
   "`field-mappings`, and one general note per field of `note-fields`."

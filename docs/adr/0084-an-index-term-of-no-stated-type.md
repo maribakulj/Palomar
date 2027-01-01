@@ -1,6 +1,6 @@
 # 0084 — An index term of no stated type
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0230](./0230-a-subject-says-what-its-field-says.md))
 - Date: 2026-12-23
 - Applies: [ADR 0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md)
   (E2)

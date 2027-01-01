@@ -1,6 +1,6 @@
 # 0075 — A subject is a qualified indexing assertion on the floor
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0230](./0230-a-subject-says-what-its-field-says.md))
 - Date: 2026-12-22
 - Follows: `docs/proposals/subject-indexing-model.md` (proposal of
   2026-12-20, its eight questions answered as recommended)

@@ -201,7 +201,8 @@
   "Per family, the uniform-title field and the codes of its access point's
    elements, `$a` first (ADR 0155)."
   {"marc21"  {"240" #{"a" "d" "f" "g" "h" "k" "l" "m" "n" "o" "p" "r" "s"}}
-   "unimarc" {"500" #{"a" "h" "i" "k" "l" "m" "n" "q" "r" "s" "u" "w"}}})
+   "unimarc" {"500" #{"a" "h" "i" "k" "l" "m" "n" "q" "r" "s" "u" "w"}}
+   "intermarc" {"144" #{"a" "b" "k" "l" "n" "p" "q"} "145" #{"a" "d" "e" "f" "h" "i" "l" "m" "q"}}})
 
 (def ^:private work-codes
   "Per uniform-title field, the codes of the elements that name the work,

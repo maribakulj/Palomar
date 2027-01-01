@@ -24,9 +24,9 @@
   (testing "a subject is documentary; its kind, relation, scheme, id, source and subdivisions are coords (ADR 0075)"
     (is (canonical/documentary? :canon/subject))
     (is (every? canonical/qualifier-coords [:canon/subject-kind :canon/subject-relation :canon/subject-scheme
-                                            :canon/subject-id :canon/subject-source :canon/subject-subdivision]))
+                                            :canon/subject-id :canon/subject-element-id :canon/subject-source :canon/subject-subdivision]))
     (is (every? canonical/subject-kinds [:topic :person :place :genre]))
-    (is (= #{:about :form :depicts} canonical/subject-relations)))
+    (is (= #{:about :form :depicts :index-term} canonical/subject-relations)))
   (testing "rights is documentary; the rights of one image and an agent's source id are qualifier coords (M1)"
     (is (canonical/documentary? :canon/rights))
     (is (not (canonical/documentary? :canon/image-rights)))

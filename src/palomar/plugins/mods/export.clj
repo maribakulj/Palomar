@@ -36,10 +36,12 @@
    require cycle — wiring is the `palomar.convert` assembly step."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.ledger :as ledger]
             [palomar.mentions :as mentions]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.identifiers :as identifiers]
+            [palomar.plugins.marc21.fields :as marc-fields]
             [palomar.plugins.mods :as mods]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.record-id :as record-id]
@@ -102,6 +104,8 @@
    :physical    {:extent "extent" :details "extent" :dimensions "extent" :accompanying "extent"}
    :series      {:title "title" :parallel "title" :other "subTitle" :responsibility "note" :part-number "partNumber" :part-name "partName"
                  :number "partNumber" :issn "identifier"}
+   :series-entry {:title "title" :part-number "partNumber" :part-name "partName" :number "partNumber" :issn "identifier"}
+   :host        {:title "title" :number "part" :issn "identifier"}
    :language    {:text "language" :sung "language" :summary "language" :contents "language" :libretto "language" :accompanying "language"
                  :subtitles "language" :title-page "language" :title-proper "language"
                  :original (se/none no-original) :intermediate (se/none no-original)}
@@ -205,17 +209,33 @@
                    (for [{:keys [at text]} (sort-by #(.indexOf ^java.util.List ["scale" "projection" "coordinates"] (:at %)) g)]
                      (el at (se/unmarked text))))]))))
 
+(defn- issn-element
+  "The `identifier` of a related item's ISSN `text`, of that type when it has
+   the form of one."
+  [text]
+  (let [v (se/unmarked text)]
+    (el "identifier" (when (re-matches #"\d{4}-?\d{3}[\dXx]" v) " type=\"issn\"") v)))
+
+(defn- host-element
+  "The `relatedItem` of the publication a host statement says the resource is
+   a part of: its title, the number the resource has in it, its ISSN."
+  [s]
+  (wrap "relatedItem" " type=\"host\""
+        (for [{:keys [at text]} (se/written s)]
+          (case at
+            "title"      (wrap "titleInfo" "" [(el "title" (se/unmarked text))])
+            "part"       (wrap "part" "" [(el "text" text)])
+            "identifier" (issn-element text)))))
+
 (defn- series-element
-  "The `relatedItem` of a series statement."
+  "The `relatedItem` of a series statement, or of the heading of a series."
   [s]
   (let [ps     (se/written s "title" "subTitle" "partNumber" "partName")
         groups (reduce (fn [acc p] (if (or (empty? acc) (= "title" (:at p))) (conj acc [p]) (conj (pop acc) (conj (peek acc) p)))) [] ps)]
     (wrap "relatedItem" " type=\"series\""
           (concat (for [g groups] (title-info (map #(assoc % :as (:kind %)) g) 0))
                   [(some->> (se/compose :series (se/written s "note")) (el "note" " type=\"statement of responsibility\""))]
-                  (for [{:keys [text]} (se/written s "identifier")
-                        :let [v (se/unmarked text)]]
-                    (el "identifier" (when (re-matches #"\d{4}-?\d{3}[\dXx]" v) " type=\"issn\"") v))))))
+                  (for [{:keys [text]} (se/written s "identifier")] (issn-element text))))))
 
 (defn- language-element
   "The `language` of the code `text`, of the `objectPart` its kind says; the
@@ -243,11 +263,12 @@
                                  (for [p (se/written s "note")] (wrap "physicalDescription" "" [(el "note" (:text p))])))
             :numbering   [(some->> (se/compose area (se/written s)) (el "note" " type=\"date/sequential designation\""))]
             :physical    [(some->> (se/compose area (se/written s)) (el "extent") vector (wrap "physicalDescription" ""))]
-            :series      [(series-element s)]
+            (:series :series-entry) [(series-element s)]
+            :host        [(host-element s)]
             :language    (for [p (se/written s)] (language-element s p))
             nil)))
 
-(def ^:private area-order [:title :publication :edition :country :coded-date :language :physical :material :numbering :series])
+(def ^:private area-order [:title :publication :edition :country :coded-date :language :physical :material :numbering :series :series-entry :host])
 
 (defn- placed
   "The statements of `record`, each part where MODS has it
@@ -259,7 +280,12 @@
   "MODS element for a note of a known `:canon/note-kind`; a general note is `<note>`."
   {:abstract ["<abstract>" "</abstract>"]
    :contents ["<tableOfContents>" "</tableOfContents>"]
-   :credits  ["<note type=\"performers\">" "</note>"]})
+   :credits  ["<note type=\"performers\">" "</note>"]
+   :production-credits  ["<note type=\"creation/production credits\">" "</note>"]
+   :bibliography        ["<note type=\"bibliography\">" "</note>"]
+   :frequency           ["<originInfo><frequency>" "</frequency></originInfo>"]
+   :audience            ["<targetAudience>" "</targetAudience>"]
+   :system-requirements ["<note type=\"system details\">" "</note>"]})
 
 (defn- note-elements
   "`[open close value]` for each of `record`'s notes, by `:canon/note-kind`."
@@ -429,25 +455,31 @@
    `subject` whose first child names it by kind and whose following
    children are its subdivisions; its language `@lang`, its scheme
    `@authority`, its id `@valueURI` when it is a URI (a record number is
-   none)."
-  [{:keys [heading kind relation scheme lang subdivisions] :as s}]
-  (let [attrs (str (attr "lang" lang) (attr "authority" scheme) (attr "valueURI" (subjects/iri-id s)))]
-    (if (= :form relation)
-      (str "  <genre" attrs ">" (xml-escape heading) "</genre>")
+   none), and so the id of each element on the element's own child. An index
+   term is a `subject` too, as the Library of Congress maps an 653, but a code
+   of a trade list, which is no topic, a `note`."
+  [{:keys [heading kind relation scheme lang subdivisions element-ids] :as s}]
+  (let [uri   (fn [open n] (if-let [u (subjects/iri-id {:id (get element-ids n)})] (str/replace-first open ">" (str (attr "valueURI" u) ">")) open))
+        attrs (str (attr "lang" lang) (attr "authority" scheme) (attr "valueURI" (subjects/iri-id s)))]
+    (cond
+      (= :form relation) (str "  <genre" attrs ">" (xml-escape heading) "</genre>")
+      (subjects/trade-code? s) (str "  <note type=\"index term\">" (xml-escape heading) "</note>")
+      :else
       (str "  <subject" attrs ">"
-           (let [[o c] (subject-kind->part kind (:topic subject-kind->part))] (str o (xml-escape (subjects/main-part s)) c))
-           (apply str (for [{k :kind t :text} subdivisions :let [[o c] (subdivision-part k)]] (str o (xml-escape t) c)))
+           (let [[o c] (subject-kind->part kind (:topic subject-kind->part))] (str (uri o 0) (xml-escape (subjects/main-part s)) c))
+           (apply str (for [{k :kind t :text n :order} subdivisions :let [[o c] (subdivision-part k)]] (str (uri o n) (xml-escape t) c)))
            "</subject>"))))
 
 (defn- subject-read-back
   "Subject `s` as a MODS re-import reads its element back (`subject-element`):
-   a `genre` its heading whole, with no subdivision; an event a topic; no
-   indexing source; an id only when it is a URI."
+   a `genre` its heading whole, with no subdivision; an event a topic; an
+   index term what the resource is about; no indexing source; an id only when
+   it is a URI."
   [{:keys [kind relation] :as s}]
-  (let [s (assoc s :source nil :id (subjects/iri-id s))]
+  (let [s (assoc s :source nil :id (subjects/iri-id s) :element-ids (into {} (filter #(subjects/iri-id {:id (val %)})) (:element-ids s)))]
     (if (= :form relation)
-      (assoc s :kind :genre :subdivisions [])
-      (assoc s :kind (if (subject-kind->part kind) kind :topic)))))
+      (assoc s :kind :genre :subdivisions [] :element-ids {})
+      (assoc s :relation :about :kind (if (subject-kind->part kind) kind :topic)))))
 
 (def ^:private number-types
   "The `identifier/@type` of a publisher's number, by the first indicator of
@@ -455,18 +487,43 @@
    of Congress's mapping."
   {"0" "issue number" "1" "matrix number" "2" "music plate" "3" "music publisher" "4" "videorecording identifier"})
 
+(defn- marc-source? [{:keys [locator]}] (boolean (re-matches #"\d{3}" (str (:tag locator)))))
+
 (defn- identifier-elements
   "`[open close value]` for each of `record`'s identifiers, with the `@type`
    its MARC field states (`identifiers/occurrences`); one of no stated kind,
-   the record's own number, or of another source than MARC has none."
+   the record's own number, or of another source than MARC has none. One that
+   has not the form of its kind is of that type and `@invalid`; what its source
+   says it is the number of (a binding, a container) is its `@displayLabel`.
+   The number of a part of the resource is in a `relatedItem` of type
+   `constituent`, whose `part` says which: a top-level `identifier` is the
+   resource's own."
   [record open close]
-  (for [{:keys [value kind locator]} (identifiers/occurrences record)
-        :let [type (when (re-matches #"\d{3}" (str (:tag locator)))
-                     (case kind
-                       (:isbn :issn :ismn :ean :lccn) (name kind)
-                       :publisher-number              (when (#{"028" "071"} (:tag locator)) (number-types (:ind1 locator)))
-                       nil))]]
-    [(if type (str/replace open "<identifier>" (str "<identifier type=\"" type "\">")) open) close value]))
+  (let [fmt (marc-fields/source-format record)]
+    (for [{:keys [value kind misfit qualifier qualifies part? locator] :as i} (identifiers/occurrences record)
+          :let [type  (when (marc-source? i)
+                        (case (or kind misfit)
+                          (:isbn :issn :ismn :ean :lccn) (name (or kind misfit))
+                          :publisher-number              (number-types (identifiers/number-type fmt locator))
+                          nil))
+                part? (and part? (marc-source? i))
+                attrs (str (attr "type" type) (when (and type misfit) (attr "invalid" "yes"))
+                           (when (and (seq qualifies) (not part?)) (attr "displayLabel" qualifier)))]]
+      (if part?
+        [(str "<relatedItem type=\"constituent\">" (wrap "part" "" [(el "text" qualifier)]) "<identifier" attrs ">") "</identifier></relatedItem>" value]
+        [(str/replace open "<identifier>" (str "<identifier" attrs ">")) close value]))))
+
+(defn- qualifier-written
+  "`losses` of `record` without those of the qualifiers its identifiers are
+   written with (`identifier-elements`)."
+  [record losses]
+  (let [told (into #{} (mapcat :qualifies) (identifiers/occurrences record))]
+    (keep (fn [l]
+            (let [fs (ledger/facts-of l)]
+              (if (some told fs)
+                (when-let [left (seq (remove told fs))] (vary-meta l assoc ::ledger/facts (set left)))
+                l)))
+          losses)))
 
 (defn- web-address?
   "Whether `v` is an absolute URI, which a `location/url` is (`xs:anyURI`)."
@@ -553,7 +610,7 @@
    `subject-element`, whose read-back reports what an element does not carry)."
   (into #{:canon/role :canon/relator :canon/agent-authority :canon/agent-id :canon/note-kind :canon/rights-scope
           :canon/subject :canon/subject-kind :canon/subject-relation :canon/subject-scheme
-          :canon/subject-id :canon/subject-source :canon/subject-subdivision}
+          :canon/subject-id :canon/subject-element-id :canon/subject-source :canon/subject-subdivision}
         cat [se/coords (map first canon->mods)]))
 
 (defn- unplaced-note-kinds
@@ -574,13 +631,17 @@
    (`export-coverage/unexpressed`)."
   [record]
   (concat
-   (cov/unexpressed record written-canon "mods" "MODS")
+   (qualifier-written record (cov/unexpressed record written-canon "mods" "MODS"))
    (se/losses record (placed record) "MODS")
    (url-losses record)
    (unplaced-note-kinds record)
    (relator-losses record)
    (id-losses record)
    (subjects/unwritten-coords record "MODS" subject-read-back)
+   (for [s (subjects/occurrences record) :when (subjects/trade-code? s)]
+     (dx/loss {:category :under-specified :subject (:id record) :edge :export
+               :source-field :canon/subject :value (:heading s) :cause :inexpressible
+               :message (str "index term " (pr-str (:heading s)) " is a code of a trade list, no topic: written as a <note>, which a MODS reading takes for no subject")}))
    (subjects/name-title-losses record "MODS")
    ;; MODS has a part's number and name (`partNumber`, `partName`), written
    ;; from a statement; a title of none joins them (ADR 0151)

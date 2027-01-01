@@ -18,6 +18,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **The BnF's notes are read, each with its kind** (ADR 0233). The tracks of a
+  recording (INTERMARC 331, UNIMARC 464), performers, places and dates of
+  recording and performance, references, system requirements, frequency,
+  audience and credits reach every target; MARC 21 writes and reads 310, 504,
+  508, 521 and 538, MODS their elements. Of the 1968 INTERMARC note fields of
+  the acceptance records 1909 are read, where 987 were. A note on a copy, or
+  whose meaning is not established, is declared lost by its tag.
+- **Series headings, hosts and INTERMARC's uniform titles** (ADR 0234).
+  INTERMARC 290, 410, 450, 455, 460, 470, UNIMARC 410 and 461 are written as a
+  MARC 21 830 and 773, a MODS `relatedItem`, and statements of the graph;
+  INTERMARC 144 and 145 as a uniform title. `mul` is a language of the text.
+- **INTERMARC's plate, ISMN and matrix numbers** (023, 024, 027) are read
+  (ADR 0231).
 - **MARC 21 writes the whole description** (ADR 0195, 0196, 0197). A record
   read from INTERMARC, UNIMARC or MARC 21 is written with its leader, its 008,
   its languages and countries (041, 044), its title (one 245, with its parts
@@ -632,6 +645,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A MARC 21 300 that ends with ` +` no longer gives ` + +`, and "C++" keeps its
+  signs (ADR 0234). A MODS `nonSort` ending with an apostrophe, a hyphen or a
+  bracket is joined to its title without a space ("L'art").
 - **MODS**: a part's number and title are `partNumber` and `partName`, no
   longer merged in the title; a `location/url` that is no URI is declared
   lost, no longer written against the schema.
@@ -1710,6 +1726,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Changed
 
+- **A subject says what its field says** (ADR 0230). Each BnF `$3` identifies
+  the element it governs: a compound heading has no number of its own and is
+  not listed by its scheme, and the RDF view gives its elements nodes with
+  their numbers. An index term (653, 610, 619) is no longer what the Expression
+  is about (P129): it is a text of type "Index Term" that refers to the
+  resource; a trade code is a `dc:description` and a MODS note. A form is the
+  type of the Manifestation or the Expression as its vocabulary states, or of
+  neither. The bounds of a coded period are declared lost.
+- **An identifier says what it is the number of** (ADR 0231). The ISBN of one
+  volume no longer identifies the set: it is an 020 with its `$q`, a MODS
+  constituent, and is declared lost elsewhere. A malformed number is an 020
+  `$z`, an 022 `$y`, an 024 `$z`, or a MODS identifier with `invalid="yes"`.
 - **Docstrings and comments describe the code, not its history**
   (remediation 2026-12, D3). `CONTRIBUTING.md` states the convention: a
   docstring in the present tense, with no reference to an audit, a
