@@ -62,7 +62,7 @@
    percent-encoded in UTF-8 (RFC 3986)."
   [s]
   (str/replace (str s) #"[^A-Za-z0-9._~!$&'()*+,;=@-]+"
-               (fn [run] (str/join (map #(format "%%%02X" %) (.getBytes ^String run "UTF-8"))))))
+               (fn [run] (str/join (map #(String/format java.util.Locale/ROOT "%%%02X" (object-array [%])) (.getBytes ^String run "UTF-8"))))))
 
 (defn node-iri
   "The IRI of the node of entity id `id`, of no authority IRI, under `base`

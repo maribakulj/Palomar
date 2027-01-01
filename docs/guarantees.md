@@ -384,6 +384,12 @@ target from a IIIF source only (ADR 0206).
 | Every Linked Art document of every bibliographic fixture validates against the published JSON Schema of its class (ADR 0243). | `palomar.eval.linked-art-conformance-test/every-fixture-s-documents-validate`, `palomar.eval.linked-art-conformance-test/a-rich-record-validates` |
 | The audit flags, in an RDF or Linked Art output, a language of the wrong node, a statement of another record's, an agent in a function its source does not give, a life date of another person and a wrong class. | `palomar.described-resource-test/the-audit-refuses-a-wrong-graph`, `palomar.described-resource-test/the-audit-refuses-a-wrong-document` |
 | The IIIF export, which writes no `metadata`, declares the statements of the description lost. | `palomar.described-resource-test/iiif-declares-the-statements-it-does-not-write` |
+| A year is of what its mark says, and of nothing when no mark does (ADR 0250): `cop.`, `©`, `c1998` a copyright, `impr.`, `imp.` a printing, `DL`, `D.L.`, `dépôt légal` a legal deposit, before the year or after it in brackets of their own; `1976 (printemps)`, `1998 (Paris)`, `c. 1850` are dates of publication. A firm whose name holds `diffusion` keeps its name and its field's function; a statement of two agents (`Le Seuil, diff. Belin`) is transcribed, and names none. | `palomar.date-marks-test/only-a-mark-says-what-a-year-is-of`, `palomar.date-marks-test/a-mark-by-every-year-says-it-and-nothing-else-does`, `palomar.date-marks-test/no-target-says-more-of-a-year-than-its-mark`, `palomar.date-marks-test/a-name-that-holds-the-word-is-a-name` |
+| Nothing is said of an agent whose name a curator rejected, superseded or retracted, in any target: no name, function or dates; a corrected name is the one written, whole, and dates out of force are written nowhere (ADR 0251). | `palomar.withdrawn-agent-test/an-agent-whose-name-is-out-of-force-is-not-spoken-of`, `palomar.withdrawn-agent-test/a-superseded-name-gives-place-to-the-one-that-replaces-it`, `palomar.withdrawn-agent-test/a-group-s-corrected-name-is-the-whole-of-its-heading`, `palomar.withdrawn-agent-test/dates-out-of-force-are-written-nowhere` |
+| The audit refuses what the fields of a MARC source contradict, by tables of its own (ADR 0252): a date made a copyright or a publication, a publisher made a distributor, `s.n.` made a name, an ISBN typed ISSN, a form made a topic, a text made an image, an illustrator made the author. | `palomar.source-contradiction-test/a-fault-of-a-shared-function-is-seen`, `palomar.source-contradiction-test/what-the-tables-say` |
+| Each subfield a mapping of MARC 21, UNIMARC or INTERMARC names, alone in a field, is written or declared lost by N-Triples, Linked Art, Dublin Core, MODS and MARC 21 (ADR 0253). | `palomar.lone-subfield-test/every-subfield-read-is-written-or-declared-lost`, `palomar.lone-subfield-test/those-once-forgotten-are-told`, `palomar.lone-subfield-test/an-invalid-language-code-is-declared`, `palomar.lone-subfield-test/an-agent-is-of-its-own-field` |
+| Punctuation alone is no value, and the mark that closes a medium or a title is no part of it; the title statement is the first field with a title proper, and a second one is a 246 written once (ADR 0253). A MARC 21 note keeps the first indicator of its source; a film with no coded content is moving images, and no text of its main entry. | `palomar.odd-field-test/punctuation-alone-is-no-value`, `palomar.odd-field-test/a-title-field-without-a-title-proper`, `palomar.odd-field-test/a-second-title-statement-is-written-once-and-not-declared-lost`, `palomar.odd-field-test/a-note-keeps-the-indicator-its-source-gives`, `palomar.odd-field-test/a-260-with-a-publisher-and-a-printer`, `palomar.odd-field-test/a-film-is-no-text-of-its-director` |
+| The time a record takes grows with its length, not with its square: many publication fields, long runs of spaces or marks (ADR 0254). | `palomar.large-record-test/many-publication-fields`, `palomar.large-record-test/long-runs` |
 
 ## Not guaranteed
 
@@ -402,6 +408,17 @@ target from a IIIF source only (ADR 0206).
   title's language as an AAT term, a type as a class) is reported as
   under-specified, not checked. A loss naming no field and no value accounts
   for every field of its predicate.
+- **What the audit's own tables do not hold stays unseen** (ADR 0252). The
+  audit has terms of its own for the marks of dates, the formulas of no name,
+  kinds of number, the relation of subjects, kinds of content and functions, in MARC
+  sources. It judges a claim only when a field holds its text, and refuses it only
+  when every such field contradicts it. So it does not see: a mark neither
+  table knows; a function neither lists (it may have made the content); a fault
+  in a value written in two fields of which one allows it; the kind of a number
+  whose field states several; a mistake of reading anywhere else (how a
+  title is cut, which Work a field names, the parts of a statement, a place),
+  where it still expects what the importer read; and, in a source that is not MARC,
+  any of these.
 - **Semantic correctness beyond the tests.** The mappings are checked against
   the published standards they cite (LRMoo 1.0/1.1.1, Linked Art, IIIF 3.0, the
   LoC crosswalks) where a test says so, not exhaustively.

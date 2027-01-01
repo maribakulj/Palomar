@@ -25,7 +25,7 @@
    each type names."
   {:intermarc [22 {\a :txt \t :txt \c :ntm \e :cri \g :snd \h :tdi \i :sti \o :tdf \s :software}]
    :unimarc   [6  {\a :txt \b :txt \c :ntm \d :ntm \e :cri \f :cri \g :tdi \i :spw \j :prm \k :sti \l :software \r :tdf}]
-   :marc21    [6  {\a :txt \t :txt \c :ntm \d :ntm \e :cri \f :cri \i :spw \j :prm \k :sti \m :software \r :tdf}]})
+   :marc21    [6  {\a :txt \t :txt \c :ntm \d :ntm \e :cri \f :cri \g :tdi \i :spw \j :prm \k :sti \m :software \r :tdf}]})
 
 (defn- format-of [record]
   (some #(#{:intermarc :unimarc :marc21} (some-> (:predicate %) namespace keyword)) (:assertions record)))
@@ -48,11 +48,24 @@
             :let [k (codes (str/trim v))] :when k]
         k))))
 
+(defn- still-projection?
+  "Whether `record`, a MARC 21 record of a projected medium (type of record `g`),
+   codes in its 008/33 that it is a filmstrip, slides or transparencies: images
+   that do not move."
+  [record]
+  (boolean (some #(when (and (= :marc21/f008 (:predicate %)) (string? (:value %)) (< 33 (count (:value %))))
+                    (#{\f \s \t} (nth (:value %) 33)))
+                 (:assertions record))))
+
 (defn leader-type
-  "The content the leader's type of record names, or nil."
+  "The content the leader's type of record names, or nil. A MARC 21 projected
+   medium is moving images but what its 008 says is still (`still-projection?`)."
   [record]
   (when-let [[position types] (leader-types (format-of record))]
-    (types (leader-char record position))))
+    (let [t (leader-char record position)]
+      (if (and (= :marc21 (format-of record)) (= \g t) (still-projection? record))
+        :sti
+        (types t)))))
 
 (defn manuscript?
   "Whether the leader's type of record says that `record`'s resource is a

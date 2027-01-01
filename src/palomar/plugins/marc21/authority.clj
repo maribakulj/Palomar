@@ -57,7 +57,7 @@
    stated nature included: it stays as written, in 678."
   [t d]
   (let [[a b]       (if (= "person" t) ["f" "g"] ["s" "t"])
-        [_ from to] (re-matches #"\s*(\d{4})?\s*[-–/]\s*(\d{4})?\s*" (str d))]
+        [_ from to] (re-matches #"(\d{4})?\s*[-–/]\s*(\d{4})?" (str/trim (str d)))]
     (not-empty (cond-> [] from (conj [a from]) to (conj [b to])))))
 
 (defn ->marcxml

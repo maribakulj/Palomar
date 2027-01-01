@@ -91,11 +91,15 @@
 
 (defn- near? [d a] (cites? #(or (same-place? %1 %2) (nested? %1 %2)) d a))
 
+(defn- unmarked [s] (str/replace s #"(?<![\s/:;,=])[\s/:;,=]+$" ""))
+
 (defn- restates?
-  "Whether `d` states the very text of `a`, read in the same place or in one
-   around or inside it, or in none it names."
+  "Whether `d` states the very text of `a`, the ISBD mark that ends it aside (a
+   projection names a person `Hugo, Victor` where the floor has the field's
+   `Hugo, Victor,`), read in the same place or in one around or inside it, or in
+   none it names."
   [d a]
-  (and (string? (:value a)) (= (:value a) (:value d))
+  (and (string? (:value a)) (string? (:value d)) (= (unmarked (:value a)) (unmarked (:value d)))
        (or (empty? (model/evidence-of d)) (near? d a))))
 
 (defn- states-text?
@@ -118,6 +122,19 @@
   (or (restates? d a) (share-evidence? d a)
       (and (string? (:value d)) (string? (:value a)) (near? d a)
            (or (str/includes? (:value a) (:value d)) (str/includes? (:value d) (:value a))))))
+
+(defn- of-agent?
+  "Whether `d` was read from the whole of the field (a fragment) whose
+   subfields give the agent's name that `a` states: the agent's part in the
+   resource, its function, its birth and its death are said of the agent so
+   named."
+  [d a]
+  (boolean (and (= :canon/agent (:predicate a)) (string? (:value a))
+                (some (fn [e] (let [p (get-in e [:selector :value])]
+                                (and (:fragment e) p
+                                     (some #(and (= (:fragment e) (:fragment %)) (str/starts-with? (str (get-in % [:selector :value])) (str p "/")))
+                                           (model/evidence-of a)))))
+                      (model/evidence-of d)))))
 
 (defn- part-of?
   "Whether `d` is a part of a statement of the description (ADR 0190) that
@@ -148,7 +165,8 @@
    text, a native value for the floor, a claim of the floor for the rest (a
    native value does not support a projection's claim: it is what the
    curator, who took its reading out of force, had read); for a link to a
-   node, another value in place of the withdrawn one on the same fragment."
+   node, or for what is said of an agent (`of-agent?`), another value in place
+   of the withdrawn one on the same fragment."
   [record gone live?]
   (when (seq gone)
     (let [out       (into #{} gone)
@@ -162,8 +180,9 @@
                                       (some #(if (zero? s)
                                                (and (= 1 (model/stage %)) (states-text? d (:value %)) (near? d %))
                                                (or (and (= 1 (model/stage %)) (part-of? d %))
-                                                   (and (< (model/stage %) s) (rests? d %)
-                                                        (not (and (model/reference-value? (:value d)) (replaced? %))))))
+                                                   (and (< (model/stage %) s)
+                                                        (or (and (rests? d %) (not (and (model/reference-value? (:value d)) (replaced? %))))
+                                                            (and (of-agent? d %) (not (replaced? %)))))))
                                             gone)
                                       (not-any? #(restates? d %) (held (if (= 1 s) 0 1))))))
                              (:assertions record))
@@ -374,7 +393,8 @@
                                           #(and (pos? (model/stage %)) (not (model/out-of-force? %)))))))
            copy   (fn [d] (model/assertion (-> (select-keys d [:subject :predicate :confidence :status])
                                                (update :status #(or % :asserted))
-                                               (assoc :value (:value new)
+                                               ;; without the closing mark the copy had none of
+                                               (assoc :value (cond-> (:value new) (= (:value d) (unmarked (:value d))) unmarked)
                                                       :provenance (cond-> {:rule :curate/supersede :pass (get-in d [:provenance :pass])
                                                                            :derivation [(:id record) (model/assertion-id new)]}
                                                                     (seq (model/evidence-of new)) (assoc :evidence (vec (model/evidence-of new))))))))

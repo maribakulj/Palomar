@@ -117,7 +117,7 @@
                 loc (some frags (keep :fragment (model/evidence-of a)))
                 k   (get-in kinds [fam (or (:type loc) (:tag loc))])
                 fit (and k (well-formed? k v))
-                [_ lead told] (re-matches #"([^(]+?)\s*\((.*)\)\s*" v)
+                [_ lead told] (re-matches #"([^(]*[^(\s])\s*\((.*)\)\s*" v)
                 lead? (boolean (and k lead (well-formed? k lead)))
                 qs  (when (:subfields loc) ((quals loc) v))
                 q   (not-empty (str/join ", " (concat (when lead? [told]) (map (comp tx/strip-space second) qs))))

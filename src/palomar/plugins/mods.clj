@@ -166,7 +166,7 @@
    alone names the publication the part belongs to (ADR 0162)."
   [title-info title-elem]
   (when-let [t (title-string title-info title-elem)]
-    (reduce (fn [acc p] (str (str/replace acc #"[.\s]+$" "") ". " p))
+    (reduce (fn [acc p] (str (str/replace acc #"(?<![.\s])[.\s]+$" "") ". " p))
             t
             (keep #(when (contains? #{"partNumber" "partName"} (local-name %)) (some-> (text-of %) str/trim not-empty))
                   (child-elems title-info)))))
@@ -334,7 +334,7 @@
                                   (filter #(contains? #{"title" "partNumber" "partName"} (local-name %)))
                                   (keep #(some-> (text-of %) str/trim not-empty))
                                   seq
-                                  (reduce (fn [acc t] (str (str/replace acc #"[.\s]+$" "") ". " t))))
+                                  (reduce (fn [acc t] (str (str/replace acc #"(?<![.\s])[.\s]+$" "") ". " t))))
              (some-> (text-of e) str/trim not-empty))]
     (when t
       [el t (get-in e [:attrs :type]) (get-in e [:attrs :authority]) (get-in e [:attrs :valueURI])])))

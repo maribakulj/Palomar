@@ -249,18 +249,30 @@
                :mods   (= "conference" (:name-type loc))
                false))))
 
+(defn- field-names
+  "Field fragment -> the agent's name the floor of `record` states it gives: the
+   `:canon/agent` no claim took out of force, by the field it cites or, when it
+   cites none (a correction), by the one the other claims on its subject cite."
+  [record]
+  (let [as    (:assertions record)
+        cites (fn [a] (keep :fragment (model/evidence-of a)))
+        live  (filter #(and (= :canon/agent (:predicate %)) (string? (:value %)) (not (model/out-of-force? %))) as)
+        lone  (into {} (comp (remove (comp seq cites)) (remove #(= (:id record) (:subject %))) (map (juxt :subject :value))) live)
+        add   (fn [m [f v]] (if (contains? m f) m (assoc m f v)))]
+    (as-> {} m
+      (reduce add m (for [a live f (cites a)] [f (:value a)]))
+      (if (seq lone) (reduce add m (for [a as :let [v (lone (:subject a))] :when v f (cites a)] [f v])) m))))
+
+(defn- field-of-mention [m] (:fragment (first (or (:evidence m) (get-in m [:source :evidence])))))
+
 (defn full-name
   "The whole name of mention `m` of `record`: the floor's `:canon/agent`
-   read from the same source field, which keeps a corporate body's
+   read from the same source field (`field-names`), which keeps a corporate body's
    subordinate units (ADR 0101), else the mention's own name (its entry element, for a body; ADR 0113)."
   [record m]
-  (let [f (:fragment (first (or (:evidence m) (get-in m [:source :evidence]))))]
-    (or (when f
-          (some #(when (and (= :canon/agent (:predicate %)) (string? (:value %))
-                            (some (fn [e] (= f (:fragment e))) (model/evidence-of %)))
-                   (:value %))
-                (:assertions record)))
-        (:name m))))
+  (or (::full-name (meta m))
+      (get (field-names record) (field-of-mention m))
+      (:name m)))
 
 (defn local-node
   "The id of `local-agent`."
@@ -774,11 +786,29 @@
   "The agent mentions of `record`, one per occurrence, in document order
    (see the ns doc). Subjects are left out unless `{:subjects? true}`,
    provenance (a copy's former owner…) unless `{:provenance? true}`. An
-   occurrence that names no one is no mention."
+   occurrence that names no one is no mention; nor is an agent whose name the
+   floor read and states no more, its claim taken out of force or left out
+   (`model/dropped`): the field is still in the source, but what it says of its
+   agent was said of that name. A subfield whose own claim is out of force (the
+   dates) is none of the `:subfields` its source gives."
   ([record] (mentions record {}))
   ([record {:keys [subjects? provenance?]}]
-   (let [ms (map #(dissoc % ::key) (occurrences record))]
-     (filterv #(case (:type %) :subject subjects? :provenance provenance? true) ms))))
+   (let [names (field-names record)
+         out   (concat (filter model/out-of-force? (:assertions record)) (model/dropped record))
+         gone  (into #{} (comp (filter #(and (= :canon/agent (:predicate %)) (string? (:value %)))) (mapcat model/evidence-of) (keep :fragment)) out)
+         cut   (into #{} (for [{p :predicate v :value :as a} out
+                               :let [[_ code] (when (keyword? p) (re-matches #"f\d{3}_(.)" (name p)))] :when code
+                               f (keep :fragment (model/evidence-of a))]
+                           [f [code v]]))
+         sound (fn [m] (let [f (field-of-mention m)]
+                         (cond-> m (and (seq cut) (get-in m [:source :subfields]))
+                                 (update-in [:source :subfields] (partial filterv #(not (cut [f (vec (take 2 %))])))))))]
+     (into []
+           (comp (filter #(case (:type %) :subject subjects? :provenance provenance? true))
+                 (map sound)
+                 (map (fn [m] (let [n (get names (field-of-mention m))] (cond-> (dissoc m ::key) n (vary-meta assoc ::full-name n)))))
+                 (filter #(or (not= :agent (:type %)) (::full-name (meta %)) (not (gone (field-of-mention %))))))
+           (occurrences record)))))
 
 (defn batch
   "The mentions of every record of `records`, in order: each record's are
@@ -793,7 +823,7 @@
 (defn- date-text
   "An occurrence's life-dates text, its trailing punctuation dropped, or nil."
   [m]
-  (some-> (get-in m [:dates :text]) (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
+  (some-> (get-in m [:dates :text]) (str/replace #"(?<![\s.,;:])[\s.,;:]+$" "") str/trim not-empty))
 
 (defn- dates-verdict
   "Whether two occurrences' life dates can be one life:
@@ -840,7 +870,7 @@
   [m]
   (into (set (:relators m))
         (when (= :marc21 (get-in m [:source :format]))
-          (keep #(marc-relator-terms (some-> % text/lower (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
+          (keep #(marc-relator-terms (some-> % text/lower (str/replace #"(?<![\s.,;:])[\s.,;:]+$" "") str/trim)) (:roles m)))))
 
 (def relator-equivalents
   "The MARC21 relator code of a UNIMARC or INTERMARC function code, for the
@@ -863,7 +893,7 @@
   "A MARC 21 function term (`$e`, a meeting's `$j`) as `marc-relator-terms`
    keys it: lowercased, its closing punctuation dropped; nil when blank."
   [t]
-  (some-> t text/lower (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
+  (some-> t text/lower (str/replace #"(?<![\s.,;:])[\s.,;:]+$" "") str/trim not-empty))
 
 (defn attested-relators
   "The relators MARC-family occurrence `m` attests, in source order, without
@@ -898,7 +928,7 @@
    values: \"Dumas, Alexandre, $c père\" and \"$c fils\" are two
    persons. A part only one states is no conflict."
   [x y]
-  (let [n #(some-> % text/lower (str/replace #"[\s.,;:()]+$" "") (str/replace #"^[\s(]+" "") str/trim)
+  (let [n #(some-> % text/lower (str/replace #"(?<![\s.,;:()])[\s.,;:()]+$" "") (str/replace #"^[\s(]+" "") str/trim)
         a (:name-parts x) b (:name-parts y)]
     (boolean (some (fn [[k v]] (and (contains? b k) (not= (n v) (n (get b k))))) a))))
 

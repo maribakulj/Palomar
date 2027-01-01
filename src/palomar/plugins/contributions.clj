@@ -109,7 +109,7 @@
         ;; a term the list does not hold is the name of a function as it stands
         term (when (= :marc21 fmt)
                (for [t (remove (set (:relators m)) (:roles m)) :let [r (one :roles t)] :when r]
-                 [(if (str/starts-with? r "marc21:") (str/trim (str/replace t #"[\s.,;:]+$" "")) r) r]))]
+                 [(if (str/starts-with? r "marc21:") (str/trim (str/replace t #"(?<![\s.,;:])[\s.,;:]+$" "")) r) r]))]
     (distinct (concat code term))))
 
 (defn- agent-node

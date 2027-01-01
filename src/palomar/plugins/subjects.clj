@@ -192,13 +192,14 @@
   "The subjects the field at `locator` states, read by `spec` (an entry of
    `fields`), in order: one, read by `read-field`, or, for a field whose spec
    says `:each` (MARC 21 653, UNIMARC 610: each `$a` is an index term of its
-   own, ADR 0165), one per main subfield, never their join."
+   own, ADR 0165), one per `$a`, never their join; no other subfield of it is a
+   term."
   [spec {:keys [subfields] :as locator}]
   (if (:each spec)
-    (let [{:keys [control subdivisions]} spec
+    (let [{:keys [control]} spec
           ctl (filter (fn [[c _]] (contains? control c)) subfields)]
       (vec (for [[c v] subfields
-                 :when (not (or (contains? control c) (contains? subdivisions c)))
+                 :when (= "a" c)
                  :let  [s (read-field spec (assoc locator :subfields (cons [c v] ctl)))]
                  :when s]
              s)))

@@ -142,7 +142,7 @@
             {}
             (for [{:keys [area] :as s} ss
                   x (case area
-                      :title       (concat (group-titles s) (for [p (se/written s "type")] ["type" (:text p)]))
+                      :title       (concat (group-titles s) (for [p (se/written s "type")] ["type" (se/unmarked (:text p))]))
                       :publication (for [p (se/written s)] [(:at p) (if (= "publisher" (:at p)) (se/unmarked (:text p)) (:text p))])
                       :coded-date  [["date" (year-range s)]]
                       :performance (when-let [v (se/performance-text s)] [["description" v]])

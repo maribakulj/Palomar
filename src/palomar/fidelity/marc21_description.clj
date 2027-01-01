@@ -402,7 +402,7 @@
           (case tag "264" (= event (events (str ind2))) "260" (nil? event) true)
           (or (not marked?) (nil? mark)
               (let [ms (get-in marks [area kind])
-                    m  (last (str/replace mark #"[\s\[(]+$" ""))]
+                    m  (last (str/replace mark #"(?<![\s\[(])[\s\[(]+$" ""))]
                 (or (nil? ms)
                     (str/includes? ms (str m))
                     (str/includes? ms (subs text 0 1))

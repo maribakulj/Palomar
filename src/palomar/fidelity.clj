@@ -47,6 +47,7 @@
             [palomar.fidelity.description :as description]
             [palomar.fidelity.ledger-audit :as ledger-audit]
             [palomar.fidelity.rdf-standard :as rdf-standard]
+            [palomar.fidelity.standard :as standard]
             [palomar.fidelity.statement-audit :as statement-audit]
             [palomar.identity :as identity]
             [palomar.inferences :as inferences]
@@ -162,6 +163,12 @@
    whitespace are not significant to the spokes' mappings."
   [s]
   (str/replace (or (tx/strip-space (str s)) "") #"\s+" " "))
+
+(defn- unmarked
+  "`v` without the mark of punctuation its subfield leaves at its end, before
+   the next one; `marks`, those it may be, or a `+` after a space."
+  ([v] (unmarked v ",;:/="))
+  ([v marks] (str/replace v (re-pattern (str "(?:\\s*[" marks "]|\\s\\+)$")) "")))
 
 (def ^:private written-aspects
   "Loss aspects that leave the value written: only its qualifier, granularity
@@ -287,7 +294,7 @@
         ;; without the mark that closes it before a part the join leaves
         ;; out (\"Peace Conference,\" before a date, ADR 0164)
         (and (contains? cov/combined-natives predicate)
-             (let [b (str/replace v #"[\s:;,/=]+$" "")]
+             (let [b (str/replace v #"(?<![\s:;,/=])[\s:;,/=]+$" "")]
                (and (seq b) (some #(str/includes? % b) seen)))))))
 
 ;; --- what the audited export states -------------------------------------------
@@ -839,7 +846,7 @@
                               ;; a part of a joined name (a body's `$a` and
                               ;; `$b`) is placed as a part of it (ADR 0116)
                               (and (contains? cov/combined-natives p) (contains? (get cov/native-targets p) :canon/agent)
-                                   (let [w (str/replace v #"[\s.,;:]+$" "")]
+                                   (let [w (str/replace v #"(?<![\s.,;:])[\s.,;:]+$" "")]
                                      (and (seq w) (some (fn [[q x]] (and (= :canon/agent q) (str/includes? x w))) placed))))
                               (and (= "marc21" (namespace p)) (re-matches #"f\d{3}_4" (name p))
                                    (contains? placed [:canon/relator v]))
@@ -872,7 +879,7 @@
   "A name as an output writes it: without the ISBD punctuation that ends a
    transcribed heading (`Breton, André,`), compared whitespace-insensitively."
   [s]
-  (norm (str/replace (str/replace (str s) #"[\[\]]" "") #"[\s:;,/=]+$" "")))
+  (norm (str/replace (str/replace (str s) #"[\[\]]" "") #"(?<![\s:;,/=])[\s:;,/=]+$" "")))
 
 (def ^:private unstated-role
   "Target -> the role its re-import reads an agent whose role the record does
@@ -1237,7 +1244,7 @@
   (let [linked (subjects/linked-fragments record)
         ss     (filter #(contains? linked (:fragment %)) (subjects/occurrences record))
         hs     (fn [form?] (into #{} (comp (filter #(= form? (= :form (:relation %)))) (map (comp norm :heading))) ss))]
-    {:classified-as (into (hs true) (comp (mapcat #(statements/texts % :medium)) (map norm)) (statements/of-area record :title))
+    {:classified-as (into (hs true) (comp (mapcat #(statements/texts % :medium)) (map (comp norm unmarked))) (statements/of-area record :title))
      :about (into #{} (comp (filter #(= :about (:relation %))) (map (comp norm :heading))) ss)}))
 
 (def ^:private la-role-paths
@@ -1504,7 +1511,9 @@
    its inference does not state as the source reads them (ADR 0113): a
    name (`:crm/P190_has_symbolic_content`) that is not the floor's name of
    the agent read in the same source field (`:canon/agent`: the whole
-   name, a corporate body's subordinate units with it, ADR 0101), and a
+   name, a corporate body's subordinate units with it, ADR 0101), nor one a
+   publication area gives in a subfield of its own, a manufacturer's `$f`, a
+   distributor's without its function (`standard/imprint-name?`), and a
    class that is not the kind the field states (a Group for a group or a
    family, a Person for a person) or a Person where the field states none.
    Each is `{:predicate :value :expected :reason}`, `:reason` `:actor-name`
@@ -1519,6 +1528,7 @@
         actors  (into #{} (keep #(when (#{:crm/P14_carried_out_by :crm/P141_assigned} (:predicate %)) (get-in % [:value :value/target])))
                       stated)
         frags   (fn [a] (into #{} (keep :fragment) (model/evidence-of a)))
+        locs    (into {} (map (juxt :id :locator)) (:fragments record))
         floor   (reduce (fn [m a] (if (and (= :canon/agent (:predicate a)) (string? (:value a)))
                                     (reduce #(update %1 %2 (fnil conj #{}) (actor-name (:value a))) m (frags a))
                                     m))
@@ -1543,7 +1553,8 @@
                  m     (some by-frag fs)
                  have  (kinds (:subject c))
                  want  (when m (class (:kind m)))]
-           e     [(when (and (seq names) (not (names (actor-name (:value c)))))
+           e     [(when (and (seq names) (not (names (actor-name (:value c))))
+                             (not-any? #(standard/imprint-name? record (locs %) (:value c)) fs))
                     {:predicate :crm/P190_has_symbolic_content :value (:value c)
                      :expected (first (sort names)) :reason :actor-name})
                   (when (and m (if want (not= want have) (= :crm/E21_Person have)))
@@ -1644,11 +1655,18 @@
               tag (keys (mentions/field-specs fmt)) :when (#{\1 \7} (first tag)) c codes]
           (keyword (name fmt) (str "f" tag "_" c)))))
 
-(defn- unmarked
-  "`v` without the mark of punctuation its subfield leaves at its end, before
-   the next one; `marks`, those it may be, or a `+` after a space."
-  ([v] (unmarked v ",;:/="))
-  ([v marks] (str/replace v (re-pattern (str "(?:\\s*[" marks "]|\\s\\+)$")) "")))
+(defn- said-values
+  "The values native `value` of `predicate` is said by: the codes of a language
+   field, run together or not, none when it holds no code; else the value."
+  [predicate value]
+  (if (str/ends-with? (name predicate) "041_a")
+    (when (re-matches #"\s*(?:[a-z]{3})+\s*" value) (re-seq #"[a-z]{3}" value))
+    [value]))
+
+(defn- all?
+  "Whether `pred` holds of every one of `xs`, and there is one."
+  [pred xs]
+  (boolean (and (seq xs) (every? pred xs))))
 
 (defn- attests?
   "Whether function `code`, a code or a term of `record`'s format, attests
@@ -1954,10 +1972,10 @@
         said?   (fn [{:keys [subject predicate value]}]
                   (when (and on (string? value) (contains? described-natives predicate))
                     ;; a term of function (MARC 21 $e, $j) may end with a full stop too
-                    (every? (fn [v] (let [v  (unmarked (norm v) (if (re-find #"_[ej]$" (name predicate)) ".,;:/=" ",;:/="))
-                                          re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
-                                      (some #(and (holds? re %) (here? %)) (mapcat claimed (get frags [subject predicate value])))))
-                            (if (str/ends-with? (name predicate) "041_a") (re-seq #"[a-z]{3}" value) [value]))))
+                    (all? (fn [v] (let [v  (unmarked (norm v) (if (re-find #"_[ej]$" (name predicate)) ".,;:/=" ",;:/="))
+                                        re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
+                                    (some #(and (holds? re %) (here? %)) (mapcat claimed (get frags [subject predicate value])))))
+                          (said-values predicate value))))
         ;; the same in Linked Art's documents, read by their structure
         la-said? (if-let [f (when (= :linked-art to) (description/linked-art-holds? record output))]
                    (let [published? (description/linked-art-published? output)
@@ -1967,7 +1985,7 @@
                             (if (or (= :canon/date predicate) (and (= :canon/agent predicate) (publisher? subject)))
                               (published? (unmarked value))
                               (and (or (= :canon/relator predicate) (contains? described-natives predicate))
-                                   (every? #(f (assoc a :value %)) (if (str/ends-with? (name predicate) "041_a") (re-seq #"[a-z]{3}" value) [value])))))))
+                                   (all? #(f (assoc a :value %)) (said-values predicate value)))))))
                    (constantly false))
           ;; the import-edge losses the record carries (what its reading
           ;; left out, ADR 0080) account for an absent source value as the
@@ -1985,6 +2003,7 @@
            ;; PROV-O), so it is present when a decoded string holds it as a
            ;; word of its own: \"1634\" in \"1634-1693\", not in \"16345\"; a
            ;; number padded or not (\"850\" in \"0850-12-31\", F7 review)
+        normed  (delay (into [] (comp (map norm) (distinct)) seen))
         part-in (fn [{:keys [predicate value whole]}]
                   (let [v  (cond-> (norm value) (= :canon/statement-part predicate) unmarked)
                         re (re-pattern (str "(?<![\\p{L}\\p{N}])" (when (re-matches #"\d+" v) "0*")
@@ -1992,8 +2011,7 @@
                                                ;; a date may go on as an xsd:dateTime (\"1924-01-01T00:00:00Z\")
                                             (if (re-matches #"-?\d{4}-\d{2}-\d{2}" v) "(?=T|(?![\\p{L}\\p{N}]))" "(?![\\p{L}\\p{N}])")))
                         ev (when (contains? (:predicates scopes) predicate) (or (:event whole) (:index whole)))]
-                    (some #(re-find re (norm %))
-                          (if ev (get-in scopes [:strings ev] #{}) seen))))
+                    (some #(re-find re %) (if ev (map norm (get-in scopes [:strings ev])) @normed))))
            ;; a IIIF attribution is present only as one requiredStatement
            ;; holding its label and its value together, not as two strings
            ;; written anywhere (M1 review)
@@ -2009,6 +2027,7 @@
                                      (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %) (said? %) (code? %)) (or (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
                                                                                                                           (contains? seen (bare (:value %)))
+                                                                                                                          (contains? seen (norm (unmarked (:value %))))
                                                                                           ;; a name or place an event writes as the events
                                                                                           ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
                                                                                                                           (cleaned-seen? seen %)
@@ -2029,7 +2048,8 @@
                                    :misattributed (-> (misattributed record (if facts (creation-actors facts) {}))
                                                       (into (actor-errors record))
                                                       (into (identity-errors record))
-                                                      (into (description/rdf-errors record facts view-iri))))
+                                                      (into (description/rdf-errors record facts view-iri))
+                                                      (into (standard/errors record (standard/rdf-claims facts)))))
       (= :linked-art to)    (assoc :misattributed (-> (misattributed record (linked-art-text-creators output))
                                                       (into (actor-errors record))
                                                       (into (identity-errors record))
@@ -2043,11 +2063,14 @@
 (defn- audit-record*
   [to record losses export-opts]
   (if-let [decode (decoders to)]
-    (let [{:keys [output loss]} (convert/export-records to [record] export-opts)]
-      (if-let [ledger (convert/ledger-of to)]
-        (let [stated (model/filter-assertions record *stated?*)]
-          (audit-by-ledger to stated output (ledger stated) (concat loss losses (dx/losses (:diagnostics record)))))
-        (audit-by-loss to record output loss losses decode)))
+    (let [{:keys [output loss]} (convert/export-records to [record] export-opts)
+          ;; what the output says that the source's own fields contradict
+          denied (standard/errors record (standard/claims to output (= "marc21" (some-> (:kind record) namespace))))]
+      (cond-> (if-let [ledger (convert/ledger-of to)]
+                (let [stated (model/filter-assertions record *stated?*)]
+                  (audit-by-ledger to stated output (ledger stated) (concat loss losses (dx/losses (:diagnostics record)))))
+                (audit-by-loss to record output loss losses decode))
+        (seq denied) (update :misattributed (fnil into []) denied)))
     {:target to :unchecked true}))
 
 (defn audit

@@ -32,25 +32,28 @@
 ;; mismatches.
 ;; ---------------------------------------------------------------------------
 
-(def ^:private edge-space
-  "White space at either edge of a string, of every kind: `\\s` and the
-   Unicode space separators (the no-break spaces among them, which
+(defn- edge-space?
+  "Whether `c` is white space at the edge of a string, of every kind: `\\s` and
+   the Unicode space separators (the no-break spaces among them, which
    `str/trim` keeps), the zero-width space and the byte-order mark."
-  #"^[\s\p{Z}\x{200B}\x{FEFF}]+|[\s\p{Z}\x{200B}\x{FEFF}]+$")
+  [c]
+  (let [c (char c)]
+    (or (<= 9 (int c) 13) (Character/isSpaceChar c) (= \u200B c) (= \uFEFF c))))
 
 (def ^:private nothing-written
-  "A string of white space (`edge-space`) and of format characters only, which
+  "A string of white space (`edge-space?`) and of format characters only, which
    write nothing by themselves: a joiner, a direction mark, a soft hyphen."
   #"[\s\p{Z}\p{Cf}]*")
 
 (defn strip-space
-  "`s` without the white space at its edges (`edge-space`), or nil when
+  "`s` without the white space at its edges (`edge-space?`), or nil when
    nothing visible is left (`nothing-written`): a value of white space only
    is no value (ADR 0096). A format character beside a visible one is the
    value's, and stays."
   [s]
   (when (and (string? s) (not (re-matches nothing-written s)))
-    (str/replace s edge-space "")))
+    (let [end (loop [i (count s)] (if (edge-space? (nth s (dec i))) (recur (dec i)) i))]
+      (subs s (loop [i 0] (if (edge-space? (nth s i)) (recur (inc i)) i)) end))))
 
 (defn- trim* [v]
   (strip-space v))

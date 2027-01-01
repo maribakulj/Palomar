@@ -614,7 +614,7 @@
   "A heading without the ISBD punctuation that ends it, as an event's actor is
    named (`Breton, André,` → `Breton, André`)."
   [s]
-  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") str/trim))
+  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") str/trim))
 
 (defn- written-actors
   "The names of the actors `record`'s events are carried out by, or that it

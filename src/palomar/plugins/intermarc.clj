@@ -150,7 +150,7 @@
     :mapping/transform [:trim]
     :mapping/doc "145, the uniform title of a work that is no music, which the BnF converts to a UNIMARC 500, element by element; its $u, a number to sort by, and its $w, codes, are no part of it (ADR 0234)."}
    {:mapping/id :map/intermarc-agent
-    :mapping/from [:intermarc/f100_a :intermarc/f100_m :intermarc/f100_h :intermarc/f100_e] :mapping/combine [", " " " ", "]
+    :mapping/from [:intermarc/f100_a :intermarc/f100_m :intermarc/f100_h :intermarc/f100_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :creator :as :canon/role}}
@@ -302,6 +302,7 @@
     :mapping/qualifier {:value :contents :as :canon/note-kind}}
    {:mapping/id :map/intermarc-contents-331
     :mapping/from [:intermarc/f331_a :intermarc/f331_e :intermarc/f331_j :intermarc/f331_l] :mapping/to :canon/note
+    :mapping/combine-anchor :any
     :mapping/combine [" ; " " : " " / " [" (" ")"]] :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}
@@ -335,11 +336,13 @@
     :mapping/doc "316, the country and date of the first broadcast, which the BnF converts to a UNIMARC 300 opened by the same words."}
    {:mapping/id :map/intermarc-references-309
     :mapping/from [:intermarc/f309_a :intermarc/f309_v] :mapping/to :canon/note
+    :mapping/combine-anchor :any
     :mapping/combine [". " ", "] :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/doc "309, a reference that describes the resource and the place in it, which the BnF converts to a UNIMARC 321 $a and $c."}
    {:mapping/id :map/intermarc-indexed-in-321
     :mapping/from [:intermarc/f321_t :intermarc/f321_x :intermarc/f321_u :intermarc/f321_v] :mapping/to :canon/note
+    :mapping/combine-anchor :any
     :mapping/combine ", " :mapping/combine-within :field :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/doc "321, an index or directory that covers the serial, its ISSN and its addresses, a UNIMARC 321 too."}

@@ -246,7 +246,7 @@
    of an accompanying item is `statements/compose`'s to read: a title may end
    with one (`C++`)."
   [s]
-  (str/replace (str s) #"\s*[/:;=,]\s*$" ""))
+  (str/replace (str s) #"(?<!\s)\s*[/:;=,]\s*$" ""))
 
 (defn performance-text
   "The performance placed statement `s` describes, as the BnF writes it in its

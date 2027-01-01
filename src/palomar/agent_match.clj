@@ -128,7 +128,7 @@
   "The number a word gives as a numeration (`XIV`, `XIV.`, `Ier`), or nil.
    Capitals, as a heading writes it, and below forty: `LI` and `MC` are names."
   [w]
-  (let [w (str/replace w #"[.,]+$" "")]
+  (let [w (str/replace w #"(?<![.,])[.,]+$" "")]
     (cond (#{"Ier" "1er" "Ire"} w)                   1
           (re-matches #"X{0,3}(IX|IV|V?I{0,3})" w)
           (let [n (reduce (fn [t [a b]] (if (and b (< a b)) (- t a) (+ t a))) 0
@@ -183,10 +183,10 @@
   (let [w    (words whole)
         tail (drop (count (words entry)) w)
         d    (designation whole entry)
-        n    (when (and (:ordinal d) (ordinal (str (first tail)))) (str/replace (first tail) #"[.,]+$" ""))
+        n    (when (and (:ordinal d) (ordinal (str (first tail)))) (str/replace (first tail) #"(?<![.,])[.,]+$" ""))
         g    (when (:generation d) (first (filter #(generations (text/norm %)) tail)))]
     (if (or n g)
-      (cond-> (str/replace entry #"[,;: ]+$" "") n (str " " n) g (str ", " g))
+      (cond-> (str/replace entry #"(?<![,;: ])[,;: ]+$" "") n (str " " n) g (str ", " g))
       entry)))
 
 (defn- designations

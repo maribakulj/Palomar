@@ -174,7 +174,7 @@
 
 ;; --- one element against one statement ---------------------------------------------
 
-(def ^:private ends #"^[\s/:;=,+.\-–—|]+|[\s/:;=,+]+$")
+(def ^:private ends #"^[\s/:;=,+.\-–—|]+|(?<![\s/:;=,+])[\s/:;=,+]+$")
 
 (defn- needle
   "The text of a part as an output holds it: without the marks that set it off

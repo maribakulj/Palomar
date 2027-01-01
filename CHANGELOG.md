@@ -18,6 +18,25 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A year is of what its mark says** (ADR 0250). `1976 (printemps)`, `1998
+  (Paris)` and `c. 1850` were copyright dates; `D.L. 1998` and `imp. 1888`
+  publication dates. The marks are now a table of whole words. A statement of
+  two agents in one subfield (`Le Seuil, diff. Belin`) makes no agent of that name.
+- **An agent whose name a curator took out of force is gone** from every target,
+  with its function and its dates; a corrected name is the one MARC 21 writes
+  (ADR 0251).
+- **The audit has tables of its own** for dates, names, numbers, subjects,
+  contents and functions (ADR 0252): a fault of reading that the exporters share
+  is refused. It no longer refuses a MARC 21 521 of its source's indicator, nor a
+  260 with `$b` and `$f`.
+- **Every subfield that is read is written or declared** (ADR 0253): INTERMARC
+  309, 321, 331 and UNIMARC 321, 464 without `$a` are notes; a 650 of `$x` alone, the
+  subdivisions of a 653 or a UNIMARC 610, an invalid code in an 041 and the parts of an
+  INTERMARC 265 are declared. An INTERMARC record whose first 245 has no title
+  takes the next. A second MARC 21 245 is no longer also declared lost. Punctuation
+  alone is no value. A film without 336 is no longer a text by its 100.
+- **No record takes minutes** (ADR 0254): 300 publication fields in Linked Art
+  took 21 seconds, a run of 20,000 spaces minutes; now a few seconds.
 - **A MARC 21 record of the BnF follows the conventions of the format** (ADR 0245
   to 0249). Its 001 is its own number, its 003 `FrPBN`, its ARK an 024 of `$2
   ark`; authority numbers are `(FrPBN)…`; a 040 says who catalogued it, a 005 is

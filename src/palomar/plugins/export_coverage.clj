@@ -159,7 +159,7 @@
   "A string as a twin's value is compared: whitespace collapsed, and without
    the ISBD punctuation and brackets that end or wrap a heading."
   [s]
-  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
+  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
 
 (defn source-keys
   "The source places fact `a` was read from: each evidence's fragment, or,
@@ -239,10 +239,14 @@
     :else                            false))
 
 (defn- unlifted
-  "One `:dropped` loss, naming its value, per value of a conditional native
-   (`conditional-natives`) that no canonical field of `record` holds (the
-   condition left it out), when the predicate itself is not reported
-   (`expressed?`): the value is not written."
+  "One `:dropped` loss, naming its value, per native value a spoke reads
+   (`native-targets`) that no canonical field of `record` holds, when the
+   predicate itself is not reported (`expressed?`): a condition left it out
+   (`conditional-natives`), or its field has not the subfield it is joined to (a
+   name's `$b` with no `$a`, a subject's subdivision with no heading). One its
+   reader already said it left out (an import loss of that value) is not said
+   again, nor one of a statement, whose own losses say it
+   (`statement-export/losses`)."
   [record written own-ns target]
   (let [live   (remove model/out-of-force? (:assertions record))
         canon  (into #{} (for [a live
@@ -254,15 +258,28 @@
         by-key (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
                                k (source-keys a)]
                            [(:predicate a) k]))
+        of     (twins record (constantly true) (fn [p v] (cond-> v (contains? subjects/heading-natives p) subjects/coded-label)))
+        said   (into #{} (comp (filter #(= :import (dx/loss-edge %))) (map (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))))
+                     (dx/losses (:diagnostics record)))
         held?  (fn [a p v]
-                 (if (contains? combined-natives p)
-                   (some (fn [f] (some #(contains? by-key [f %]) (source-keys a))) (native-targets p))
+                 (cond
+                   ;; a fact that cites no place of its source: its subject's
+                   (empty? (source-keys a))
+                   (some #(and (= (:subject a) (:subject %)) (= v (:value %)) (contains? (native-targets p) (:predicate %))) live)
+                   ;; what a name read from its field leaves out of it, the
+                   ;; audit is to see
+                   (contains? combined-natives p)
+                   (or (some (fn [f] (some #(contains? by-key [f %]) (source-keys a))) (native-targets p))
+                       (and (not (contains? conditional-natives p)) (or (some #{:canon/statement-part} (native-targets p)) (said [p (str/trim v)]))))
+                   (not (contains? conditional-natives p))
+                   (or (some #{:canon/statement-part} (native-targets p)) (seq (of a)) (said [p (str/trim v)]))
                    ;; read from that very field: the same value in another
                    ;; field (one authority number of two headings) is not it
+                   :else
                    (some (fn [f] (some #(contains? canon [f % (str/trim v)]) (source-keys a))) (native-targets p))))]
     (for [a live
           :let [p (:predicate a) v (:value a)]
-          :when (and (contains? conditional-natives p) (string? v) (not (str/blank? v)) (not (derived? a))
+          :when (and (contains? native-targets p) (string? v) (not (str/blank? v)) (not (derived? a))
                      (expressed? written own-ns p)
                      (not (held? a p v)))]
       (ledger/about
@@ -272,7 +289,7 @@
                  :source-field p
                  :value        v
                  :cause        :unimplemented
-                 :message      (str (pr-str p) " " (pr-str v) " is on no canonical field (its mapping's condition left it out): not written by the " target " export")})
+                 :message      (str (pr-str p) " " (pr-str v) " is on no canonical field (its field does not meet the condition it is read under): not written by the " target " export")})
        [(ledger/fact a)]))))
 
 (defn unexpressed

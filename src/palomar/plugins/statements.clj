@@ -387,7 +387,7 @@
                                     (and (= :part-name kind) (= :part-number (:last seen))) ", "
                                     :else (get-in punctuation [area kind] " "))
                          own? (str/starts-with? text (str/triml mark))
-                         base (str/replace acc (if (= :accompanying kind) #"\s*[/:;=,]\s*$|\s+\+\s*$" #"\s*[/:;=,]\s*$") "")]
+                         base (str/replace acc (if (= :accompanying kind) #"(?<!\s)\s*[/:;=,]\s*$|(?<!\s)\s+\+\s*$" #"(?<!\s)\s*[/:;=,]\s*$") "")]
                      [(cond (str/blank? acc) text
                             own?             (str base " " text)
                            ;; no full stop after one
@@ -395,7 +395,7 @@
                             :else            (str base mark text))
                       (assoc seen kind true :last kind)]))
                  ["" {}] ps))
-        (if (= :physical area) #"\s+\+\s*$" #"\z") "")))))
+        (if (= :physical area) #"(?<!\s)\s+\+\s*$" #"\z") "")))))
 
 (def ^:private native-ns {:marc21 "marc21" :unimarc "unimarc" :intermarc "intermarc"})
 
