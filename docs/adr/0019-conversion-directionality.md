@@ -5,6 +5,7 @@
   validated on a spec-faithful synthetic corpus pending native NG data)
 - Partially superseded by: [ADR 0022](./0022-domain-faithful-serialisation.md) — a node typed only `E89` or
   `E24` is not downcast either (§3).
+- Amended by: [ADR 0208](./0208-intermarc-ng-is-a-demonstration-and-says-so.md) — the INTERMARC-NG spoke is a demonstration.
 - Date: 2026-06-04
 - Builds on: ADR 0013 (LRMoo rich pivot — the hub), ADR 0015 (loss model — the
   receipt of irreversibility), ADR 0016 (WEMI derivation — the inference path), ADR 0017

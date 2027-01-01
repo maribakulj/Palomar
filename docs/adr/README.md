@@ -210,3 +210,7 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0173](./0173-the-images-of-one-canvas-stay-on-it.md) | The images of one Canvas stay on it | Accepted |
 | [0174](./0174-an-option-a-command-does-not-take-is-refused.md) | An option a command does not take is refused | Accepted |
 | [0175](./0175-every-occurrence-of-an-archival-element-is-read.md) | Every occurrence of an archival element is read | Accepted |
+| [0205](./0205-a-reader-accounts-for-every-leaf-of-its-document.md) | A reader accounts for every leaf of its document | Accepted |
+| [0206](./0206-a-reader-reads-what-the-source-prefers-and-qualifies.md) | A reader follows what the source says of its values | Accepted |
+| [0207](./0207-archival-readers-write-no-role-or-date-the-source-does-not.md) | The archival readers write no role and no date the source does not state | Accepted |
+| [0208](./0208-intermarc-ng-is-a-demonstration-and-says-so.md) | INTERMARC-NG is a demonstration, and says what it does not read | Accepted |

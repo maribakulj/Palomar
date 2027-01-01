@@ -49,6 +49,7 @@ OAI-PMH quand son format est l'un d'eux.
 JSON-LD, N-Quads, TriG, PROV-O, CIDOC CRM (avec et sans la vue LRMoo),
 Linked Art.
 
+L'écriture d'un manifeste IIIF n'est garantie que depuis un manifeste IIIF.
 Le reste est expérimental (EAD, EAC-CPF, INTERMARC-NG, cibles archives,
 autorité, objet, EDN) : testé sur fixtures, sans garantie. `palomar
 formats` donne les listes ; une conversion hors périmètre l'annonce, et le

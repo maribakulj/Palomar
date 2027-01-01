@@ -18,6 +18,24 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **Every value of a document is read or reported** (ADR 0205). One shared
+  step, `palomar.plugins.unread`, makes each text and attribute a LIDO, EAD,
+  EAC-CPF, IIIF or INTERMARC-NG reader did not read a named import loss.
+- **IIIF input** (ADR 0206). FragmentSelectors and fragments of several
+  dimensions are read as the region they are; a Collection, a Presentation 2
+  manifest and any other JSON are refused; a JSON document is one value
+  (`input/json-value`). Writing IIIF is guaranteed from IIIF only.
+- **LIDO preferences and dates** (ADR 0206). `lido:pref` decides which name
+  and title comes first; dates of activity are no birth and no death.
+- **EAC-CPF** (ADR 0207). A lone death is a `046 $g`, never a birth; every
+  `entityId` and `biogHist` is read; a record that marks no name authorized is
+  reported.
+- **EAD** (ADR 0207). A collector is no creator; what an item holds is a
+  constituent of its Record; headings are not glued to notes; a date inside the
+  title is read.
+- **INTERMARC-NG** (ADR 0208). Described as the demonstration it is: it reports
+  what it does not read, refuses several Manifestations, and no longer makes a
+  translator the Work's creator or any id an ISNI.
 - **The V1 perimeter** (ADR 0079). The conversions the V1 guarantees are
   those the campaign measures on real corpora: seven source formats
   (MARC21, UNIMARC, INTERMARC, MODS, Dublin Core, LIDO, IIIF, and OAI-PMH

@@ -20,6 +20,10 @@
   (testing "an OAI-PMH response is judged by the spoke of its metadata format"
     (is (= :guaranteed (perimeter/status :oai :dc)))
     (is (= :guaranteed (perimeter/status :oai :linked-art {:metadata-prefix "lido"}))))
+  (testing "a manifest is written from a manifest: IIIF is a guaranteed target of no other source (ADR 0206)"
+    (is (= :guaranteed (perimeter/status :iiif :iiif)))
+    (is (= :experimental (perimeter/status :marc21 :iiif)))
+    (is (= :experimental (perimeter/status :oai :iiif {:metadata-prefix "lido"}))))
   (testing "a source or target with no corpus is experimental"
     (is (= :experimental (perimeter/status :ead :ntriples)))
     (is (= :experimental (perimeter/status :eac-cpf :ntriples)))

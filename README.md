@@ -266,7 +266,7 @@ superseded as the plan by [`docs/roadmap-2026-2027.md`](./docs/roadmap-2026-2027
   and the full CLI (`convert · validate · report · audit · inspect · reconcile ·
   authorities index · apply-repairs · conformance · ids-map · carry-decisions ·
   formats · ir-schema`), and `palomar.api`, the stable library surface (ADR 0034).
-- **WP-4 spokes** — ten importers (the MARC family + INTERMARC-NG + DC/MODS/IIIF
+- **WP-4 spokes** — ten importers (the MARC family + INTERMARC-NG, a demonstration, + DC/MODS/IIIF
   + EAD/EAC-CPF, the archives in RiC-O, + LIDO, museum objects in CIDOC CRM),
   plus OAI-PMH responses, reach the pivot and project to eighteen targets (RDF ·
   CIDOC-CRM · Linked Art · the floor formats · MARC21 bibliographic, archival,
@@ -623,7 +623,7 @@ never the core). Every conversion emits a measurable loss report.
 As of 2026-06 (a milestone; the current inventory is in *Current status* above
 and in [`docs/guarantees.md`](./docs/guarantees.md)), **eight source spokes
 reached the LRMoo pivot and projected to ten targets**: the full MARC family (MARC21 / INTERMARC / UNIMARC) plus the
-INTERMARC-NG **entity-relation** spoke (graph→graph, no inference — ADR 0019) and
+INTERMARC-NG **entity-relation** spoke (graph→graph, no inference, ADR 0019; a demonstration on one synthetic document, ADR 0208) and
 DC / MODS / IIIF; targets span RDF (N-Triples · Turtle · JSON-LD), CIDOC-CRM,
 Linked Art (validated against the official draft-2020-12 schema) and the floor
 formats. Directionality follows role — spokes are bidirectional, the hub is a
