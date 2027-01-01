@@ -50,7 +50,7 @@
     (testing (name fmt)
       (is (= {"84-313-0561-4" true "84-313-1133-9" true "84-313-0000-0" false}
              (into {} (keep #(when (= :isbn (:kind %)) [(:value %) (:part? %)])) (identifiers/occurrences r))))
-      (is (str/includes? (out :marc21 r) "<subfield code=\"a\">84-313-0561-4</subfield><subfield code=\"q\">vol. 1</subfield>"))
+      (is (str/includes? (out :marc21 r) "<subfield code=\"a\">8431305614</subfield><subfield code=\"q\">vol. 1</subfield>"))
       (is (re-find #"(?s)<relatedItem type=\"constituent\"><part><text>vol. 1</text></part><identifier type=\"isbn\">84-313-0561-4</identifier></relatedItem>" (out :mods r)))
       (is (str/includes? (out :mods r) "displayLabel=\"rel.\">84-313-0000-0</identifier>"))
       (doseq [to [:dc :ntriples :linked-art]]
@@ -77,24 +77,24 @@
     (doseq [to targets] (is (= :faithful (verdict to r)) to))))
 
 (deftest a-malformed-number-is-kept-and-is-no-isbn
-  (doseq [[fmt src] {:intermarc (mxc :intermarc ["038" "  " "a" "978233287708"] ["020" "  " "a" "ISBN2708004735"] ["022" "  " "a" "1234-56"])
-                     :unimarc   (mxc :unimarc ["073" " 0" "a" "978233287708"] ["010" "  " "a" "ISBN2708004735"] ["011" "  " "a" "1234-56"])}
+  (doseq [[fmt src] {:intermarc (mxc :intermarc ["038" "  " "a" "978233287708"] ["020" "  " "a" "ISBN058255818"] ["022" "  " "a" "1234-56"])
+                     :unimarc   (mxc :unimarc ["073" " 0" "a" "978233287708"] ["010" "  " "a" "ISBN058255818"] ["011" "  " "a" "1234-56"])}
           :let [r (pivot fmt src) marc (out :marc21 r) mods (out :mods r)]]
     (testing (name fmt)
       (testing "MARC 21 has a subfield for an invalid one"
-        (is (re-find #"tag=\"020\"[^>]*>\s*<subfield code=\"z\">ISBN2708004735<" marc))
+        (is (re-find #"tag=\"020\"[^>]*>\s*<subfield code=\"z\">ISBN058255818<" marc))
         (is (re-find #"tag=\"024\" ind1=\"3\"[^>]*>\s*<subfield code=\"z\">978233287708<" marc))
         (is (re-find #"tag=\"022\"[^>]*>\s*<subfield code=\"y\">1234-56<" marc)))
       (testing "MODS an attribute"
-        (is (str/includes? mods "<identifier type=\"isbn\" invalid=\"yes\">ISBN2708004735</identifier>"))
+        (is (str/includes? mods "<identifier type=\"isbn\" invalid=\"yes\">ISBN058255818</identifier>"))
         (is (str/includes? mods "invalid=\"yes\">978233287708</identifier>")))
       (testing "the others write it as an identifier of no kind"
-        (is (str/includes? (out :dc r) "<dc:identifier>ISBN2708004735</dc:identifier>"))
+        (is (str/includes? (out :dc r) "<dc:identifier>ISBN058255818</dc:identifier>"))
         (is (not (re-find #"(?i)urn:isbn" (out :dc r)))))
       (doseq [to targets] (is (= :faithful (verdict to r)) to))
       (testing "written as a valid one, it is seen"
         (is (= :flagged (verdict :marc21 r #(str/replace % "<subfield code=\"z\">ISBN" "<subfield code=\"a\">ISBN"))))
-        (is (= :flagged (verdict :mods r #(str/replace % "<identifier type=\"isbn\" invalid=\"yes\">ISBN2708004735" "<identifier>ISBN270800473"))))))))
+        (is (= :flagged (verdict :mods r #(str/replace % "<identifier type=\"isbn\" invalid=\"yes\">ISBN058255818" "<identifier>ISBN05825581"))))))))
 
 (deftest the-numbers-of-printed-music-are-read-as-the-bnf-converts-them
   (let [r (pivot :intermarc (mxc :intermarc ["023" "2 " "a" "H.M. 9021"] ["023" "1 " "a" "HA 9021"] ["024" "  " "a" "M-2018-9021-0"] ["027" "  " "m" "XPARTX 1234"]))
@@ -102,5 +102,5 @@
     (is (re-find #"tag=\"028\" ind1=\"2\"[^>]*>\s*<subfield code=\"a\">H.M. 9021<" marc))
     (is (re-find #"tag=\"028\" ind1=\"3\"[^>]*>\s*<subfield code=\"a\">HA 9021<" marc))
     (is (re-find #"tag=\"028\" ind1=\"1\"[^>]*>\s*<subfield code=\"a\">XPARTX 1234<" marc))
-    (is (re-find #"tag=\"024\" ind1=\"2\"[^>]*>\s*<subfield code=\"a\">M-2018-9021-0<" marc))
+    (is (re-find #"tag=\"024\" ind1=\"2\"[^>]*>\s*<subfield code=\"a\">M201890210<" marc))
     (doseq [to targets] (is (= :faithful (verdict to r)) to))))

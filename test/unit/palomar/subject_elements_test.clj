@@ -88,7 +88,7 @@
         [s] (subjects/occurrences r) ts (crm-triples r)]
     (is (= "11977690" (:id s)))
     (is (= {} (:element-ids s)))
-    (is (str/includes? (out :marc21 r) "<subfield code=\"0\">11977690</subfield>"))
+    (is (str/includes? (out :marc21 r) "<subfield code=\"0\">(FrPBN)11977690</subfield>"))
     (is (= (named ts "Adolescents -- Psychothérapie") (set (for [[_ p o] ts :when (= "P71_lists" p)] o))))
     (is (= :faithful (verdict :ntriples r)))))
 

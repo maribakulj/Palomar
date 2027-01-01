@@ -311,7 +311,8 @@
    performer, X02 technical and artistic collaborator; 720/730 commercial
    publisher, 721/731 distributor, 722/732 sound producer, 725/735 producer,
    726/736 audiovisual producer, 727/737 manufacturer; a person field's
-   second indicator 5 a family. 703 is a provenance or possession relation
+   second indicator 5 a family, as the `$e` `famille` or `maison` after its
+   name. 703 is a provenance or possession relation
    to a copy (the BnF's 2022 format notes); 723 is read as a label, a group,
    from the data alone (the corpus's 723s are record labels: Toccata
    classics, Webmusic, Decca), no sheet being at hand; 713 is not read."
@@ -462,7 +463,10 @@
                 ;; a kind its indicator states (a MARC 21 720), or none
                 (:kinds sp) (get (:kinds sp) (some-> (get loc (:kind-ind sp)) str/trim))
                 (= :person-or-family (:kind sp))
-                (if (= (if (= :ind1 (:family-ind sp)) "3" "5") (some-> (get loc (:family-ind sp)) str/trim)) :family :person)
+                (if (= (if (= :ind1 (:family-ind sp)) "3" "5") (some-> (get loc (:family-ind sp)) str/trim))
+                  :family
+                  ;; a BnF heading says it too by what follows the name
+                  (if (and (= :intermarc fmt) (some #(re-matches #"(?i)famille|maison|dynastie" %) (all-of subfields "e"))) :family :person))
                 :else (:kind sp))
         rcode (some #(when (seq (all-of subfields %)) %) (:role sp))
         roles (if rcode (all-of subfields rcode) [])

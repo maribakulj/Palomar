@@ -16,7 +16,8 @@
      the parts, a coded position, an indicator."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [palomar.text :as text]))
 
 (def ^:private title-words #{:proper :further :other :parallel :other-author :remainder})
 
@@ -104,11 +105,19 @@
         (and (= 2 (count t)) (= v (str t "  "))))))
 
 (defn- coded-ok?
-  "Whether `s`, a 008, says the coded `part` of a source of format `fmt`."
-  [fmt s {:keys [kind text]}]
-  (let [at (fn [a b] (when (<= b (count s)) (subs s a b)))]
+  "Whether `s`, a 008, says the coded `part` of a source of format `fmt`, a
+   type of date `alone?` when its statement has no second date."
+  [fmt s {:keys [kind text alone?]}]
+  (let [at   (fn [a b] (when (<= b (count s)) (subs s a b)))
+        code (str (at 6 7))]
     (case kind
-      :type     (if (= :marc21 fmt) (= text (at 6 7)) (str/includes? (get-in date-types [fmt text] "") (str (at 6 7))))
+      ;; a questionable date (q) is between two: one alone is a single
+      ;; probable date (s), which has no second
+      :type     (if (= :marc21 fmt)
+                  (= text code)
+                  (let [says (get-in date-types [fmt text] "")]
+                    (and (str/includes? (if (and alone? (= "q" says)) "s" says) code)
+                         (or (not= "s" code) (= "    " (at 11 15))))))
       :first    (same-year? (at 7 11) text)
       :second   (same-year? (at 11 15) text)
       :iso-3166 (= (some-> (at 15 18) str/trim) (get-in @codes [:countries text]))
@@ -140,27 +149,123 @@
        (when-not (or (blank? (at 35 38)) (kinds :text) (= language (at 35 38)))                       [["008/35-37" (at 35 38)]])
        (when-not (blank? (at 38 40))                                          [["008/38-39" (at 38 40)]])))))
 
+;; --- whose record it is -------------------------------------------------------------
+
+(def ^:private bnf
+  "The BnF, as the LoC's MARC Organization Codes name it, and as its own
+   records do."
+  {:code "FrPBN" :isil "FR-751131015"})
+
+(defn- said-in [{:keys [subfields]} code] (for [[c v] subfields :when (and (= c code) (not (str/blank? v)))] (str/trim v)))
+
+(defn- tagged [locs tag] (filter #(= tag (:tag %)) locs))
+
+(defn organization
+  "The code of the organization a record of format `fmt`, whose source fields
+   are `locs` and identifier `id`, is of: the BnF, for an INTERMARC record, or
+   a UNIMARC one with an ARK of its naming authority (12148) or issued by it;
+   another issuing agency's, as the one 801 `$b` gives it; nil when none or
+   several are named, or one without a code."
+  [fmt locs id]
+  (case fmt
+    :intermarc (:code bnf)
+    :unimarc   (let [ids     (cons id (map :value (mapcat #(tagged locs %) ["001" "003"])))
+                     f801    (tagged locs "801")
+                     issuing (filter #(= "3" (str (:ind2 %))) f801)
+                     named   (set (mapcat #(said-in % "b") (if (some #(seq (said-in % "b")) issuing) issuing f801)))]
+                 (cond (some #(re-find #"ark:/?12148/" (str %)) ids)                    (:code bnf)
+                       (= #{(:isil bnf)} named)                                         (:code bnf)
+                       (and (= 1 (count named)) (not (re-find #"[\s()]" (first named)))) (first named)))
+    nil))
+
+(defn- link? [v] (boolean (re-find #"(?i)^(https?://|ark:/|\()" (str v))))
+
+(defn qualified
+  "The number `v` of a record or an authority record of a source of format
+   `fmt`, of organization `org`, as a 035 or a `$0` says it; nil when nothing
+   says whose it is."
+  [fmt org v]
+  (cond (not (#{:unimarc :intermarc} fmt)) v
+        (link? v)                          v
+        org                                (str "(" org ")" v)))
+
+(defn cataloguing
+  "040 subfield code -> the values it may hold, by what the source fields
+   `locs` of format `fmt` say: a UNIMARC 801 and 100 `$a` 22-24; an INTERMARC
+   017, with none the BnF's own cataloguing, in French."
+  [fmt locs]
+  (let [lang  #(when (contains? (:languages @codes) %) %)
+        rules (fn [g] (if (= "AFNOR" g) "ncafnor" g))]
+    (case fmt
+      :unimarc   (let [f801 (tagged locs "801")
+                       of   (fn [inds] (set (mapcat #(said-in % "b") (filter #(inds (str (:ind2 %))) f801))))]
+                   {"a" (of #{"0"}) "c" (of #{"1"}) "d" (of #{"2" "3"}) "e" (set (map rules (mapcat #(said-in % "g") f801)))
+                    "b" (into #{} (keep #(when (<= 25 (count %)) (lang (subs % 22 25)))) (mapcat #(said-in % "a") (tagged locs "100")))})
+      :intermarc (if-let [f017 (seq (tagged locs "017"))]
+                   (let [of (fn [c] (set (mapcat #(said-in % c) f017)))]
+                     {"a" (of "k") "d" (of "o") "e" (set (map rules (of "n"))) "b" (or (not-empty (set (keep lang (of "l")))) #{"fre"})})
+                   {"a" #{(:isil bnf)} "b" #{"fre"}})
+      nil)))
+
+(defn stated?
+  "Whether the value `v` of subfield `code` (nil, a control field) of a field
+   `tag`, which no fact claims, is one the source `locs` of format `fmt`, of
+   organization `org`, says all the same: the code of the organization, the
+   agencies of the 040, what identifier an 024 holds (`field`, its locator)."
+  [fmt org locs {:keys [tag] :as field} code v]
+  (boolean
+   (and (#{:unimarc :intermarc} fmt)
+        (case tag
+          "003" (= v org)
+          "040" (contains? (get (cataloguing fmt locs) code) v)
+          "024" (and (= "2" code) (= "7" (str (:ind1 field)))
+                     (= v (if (re-find #"ark:/" (str (first (said-in field "a")))) "ark" "uri")))
+          false))))
+
 ;; --- numbers ---------------------------------------------------------------------
 
 (def ^:private number-fields
   "Source format and field of a number -> the MARC 21 field of that kind of
    number, with the first indicator that types an 024."
   {[:unimarc "010"] ["020"] [:unimarc "011"] ["022"] [:unimarc "013"] ["024" "2"] [:unimarc "071"] ["028"] [:unimarc "073"] ["024" "3"]
-   [:unimarc "001"] ["035"] [:unimarc "003"] ["035"]
+   [:unimarc "001"] ["001"] [:unimarc "003"] ["024" "7"]
    [:intermarc "020"] ["020"] [:intermarc "022"] ["022"] [:intermarc "023"] ["028"] [:intermarc "024"] ["024" "2"] [:intermarc "027"] ["028"]
    [:intermarc "028"] ["028"] [:intermarc "038"] ["024" "3"]
-   [:intermarc "001"] ["035"] [:intermarc "003"] ["035"]})
+   [:intermarc "001"] ["001"] [:intermarc "003"] ["024" "7"]})
+
+(defn- bare
+  "A number without what MARC 21 does not carry of it: its hyphens, its spaces
+   and the word ISBN."
+  [v]
+  (str/replace (str/replace (str v) #"[\s\p{Pd}]" "") #"(?i)^ISBN:?" ""))
+
+(defn- checked?
+  "Whether the last of the ten or thirteen digits `ds` of an ISBN is their
+   check digit (ISO 2108)."
+  [ds]
+  (let [ns (map #(if (#{\x \X} %) 10 (- (int %) 48)) ds)]
+    (if (= 10 (count ns))
+      (zero? (rem (apply + (map * ns (range 10 0 -1))) 11))
+      (zero? (rem (apply + (map * ns (cycle [1 3]))) 10)))))
+
+(defn same-number?
+  "Whether two values are one number, of a resource or a record: their hyphens,
+   their spaces and the organization before one in parentheses apart."
+  [a b]
+  (let [n (fn [v] (text/upper (bare (str/replace (str v) #"^\([^()]+\)(?=.)" ""))))] (= (n a) (n b))))
 
 (defn number-ok?
   "Whether an identifier `v` read from the source field `loc` of format `fmt`
-   is, in the subfield `code` of `field` of the output, in the field of its
-   kind: in `$a` when it has the form of its kind (an ISBN of ten or thirteen
-   digits), and in the subfield of a malformed one when it has not."
-  [fmt loc v code {:keys [tag ind1]}]
+   is, as the value `w` of subfield `code` of `field` of the output, in the field
+   of its kind: in `$a`, as MARC 21 writes it, when it has the form of its kind
+   (an ISBN of ten or thirteen digits, the last their check digit), and as it is
+   in the subfield of a malformed one when it has not; the number of a record in
+   the 001, or after the code of its organization `org` in an 035."
+  [fmt org loc v {:keys [code] w :value} {:keys [tag ind1] :as field}]
   (let [[want i1] (if (= :marc21 fmt) [(:tag loc)] (number-fields [fmt (:tag loc)]))
-        digits    (str/replace (str v) #"[\s\p{Pd}]" "")
+        digits    (bare v)
         formed?   (case (str want i1)
-                    "020"  (re-matches #"(\d{9}|\d{12})[\dXx]" digits)
+                    "020"  (and (re-matches #"(\d{9}|\d{12})[\dXx]" digits) (checked? digits))
                     "022"  (re-matches #"\d{7}[\dXx]" digits)
                     ;; twelve digits are a UPC, or an EAN that lacks one: their sum says
                     "0243" (or (re-matches #"\d{8}|\d{13}" digits)
@@ -168,11 +273,98 @@
                                     (let [[odd even] (apply map + (partition 2 (map #(- (int %) 48) digits)))]
                                       (zero? (rem (+ (* 3 odd) even) 10)))))
                     true)]
-    (cond
-      (nil? want)      (= [tag ind1] ["024" "8"])
-      (= :marc21 fmt)  (= tag want)
-      :else            (and (= tag want) (or (nil? i1) (= i1 ind1))
-                            (= code (if formed? "a" (if (= "022" tag) "y" "z")))))))
+    (boolean
+     (cond
+       (nil? want)      (= [tag ind1] ["024" "8"])
+       (= :marc21 fmt)  (= tag want)
+       ;; the number of a record: its own, or one of another system
+       (= "001" want)   (if (= "001" tag) (= v w) (and (= "035" tag) (= "a" code) (= w (qualified fmt org v))))
+       (and (= "020" want) (re-find #"[()]" (str v))) (= [tag code w] ["020" "a" v])
+       :else            (and (= tag want) (or (nil? i1) (= i1 ind1))
+                             ;; a number of type 7 names its source
+                             (or (not= "7" i1) (seq (said-in field "2")))
+                             (= code (if formed? "a" (if (= "022" tag) "y" "z")))
+                             (= w (if (and formed? (contains? #{"020" "0242" "0243"} (str want i1))) digits v)))))))
+
+;; --- names -----------------------------------------------------------------------------
+
+(def ^:private name-kinds
+  "Source format and field of a name -> what bears it."
+  (into {} (for [[fmt ks] {:unimarc {:person ["600" "700" "701" "702"] :family ["602" "720" "721" "722"] :body ["601" "710" "711" "712"]}
+                           :intermarc {:person ["100" "101" "600" "700" "701" "702" "703" "720" "721" "722" "725" "726" "727"]
+                                       :body ["110" "111" "610" "710" "711" "712" "723" "730" "731" "732" "735" "736" "737"]}}
+                 [k tags] ks t tags] [[fmt t] k])))
+
+(def ^:private person-codes
+  "Source format -> the MARC 21 subfield of a person's heading -> the source
+   subfields it may hold."
+  {:unimarc {"b" #{"d"} "c" #{"c" "d"} "d" #{"f"}} :intermarc {"b" #{"h"} "c" #{"e" "h"} "d" #{"d"}}})
+
+(def ^:private word-lists (delay (edn/read-string (slurp (io/resource "palomar/vocab/iso/name-forms.edn")))))
+
+(defn- folded [s]
+  (str/join " " (re-seq #"[\p{L}\p{N}]+" (str/replace (java.text.Normalizer/normalize (text/lower (str s)) java.text.Normalizer$Form/NFD) #"\p{M}" ""))))
+
+(defn name-form
+  "The first indicator MARC 21 gives the name the source field `loc` of format
+   `fmt` holds, in a record of organization `org`: `[indicator]`, `[nil]` when
+   nothing says it, nil when `loc` holds no name. A surname is a name with its
+   forenames apart; any other person's is entered as it stands. A UNIMARC
+   body's is coded, but by the BnF, whose indicator says another thing."
+  [fmt org {:keys [tag ind2] :as loc}]
+  (let [kind  (name-kinds [fmt tag])
+        has   (fn [code] (said-in loc code))
+        im?   (= :intermarc fmt)
+        state (fn [s] (contains? (:names @word-lists) (folded s)))]
+    (case kind
+      nil     nil
+      :family ["3"]
+      :person [(cond (and im? (= "5" (str ind2)))                                                         "3"
+                     (some #(re-find #"(?i)^(famille|maison|dynastie)\b" %) (has (if im? "e" "c"))) "3"
+                     (and (not im?) (#{"0" "1"} (str ind2)))                                      (str ind2)
+                     (seq (has (if im? "m" "b")))                                                 "1"
+                     :else                                                                        "0")]
+      :body   (if (and (not im?) (not= (:code bnf) org))
+                [(#{"0" "1" "2"} (str ind2))]
+                (let [entry (str (first (has "a"))) said (concat (has "c") (when im? (has "q")))
+                      where (some state said) what (remove state said) units (has "b")]
+                  [(cond (or (str/blank? entry) (re-find #", " entry))                                  nil
+                         (and where (or (not (re-find #" " entry)) (some #(not (re-find #"\d" %)) what)))  nil
+                         (state entry)                                                                  "1"
+                         (or (empty? units) (seq said)
+                             (some (:body-words @word-lists) (str/split (folded entry) #" ")))          "2")])))))
+
+(defn person-part-ok?
+  "Whether the subfield `code` of value `v` of a person's heading is, in a
+   source field of `locs`, of format `fmt`, a part MARC 21 writes there: a
+   numeration in `$b`, a title in `$c`, dates in `$d`, before the comma that
+   ends it."
+  [fmt locs code v]
+  (let [from (get-in person-codes [fmt code])]
+    (or (nil? from)
+        (boolean (some (fn [[c x]] (and (from c) (let [x (str/trim (str x)) x (or (second (re-matches #":(.+):\+.*\+" x)) x)]
+                                                   (or (= x v) (= (str x ",") v)))))
+                       (mapcat :subfields locs))))))
+
+(defn native-ok?
+  "Whether the native fact of `predicate`, read from the source fields `locs` of
+   format `fmt`, is at `place`, in `field` of the output, where MARC 21 holds it:
+   the dates of a person beside that person's name, an agency in the 040. Not
+   judged elsewhere. `all` are the fields of the source."
+  [fmt predicate locs all {:keys [tag code value]} field]
+  (let [src (name predicate)]
+    (boolean
+     (cond
+       (not (#{:unimarc :intermarc} fmt)) true
+       (= "040" tag)                      (and (re-find #"^f(801|017)_" src) (contains? (get (cataloguing fmt all) code) value))
+       (re-find #"^f(801|017)_" src)      false
+       (re-find #"^[167]00$" (str tag))   (and (= "d" code) (person-part-ok? fmt locs "d" value)
+                                               (some (fn [l] (let [a (first (said-in l "a"))]
+                                                               (and a (name-kinds [fmt (:tag l)])
+                                                                    (str/starts-with? (str (first (said-in field "a"))) a))))
+                                                     locs))
+       (re-find #"^00\d$" (str tag))      (= src (str "f" tag))
+       :else                              true))))
 
 ;; --- a part in its subfield ----------------------------------------------------------
 
@@ -257,7 +449,7 @@
                                        (if (and (= t0 tag) (= o0 occurrence))
                                          (<= n0 index)
                                          (and (split-areas area) (or (not= t0 tag) (< o0 occurrence))))))
-                        ok  (and (every? #(coded-ok? fmt (:value (fields ["008" (:occurrence %)])) p) coded)
+                        ok  (and (every? #(coded-ok? fmt (:value (fields ["008" (:occurrence %)])) (assoc p :alone? (not-any? (fn [q] (= :second (:kind q))) parts))) coded)
                                  (or (nil? tag)
                                      (and pos ordered? (part-ok? l code v pos mark (assoc p :area area :event event :text text*) (not= :marc21 fmt)))))]
                     (recur (rest ps)
@@ -283,11 +475,18 @@
   (when-not (= :marc21 fmt)
     (for [[[tag n] {:keys [ind1 ind2]}] (sort-by key fields)
           :let [from (src [tag n]) l (first from) i1 (str ind1) i2 (str ind2)
-                filing (:filing l)]
+                ;; where the source marks that filing starts, what comes before
+                ;; an article being none of it; else no character is skipped
+                title  (str (some (fn [[c v]] (when (= "a" c) v)) (:subfields (fields [tag n]))))
+                filing (let [m (:filing l)] (if (and m (<= m 9) (re-find #"[\p{L}\p{N}]" (subs title 0 (min m (count title))))) (str m) "0"))]
           [nm v ok]
           (case tag
             "245" [["f245_ind1" i1 (= i1 (if main? "1" "0"))]
-                   ["f245_ind2" i2 (if filing (contains? #{(str filing) " "} i2) (contains? #{" " "0"} i2))]]
+                   ["f245_ind2" i2 (= i2 filing)]]
+            "880" [["f880_ind2" i2 (= i2 filing)]]
+            "830" [["f830_ind2" i2 (= i2 "0")]]
+            "240" [["f240_ind2" i2 (= i2 "0")]]
+            "630" [["f630_ind1" i1 (= i1 "0")]]
             "041" [["f041_ind1" i1 (= i1 (get (if (= :unimarc fmt) {"0" "0" "1" "1" "2" "1"} {"0" "0" "1" "1"}) (str (:ind1 l)) " "))]
                    ["f041_ind2" i2 (= " " i2)]]
             ;; traced (1) only beside a series added entry

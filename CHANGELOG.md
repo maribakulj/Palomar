@@ -18,6 +18,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A MARC 21 record of the BnF follows the conventions of the format** (ADR 0245
+  to 0249). Its 001 is its own number, its 003 `FrPBN`, its ARK an 024 of `$2
+  ark`; authority numbers are `(FrPBN)…`; a 040 says who catalogued it, a 005 is
+  written only when the source has one. A person's life dates are in `$d`. A
+  title's filing indicator is always a digit, and one that may begin with an article is
+  declared. Headings of the authority file leave 720 for 100 and 700;
+  the BnF's UNIMARC 71X indicators are no longer taken for the form of a name
+  (`The Beatles` was a jurisdiction). ISBNs have no hyphen. A MARC 21 source
+  keeps its 005 and its 040.
+  **Breaking:** the 001 of a converted BnF record is no longer its ARK, and its
+  numbers are no longer in 035.
+
 - **A gold file of records read by hand** (`test/fixtures/record-gold`): what the
   RDF view and Linked Art must and must not say of fifteen records, checked by a
   reader of its own.

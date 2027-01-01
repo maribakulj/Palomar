@@ -1,6 +1,6 @@
 # 0132 — A MARC 21 indicator is never guessed
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0247](./0247-a-title-with-no-filing-mark-is-filed-from-its-first-character.md))
 - Date: 2026-12-26
 - Amends: [ADR 0124](./0124-the-marc21-export-writes-the-indicators-a-source-states.md) (the indicators a source states), [ADR 0053](./0053-marc21-for-museum-objects.md) (the MARC 21 object profile)
 
