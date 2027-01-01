@@ -188,6 +188,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0173](./0173-the-images-of-one-canvas-stay-on-it.md) | The images of one Canvas stay on it | Accepted |
 | [0174](./0174-an-option-a-command-does-not-take-is-refused.md) | An option a command does not take is refused | Accepted |
 | [0175](./0175-every-occurrence-of-an-archival-element-is-read.md) | Every occurrence of an archival element is read | Accepted |
+| [0176](./0176-the-audit-of-an-rdf-view-has-its-own-terms.md) | The audit of an RDF view says what it expects with its own terms | Accepted |
 | [0180](./0180-a-function-palomar-cannot-read-presumes-no-author.md) | A function Palomar cannot read presumes no author | Accepted |
 | [0181](./0181-a-unimarc-214-says-its-event-by-its-own-indicator.md) | A UNIMARC 214 says its event by its own indicator | Accepted |
 | [0182](./0182-a-marcxchange-record-is-identified-by-its-ark-or-its-001.md) | A MARCXChange record is identified by its ARK, or by its 001 | Accepted |
