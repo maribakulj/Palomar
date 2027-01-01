@@ -61,8 +61,8 @@
 (def blocking-scheme
   "The blocking keys an index was built with: a reader refuses another. 2:
    names are case-folded in the root locale, never the JVM's default
-   (`text/norm`)."
-  "tokens+surname-deletions/2")
+   (`text/norm`). 3: a mark that carries the word is kept (ADR 0212)."
+  "tokens+surname-deletions/3")
 
 (def ^:private magic "{:palomar/authority-index ")
 

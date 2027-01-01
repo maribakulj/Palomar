@@ -599,6 +599,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- Two words that differ by an Indic, Thai or Khmer vowel sign or a Japanese
+  voicing mark (ハハ and パパ) had one matching form, so one Work id. The marks
+  are kept (ADR 0212): such a title's Work id changes, and an authority index
+  built before is refused and must be built again.
 - Every input was decoded as UTF-8 whatever it declared: an ISO-8859-1
   document lost its accented letters to U+FFFD with no error, and one with a
   byte-order mark was refused. A document is read in the encoding it states,
