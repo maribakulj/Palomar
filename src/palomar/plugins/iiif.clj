@@ -51,160 +51,174 @@
 
    ## Loss (no silent drop)
 
-   Unmodelled top-level manifest keys (`behavior`, `navDate`,
-   `seeAlso`, `structures`, …) are reported as import-edge `:loss/dropped`
-   (ADR 0015); JSON-LD machinery (`@context`, `type`) is not content and is
-   ignored. Inside `items`, every unmodelled Canvas key (`label`, `thumbnail`,
-   `annotations`, `duration`, …), every non-painting Annotation and every painted
-   body that is not an Image (Text, Sound, Video) is reported too, one loss per
-   distinct kind, so the flattening of the Canvas tree is never silent.
-   `metadata` and `requiredStatement` keep their first string per label and
-   value, and a provider its first label; one with several languages is
-   reported as `:coerced`; a requiredStatement with no label (invalid) is
-   reported. A provider's `homepage`, `logo` and `seeAlso` are not on the floor
-   and are reported, one loss per key; so is a `rights` that is not a string or
-   is blank, and a Canvas's `rights` that no carried image takes (it paints no
-   Image, or only one painted earlier).
+   Every value of the document that is not read is a named import loss
+   (`palomar.plugins.unread`, ADR 0205), wherever it is: a manifest's
+   `behavior`, a Canvas's `label`, an image's `service`, `format` or size, an
+   alternative's label, a metadata pair with no label, a Canvas that paints no
+   image, a non-painting Annotation, a painted body that is not an Image. Only
+   `ignored` is left out. `metadata`, `requiredStatement` and a provider's
+   label keep one string; each other one is a `:coerced` loss.
+
+   An annotation that paints part of its Canvas says so with a media fragment
+   on its target or with a FragmentSelector: both are read.
 
    ## Scope (V1)
 
    - IIIF Presentation 3.0, one Record per Manifest; id from `:record-id`, else a
      slug of the manifest URI.
-   - Import only; 2.x manifests and Collections are out of scope."
-  (:require [clojure.data.json :as json]
-            [clojure.java.io :as io]
+   - A 2.x manifest, a Collection or any other JSON is refused, by name."
+  (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.input :as input]
             [palomar.model :as model]
-            [palomar.plugins.record-id :as record-id]))
+            [palomar.plugins.record-id :as record-id]
+            [palomar.plugins.unread :as unread]))
 
 ;; ---------------------------------------------------------------------------
 ;; JSON-LD navigation
 ;; ---------------------------------------------------------------------------
 
+(defn- at
+  "The node under key `k` of the JSON node `[value path]`, nil when it has none."
+  [[v path] k]
+  (when-some [x (when (map? v) (get v k))] [x (conj path k)]))
+
+(defn- each
+  "The nodes of the array `node`, or the node itself when it is no array."
+  [[v path :as node]]
+  (cond (nil? node)     []
+        (sequential? v) (map-indexed (fn [i x] [x (conj path i)]) v)
+        :else           [node]))
+
 (defn- lang-entries
-  "`[[lang string] …]` for a IIIF value, in document order. A 3.0 language map
-   `{\"en\" [\"…\"]}` gives each string with its language (the `none` key, no
-   language, gives nil); a plain string or array (2.x style) has no language."
-  [v]
-  (cond
-    (string? v)     [[nil v]]
-    (sequential? v) (for [s v :when (string? s)] [nil s])
-    (map? v)        (for [[lang ss] v
-                          s        (if (sequential? ss) ss [ss])
-                          :when    (string? s)]
-                      [(when (not= "none" lang) lang) s])
-    :else           []))
-
-(defn- first-lang [v] (second (first (lang-entries v))))
-
-(defn- several-strings?
-  "True when IIIF value `v` holds more than one string (several languages, or
-   several strings in one language or a plain array): `first-lang` keeps one."
-  [v]
-  (< 1 (count (lang-entries v))))
+  "`[[lang string path] …]` for a IIIF value node, in document order: a
+   language map `{\"en\" [\"…\"]}` gives each string with its language (the
+   `none` key, no language, gives nil); a plain string or array has none."
+  [[v path :as node]]
+  (if (map? v)
+    (for [lang  (keys v)
+          [s p] (each (at node lang))
+          :when (string? s)]
+      [(when (not= "none" lang) lang) s (if (string? (get v lang)) (conj path lang) p)])
+    (for [[s p] (each node) :when (string? s)] [nil s p])))
 
 (defn- filled-entries
-  "`lang-entries` of `v` whose string is not blank: an empty string is no value."
-  [v]
-  (remove #(str/blank? (second %)) (lang-entries v)))
+  "`lang-entries` whose string is not blank: an empty string is no value."
+  [node]
+  (remove #(str/blank? (second %)) (lang-entries node)))
 
-(defn- as-seq [v] (cond (sequential? v) v (some? v) [v] :else []))
+(defn- string-at
+  "The node under `k` of `node` when it is a string that is not blank."
+  [node k]
+  (let [[v :as n] (at node k)] (when (and (string? v) (not (str/blank? v))) n)))
 
-(defn- painting? [anno]
-  (some #{"painting"} (as-seq (get anno "motivation"))))
+(defn- of-type? [t [v]] (and (map? v) (= t (get v "type"))))
+
+(defn- painting? [[anno]]
+  (boolean (some #{"painting"} (let [m (get anno "motivation")] (if (sequential? m) m [m])))))
 
 (defn- bodies
-  "The body resources of an Annotation, a `Choice`'s alternatives included,
-   each of these with the rank of its Choice in the Annotation as metadata
-   (`::choice`)."
+  "`[[body choice] …]`, the body nodes of an Annotation, each alternative of
+   a `Choice` with the rank of its Choice in the Annotation."
   [anno]
-  (apply concat
-         (map-indexed (fn [i b] (if (= "Choice" (get b "type"))
-                                  (map #(vary-meta % assoc ::choice i) (filter map? (get b "items")))
-                                  [b]))
-                      (filter map? (as-seq (get anno "body"))))))
+  (mapcat (fn [i b] (if (of-type? "Choice" b) (map #(vector % i) (each (at b "items"))) [[b nil]]))
+          (range) (filter (comp map? first) (each (at anno "body")))))
 
-(defn- canvases [m] (filter #(and (map? %) (= "Canvas" (get % "type"))) (get m "items")))
+(defn- canvases [m] (filter #(of-type? "Canvas" %) (each (at m "items"))))
 
 (defn- annotations [canvas]
-  (for [page (filter map? (get canvas "items"))
-        anno (filter map? (get page "items"))]
+  (for [page (each (at canvas "items"))
+        anno (each (at page "items"))
+        :when (map? (first anno))]
     anno))
 
-(defn- target-region
-  "The `xywh=…` media fragment of an annotation's target (`…/canvas/1#xywh=0,0,10,20`),
-   or nil when it paints the whole canvas."
-  [anno]
-  (let [t (get anno "target")
-        t (if (map? t) (get t "id") t)]
-    (when (string? t) (second (re-find #"#(xywh=[^&]+)" t)))))
+(defn- region-of
+  "The `xywh=…` dimension of a media fragment (`t=0,3&xywh=0,0,10,20`), or nil."
+  [fragment]
+  (some #(re-matches #"xywh=.+" %) (str/split (str fragment) #"&")))
 
-(defn- rights-of
-  "The `rights` of `x` when it is a string that is not blank, else nil."
-  [x]
-  (let [r (get x "rights")] (when (and (string? r) (not (str/blank? r))) r)))
+(defn- target
+  "`{:region :read}` of the target of an annotation of the Canvas `cid`: the
+   `xywh=…` of the part it paints, from the target's own fragment or from the
+   FragmentSelector of a SpecificResource, nil when it paints the whole; and
+   the paths this reads. A target that says something else too (a time,
+   another selector, another Canvas) is not in `:read`: it is reported."
+  [anno cid]
+  (let [[t :as node]     (at anno "target")
+        source           (if (map? t) (or (string-at node "source") (string-at (at node "source") "id") (string-at node "id")) node)
+        [base fragment]  (str/split (str (first source)) #"#" 2)
+        selectors        (filter #(of-type? "FragmentSelector" %) (each (at node "selector")))
+        value            #(get (first %) "value")
+        said?            (fn [f] (or (nil? f) (= f (region-of f))))]
+    {:region (some region-of (cons fragment (map value selectors)))
+     :read   (concat (when (and (= base cid) (said? fragment)) [(second source)])
+                     (for [s selectors, k ["value" "conformsTo"] :when (said? (value s))] (conj (second s) k)))}))
 
-(defn- painting-occurrences
-  "`{:id :width :height :canvas :region :body-rights :canvas-rights}` for every
-   painting of an Image on the manifest's canvases, in canvas order, repeats
-   included. `:width`/`:height` are the Canvas's extent, `:canvas` its id,
-   `:region` the painted `xywh` when the annotation targets part of it,
-   `:body-rights` the Image body's own `rights` and `:canvas-rights` its
-   Canvas's; `:choice`, the same for the alternatives of one Choice and for
-   no other image of the Canvas, when it is one."
+(defn- paintings
+  "Every painting of an Image on the manifest's canvases, in canvas order,
+   repeats included: `{:id :width :height :canvas :region :body-rights
+   :canvas-rights}` and the paths it is read at, `:read`. `:width`/`:height`
+   are the Canvas's extent, `:canvas` its id, `:region` the painted `xywh`
+   when the annotation targets part of it, `:body-rights` the Image body's own
+   `rights` and `:canvas-rights` its Canvas's; `:choice`, the same for the
+   alternatives of one Choice and for no other image of the Canvas, when it
+   is one. An image painted earlier has that painting's canvas as `:again`:
+   the floor carries a digital object once."
   [m]
-  (for [canvas (canvases m)
-        [i anno] (map-indexed vector (annotations canvas))
-        :when  (painting? anno)
-        body   (bodies anno)
-        :when  (and (= "Image" (get body "type")) (string? (get body "id")))]
-    {:id (get body "id") :width (get canvas "width") :height (get canvas "height")
-     :canvas (get canvas "id") :region (target-region anno)
-     :body-rights (rights-of body) :canvas-rights (rights-of canvas)
-     :choice (when-let [c (::choice (meta body))] (str i "-" c))}))
-
-(defn- painted-images
-  "The paintings of `painting-occurrences`, first occurrence of an image id
-   kept: the floor carries a digital object once. Each repeat is reported
-   (`repeated-image-losses`)."
-  [m]
-  (reduce (fn [acc img] (if (some #(= (:id img) (:id %)) acc) acc (conj acc img))) [] (painting-occurrences m)))
-
-(defn- repeated-image-losses
-  "One `:dropped` loss per painting of an image already painted earlier in the
-   manifest: the floor keeps the image once, with its first
-   canvas, so the later canvas, and its region, is not carried."
-  [rid m]
-  (let [occ (painting-occurrences m)]
-    (for [[i img] (map-indexed vector occ)
-          :let [first-occ (first (filter #(= (:id img) (:id %)) (take i occ)))]
-          :when first-occ]
-      (dx/loss {:category :dropped :subject rid :edge :import :source-field :iiif/image
-                :message (str "image " (:id img) " is painted again on canvas " (:canvas img)
-                              (when (:region img) (str " (" (:region img) ")"))
-                              "; only its first painting, on canvas " (:canvas first-occ) ", is carried")}))))
+  (let [all (for [canvas (canvases m)
+                  [i anno] (map-indexed vector (annotations canvas))
+                  :when  (painting? anno)
+                  [body choice] (bodies anno)
+                  :let   [id     (string-at body "id")
+                          extent (fn [k] (let [[v :as n] (at canvas k)] (when (pos-int? v) n)))
+                          [w h]  [(extent "width") (extent "height")]
+                          cid    (string-at canvas "id")
+                          [br cr] [(string-at body "rights") (string-at canvas "rights")]
+                          {:keys [region read]} (target anno (first cid))]
+                  :when  (and id (of-type? "Image" body))]
+              {:id (first id) :width (first w) :height (first h) :canvas (first cid) :region region
+               :body-rights (first br) :canvas-rights (first cr) :choice (when choice (str i "-" choice))
+               :read (into (vec read) (keep second) (into [id w h cid br cr] (each (at anno "motivation"))))})]
+    (second (reduce (fn [[seen out] {:keys [id canvas] :as p}]
+                      [(if (contains? seen id) seen (assoc seen id canvas))
+                       (conj out (cond-> p (contains? seen id) (assoc :again (get seen id)) (contains? seen id) (assoc :again? true)))])
+                    [{} []] all))))
 
 ;; ---------------------------------------------------------------------------
 ;; Extraction to native :iiif/* assertions
 ;; ---------------------------------------------------------------------------
 
-(def ^:private machinery-keys
-  "JSON-LD keys that are structure, not content — never reported as loss."
-  #{"@context" "type" "@type" "@id"})
+(def ^:private ignored
+  "What this reader does not report, and why (`palomar.plugins.unread`)."
+  {"@context"      "the JSON-LD context, the same for every manifest"
+   "type"          "the class of a node, which decides how it is read"
+   "page-id"       "an AnnotationPage names nothing the record says of the object"
+   "annotation-id" "nor does an Annotation"})
 
-(def ^:private handled-keys
-  "Top-level manifest keys this V1 parser reads."
-  #{"id" "label" "items" "summary" "metadata" "rights" "requiredStatement" "provider"})
-
-(def ^:private handled-canvas-keys
-  "Canvas keys this V1 parser reads (the extent, the painted content, the rights)."
-  #{"id" "items" "width" "height" "rights"})
-
-(def ^:private handled-agent-keys
-  "Keys of a `provider` Agent this parser reads."
-  #{"id" "label"})
+(defn- field
+  "The name of the leaf at `path` of manifest `m`: its key, under the part of
+   the tree it is in (`canvas-label`, `body-service`, `provider-homepage`);
+   `annotation` in an Annotation that paints nothing, `painting-body` in a
+   painted body that is no Image."
+  [m path]
+  (let [ks     (vec (filter string? path))
+        within (fn [part n] (if-let [k (get ks n)] (str part "-" k) part))
+        ;; the path of the Annotation: items i items j items k
+        anno   (when (= ["items" "items" "items"] (vec (take 3 ks))) (get-in m (take 6 path)))
+        body   (when (= "body" (get ks 3))
+                 (let [b (take-while #(or (integer? %) (= "items" %)) (drop 7 path))]
+                   [(get-in m (concat (take 7 path) b)) (+ 4 (count (filter string? b)))]))]
+    (cond
+      (#{["items" "width"] ["items" "height"]} ks)   "canvas-extent"
+      (and (map? anno) (not (painting? [anno])))     "annotation"
+      (and body (#{"Image" "Choice"} (get (first body) "type"))) (within "body" (second body))
+      body                                           "painting-body"
+      anno                                           (within "annotation" 3)
+      (= ["items" "items"] (take 2 ks))              (within "page" 2)
+      (= "items" (first ks))                         (within "canvas" 1)
+      (= "provider" (first ks))                      (within "provider" 1)
+      :else                                          (first ks))))
 
 (defn- assertion [rid pred v]
   (model/assertion {:subject    rid
@@ -236,154 +250,86 @@
       region (assoc :selector {:type :fragment :value region
                                :conforms-to "http://www.w3.org/TR/media-frags/"}))))
 
-(defn- manifest-content
-  "`{:fragments :assertions}` — the native `:iiif/*` content of manifest `m`."
-  [rid m]
-  (let [langs  (fn [pred v] (map-indexed (fn [i [lang s]] (qualified rid pred i s {"lang" lang}))
-                                         (lang-entries v)))
-        images (map-indexed (fn [i {:keys [id width height body-rights canvas-rights] :as img}]
-                              (qualified rid "image" i id
-                                         {"width"         (when (pos-int? width) width)
-                                          "height"        (when (pos-int? height) height)
-                                          "image-rights"  body-rights
-                                          "canvas-rights" canvas-rights}
-                                         (image-evidence img)))
-                            (painted-images m))
+(defn- kept-one
+  "One `:coerced` loss per string of `node` beyond the one kept, naming it."
+  [rid field what node]
+  (for [[_ s] (rest (filled-entries node))]
+    (dx/loss {:category :coerced :subject rid :edge :import :source-field field :value s
+              :message (str what " kept one string; " (pr-str s) " is not carried")})))
+
+(defn- content
+  "`{:fragments :assertions :read :losses}`: the native `:iiif/*` content of
+   manifest `m`, the paths it was read at, and what the reading itself
+   loses (one string kept of several, an image painted twice, a Choice)."
+  [rid manifest]
+  (let [m       [manifest []]
+        langs   (fn [pred k] (map-indexed (fn [i [lang s p]] (assoc (qualified rid pred i s {"lang" lang}) :read [p]))
+                                          (lang-entries (at m k))))
+        shown   (paintings m)
+        images  (map-indexed (fn [i {:keys [id width height body-rights canvas-rights read] :as img}]
+                               (assoc (qualified rid "image" i id
+                                                 {"width" width "height" height
+                                                  "image-rights" body-rights "canvas-rights" canvas-rights}
+                                                 (image-evidence img))
+                                      :read read))
+                             (remove :again? shown))
+        again   (for [{:keys [id canvas region again read]} (filter :again? shown)]
+                  {:read   read
+                   :losses [(dx/loss {:category :dropped :subject rid :edge :import :source-field :iiif/image
+                                      :message (str "image " id " is painted again on canvas " canvas (when region (str " (" region ")"))
+                                                    "; only its first painting, on canvas " again ", is carried")})]})
         ;; the requiredStatement: one attribution, its value with its
         ;; language, its label apart with the label's own language (no
         ;; joined string to split again)
-        attrib (let [rs (get m "requiredStatement")
-                     [llang l] (when (map? rs) (first (filled-entries (get rs "label"))))
-                     [vlang v] (when (map? rs) (first (filled-entries (get rs "value"))))]
-                 (when v [(qualified rid "required-statement" 0 v
-                                     {"lang" vlang "required-statement-label" l "required-statement-label-lang" llang})]))
-        provs  (keep-indexed (fn [i agent]
-                               (when-let [[lang nm] (when (map? agent) (first (filled-entries (get agent "label"))))]
-                                 (qualified rid "provider" i nm
-                                            {"provider-id" (let [id (get agent "id")] (when (string? id) id))
-                                             "lang"        lang})))
-                             (as-seq (get m "provider")))
-        quals  (concat (langs "label" (get m "label")) (langs "summary" (get m "summary")) images attrib provs)
-        flat   (concat
-                (when-let [id (get m "id")] [(assertion rid "id" id)])
-                (when-let [r (rights-of m)] [(assertion rid "rights" r)])
-                (for [pair (get m "metadata")
-                      :let  [l (first-lang (get pair "label"))
-                             v (first-lang (get pair "value"))]
-                      :when (and l v)]
-                  (assertion rid "metadata" (str l ": " v))))]
+        rs      (at m "requiredStatement")
+        attrib  (let [[label value] [(at rs "label") (at rs "value")]
+                      [llang l] (first (filled-entries label))
+                      [vlang v] (first (filled-entries value))]
+                  (when v
+                    [(assoc (qualified rid "required-statement" 0 v
+                                       {"lang" vlang "required-statement-label" l "required-statement-label-lang" llang})
+                            :read   (map last (mapcat filled-entries [label value]))
+                            :losses (concat
+                                     (mapcat #(kept-one rid :iiif/required-statement "a requiredStatement's label or value" %) [label value])
+                                     (when-not l
+                                       [(dx/loss {:category :under-specified :subject rid :edge :import :source-field :iiif/required-statement
+                                                  :message "a requiredStatement with no label (Presentation 3.0 requires one): its value is carried as an attribution with no label"})])))]))
+        provs   (keep-indexed (fn [i agent]
+                                (let [label (at agent "label") id (string-at agent "id")]
+                                  (when-let [[lang nm] (first (filled-entries label))]
+                                    (assoc (qualified rid "provider" i nm {"provider-id" (first id) "lang" lang})
+                                           :read   (cons (second id) (map last (filled-entries label)))
+                                           :losses (kept-one rid :iiif/provider "a provider's label" label)))))
+                              (each (at m "provider")))
+        flat    (concat
+                 (for [k ["id" "rights"] :let [[v p] (string-at m k)] :when v]
+                   {:assertions [(assertion rid k v)] :read [p]})
+                 (for [pair (each (at m "metadata"))
+                       :let [[label value] [(at pair "label") (at pair "value")]
+                             [llang l] (first (filled-entries label))
+                             [vlang v] (first (filled-entries value))]
+                       :when (and l v)]
+                   {:assertions [(assertion rid "metadata" (str l ": " v))]
+                    :read       (map last (mapcat filled-entries [label value]))
+                    :losses     (concat (mapcat #(kept-one rid :iiif/metadata "a metadata label or value" %) [label value])
+                                        (for [lang (distinct (remove nil? [llang vlang]))]
+                                          (dx/loss {:category :dropped :subject rid :edge :import :source-field :iiif/metadata-lang
+                                                    :aspect :qualifier :value lang
+                                                    :message (str "the language " (pr-str lang) " of a metadata label or value is not carried")})))}))
+        painted (for [c (canvases m), a (annotations c) :when (painting? a)] a)
+        tree    [{:losses (concat
+                           (when (some (fn [a] (some #(of-type? "Choice" %) (each (at a "body")))) painted)
+                             [(dx/loss {:category :under-specified :subject rid :edge :import :source-field :iiif/image
+                                        :message "a Choice's alternatives are carried as separate images; only a IIIF output says that they are alternatives"})])
+                           (when (some (fn [[b]] (and (of-type? "Image" b) (not (string-at b "id")))) (mapcat bodies painted))
+                             [(dx/loss {:category :dropped :subject rid :edge :import :source-field :iiif/image
+                                        :message "a painted Image with no id cannot be carried"})]))}]
+        quals   (concat (langs "label" "label") (langs "summary" "summary") images attrib provs)
+        parts   (concat quals flat again tree)]
     {:fragments  (mapv :fragment quals)
-     :assertions (vec (concat (mapcat :assertions quals) flat))}))
-
-(defn- loss [rid field message]
-  (dx/loss {:category :dropped :subject rid :edge :import :source-field field :message message}))
-
-(defn- rights-losses
-  "Import-edge losses of the rights: a `rights` (of the manifest, a Canvas or a
-   body) that is not a string or is blank, and a Canvas's `rights` no carried
-   image takes (the Canvas paints no Image the floor carries: none, or only a
-   repeat of an image painted earlier)."
-  [rid m]
-  (let [cs     (canvases m)
-        taken  (set (keep (fn [{:keys [canvas canvas-rights]}] (when canvas-rights [canvas canvas-rights])) (painted-images m)))
-        bs     (for [c cs, a (annotations c) :when (painting? a), b (bodies a)] b)
-        holders (concat [m] cs bs)]
-    (concat
-     (when (some #(and (some? (get % "rights")) (not (string? (get % "rights")))) holders)
-       [(loss rid :iiif/rights "a rights that is not a string (a URI) is not carried")])
-     (when (some #(and (string? (get % "rights")) (str/blank? (get % "rights"))) holders)
-       [(loss rid :iiif/rights "an empty rights is no value; not carried")])
-     (for [c cs
-           :let  [r (rights-of c)]
-           :when (and r (not (contains? taken [(get c "id") r])))]
-       (loss rid :iiif/canvas-rights
-             (str "Canvas " (get c "id") " rights " r " is not carried: the Canvas paints no image the floor carries"))))))
-
-(defn- canvas-losses
-  "Import-edge losses inside `items`: one per distinct unmodelled Canvas key, per
-   distinct kind of non-painting Annotation, and per painted body that is not
-   an Image, naming its id."
-  [rid m]
-  (let [cs (canvases m)]
-    (concat
-     (for [k     (distinct (mapcat keys cs))
-           :when (not (or (contains? machinery-keys k) (contains? handled-canvas-keys k)))]
-       (loss rid (keyword "iiif" (str "canvas-" k)) (str "Canvas " k " not modelled by the IIIF floor mapping")))
-     (for [mv (distinct (for [c cs, a (annotations c) :when (not (painting? a))]
-                          (str/join "," (as-seq (get a "motivation")))))]
-       (loss rid :iiif/annotation (str "a non-painting annotation (motivation " (pr-str mv) ") is not carried")))
-     ;; one per body, naming it when it has an id
-     (for [b (distinct (for [c cs, a (annotations c) :when (painting? a)
-                             b (bodies a) :when (not= "Image" (get b "type"))]
-                         b))
-           :let [t (str (get b "type")) id (get b "id")]]
-       (dx/loss (cond-> {:category :dropped :subject rid :edge :import :source-field :iiif/painting-body
-                         :message (str "a painted " t " body" (when (string? id) (str " " id)) " is not a digital image; not carried")}
-                  (string? id) (assoc :value id))))
-     (when (some #(= "Choice" (get % "type"))
-                 (for [c cs, a (annotations c) :when (painting? a), b (as-seq (get a "body"))] b))
-       [(dx/loss {:category :under-specified :subject rid :edge :import :source-field :iiif/image
-                  :message "a Choice's alternatives are carried as separate images; only a IIIF output says that they are alternatives"})])
-     (when (some #(and (= "Image" (get % "type")) (not (string? (get % "id"))))
-                 (for [c cs, a (annotations c) :when (painting? a), b (bodies a)] b))
-       [(loss rid :iiif/image "a painted Image with no id cannot be carried")])
-     (when (some (fn [c] (some #(and (some? (get c %)) (not (pos-int? (get c %)))) ["width" "height"])) cs)
-       [(loss rid :iiif/canvas-extent "a Canvas width or height that is not a positive integer is not carried")])
-     (rights-losses rid m))))
-
-(defn- attribution-losses
-  "The losses of the `requiredStatement`: none carried when it has no value
-   string, a `:coerced` one when its label or value holds several strings."
-  [rid m]
-  (when-let [rs (get m "requiredStatement")]
-    (if-not (and (map? rs) (seq (filled-entries (get rs "value"))))
-      [(loss rid :iiif/requiredStatement "a requiredStatement with no value string is not carried")]
-      (concat
-       (when (empty? (filled-entries (get rs "label")))
-         [(dx/loss {:category :under-specified :subject rid :edge :import :source-field :iiif/required-statement
-                    :message "a requiredStatement with no label (Presentation 3.0 requires one): its value is carried as an attribution with no label"})])
-       (when (or (several-strings? (get rs "label")) (several-strings? (get rs "value")))
-         [(dx/loss {:category :coerced :subject rid :edge :import :source-field :iiif/required-statement
-                    :message "requiredStatement kept one string for its label and one for its value, each with its own language; the others are not carried"})])))))
-
-(defn- provider-losses
-  "The losses of the `provider` Agents: an Agent with no label is not carried,
-   one with several label strings keeps one (`:coerced`), and each other key of
-   an Agent (`homepage`, `logo`, `seeAlso`, …) is reported once."
-  [rid m]
-  (let [agents (as-seq (get m "provider"))]
-    (concat
-     (when (some #(not (and (map? %) (seq (filled-entries (get % "label"))))) agents)
-       [(loss rid :iiif/provider "a provider with no label is not carried")])
-     (when (some #(and (map? %) (several-strings? (get % "label"))) agents)
-       [(dx/loss {:category :coerced :subject rid :edge :import :source-field :iiif/provider
-                  :message "a provider kept one label string; the others are not carried"})])
-     (for [k     (distinct (mapcat #(when (map? %) (keys %)) agents))
-           :when (not (or (contains? machinery-keys k) (contains? handled-agent-keys k)))]
-       (loss rid (keyword "iiif" (str "provider-" k)) (str "provider " k " not modelled by the IIIF floor mapping"))))))
-
-(defn- ingest-losses
-  "Import-edge losses (ADR 0015): one `:dropped` per unmodelled top-level content
-   key, the losses inside `items` (`canvas-losses`), and one `:coerced` per
-   string a `metadata` label or value holds beyond the one kept, naming it."
-  [rid m]
-  (concat
-   (for [k (keys m)
-         :when (and (not (contains? machinery-keys k))
-                    (not (contains? handled-keys k)))]
-     (loss rid (keyword "iiif" k) (str k " not modelled by the IIIF floor mapping (ADR 0003)")))
-   (canvas-losses rid m)
-   (repeated-image-losses rid m)
-   ;; one per string a metadata label or value holds beyond the one kept,
-   ;; naming it
-   (for [pair (get m "metadata")
-         k    ["label" "value"]
-         [_ v] (rest (lang-entries (get pair k)))
-         :when (not (str/blank? v))]
-     (dx/loss {:category :coerced :subject rid :edge :import :source-field :iiif/metadata :value v
-               :message (str "metadata kept one string per label and value; its " k " " (pr-str v) " is not carried")}))
-   (attribution-losses rid m)
-   (provider-losses rid m)))
+     :assertions (vec (mapcat :assertions parts))
+     :read       (into #{} (mapcat :read) parts)
+     :losses     (vec (distinct (mapcat :losses parts)))}))
 
 ;; ---------------------------------------------------------------------------
 ;; Record identity
@@ -423,34 +369,48 @@
     :else (throw (ex-info "IIIF importer expects a string or tagged source"
                           {:source source}))))
 
-(defn- manifest [json-string]
-  (let [m (json/read-str json-string)]
-    (when-not (map? m)
-      (throw (ex-info "IIIF importer expects a JSON object (a Manifest)" {})))
+(defn- manifest
+  "The Presentation 3.0 Manifest `json-string` holds. Any other JSON is an
+   error that says what it is."
+  [json-string]
+  (let [m    (input/json-value json-string)
+        kind (when (map? m) (or (get m "type") (get m "@type")))]
+    (when-not (and (map? m) (= "Manifest" (get m "type")))
+      (throw (ex-info (str "IIIF importer expects a Presentation 3.0 Manifest (type \"Manifest\"), not "
+                           (case kind
+                             nil "a JSON value of no stated type"
+                             "Collection" "a Collection: convert each Manifest it lists"
+                             "sc:Manifest" "a Presentation 2 one: upgrade it to 3.0 first"
+                             (str "a " kind)))
+                      {:type kind})))
     m))
 
-(defn- record-of [opts m]
-  (let [rid                          (record-id-of opts m)
-        {:keys [fragments assertions]} (manifest-content rid m)]
-    (model/record {:id         rid
-                   :kind       (or (:kind opts) :iiif/manifest)
-                   :source     (get m "id")
-                   :fragments  fragments
-                   :assertions assertions})))
+(defn- read-manifest
+  "`{:record :losses}` of manifest `m`: what its reading loses, then every
+   value of the document it does not read (ADR 0205)."
+  [opts m]
+  (let [rid (record-id-of opts m)
+        {:keys [fragments assertions read losses]} (content rid m)]
+    {:record (model/record {:id         rid
+                            :kind       (or (:kind opts) :iiif/manifest)
+                            :source     (get m "id")
+                            :fragments  fragments
+                            :assertions assertions})
+     :losses (into losses (unread/losses {:subject rid :format "iiif" :label "IIIF" :read read :ignored ignored}
+                                         (unread/json-leaves m [] #(field m %))))}))
 
 (defn ingest
   "Parse a IIIF Presentation 3.0 manifest `json-string` into a one-Record vector
    carrying native `:iiif/*` assertions. `opts` may carry `:record-id` and `:kind`."
   [json-string opts]
-  [(record-of opts (manifest json-string))])
+  [(:record (read-manifest opts (manifest json-string)))])
 
 (defn importer
   "ADR 0007 importer: `(fn [opts source] -> {:records [...] :diagnostics [...]})`.
-   Reports unmodelled top-level manifest keys as import loss."
+   Every value of the manifest it does not read is an import loss."
   [opts source]
-  (let [m (manifest (source->string source))]
-    {:records     [(record-of opts m)]
-     :diagnostics (vec (ingest-losses (record-id-of opts m) m))}))
+  (let [{:keys [record losses]} (read-manifest opts (manifest (source->string source)))]
+    {:records [record] :diagnostics losses}))
 
 (def mapping
   "Declarative IIIF→canonical mapping for the manifest core. An image has three
