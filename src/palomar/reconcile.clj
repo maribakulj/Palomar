@@ -83,20 +83,27 @@
 (def ^:private jaccard fs/jaccard)
 
 (defn- name-score
-  "Best token-set similarity of `name` against a candidate's preferred label and
+  "Best token-set similarity of a mention's `:name`, or of its `:core`, the name
+   without the titles its heading adds, against a candidate's preferred label and
    its variants — order- and partial-tolerant (\"Gustave Flaubert\" ~ \"Flaubert,
    Gustave\"; \"Balzac\" ~ a \"Balzac\" variant)."
-  [name candidate]
-  (let [nt (tokens name)]
-    (apply max 0.0 (map #(jaccard nt (tokens %))
-                        (remove str/blank? (cons (:label candidate) (:variants candidate)))))))
+  [{:keys [name core]} candidate]
+  (let [nts (map tokens (distinct (remove nil? [name core])))]
+    (apply max 0.0 (for [f  (remove str/blank? (concat [(:label candidate)] (:variants candidate)
+                                                   ;; the headings whole, when the label leaves some of it out
+                                                   (:headings candidate)))
+                         :let [ft (tokens f)]
+                         nt nts]
+                     (jaccard nt ft)))))
 
 (defn- mention
   "A mention as the matcher reads it: `{:name :dates :record :events}`, from
    a plain name or a map whose `:dates` is a life-dates string (parsed) or a
    parsed profile, whose `:record` (optional) is the record it was read in,
-   and whose `:events` (optional) are the typed events the record
-   says it took part in (`palomar.agent-events`)."
+   whose `:events` (optional) are the typed events the record
+   says it took part in (`palomar.agent-events`), and whose `:designation`
+   (optional) is what its heading adds to its name; `:core` (optional) is the
+   name without its titles, a name-only match's alternative."
   [m]
   (if (map? m)
     (let [ds (let [d (:dates m)] (if (string? d) (dates/parse-life-dates d) d))
@@ -105,6 +112,8 @@
       (cond-> {:name (:name m) :dates ds}
         (:record m) (assoc :record (:record m))
         (seq es)    (assoc :events es)
+        (:designation m) (assoc :designation (:designation m))
+        (:core m)   (assoc :core (:core m))
         ;; the kind the source states: the local node's class
         (:kind m)   (assoc :kind (:kind m))))
     {:name m :dates nil}))
@@ -153,9 +162,11 @@
 
 (defn- rejection
   "Why a candidate of evidence `ev` is rejected, or nil: its kind first (a
-   scored path only), its dates, then the mention's events."
+   scored path only), its designation (`agent-match/designation-verdict`), its
+   dates, then the mention's events."
   [ev]
   (cond (= :incompatible (get-in ev [:kind :verdict]))   :kind-mismatch
+        (= :different (:designation ev))                 :another-designation
         (= :incompatible (get-in ev [:dates :verdict]))  :incompatible-dates
         (= :incompatible (get-in ev [:events :verdict])) :incompatible-events))
 
@@ -239,13 +250,15 @@
                        :when (or (not= :none (:name lv)) (contains? unnamed (:id cand)))
                        :let [evs (events-evidence (:events m) cand)
                              kx  (kind-evidence (:kind m) cand)
-                             blocked? (or kx (= :incompatible (:dates lv)) (= :incompatible (:verdict evs)))
+                             dv  (fs/designation-verdict (:designation m) cand)
+                             blocked? (or kx (= :different dv) (= :incompatible (:dates lv)) (= :incompatible (:verdict evs)))
                              {:keys [weights match-weight]} (when-not blocked? (fs/score model c))
                              p  (when match-weight (fs/posterior match-weight (:prior model)))
                              ev (cond-> {:name-score (:name-score c) :dates (dates-evidence (:dates m) (:dates cand))
                                          :comparison lv}
                                   evs          (assoc :events evs)
                                   kx           (assoc :kind kx)
+                                  dv           (assoc :designation dv)
                                   weights      (assoc :weights weights)
                                   (:surname c) (assoc :surname (:surname c)))]]
                    (cond-> {:name            (:name m)
@@ -260,9 +273,13 @@
         ;; one) is for review at most, and never competes with one a name
         ;; agrees with; without `unnamed` every candidate is named
         named? #(not= :none (get-in % [:evidence :comparison :name]))
-        cap    #(if (and (not (named? %)) (= :propose (:decision %)))
-                  (assoc % :decision :review :review-reason :no-name-agreement)
-                  %)
+        cap    #(cond (not= :propose (:decision %)) %
+                      (not (named? %)) (assoc % :decision :review :review-reason :no-name-agreement)
+                      ;; two namesakes with other titles, unless their dates agree
+                      (and (= :other-titles (get-in % [:evidence :designation]))
+                           (not= :agree (get-in % [:evidence :comparison :dates])))
+                      (assoc % :decision :review :review-reason :other-titles)
+                      :else %)
         ;; with a gap G (`fs/competing-gap`), only a candidate
         ;; less than G bits below the top competes; the top, with no close
         ;; competitor, is decided on its own thresholds, and any other
@@ -371,6 +388,12 @@
    event that contradicts the mention's own `:dates` (dropped) are no
    evidence.
 
+   **Designations (ADR 0211)**: a mention may carry `:designation`, what its
+   heading adds to its name (`agent-match/designation`). A candidate of another
+   numeration or generation, or the body of which the mention's is a unit, is
+   rejected, `:reason :another-designation`; with a model, one of other titles
+   whose dates do not agree is for review at most (`:other-titles`).
+
    A proposal or rejection of a mention given as a map with dates, a record
    or events carries it under `:mention` (`{:name :dates :record :events}`).
 
@@ -386,10 +409,12 @@
            block     (when (and (map? opts) (pos? threshold)) (:block opts))
            scored (for [m    (map mention mentions)
                         cand (if block (block (:name m)) authority)
-                        :let [score (name-score (:name m) cand)]
+                        :let [score (name-score m cand)]
                         :when (>= score threshold)
                         :let [evs (events-evidence (:events m) cand)
+                              dv  (fs/designation-verdict (:designation m) cand)
                               ev  (cond-> {:name-score score :dates (dates-evidence (:dates m) (:dates cand))}
+                                    dv  (assoc :designation dv)
                                     evs (assoc :events evs))]]
                     (cond-> {:name            (:name m)
                              :authority-id    (:id cand)

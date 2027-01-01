@@ -114,6 +114,107 @@
   [s]
   (first (split-heading s)))
 
+;; ---------------------------------------------------------------------------
+;; Designations: what a heading adds to a name to tell two namesakes apart
+;; ---------------------------------------------------------------------------
+
+(def ^:private generations
+  "The words that tell a parent from a child of one name, as the matching form
+   (`text/norm`) writes them."
+  {"jr" :younger "junior" :younger "fils" :younger "filho" :younger "figlio" :younger "hijo" :younger
+   "sr" :elder "senior" :elder "pere" :elder})
+
+(defn- ordinal
+  "The number a word gives as a numeration (`XIV`, `XIV.`, `Ier`), or nil.
+   Capitals, as a heading writes it, and below forty: `LI` and `MC` are names."
+  [w]
+  (let [w (str/replace w #"[.,]+$" "")]
+    (cond (#{"Ier" "1er" "Ire"} w)                   1
+          (re-matches #"X{0,3}(IX|IV|V?I{0,3})" w)
+          (let [n (reduce (fn [t [a b]] (if (and b (< a b)) (- t a) (+ t a))) 0
+                          (partition-all 2 1 (map {\I 1 \V 5 \X 10} w)))]
+            (when (pos? n) n)))))
+
+(defn- words [s] (remove str/blank? (str/split (str s) #"[\s,()]+")))
+
+(defn- tail-designation
+  "What the words that follow a name in its heading state: an `:ordinal` (the
+   first word alone), a `:generation`, and the `:titles`, the other words of
+   three letters or more, in matching form."
+  [ws]
+  (let [n    (some-> (first ws) ordinal)
+        ts   (mapcat #(words (text/norm %)) (if n (rest ws) ws))
+        g    (some generations ts)
+        more (set (remove #(or (generations %) (< (count %) 3) (re-find #"\d" %)) ts))]
+    (cond-> {} n (assoc :ordinal n) g (assoc :generation g) (seq more) (assoc :titles more))))
+
+(defn- written-designation
+  "The designation a heading given as one string shows by itself: a numeration
+   that ends its first part (`Louis XIV, King of France`) or, of two letters or
+   more, a later one (`Davis, John III`), and a generation that ends a part
+   (`Dumas fils`, `King, Martin Luther, Sr.`). No titles: a string does not
+   say where the name ends."
+  [s]
+  (let [parts (map words (str/split (str s) #"[,(]"))
+        found (for [[i ws] (map-indexed vector parts)
+                    :let [w (last ws) n (when (next ws) (some-> w ordinal))]
+                    d [(when (and n (or (zero? i) (< 1 (count (str/replace w "." ""))))) {:ordinal n})
+                       (when (and w (or (pos? i) (next ws))) (when-let [g (generations (text/norm w))] {:generation g}))]
+                    :when d]
+                d)]
+    (apply merge {} (reverse found))))
+
+(defn designation
+  "What the heading `whole` states beside its name `entry` (`:ordinal`,
+   `:generation`, `:titles`; `tail-designation`), when `entry` begins it and is
+   not all of it; else what it shows as one string (`written-designation`)."
+  [whole entry]
+  (let [w (words whole) e (words entry)
+        n (count e)]
+    (if (and (pos? n) (< n (count w)) (= (map text/norm e) (map text/norm (take n w))))
+      (tail-designation (drop n w))
+      (written-designation whole))))
+
+(defn designated-name
+  "The name `entry` with the numeration and the generation its heading `whole`
+   adds, as an authority writes them (`Louis XIV`, `King, Martin Luther, Sr.`),
+   without its titles: what a name is compared by."
+  [whole entry]
+  (let [w    (words whole)
+        tail (drop (count (words entry)) w)
+        d    (designation whole entry)
+        n    (when (and (:ordinal d) (ordinal (str (first tail)))) (str/replace (first tail) #"[.,]+$" ""))
+        g    (when (:generation d) (first (filter #(generations (text/norm %)) tail)))]
+    (if (or n g)
+      (cond-> (str/replace entry #"[,;: ]+$" "") n (str " " n) g (str ", " g))
+      entry)))
+
+(defn- designations
+  "The designations of candidate `e`: its own (`:designations`), else those its
+   label and variants show."
+  [{:keys [label variants] :as e}]
+  (or (:designations e) (map written-designation (cons label variants))))
+
+(defn designation-verdict
+  "What the `:designation` of a mention says against candidate `e`:
+   `:different` when both state a numeration, or a generation, and no form of
+   the candidate has the mention's (Louis XIV and Louis XV), or when `e` is
+   the body the mention's is a unit of (`:parent`, its normalised name);
+   `:other-titles` when both state titles and share no word of them (two
+   namesakes, an engraver and a photographer); else nil."
+  [{:keys [parent titles] :as d} e]
+  (when d
+    (let [ds     (designations e)
+          apart? (fn [k] (let [mine (k d) theirs (set (keep k ds))] (and mine (seq theirs) (not (theirs mine)))))
+          others (reduce into #{} (map :titles ds))]
+      (cond (or (apart? :ordinal) (apart? :generation)) :different
+            (and parent (some #(= parent (text/norm %)) (cons (:label e) (:variants e)))) :different
+            (and (seq titles) (seq others) (not-any? others titles)) :other-titles))))
+
+;; ---------------------------------------------------------------------------
+;; The levels of a name
+;; ---------------------------------------------------------------------------
+
 (defn- osa
   "The optimal-string-alignment distance of `a` and `b` (Levenshtein plus the
    transposition of two adjacent characters)."

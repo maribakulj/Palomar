@@ -212,4 +212,5 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0175](./0175-every-occurrence-of-an-archival-element-is-read.md) | Every occurrence of an archival element is read | Accepted |
 | [0209](./0209-no-command-writes-an-identity-claim.md) | No command writes an identity claim, so no code does | Accepted |
 | [0210](./0210-the-numbers-a-record-states-decide-first.md) | The authority numbers a record states decide before its names | Accepted |
+| [0211](./0211-reconciliation-compares-whole-headings.md) | Reconciliation compares whole headings | Accepted |
 | [0212](./0212-a-mark-that-carries-the-word-is-kept.md) | A mark that carries the word is kept | Accepted |

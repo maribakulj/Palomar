@@ -295,6 +295,21 @@
 ;; Deciding
 ;; ---------------------------------------------------------------------------
 
+(defn- named
+  "Mention `m` of record `r` as both engines compare it (ADR 0211): named by
+   its whole heading (`mentions/full-name`), not by its entry element. A
+   person keeps what tells two namesakes apart in the name (the numeration,
+   the generation) and the rest beside it (`:designation`); a group is named
+   with its units, and its `:parent` is the body they belong to."
+  [r m]
+  (let [entry (:name m)
+        whole (mentions/full-name r m)
+        d     (if (= :group (:kind m))
+                (when (str/starts-with? (text/norm whole) (str (text/norm entry) " ")) {:parent (text/norm entry)})
+                (not-empty (fs/designation whole entry)))]
+    (cond-> (assoc m :name (if (= :group (:kind m)) whole (fs/designated-name whole entry)))
+      d (assoc :designation d))))
+
 (defn- lane-mention
   "What the lanes and the matcher are given of mention `m`: neither its
    `:authority-record` (a `$3`, the link already made, ADR 0060 §3) nor its
@@ -379,7 +394,7 @@
    has one (its entries, in pool order); else the entries indexed in
    memory. The numbers a mention states then decide (`by-numbers`)."
   [records pool model ls]
-  (let [ms (mentions/batch records)
+  (let [ms (vec (for [r records m (mentions/mentions r)] (named r m)))
         _  (when-let [[id] (first (filter #(< 1 (val %)) (frequencies (map :id ms))))]
              (throw (ex-info (str "the batch names mention " (pr-str id) " twice: is a record given more than once?")
                              {:mention id})))
@@ -432,21 +447,21 @@
            :rejected  (count rejected)}
     (:kind m) (assoc :kind (:kind m))))
 
-(defn- numbers-by-name
-  "What the mentions of each floor name of `records` state of it:
-   `{name [numbers ..]}` (`stated-numbers`), one per mention."
+(defn- by-floor-name
+  "The mentions of each floor name of `records`, as the engines compare them
+   (`named`): `{name [mention ..]}`."
   [records]
-  (reduce (fn [acc [r m]] (update acc (mentions/full-name r m) (fnil conj []) (stated-numbers m)))
+  (reduce (fn [acc [r m]] (update acc (mentions/full-name r m) (fnil conj []) (named r m)))
           {} (for [r records m (mentions/mentions r)] [r m])))
 
 (defn- numbered-apart?
-  "Whether every mention of a name states a number (`stated`, one map per
-   mention) that the same source does not give entry `e`."
-  [stated e]
-  (boolean (and e (seq stated)
+  "Whether every one of `ms`, the mentions of a name, states a number that the
+   same source does not give entry `e`."
+  [ms e]
+  (boolean (and e (seq ms)
                 (let [ns (entry-numbers e)]
                   (every? #(let [{:keys [same different]} (eq/compare-numbers % ns)] (and (empty? same) (seq different)))
-                          stated)))))
+                          (map stated-numbers ms))))))
 
 (defn- historical [records pool ls]
   (when (and ls (not= [:name] ls))
@@ -455,10 +470,12 @@
                     {:engine :historical :lanes ls})))
   (let [names (distinct (map :name (mapcat agents/occurrences records)))
         by-id (into {} (map (juxt :id identity)) (entries-of pool))
-        by-nm (when pool (numbers-by-name records))
+        by-nm (when pool (by-floor-name records))
         ps    (when pool
                 (remove #(numbered-apart? (by-nm (:name %)) (by-id (:authority-id %)))
-                        (reconcile/propose-agent-links names (entries-of pool)
+                        (reconcile/propose-agent-links (for [n names :let [m (first (by-nm n))]]
+                                                         (if m {:name n :core (:name m) :designation (:designation m)} n))
+                                                       (entries-of pool)
                                                        (cond-> {:threshold (:threshold historical-model)}
                                                          (block-of pool) (assoc :block (block-of pool))))))]
     (cond-> {:engine    :historical
@@ -576,11 +593,16 @@
                           score propose gap)
                 :number-elsewhere
                 "the mention's record states the authority number of another candidate: for review at most"
+                :other-titles
+                (text/fmt "posterior %.4f is at or above the propose threshold %s, but the two headings give other titles and their dates do not agree: two namesakes, perhaps"
+                          score propose)
                 :no-name-agreement
                 (text/fmt "posterior %.4f is at or above the propose threshold %s, but no name agrees: a candidate a lane other than the name brought is for review at most"
                           score propose)
                 (text/fmt "posterior %.4f is between the review threshold %s and the propose threshold %s" score review propose))
     :abstain  (text/fmt "posterior %.4f is below the review threshold %s: abstained, no claim" score review)
+    :another-designation
+    "its heading states another numeration, another generation, or the body of which the mention's is a unit: another agent, never weighed"
     :incompatible-dates
     (str "its dates (" (or (dates-text (get-in evidence [:dates :candidate])) "?") ") cannot be the mention's ("
          (or (dates-text (get-in evidence [:dates :mention])) "?") "): rejected, never weighed")
@@ -654,7 +676,7 @@
        (cond->
         {:engine       :probabilistic
          :model        version
-         :mention      (cond-> (select-keys m [:id :name :record :type :kind :role :roles :relators :dates :events])
+         :mention      (cond-> (select-keys m [:id :name :designation :record :type :kind :role :roles :relators :dates :events])
                          (:source m) (assoc :source (dissoc (:source m) :subfields)))
          :prior        prior
          :prior-weight (/ (StrictMath/log (/ prior (- 1.0 prior))) (StrictMath/log 2.0))
@@ -664,7 +686,7 @@
          :why          (case d
                          (:propose :review) (:why (first all))
                          :abstain  (text/fmt "every candidate's posterior is below the review threshold %s" (:review th))
-                         :rejected "every candidate was rejected: for its authority number, its kind, its dates or the mention's events"
+                         :rejected "every candidate was rejected: for its authority number, its kind, its designation, its dates or the mention's events"
                          :none     (if (seq (entries-of pool))
                                      "no entry of the pool comes near its name (every name level is none)"
                                      "there is no authority pool to match against"))

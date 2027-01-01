@@ -29,7 +29,9 @@
    A BnF INTERMARC authority record (`format=\"INTERMARC\" type=\"Authority\"`,
    as the SRU serves it) is one entry: its `003` ARK as `:id`, its record
    number (the `001` without `FRBNF` and its check character, the form a
-   bibliographic `$3` cites) as `:record-number`, the `100` `$a, $m` as label,
+   bibliographic `$3` cites) as `:record-number`, the `100` `$a, $m`, with its
+   numeration and generation, as label (the whole headings that add more
+   under `:headings`, what they add under `:designations`, ADR 0211),
    the `400`s as variants, the `100 $d` as dates, every `031 $a` that
    passes the ISNI check as `:isni` (a vector, in the record's order; a
    cancelled `$z` is not read), its `$2` kept as where it came from
@@ -48,6 +50,7 @@
   (:require [clojure.string :as str]
             [palomar.agent-dates :as dates]
             [palomar.agent-equivalence :as eq]
+            [palomar.agent-match :as fs]
             [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.rdfxml :as rdfxml]
@@ -246,11 +249,18 @@
 (defn- first-sub [sfs code] (some (fn [[c v]] (when (= code c) (some-> v str/trim not-empty))) sfs))
 
 (defn- heading
-  "The name `$a, $m` of an INTERMARC heading's subfields (the first of each),
-   as the bibliographic `:map/intermarc-agent` mapping recombines a 100."
+  "An INTERMARC heading's subfields read as a name: `{:entry :name :whole
+   :designation}`, or nil without a name. `:whole` is the heading `$a, $m $h,
+   $e`, as the floor's mappings join a bibliographic one (ADR 0147); `:name`
+   is `:entry`, `$a, $m`, with its numeration and generation (`agent-match/designated-name`),
+   and `:designation` what it adds to `$a, $m`."
   [sfs]
   (let [parts (keep #(first-sub sfs %) ["a" "m"])]
-    (when (seq parts) (str/join ", " parts))))
+    (when (seq parts)
+      (let [entry  (str/join ", " parts)
+            titles (keep (fn [[c v]] (when (= "e" c) (some-> v str/trim not-empty))) sfs)
+            whole  (str/join ", " (cons (str entry (some->> (first-sub sfs "h") (str " "))) titles))]
+        {:entry entry :name (fs/designated-name whole entry) :whole whole :designation (fs/designation whole entry)}))))
 
 (def intermarc-read-tags
   "The INTERMARC authority tags an entry reads (and the leader); the
@@ -313,9 +323,11 @@
     {:entries
      (vec (for [r records
                 :let [h     (subfields-of (first (fields r "100")))
-                      label (heading h)]
-                :when label
-                :let [ark   (value r "003")
+                      hd    (heading h)]
+                :when hd
+                :let [vs    (keep #(heading (subfields-of %)) (fields r "400"))
+                      whole (vec (distinct (for [x (cons hd vs) :when (not= (:name x) (:whole x))] (:whole x))))
+                      ark   (value r "003")
                       n     (some->> (value r "001") (re-find #"^FRBNF(\d{8})") second)
                       life  (dates/parse-life-dates (first-sub h "d"))
                       ;; `$2` names where the ISNI came from (ISNI, VIAF…), not
@@ -329,8 +341,10 @@
                       kind  (some-> (leader r) (as-> l (when (< 9 (count l)) (intermarc-kinds (nth l 9)))))
                       rels  (intermarc-relations (:fragments r))]]
             (cond-> {:id       (when (and ark (nil? (nt/iri-problem ark))) ark)
-                     :label    label
-                     :variants (vec (distinct (keep #(heading (subfields-of %)) (fields r "400"))))}
+                     :label    (:name hd)
+                     :variants (vec (distinct (map :name vs)))}
+              (some #(not= (:entry %) (:whole %)) (cons hd vs)) (assoc :designations (mapv :designation (cons hd vs)))
+              (seq whole) (assoc :headings whole)
               n    (assoc :record-number n)
               life (assoc :dates life)
               kind (assoc :entity-type kind)

@@ -599,6 +599,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- `reconcile` compared truncated names: Louis XIV could be proposed as another
+  Louis, King Sr. as Jr., a ministry as the State. Both engines and the INTERMARC
+  pool now read the whole heading (ADR 0211).
 - `reconcile` ignored the authority numbers the records state (`$3`, ISNI, GND,
   LCNAF) and could link a mention to a namesake they contradict. They now decide
   first, in both engines and in the clusters (ADR 0210): different numbers of
