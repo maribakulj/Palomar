@@ -1,6 +1,6 @@
 # 0200 — Linked Art types a document by what it holds
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0243](./0243-every-linked-art-document-validates.md))
 - Date: 2026-12-31
 
 ## Context

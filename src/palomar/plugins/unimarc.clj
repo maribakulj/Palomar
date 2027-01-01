@@ -51,12 +51,15 @@
 (defn- policies
   "The MARCXChange family policies for the UNIMARC spoke (shared by `ingest`/`stream`);
    UNIMARC and INTERMARC differ only in the `ns`, and a UNIMARC record of a
-   manuscript type marks its fields `:unpublished` (ADR 0137)."
+   manuscript type marks its fields `:unpublished` (ADR 0137), one of no 200 and
+   a 540 `:untitled` (ADR 0242)."
   [opts]
   (assoc (marcxml/mxc-policies "unimarc" opts)
-         :record-locate (fn [e] (let [l (marcxml/leader-of e)]
-                                  (when (and l (> (count l) 6) (manuscript-types (subs l 6 7)))
-                                    {:unpublished "unpublished"})))))
+         :record-locate (fn [e] (let [l    (marcxml/leader-of e)
+                                      tags (into #{} (comp (filter map?) (map #(marcxml/attr % "tag"))) (:content e))]
+                                  (cond-> nil
+                                    (and l (> (count l) 6) (manuscript-types (subs l 6 7))) (assoc :unpublished "unpublished")
+                                    (and (tags "540") (not (tags "200")))                    (assoc :untitled "540"))))))
 
 (defn ingest
   "Parse a UNIMARC MARCXChange `xml-string` into a vector of Records with native
@@ -116,6 +119,10 @@
     :mapping/transform [:trim]
     :mapping/where {:parted #{"p"}}
     :mapping/doc "A title that names a part (`$h`, `$i`) is the part's, joined as ISBD gives it (ADR 0151)."}
+   {:mapping/id :map/unimarc-supplied-title :mapping/from :unimarc/f540_a :mapping/to :canon/title
+    :mapping/transform [:trim]
+    :mapping/where {:untitled #{"540"}}
+    :mapping/doc "The title a cataloguer supplies (540) names a record that has no 200: the BnF converts the key title of an untitled serial to it, and writes it as the title in its own Dublin Core (ADR 0242)."}
    {:mapping/id :map/unimarc-uniform-500 :mapping/from [:unimarc/f500_a :unimarc/f500_h :unimarc/f500_i :unimarc/f500_k :unimarc/f500_l :unimarc/f500_m :unimarc/f500_n :unimarc/f500_q :unimarc/f500_r :unimarc/f500_s :unimarc/f500_u :unimarc/f500_w] :mapping/to :canon/uniform-title
     :mapping/combine [". " ". " ". " ". " ". " ". " ". " ". " ". " ". " ". "] :mapping/combine-within :field :mapping/combine-order :source
     :mapping/combine-repeated #{:unimarc/f500_h :unimarc/f500_i :unimarc/f500_k :unimarc/f500_l :unimarc/f500_m :unimarc/f500_n :unimarc/f500_q :unimarc/f500_r :unimarc/f500_s :unimarc/f500_u :unimarc/f500_w}

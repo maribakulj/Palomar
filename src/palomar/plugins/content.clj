@@ -54,6 +54,14 @@
   (when-let [[position types] (leader-types (format-of record))]
     (types (leader-char record position))))
 
+(defn manuscript?
+  "Whether the leader's type of record says that `record`'s resource is a
+   manuscript: one that was made, and not published."
+  [record]
+  (let [fmt (format-of record)]
+    (contains? ({:intermarc #{\t} :unimarc #{\b \d \f} :marc21 #{\d \f \t}} fmt #{})
+               (leader-char record (first (leader-types fmt [0]))))))
+
 (defn performance?
   "Whether `record` is an INTERMARC record of a performance (\"Spectacle\", type of
    record `v`): of an event, not of a publication."

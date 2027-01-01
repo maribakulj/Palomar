@@ -113,7 +113,7 @@
             number (BnF 34774792)"
     (let [r (first (filter #(= :bnf/cb34774792z (:id %))
                            (:records (convert/to-wemi :intermarc {} (slurp "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-victor-hugo-start1-max30.xml")))))]
-      (is (some #(and (= :canon/subject-element-id (get-in % [:detail :loss/source-field])) (= "11932770" (get-in % [:detail :loss/value :id])))
+      (is (some #(and (= :intermarc/f600_3 (get-in % [:detail :loss/source-field])) (= "11932770" (get-in % [:detail :loss/value :id])))
                 (mex/export-losses r)))
       (is (= :faithful (fid/verdict (fid/audit-record :marc21 r)))))))
 

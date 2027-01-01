@@ -18,7 +18,7 @@
       :kind     :person | :group | :family   ; when the source states it
       :responsibility :creator | :contributor | :performer | :collaborator
                 | :publisher | :distributor | :producer | :manufacturer
-                | :label | :participant
+                | :participant
       :dates    profile             ; `agent-dates/parse-life-dates` of the text given
       :events   [typed event ..]    ; `palomar.agent-events`, typed for this occurrence
       :ids      [\"…\" ..]           ; the ids the occurrence states (`field-ids`)
@@ -56,8 +56,7 @@
    - INTERMARC (B), as the BnF's zone sheets and function tables define
      them (see `field-specs`): persons 100, 101, 700–702, 720–722, 725–727
      (`$a, $m`, `$d`, `$4`; a family when the second indicator is 5),
-     groups 110, 111, 710–712, 723 (a label, inferred from the data),
-     730–732, 735–737 (`$a`, `$4`);
+     groups 110, 111, 710–712, 730–732, 735–737 (`$a`, `$4`);
    - MARC21: persons 100, 700 (a family when the first indicator is 3)
      (`$a`, `$d`, the roles `$e` else `$4`, the relators `$4`; `$b $c $q`
      under `:name-parts`), groups 110, 710 (`$e`; `$b` under
@@ -250,26 +249,10 @@
                :mods   (= "conference" (:name-type loc))
                false))))
 
-(defn- intermarc-name
-  "The name of an INTERMARC agent field that is no main or added entry the
-   mapping lifts (72X, 73X), composed as the mapping composes those: a person
-   \"Surname, Forename number, qualification\", a body with the units it
-   names; nil for any other field."
-  [{:keys [tag subfields]}]
-  (when-let [[_ g] (re-matches #"7([23])\d" (str tag))]
-    (let [of (fn [c] (keep (fn [[k v]] (when (and (= c k) (string? v)) (not-empty (str/trim v)))) subfields))
-          a  (first (of "a"))]
-      (when a
-        (if (= "2" g)
-          (str (str/join ", " (cons a (take 1 (of "m")))) (str/join (map #(str " " %) (take 1 (of "h")))) (str/join (map #(str ", " %) (of "e"))))
-          (str/join ". " (cons a (of "b"))))))))
-
 (defn full-name
   "The whole name of mention `m` of `record`: the floor's `:canon/agent`
    read from the same source field, which keeps a corporate body's
-   subordinate units (ADR 0101), else, in a field the INTERMARC mapping does
-   not lift (72X, 73X), the name its subfields make (`intermarc-name`), else
-   the mention's own name (its entry element, for a body; ADR 0113)."
+   subordinate units (ADR 0101), else the mention's own name (its entry element, for a body; ADR 0113)."
   [record m]
   (let [f (:fragment (first (or (:evidence m) (get-in m [:source :evidence]))))]
     (or (when f
@@ -277,8 +260,6 @@
                             (some (fn [e] (= f (:fragment e))) (model/evidence-of %)))
                    (:value %))
                 (:assertions record)))
-        (when (and f (= :agent (:type m)) (= :intermarc (get-in m [:source :format])))
-          (some #(when (= f (:id %)) (intermarc-name (:locator %))) (:fragments record)))
         (:name m))))
 
 (defn local-node
@@ -313,9 +294,9 @@
    726/736 audiovisual producer, 727/737 manufacturer; a person field's
    second indicator 5 a family, as the `$e` `famille` or `maison` after its
    name. 703 is a provenance or possession relation
-   to a copy (the BnF's 2022 format notes); 723 is read as a label, a group,
-   from the data alone (the corpus's 723s are record labels: Toccata
-   classics, Webmusic, Decca), no sheet being at hand; 713 is not read."
+   to a copy (the BnF's 2022 format notes); 713 is not read. Nor is 723, a
+   trade mark, which the BnF converts to a UNIMARC 716: a mark is no agent
+   (`palomar.plugins.trade-marks`, ADR 0241)."
   (let [im-person (fn [resp & kv] (apply spec :person-or-family resp :family-ind :ind2 :name ["a" "m"] :dates "d"
                                          :role ["4"] :relator "4" :ids ["1"] :control "3" kv))
         im-group  (fn [resp & kv] (apply spec :group resp :name ["a"] :role ["4"] :relator "4" :ids ["1"] :control "3" kv))
@@ -333,7 +314,6 @@
                  "725" (im-person :producer) "726" (im-person :producer) "727" (im-person :manufacturer)
                  "110" (im-group :creator) "111" (im-group :performer)
                  "710" (im-group :contributor) "711" (im-group :performer) "712" (im-group :collaborator)
-                 "723" (im-group :label)
                  "730" (im-group :publisher) "731" (im-group :distributor) "732" (im-group :producer)
                  "735" (im-group :producer) "736" (im-group :producer) "737" (im-group :manufacturer)
                  "600" (im-person nil :type :subject)}
@@ -932,7 +912,7 @@
    dates included (the BnF's 700s: \"Bernard, Roland\", 1927-2019, 0610
    and 0570); one undated heading twice with two functions is all a record
    has to tell two homonyms apart, so it is read as two. Else
-   `:compatible`. Across fields (a 100 and a 700; INTERMARC's 723, 730,
+   `:compatible`. Across fields (a 100 and a 700; INTERMARC's 730,
    731, 732; two LIDO events) one agent's functions are split by the
    format, so their relators say nothing against one agent. A role that is
    no relator (a Dublin Core element, a free term) never conflicts."

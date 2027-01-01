@@ -2,7 +2,7 @@
   "Unit tests for the Linked Art JSON-LD export (museum spoke). The WEMI→Linked Art
    mapping is verified against the official Linked Art model examples
    (docs/eval/linked-art.md, model/document): F3 (+ its F2) → LinguisticObject
-   part_of F1 → PropositionalObject; only an F5 Item is a HumanMadeObject, which
+   assigned F1 (`conceptually_part_of`, ADR 0243) → PropositionalObject; only an F5 Item is a HumanMadeObject, which
    carries the text. AAT-classified Names/Identifiers."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
@@ -36,6 +36,12 @@
                  (model/assertion {:subject :record/r1 :predicate :canon/digital-object :value "http://img/1.jpg"})
                  (model/assertion {:subject :record/r1 :predicate :canon/date :value "1857"})]}))
 
+(defn- work-of
+  "The work document `d` is conceptually a part of, by an assignment of that
+   property, or nil."
+  [d]
+  (some #(when (= "conceptually_part_of" (get % "assigned_property")) (get-in % ["assigned" 0])) (get d "attributed_by")))
+
 (deftest builds-the-wemi-chain-as-linked-art
   (let [doc (json/read-str (la/->jsonld rec))]
     (testing "root is the Manifestation's text, a LinguisticObject (an edition is not a physical object, audit S01)"
@@ -51,12 +57,12 @@
         (is (= "Madame Bovary" (get named "content")))
         (is (= "http://vocab.getty.edu/aat/300404670" (get-in named ["classified_as" 0 "id"])))
         (is (nil? ident))))
-    (testing "the text is created_by the author and part_of the Work"
+    (testing "the text is created_by the author and conceptually part of the Work"
       (is (= "Creation" (get-in doc ["created_by" "type"])))
       ;; a name of no stated kind is a statement of the Creation, no Person (ADR 0118)
       (is (= "Flaubert" (get-in doc ["created_by" "referred_to_by" 0 "content"])))
       (is (nil? (get-in doc ["created_by" "carried_out_by"])))
-      (is (= "PropositionalObject" (get-in doc ["part_of" 0 "type"]))))
+      (is (= "PropositionalObject" (get (work-of doc) "type"))))
     (testing "the note is a referred_to_by LinguisticObject; a text's link, which no source says is an image, a subject_of LinguisticObject digitally carried by an unclassified DigitalObject (ADR 0149)"
       (is (= "a novel" (get-in doc ["referred_to_by" 0 "content"])))
       (is (nil? (get doc "representation")))
@@ -99,7 +105,7 @@
       (is (= "Anonymous Chronicle" (get doc "_label")))
       (is (= "LinguisticObject" (get doc "type")))
       (is (nil? (get doc "created_by")))            ; no creator
-      (is (nil? (get doc "part_of"))))))            ; no Work
+      (is (nil? (work-of doc))))))            ; no Work
 
 (deftest an-identified-agent-entity-puts-its-iri-on-the-person
   (testing "a :crm/E21_Person entity with an ISNI iri -> created_by Person carries that id (D7)"
@@ -166,7 +172,7 @@
                               "<dc:publisher>Gallimard</dc:publisher></metadata>"))
           doc  (json/read-str (la/->jsonld rec*))]
       (is (nil? (get doc "created_by")))
-      (is (nil? (get doc "part_of")))
+      (is (nil? (work-of doc)))
       (is (= "Gallimard" (get-in doc ["used_for" 0 "referred_to_by" 0 "content"]))))))
 
 (def ^:private two-editions-and-a-copy
@@ -192,12 +198,12 @@
                        {:subject :record/g :predicate :canon/note :value "a note"}])}))
 
 (deftest every-manifestation-and-item-gets-its-own-document
-  (testing "two Manifestations -> two LinguisticObjects, each part_of the Work; the Item is a HumanMadeObject (audit S10)"
+  (testing "two Manifestations -> two LinguisticObjects, each conceptually part of the Work; the Item is a HumanMadeObject (audit S10)"
     (let [docs (mapv json/read-str (str/split-lines (la/->jsonld two-editions-and-a-copy)))]
       (is (= ["LinguisticObject" "LinguisticObject" "HumanMadeObject"] (map #(get % "type") docs)))
       (is (= ["http://ex/m1" "http://ex/m2" "http://ex/i2"] (map #(get % "id") docs)))
       (is (= ["Les Misérables" "Les Misérables (trad.)"] (map #(get % "_label") (take 2 docs))))
-      (is (every? #(= "PropositionalObject" (get-in % ["part_of" 0 "type"])) (take 2 docs)))
+      (is (every? #(= "PropositionalObject" (get (work-of %) "type")) (take 2 docs)))
       (testing "the copy carries the text of the Manifestation it exemplifies"
         (is (= "http://ex/m2" (get-in (nth docs 2) ["carries" 0 "id"]))))
       (testing "a record-level note cannot be attributed to one of two Manifestations"
@@ -218,10 +224,10 @@
                            (model/assertion {:subject :ent/m :predicate :lrmoo/R33_has_string :value "Titre"})
                            (model/assertion {:subject :ent/m :predicate :lrmoo/R33_has_string :value "Title"})]}
         doc  (json/read-str (la/->jsonld (model/record base)))]
-    (testing "every string of the Manifestation is a Name; part_of uses the Work's own IRI and only its own title (audit L8/L9)"
+    (testing "every string of the Manifestation is a Name; the Work is given its own IRI and only its own title (audit L8/L9)"
       (is (= ["Titre" "Title"] (map #(get % "content") (filter #(= "Name" (get % "type")) (get doc "identified_by")))))
-      (is (= "http://ex/work" (get-in doc ["part_of" 0 "id"])))
-      (is (nil? (get-in doc ["part_of" 0 "_label"])) "the Work has no title of its own"))
+      (is (= "http://ex/work" (get (work-of doc) "id")))
+      (is (nil? (get (work-of doc) "_label")) "the Work has no title of its own"))
     (testing "with no Manifestation, the record-level fields are reported dropped, each agent once"
       (let [r  (model/record {:id :record/y :kind :book
                               :assertions [(model/assertion {:subject :record/y :predicate :canon/agent :value "Illustr."})

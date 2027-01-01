@@ -51,12 +51,12 @@
   {:record "cb40088377g" :type "a recording of music" :in [:intermarc :unimarc]
    ;; Savall composed (0220) and conducts and plays (701): the recording is its
    ;; performers'. `[distrib. Abeille musique]` distributes, in France; `P 2005`
-   ;; is the date of the recording's protection
+   ;; is the date of the recording's protection. The function is no part of the name
    :says  [[:related "Compositeur" "Savall, Jordi"]
            [:part #{"Soprano" "Chanteur"} "Caballé, Montserrat"]
            [:part #{"Ensemble instrumental" "Musicien"} "La Capella reial de Catalunya"]
            [:published "Alia vox"] [:published-at "Villars sur Glâne (Suisse)"]
-           [:distributed "distrib. Abeille musique"] [:distributed-at "France"]
+           [:distributed "Abeille musique"] [:distributed-at "France"]
            [:class "PropositionalObject"]]
    :never [[:made _] [:published "distrib. Abeille musique"] [:published "Abeille musique"]
            [:published-at "France"] [:published-on _]]}
@@ -65,7 +65,7 @@
    ;; `Lobster films [distrib.]`, and no publisher; the director and the
    ;; composer each made a part. Borisavljević did not make the film
    :says  [[:part #{"Réalisateur" "Metteur en scène ou réalisateur"} "Turin, Viktor A."] [:part "Compositeur" "Borisavljević, Zoran"]
-           [:distributed "Lobster films [distrib.]"]
+           [:distributed "Lobster films"]
            [:class "VisualItem"]]
    :never [[:made _] [:published _] [:published-at _] [:published-on _]]}
 

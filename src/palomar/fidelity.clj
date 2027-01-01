@@ -49,6 +49,7 @@
             [palomar.fidelity.statement-audit :as statement-audit]
             [palomar.identity :as identity]
             [palomar.inferences :as inferences]
+            [palomar.ledger :as ledger]
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.retention :as retention]
@@ -67,6 +68,7 @@
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
+            [palomar.plugins.trade-marks :as trade-marks]
             [palomar.plugins.transforms :as tx]
             [palomar.spokes :as spokes]
             [palomar.xml :as rx]))
@@ -202,7 +204,10 @@
    subject's indexing source), and so for a native lifted to such a coord
    among other fields, by a loss naming that very value."
   [losses rid {:keys [subject predicate value field whole]}]
-  (let [own    (into #{predicate} (cov/coord-bases predicate))
+  (let [;; an element's authority number, whose loss names the field of the source
+        about? (fn [l] (and (= :canon/subject-element-id predicate)
+                            (some (fn [[s p v]] (and (= s subject) (= p predicate) (or (nil? whole) (= whole (:value/fields v)) (= whole v)))) (ledger/facts-of l))))
+        own    (into #{predicate} (cov/coord-bases predicate))
         lifted (let [l (get cov/native-targets predicate)] (into (set l) (mapcat cov/coord-bases l)))
         ;; a coord, or a native lifted to coords only (a subject's $5)
         coord? (or (contains? cov/coord-bases predicate)
@@ -215,13 +220,14 @@
                           (and (contains? lifted (dx/loss-source-field %)) (contains? cov/coord-bases (dx/loss-source-field %))))
                       (let [{fs :loss/fields v :loss/value} (:detail %)
                             sf (dx/loss-source-field %)]
-                        (or (and (contains? own sf)
+                        (or (about? %)
+                            (and (contains? own sf)
                                  (or (nil? field) (nil? fs) (contains? fs field))
                                  ;; a loss about one value (a string, or a structured
                                  ;; value's fields) accounts for that value only
                                  (or (nil? v) (and (nil? field) (nil? value)) (= v (if field whole value))))
                             (let [v (if (map? v) (:id v) v)] ; the number of an element
-                              (and (contains? lifted sf) (nil? field) (string? v) (string? value) (= (norm v) (norm value)))))))
+                              (and (or (contains? lifted sf) (= predicate sf)) (nil? field) (string? v) (string? value) (= (norm v) (norm value)))))))
              %)
           losses)))
 
@@ -1183,11 +1189,15 @@
 (defn- linked-art-text-roles
   "What a Linked Art `output` says of the resource a bibliographic record
    describes: its forms and its medium (`classified_as`) and what it is about
-   (`about`), labels normalised (ADR 0089, 0198)."
+   (`about`, or an assignment of that property, ADR 0243), labels normalised
+   (ADR 0089, 0198)."
   [output]
   (let [los (description/resource-docs output)]
     {:classified-as (into #{} (comp (mapcat #(la-labels (get % "classified_as"))) (map norm)) los)
-     :about         (into #{} (comp (mapcat #(la-labels (get % "about"))) (map norm)) los)}))
+     :about         (into #{} (comp (mapcat (fn [d] (concat (get d "about")
+                                                            (mapcat #(get % "assigned") (filter #(= "about" (get % "assigned_property")) (get d "attributed_by"))))))
+                                    (keep #(get % "_label")) (map norm))
+                          los)}))
 
 (defn- record-text-roles
   "The headings of the subjects `record`'s text is linked to
@@ -1593,12 +1603,13 @@
 (def ^:private described-natives
   "The native subfields read into claims about the resource that no canonical
    string repeats: the parts of its statements but the languages of other
-   texts, and the names, functions and dates of its agents (ADR 0198, 0199)."
-  (into (set (for [p (list* :marc21/f111_j :marc21/f711_j (keys statements/native-targets))
-                   :let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name p))]
-                   :when (or (not (#{"041" "101"} tag))
-                             (#{:text :sung} (statements/kind-of (keyword (namespace p)) tag code)))]
-               p))
+   texts, and the names, functions and dates of its agents (ADR 0198, 0199);
+   the trade marks (ADR 0241)."
+  (into (into trade-marks/natives (for [p (list* :marc21/f111_j :marc21/f711_j (keys statements/native-targets))
+                                        :let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name p))]
+                                        :when (or (not (#{"041" "101"} tag))
+                                                  (#{:text :sung} (statements/kind-of (keyword (namespace p)) tag code)))]
+                                    p))
         (for [[fmt codes] {:intermarc "ambhe4d" :unimarc "ab4f" :marc21 "ab4ed"}
               tag (keys (mentions/field-specs fmt)) :when (#{\1 \7} (first tag)) c codes]
           (keyword (name fmt) (str "f" tag "_" c)))))
@@ -1914,9 +1925,14 @@
                             (if (str/ends-with? (name predicate) "041_a") (re-seq #"[a-z]{3}" value) [value]))))
         ;; the same in Linked Art's documents, read by their structure
         la-said? (if-let [f (when (= :linked-art to) (description/linked-art-holds? record output))]
-                   (fn [{:keys [predicate value] :as a}]
-                     (and (string? value) (or (= :canon/relator predicate) (contains? described-natives predicate))
-                          (every? #(f (assoc a :value %)) (if (str/ends-with? (name predicate) "041_a") (re-seq #"[a-z]{3}" value) [value]))))
+                   (let [published? (description/linked-art-published? output)
+                         publisher? (into #{} (keep #(when (and (= :canon/role (:predicate %)) (= :publisher (:value %))) (:subject %))) (:assertions record))]
+                     (fn [{:keys [subject predicate value] :as a}]
+                       (and (string? value)
+                            (if (or (= :canon/date predicate) (and (= :canon/agent predicate) (publisher? subject)))
+                              (published? (unmarked value))
+                              (and (or (= :canon/relator predicate) (contains? described-natives predicate))
+                                   (every? #(f (assoc a :value %)) (if (str/ends-with? (name predicate) "041_a") (re-seq #"[a-z]{3}" value) [value])))))))
                    (constantly false))
           ;; the import-edge losses the record carries (what its reading
           ;; left out, ADR 0080) account for an absent source value as the

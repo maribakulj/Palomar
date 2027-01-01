@@ -51,8 +51,8 @@
   {"intermarc" {"027" #{"m"}}})
 
 (def qualifier-codes
-  "Family -> tag -> the subfields that say what the number before them is the
-   number of: a binding, a container, a volume."
+  "Family -> tag -> the subfields that say what the number beside them is the
+   number of (`qualifiers`): a binding, a container, a volume."
   {"marc21"    {"020" #{"q"} "024" #{"q"} "028" #{"q"}}
    "unimarc"   {"010" #{"b"} "013" #{"b"} "071" #{"c"} "073" #{"b"}}
    "intermarc" {"020" #{"b"} "024" #{"b"} "028" #{"b" "c"} "038" #{"b"}}})
@@ -65,16 +65,22 @@
 
 (defn- qualifiers
   "Value -> the `[code text]` that qualify it, of the field of family `fam` at
-   `loc`: those after it and before the next value."
+   `loc`: those after it and before the next value. A field that begins with a
+   qualifier and ends with a value (`$b chapitre 1 $a 4008 $b chapitre 2 $a
+   4009`) says what each number is of before it: those between it and the value
+   before."
   [fam {:keys [tag subfields]}]
   (let [value? (get-in value-codes [fam tag] #{"a"})
-        q?     (get-in qualifier-codes [fam tag] #{})]
-    (second
-     (reduce (fn [[v m] [c x]]
-               (cond (value? c)                         [(tx/strip-space (str x)) m]
-                     (and v (q? c) (tx/strip-space (str x))) [v (update m v (fnil conj []) [c x])]
-                     :else                              [v m]))
-             [nil {}] subfields))))
+        q?     (get-in qualifier-codes [fam tag] #{})
+        sfs    (filter (fn [[c x]] (or (value? c) (and (q? c) (tx/strip-space (str x))))) subfields)
+        first? (and (q? (ffirst sfs)) (value? (first (last sfs))))
+        by     (second
+                (reduce (fn [[v m] [c x]]
+                          (cond (value? c) [(tx/strip-space (str x)) m]
+                                v          [v (update m v (fnil conj []) [c x])]
+                                :else      [v m]))
+                        [nil {}] (if first? (reverse sfs) sfs)))]
+    (if first? (update-vals by (comp vec reverse)) by)))
 
 (def ^:private part-number
   "A qualifier that numbers a part: `vol. 1`, `Volume 6 rel.`, `(v. 2)`,

@@ -1,6 +1,6 @@
 # 0104 — An INTERMARC record's agents are its 1XX and 7XX headings
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0242](./0242-the-key-title-and-the-publisher-s-headings-of-intermarc.md))
 - Date: 2026-12-24
 - Amends: [ADR 0007](./0007-plugins-as-data.md) (the INTERMARC plugin's
   mapping, which carried the 100 alone),

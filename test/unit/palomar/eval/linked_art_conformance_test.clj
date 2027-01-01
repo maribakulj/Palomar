@@ -20,23 +20,12 @@
 
    ## What we prove about our output
 
-   A Manifestation of a text is exported as a `LinguisticObject` (an image, a
-   program or a recording by its own class, ADR 0200; only an F5 Item is a
-   `HumanMadeObject`), so its documents are validated against `text.json`, and
-   Item documents against `object.json`.
-   Against that strict bar:
-   - `convert :marc21 … :linked-art` (the LoC sample) validates with **zero
-     errors** but the class of a recording, every property allowed and typed;
-   - a richer record (creator, publisher, Work) deviates in exactly two known
-     ways, asserted below: (1) a Person or Group with no authority id lacks the
-     `id` the schema requires of a reference — the canonical floor carries no
-     authority for that agent, and minting one would fabricate an identity; and
-     (2) `part_of` → `PropositionalObject`, which Linked Art's own published
-     example uses (`example/text/koot_nightwatch/1`) although its schema only
-     allows a LinguisticObject or VisualItem there;
-   - the parts of a creation (`created_by.part`, one per function of an agent)
-     are true of the model and absent of the schema of a text (ADR 0200);
-   - an Item document validates against `object.json` with zero errors.
+   Every document validates against the schema of its class, with no error
+   (ADR 0243): a Manifestation of a text is a `LinguisticObject` (`text.json`),
+   an image a `VisualItem` (`image.json`), a program a `DigitalObject`
+   (`digital.json`), a recording or a score a `PropositionalObject`
+   (`abstract.json`), a copy a `HumanMadeObject` (`object.json`). It is checked
+   of every bibliographic fixture (`every-fixture-s-documents-validate`).
 
    ## One documented normalization (applied at load, fixtures stay pristine)
 
@@ -139,19 +128,17 @@
       (testing "but its root object is fine — the strictness bites only nested/embedded objects"
         (is (empty? (root-errors errs)))))))
 
+(def ^:private digital-schema
+  (delay (.getSchema @registry (SchemaLocation/of (str iri-base "digital.json")))))
+
+(def ^:private abstract-schema
+  (delay (.getSchema @registry (SchemaLocation/of (str iri-base "abstract.json")))))
+
 (deftest our-marc-output-validates-strictly
-  (testing "every convert :marc21 → :linked-art doc whose only schema errors are the known one: a publisher
-            Group referenced without an id (MARC 260 $b names, it does not identify). They are a sound
-            recording, a PropositionalObject (ADR 0200), and a web site, a DigitalObject: read as a text, the
-            class is the only other error of each"
+  (testing "the LoC sample: a sound recording, a PropositionalObject, and a web site, a DigitalObject"
     (is (= {"PropositionalObject" 1 "DigitalObject" 1} (frequencies (map #(get (json/read-str %) "type") @our-docs))))
-    (doseq [d @our-docs
-            :let [text? (= "LinguisticObject" (get (json/read-str d) "type"))
-                  errs  (cond->> (text-errors d) (not text?) (remove #(= {:key "const" :at "/type"} (select-keys % [:key :at]))))]]
-      (is (every? #(and (re-find #"^/used_for/0/carried_out_by/\d+" (:at %))
-                        (#{"required" "const"} (:key %)))
-                  errs)
-          (str "unexpected error: " errs)))))
+    (doseq [d @our-docs]
+      (is (= [] (errors-against ({"PropositionalObject" abstract-schema "DigitalObject" digital-schema} (get (json/read-str d) "type")) d))))))
 
 (def ^:private rich-doc
   (delay (:output (convert/convert
@@ -161,19 +148,11 @@
                                  "<dc:publisher>Gallimard</dc:publisher><dc:description>n</dc:description>"
                                  "</metadata>")}))))
 
-(deftest a-rich-record-deviates-only-in-the-two-known-ways
-  (let [errs (text-errors @rich-doc)]
-    (testing "a creator and a publisher of no stated kind are statements, no actor without an id: no error (ADR 0118)"
-      (is (empty? errs)))
-    (testing "no error at the root"
-      (is (empty? (root-errors errs))))
-    (testing "every error sits on an agent reference without an id, or on part_of"
-      (is (every? #(or (re-find #"^/(created_by|used_for/0)/carried_out_by/0" (:at %))
-                       (str/starts-with? (:at %) "/part_of/0"))
-                  errs)
-          (str "an unexpected error location: " errs)))
-    (testing "the agent errors are a missing id (or the Person/Group alternative), the part_of one a type const"
-      (is (every? #{"required" "const"} (map :key errs))))))
+(deftest a-rich-record-validates
+  (testing "a creator and a publisher of no stated kind are statements, no actor without an id (ADR 0118), and the work
+            is assigned to the text, whose schema has no part_of for one (ADR 0243)"
+    (is (= [] (text-errors @rich-doc)))
+    (is (not (contains? (json/read-str @rich-doc) "part_of")))))
 
 (deftest an-item-document-validates-as-a-human-made-object
   (testing "an F5 Item is a HumanMadeObject that carries the text, with zero schema errors"
@@ -186,9 +165,6 @@
           item (last (str/split-lines (:output (linked-art/exporter {} [rec]))))]
       (is (str/includes? item "\"type\":\"HumanMadeObject\""))
       (is (empty? (errors item)) (str "unexpected error: " (errors item))))))
-
-(def ^:private digital-schema
-  (delay (.getSchema @registry (SchemaLocation/of (str iri-base "digital.json")))))
 
 (deftest a-iiif-manifest-is-a-digital-object
   (testing "a IIIF manifest is exported as the digital presentation it is, not as a text (post-audit 3, E2)"
@@ -369,3 +345,26 @@
                                     "</mods>")}))]
       (is (str/includes? d "\"created_by\""))
       (is (empty? (filter #(str/starts-with? (:at %) "/created_by") (text-errors (first (str/split-lines d)))))))))
+
+(deftest every-fixture-s-documents-validate
+  (testing "each document of every bibliographic fixture, of every class, is valid against the schema of its class (ADR 0243)"
+    (let [schema  (fn [t] (.getSchema @registry (SchemaLocation/of (str iri-base ({"LinguisticObject" "text" "VisualItem" "image" "DigitalObject" "digital"
+                                                                                   "PropositionalObject" "abstract" "HumanMadeObject" "object"} t) ".json"))))
+          schemas (into {} (map (juxt identity #(delay (schema %)))) ["LinguisticObject" "VisualItem" "DigitalObject" "PropositionalObject" "HumanMadeObject"])
+          from    (fn [f] (let [h (slurp f)]
+                            (cond (re-find #"(?i)format=\"intermarc\"" h) :intermarc
+                                  (re-find #"(?i)format=\"unimarc\"" h)   :unimarc
+                                  (str/includes? h "http://www.loc.gov/MARC21/slim") :marc21)))
+          files   (for [d ["test/fixtures/record-gold" "test/fixtures/documentary/unimarc" "test/fixtures/documentary/intermarc" "test/fixtures/documentary/marc21"]
+                        f (file-seq (io/file d)) :when (and (.isFile f) (str/ends-with? (.getName f) ".xml") (not (str/starts-with? (.getName f) "aut-")))
+                        :let [fmt (from f)] :when fmt]
+                    [f fmt])
+          seen    (atom {})]
+      (doseq [[f fmt] files
+              ;; a fixture Linked Art is no target of (holdings, authorities) is refused, not written
+              l (str/split-lines (try (str (:output (convert/convert {:from fmt :to :linked-art :source (slurp f)})))
+                                      (catch clojure.lang.ExceptionInfo _ ""))) :when (not (str/blank? l))
+              :let [t (get (json/read-str l) "type") errs (errors-against (schemas t) l)]]
+        (swap! seen update t (fnil inc 0))
+        (is (= [] errs) (str (.getName f) " " (subs l 0 (min 200 (count l))))))
+      (is (every? @seen ["LinguisticObject" "VisualItem" "PropositionalObject"]) (str @seen)))))

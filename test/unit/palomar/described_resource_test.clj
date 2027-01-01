@@ -192,7 +192,9 @@
     (is (= ["Durand, Paul"] (map #(get % "_label") (get-in d ["created_by" "carried_out_by"]))))
     (is (= #{["Auteur du texte" "Durand, Paul"] ["Préfacier" "Petit, Jean"]}
            (set (for [p (get-in d ["created_by" "part"])] [(get-in p ["classified_as" 0 "_label"]) (get-in p ["carried_out_by" 0 "_label"])]))))
-    (is (= [["Dubois, Marie" nil]] (for [a (get d "attributed_by")] [(get-in a ["assigned" 0 "_label"]) (get a "_label")])))
+    (is (= [["Dubois, Marie" nil]] (for [a (get d "attributed_by") :when (nil? (get a "assigned_property"))] [(get-in a ["assigned" 0 "_label"]) (get a "_label")])))
+    (is (= [["conceptually_part_of" "Le titre"]] (for [a (get d "attributed_by") :when (get a "assigned_property")] [(get a "assigned_property") (get-in a ["assigned" 0 "_label"])]))
+        "the work, which the schema of a text has no property for (ADR 0243)")
     (testing "of an image, the language the record codes is a statement"
       (let [d (first (linked-art/documents (intermarc "i" [["041" "a" "fre"] ["051" "a" "sti"] ["245" "a" "T"]])))]
         (is (nil? (get d "language")))

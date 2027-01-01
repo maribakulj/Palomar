@@ -37,10 +37,10 @@
   (map second (re-seq (re-pattern (str "<dc:" n "(?: [^>]*)?>([^<]*)</dc:" n ">")) out)))
 
 (defn- lost
-  "`[kind text]` of each statement part `export-losses` declares."
+  "`[kind text]` of each statement part `export-losses` declares, whatever
+   the field of the source it is declared under."
   [losses]
-  (set (keep (fn [l] (when (= :canon/statement-part (get-in l [:detail :loss/source-field]))
-                       (let [v (get-in l [:detail :loss/value])] [(:kind v) (:text v)])))
+  (set (keep (fn [l] (let [v (get-in l [:detail :loss/value])] (when (and (map? v) (:kind v) (:text v)) [(:kind v) (:text v)])))
              losses)))
 
 (defn- has? [out s] (str/includes? out s))
@@ -99,7 +99,8 @@
                   ["210" "  " "a" "Lille" "c" "C" "d" "1901"])
         m (mods/->mods-xml r) d (dc/->dc-xml r)
         place #(str "<place><placeTerm type=\"text\">" % "</placeTerm></place>")]
-    (is (has? m (str "<originInfo>" (place "Paris") "<publisher>A</publisher>" (place "Lyon") "<publisher>B</publisher><dateIssued>1894</dateIssued></originInfo>")))
+    (is (has? m (str "<originInfo>" (place "Paris") "<publisher>A</publisher><dateIssued>1894</dateIssued></originInfo>")))
+    (is (has? m (str "<originInfo>" (place "Lyon") "<publisher>B</publisher><dateIssued>1894</dateIssued></originInfo>")))
     (is (has? m (str "<originInfo eventType=\"manufacture\">" (place "Tours") "<publisher>Mame</publisher></originInfo>")))
     (is (has? m (str "<originInfo>" (place "Lille") "<publisher>C</publisher><dateIssued>1901</dateIssued></originInfo>")))
     (is (= ["A" "B" "C"] (elements d "publisher")) "once each, a printer is no publisher")

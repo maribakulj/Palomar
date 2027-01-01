@@ -1,6 +1,6 @@
 # 0198 — The graph says what the record describes
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0244](./0244-a-creation-is-dated-and-placed-by-what-the-record-codes.md))
 - Date: 2026-12-31
 - Amends: [ADR 0003](./0003-core-vs-canonical-vocabulary.md)
 

@@ -60,7 +60,8 @@
         does  (fn [make e] (for [a (objs e "P14_carried_out_by") n (names a) s (make n)] s))
         funcs (fn [e] (or (seq (mapcat names (objs e "P2_has_type"))) [nil]))
         parts (fn [e] (for [x (objs e "P9_consists_of") f (funcs x) s (does (fn [n] [[:part f n]]) x)] s))
-        where (fn [k e] (for [p (objs e "P7_took_place_at") n (names p)] [k n]))]
+        ;; of several publishers, each one's place is in its part of the event
+        where (fn [k e] (for [x (cons e (objs e "P9_consists_of")) p (objs x "P7_took_place_at") n (names p)] [k n]))]
     (set
      (concat
       (for [n (distinct (map first ts)) v (names n)] [:named v])
@@ -102,11 +103,17 @@
             (for [n (nodes d) v [(get n "_label") (get n "content")] :when v] [:named v])
             (for [a (as-seq (get c "carried_out_by"))] [:made (label a)])
             (for [p (as-seq (get c "part")) f (or (seq (kind p)) [nil]) a (as-seq (get p "carried_out_by"))] [:part f (label a)])
-            (for [r (as-seq (get d "attributed_by")) :when (get r "assigned") a (as-seq (get r "assigned"))] [:related (label r) (label a)])
+            (for [r (as-seq (get d "attributed_by")) :when (and (get r "assigned") (not (#{"about" "conceptually_part_of"} (get r "assigned_property")))) a (as-seq (get r "assigned"))] [:related (label r) (label a)])
             (used :published :published-at :published-on "Publishing")
             (used :distributed :distributed-at :distributed-on "Distributing")
             (for [n (nodes d) :when (str/starts-with? (str (get n "id")) "https://isni.org/")] [:identified (label n) (get n "id")])
-            (for [l (as-seq (get d "language"))] [:language (label l)]))]
+            (for [l (as-seq (get d "language"))] [:language (label l)])
+            ;; the class of a recording or a score has no events: what its record
+            ;; transcribes of its publication is a text, in the source's words
+            (when (= "PropositionalObject" (get d "type"))
+              (for [r (as-seq (get d "referred_to_by")) k (kind r)
+                    :when (#{"Publication Statement" "Production Statement" "Distribution Statement"} k)]
+                [:transcribed (get r "content")])))]
      s)))
 
 ;; --- the comparison -----------------------------------------------------------
@@ -130,6 +137,12 @@
     :language (or (= :ntriples to) (boolean (some #{[:class "LinguisticObject"]} says)))
     true))
 
+(defn- transcribed?
+  "Whether a text of the publication among `says` has gold statement `g` in it."
+  [[k v] says]
+  (and (#{:published :published-at :published-on :distributed :distributed-at} k) (string? v)
+       (some (fn [[t text]] (and (= :transcribed t) (str/includes? (unbracketed text) (unbracketed v)))) says)))
+
 (deftest every-view-says-what-the-record-says-and-nothing-false
   (doseq [{:keys [record type in says never empty]} cases
           format in
@@ -141,7 +154,7 @@
           (is (str/blank? out))
           (do
             (doseq [g says :when (about? to g says)]
-              (is (some #(fits? unbracketed g %) stated) (str "not said: " (pr-str g) " in " (pr-str (filter #(= (first g) (first %)) stated)))))
+              (is (or (transcribed? g stated) (some #(fits? unbracketed g %) stated)) (str "not said: " (pr-str g) " in " (pr-str (filter #(= (first g) (first %)) stated)))))
             (doseq [g never]
               (is (not-any? #(fits? identity g %) stated) (str "false: " (pr-str (filter #(fits? identity g %) stated)))))))))))
 

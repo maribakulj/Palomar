@@ -40,7 +40,9 @@
    nor the event type, makes none yet."
   (:require [clojure.string :as str]
             [palomar.model :as model]
+            [palomar.plugins.content :as content]
             [palomar.plugins.lrmoo.view :as view]
+            [palomar.plugins.statements :as statements]
             [palomar.runtime :as runtime]
             [palomar.rules :as rules]
             [palomar.text :as text]))
@@ -156,6 +158,19 @@
    `[éd., distrib.]`."
   #"(?iu)(?<!\p{L})(?:[eé]d(?:\.|it)|publ|pub\.|prod|verl)")
 
+(def ^:private function-before
+  "A distributor's function set before the name it says it of, as it opens a
+   transcribed name: `distrib. X`, `distributed by X`, `distributed [...] by X`,
+   `diff. X`, `diffusion : X`."
+  #"(?iu)^(?:distrib\.(?:\s+(?:by|par)\b)?|distribu[eé] par\b|distributed\b(?:[\s.…\[\]()]*by\b)?|distributeur\b\s*:|diff\.(?:\s+par\b)?|diffus[eé] par\b|diffusion\s*:|distribution\s*:)\s*")
+
+(def ^:private function-after
+  "A function set apart after the name it says it of: in brackets of its own
+   that hold nothing but words of functions (`X [distrib.]`, `X [prod.
+   délégué]`, `X (éd., diff.)`), or `X distrib.`."
+  (let [word "(?:distrib(?:\\.|ut(?:eur|rice|or|ion)s?)?|diff(?:\\.|useur|usion)?|prod(?:\\.|uct(?:eur|rice|or)s?)?|[eé]d(?:\\.|it(?:\\.|eur|or)s?)?|publ(?:\\.|isher)?|d[eé]l[eé]gu[eé]e?s?|ex[eé]cuti(?:f|ve)s?|associ[eé]e?s?)"]
+    (re-pattern (str "(?iu)\\s*(?:[\\[(]\\s*" word "(?:(?:\\s*[,;&/]\\s*|\\s+(?:et|and)\\s+|\\s+)" word ")*\\s*[\\])]|\\sdistrib\\.?)\\s*[:;,]?\\s*$"))))
+
 (defn distributor?
   "Whether the transcribed name `s` says of its agent that it distributes, and
    nothing more: a function set apart from the name, before it (`distrib. X`,
@@ -167,9 +182,29 @@
   (let [v     (str/trim (str/replace (str s) #"^[\s\[(]+" ""))
         after (second (re-find #"[\[(]([^\[\]()]*)[\])]*\s*[:;,]?\s*$" v))]
     (boolean
-     (or (re-find #"(?iu)^(?:distrib\.|distribu[eé] par|distributed\b|distributeur\b\s*:|diff\.|diffus[eé] par|diffusion\s*:|distribution\s*:)" v)
+     (or (re-find function-before v)
          (re-find #"(?iu)\sdistrib\.?\s*$" v)
          (and after (re-find distributes after) (not (re-find publishes after)))))))
+
+(defn- unwrapped
+  "`s` without the one pair of square brackets that encloses the whole of it,
+   other brackets within (`[Arrow films [distrib.]]`)."
+  [s]
+  (let [[_ in] (re-matches #"(?s)\s*\[(.*\[.*)\]\s*" s)
+        depths (reductions (fn [d c] (case c \[ (inc d) \] (dec d) d)) 0 in)]
+    (if (and in (not-any? neg? depths)) in s)))
+
+(defn agent-name
+  "The name of the agent the transcribed publisher statement `s` names, clean
+   (`clean`) and without the function it is given there (`distrib. Abeille
+   musique` is Abeille musique, `Téléota [prod. délégué]` Téléota): the
+   function is what the agent did, and no part of its name. Nil when nothing
+   is left."
+  [s]
+  (-> (unwrapped (str s))
+      (str/replace function-after "")
+      (as-> v (let [[_ open body] (re-matches #"(?s)([\s\[(]*)(.*)" v)] (str open (str/replace body function-before ""))))
+      clean))
 
 (def ^:private years "\\[?\\d{2}(?:\\d{2}|\\d[.?]|\\.\\.)\\]?(?:\\s*[-/]\\s*(?:\\[?\\d{2,4}\\]?)?)?")
 
@@ -190,6 +225,19 @@
     (when-not (re-find #"\d{2}" bare)
       (some (fn [[k re]] (when (re-find re (str s)) k)) marks))))
 
+(defn- groups
+  "The indexes of the `parts` of a publication area (`part-events`), group by
+   group: a place, or several, with the names that follow and their date (`Paris
+   : A ; Lyon : B, 1998`)."
+  [parts]
+  (first
+   (reduce (fn [[gs named?] i]
+             (let [k (:kind (parts i))]
+               (if (and (= :place k) named?)
+                 [(conj gs [i]) false]
+                 [(conj (pop gs) (conj (peek gs) i)) (boolean (or named? (#{:agent :date} k)))])))
+           [[[]] false] (range (count parts)))))
+
 (defn part-events
   "What each of the `parts` of a publication area (`{:kind :text}`, kinds `:place`,
    `:address`, `:agent`, `:date` and any other, in the source's order) is of,
@@ -197,31 +245,37 @@
    `:distribution`, `:copyright`, `:manufacture`, `:unspecified`, or nil, by
    part, in order.
 
-   A group is a place, or several, with the names that follow and their date
-   (`Paris : A ; Lyon : B, 1998`). A distributor is one by its own name
+   The parts are read by group (`groups`). A distributor is one by its own name
    (`distributor?`); its place is the distribution's when no other name of its
    group is there; a date is of what it says (`date-nature`), else of the
    distribution when every name of the field distributes."
   [parts]
   (let [parts  (vec parts)
-        groups (first
-                (reduce (fn [[gs named?] i]
-                          (let [k (:kind (parts i))]
-                            (if (and (= :place k) named?)
-                              [(conj gs [i]) false]
-                              [(conj (pop gs) (conj (peek gs) i)) (boolean (or named? (#{:agent :date} k)))])))
-                        [[[]] false] (range (count parts))))
         agents (fn [is] (filter #(= :agent (:kind (parts %))) is))
         dist?  (fn [i] (distributor? (:text (parts i))))
         all?   (fn [is] (let [as (agents is)] (and (seq as) (every? dist? as))))
         whole? (all? (range (count parts)))]
-    (into [] (for [g groups i g
+    (into [] (for [g (groups parts) i g
                    :let [{:keys [kind text]} (parts i)]]
                (case kind
                  :agent            (when (dist? i) :distribution)
                  (:place :address) (when (all? g) :distribution)
                  :date             (or (date-nature text) (when whole? :distribution))
                  nil)))))
+
+(defn part-groups
+  "The `parts` of a publication area (`part-events`) in the groups that say who
+   published where, `[[part ..] ..]`, when it tells several apart: each of two
+   groups or more names a place and an agent of its own, and not all the same
+   place (`Cambridge : A ; Mainz : B, 1997`). Nil when it does not. A date that closes the area is the last
+   group's as the source writes it, and dates them all."
+  [parts]
+  (let [parts (vec parts)
+        gs    (mapv #(mapv parts %) (groups parts))
+        says  (fn [g k] (keep #(when (= k (:kind %)) (not-empty (text/norm (or (clean (:text %)) "")))) g))]
+    (when (and (< 1 (count gs)) (every? #(and (seq (says % :place)) (seq (says % :agent))) gs)
+               (not (apply = (map #(set (says % :place)) gs))))
+      gs)))
 
 (defn- occurrences
   "The event-stating field occurrences of `record`: `{:fragment id :tag t
@@ -249,14 +303,17 @@
 
 (defn- own-parts
   "Field occurrence `occ` with the subfields that are of the event its field
-   states (`part-events`), and `:distributed?`, whether its every name is a
-   distributor's."
+   states (`part-events`); `:distributed?`, whether its every name is a
+   distributor's; and `:groups`, those parts group by group when the field tells
+   several publishers apart (`part-groups`)."
   [{:keys [spec locator] :as occ}]
   (let [kinds  (into {} (for [k [:place :agent :date]] [(get spec k) k]))
         parts  (for [[c v] (:subfields locator) :let [k (kinds c)] :when k] {:kind k :code c :text (str/trim (str v))})
-        others (into #{} (keep (fn [[p e]] (when e [(:code p) (:text p)]))) (map vector parts (part-events parts)))]
+        said   (map (fn [p e] (assoc p :of e)) parts (part-events parts))
+        others (into #{} (comp (filter :of) (map (juxt :code :text))) said)]
     (-> occ
-        (assoc :distributed? (let [as (filter #(= :agent (:kind %)) parts)] (boolean (and (seq as) (every? #(distributor? (:text %)) as)))))
+        (assoc :distributed? (let [as (filter #(= :agent (:kind %)) parts)] (boolean (and (seq as) (every? #(distributor? (:text %)) as))))
+               :groups       (part-groups (remove :of said)))
         (update :subfields (fn [m] (into {} (for [[c vs] m] [c (vec (remove #(others [c (str/trim (first %))]) vs))])))))))
 
 (defn field-kind
@@ -273,69 +330,156 @@
       (:unpublished spec)
       (field-kind spec (:ind2 locator)))))
 
-(defn- event-productions
-  "The productions of one field occurrence `occ` about Manifestation `manif`:
-   the event, one time-span carrying every date of the field, and a Place and
-   an Actor for every place and agent it names."
-  [rid manif occ]
-  (let [{:keys [spec subfields fragment]} occ
-        prov   (fn [ev] (cond-> {:pass :infer :rule :rule.events/manifestation-creation :derivation [rid]}
+(defn- makers
+  "The production makers of the rule over record `rid`: `:claim`, a claim
+   `[s p v evidence]`, `:entity`, an entity `[id kind key]`, `:time`, the
+   productions of the time-span of event `e` of the dates `[[text evidence] ..]`,
+   and `:node`, those of the node of a name `[name evidence]` of `manif` linked
+   from `e`."
+  [rid manif]
+  (let [prov   (fn [ev] (cond-> {:pass :infer :rule :rule.events/manifestation-creation :derivation [rid]}
                           ev (assoc :evidence [ev])))
         claim  (fn [s p v ev] {:kind  :assertion
                                :value (model/assertion {:subject s :predicate p :value v :status :asserted
                                                         :provenance (model/provenance (prov ev))})})
         entity (fn [id kind key] {:kind :entity :value (model/entity {:id id :kind kind :key key
-                                                                      :provenance (model/provenance (prov nil))})})
+                                                                      :provenance (model/provenance (prov nil))})})]
+    {:claim claim :entity entity
+     :time  (fn [e dates]
+              (when (seq dates)
+                (let [tkey [e (mapv first dates)] ts (model/mint-entity-id :crm/E52_Time-Span tkey)]
+                  (into [(entity ts :crm/E52_Time-Span tkey)
+                         (claim e :crm/P4_has_time-span (model/reference ts) (second (first dates)))]
+                        (for [[d ev] dates] (claim ts :crm/P82_at_some_time_within d ev))))))
+     :node  (fn [e kind link [n ev]]
+              (let [k [manif (text/norm n)] id (model/mint-entity-id kind k)]
+                [(entity id kind k)
+                 (claim e link (model/reference id) ev)
+                 (claim id :crm/P190_has_symbolic_content n ev)]))}))
+
+(defn- named
+  "The names of `kind` (`:place`, `:agent`) among the transcribed `[text
+   evidence]` pairs, without the formulas that name none."
+  [kind pairs]
+  (distinct (for [[v ev] pairs
+                  :let [c (if (= :agent kind) (agent-name v) (clean v))]
+                  :when (and c (not-empty (text/norm c)) (not (unnamed? c)))]
+              [c ev])))
+
+(defn- event-productions
+  "The productions of one field occurrence `occ` about Manifestation `manif`:
+   the event, one time-span carrying every date of the field, and a Place and
+   an Actor for every place and agent it names. When the field tells several
+   publishers apart (`:groups`), each one's place is in the part of the event
+   it carried out (P9, an E7), and the event itself has no place: of two
+   publishers and two places it would not say who was where."
+  [rid manif {:keys [spec subfields fragment groups]}]
+  (let [{:keys [claim entity time node]} (makers rid manif)
         ekey   [manif fragment]
         event  (model/mint-entity-id :lrmoo/F30_Manifestation_Creation ekey)
-        named  (fn [k] (distinct (for [[v ev] (get subfields (get spec k))
-                                       :let [c (clean v)]
-                                       :when (and c (not-empty (text/norm c)) (not (unnamed? c)))]
-                                   [c ev])))
+        of     (fn [k] (get subfields (get spec k)))
         ;; a formula for no date is no date (ADR 0150)
-        dates  (distinct (for [[v ev] (get subfields (:date spec))
+        dates  (distinct (for [[v ev] (of :date)
                                :let [d (some-> v str/trim not-empty)]
                                :when (and d (not (undated? d)))]
                            [d ev]))
-        tkey   [event (mapv first dates)]
-        ts     (when (seq dates) (model/mint-entity-id :crm/E52_Time-Span tkey))
-        node   (fn [kind link [n ev]]
-                 (let [k  [manif (text/norm n)]
-                       id (model/mint-entity-id kind k)]
-                   [(entity id kind k)
-                    (claim event link (model/reference id) ev)
-                    (claim id :crm/P190_has_symbolic_content n ev)]))]
+        place  (fn [e pairs] (mapcat #(node e :crm/E53_Place :crm/P7_took_place_at %) (named :place pairs)))
+        agent  (fn [e pairs] (mapcat #(node e :crm/E39_Actor :crm/P14_carried_out_by %) (named :agent pairs)))]
     (concat
      [(entity event :lrmoo/F30_Manifestation_Creation ekey)
       (claim event :lrmoo/R24_created (model/reference manif) nil)]
-     (when ts
-       (into [(entity ts :crm/E52_Time-Span tkey)
-              (claim event :crm/P4_has_time-span (model/reference ts) (second (first dates)))]
-             (for [[d ev] dates] (claim ts :crm/P82_at_some_time_within d ev))))
-     (mapcat #(node :crm/E53_Place :crm/P7_took_place_at %) (named :place))
-     (mapcat #(node :crm/E39_Actor :crm/P14_carried_out_by %) (named :agent)))))
+     (time event dates)
+     (when-not groups (place event (of :place)))
+     (agent event (of :agent))
+     (mapcat (fn [n g]
+               (let [pkey  [event "publisher" n]
+                     part  (model/mint-entity-id :crm/E7_Activity pkey)
+                     pairs (fn [k] (for [p g :when (= k (:kind p))
+                                         [v ev] (of k) :when (= (:text p) (str/trim v))] [v ev]))]
+                 (concat [(entity part :crm/E7_Activity pkey)
+                          (claim event :crm/P9_consists_of (model/reference part) nil)]
+                         (place part (pairs :place))
+                         (agent part (pairs :agent)))))
+             (range) groups))))
+
+(defn coded-date
+  "The period the coded date statement `s` of `record` says its resource was
+   published or made in (`statements/coded-period`), `{:text ..}` or `{:why
+   ..}`. When a field transcribes a date that is not that of the publication (a
+   legal deposit, a copyright, a printing, a distribution), the year coded may
+   be that one, and the code does not say: it dates no creation."
+  [record s]
+  (let [dated? (some (fn [{:keys [kind text]}] (and (#{:date :manufacture-date} kind) (not (undated? text))))
+                     (mapcat :parts (filter #(= :publication (:area %)) (statements/occurrences record))))
+        {:keys [text] :as p} (statements/coded-period s)]
+    (if (and text dated?)
+      {:why "the record transcribes a date, the one stated; when it is not that of the publication, the coded year may be the same one"}
+      p)))
+
+(defn- coded-event
+  "What `record`'s coded data say of the creation of its Manifestation when none
+   of its fields states one: `{:dates [[text evidence]] :country? :kind}`, or
+   nil. `:dates` is the coded date (`coded-date`), `:country?`
+   whether a country is coded, and `:kind` the event's: a manuscript's
+   production; the publication of a text in print, by the codes' own
+   definition; nil for anything else, of which they do not say which."
+  [record]
+  (let [ss   (statements/occurrences record)
+        ev   (into {} (for [a (:assertions record) :when (and (= :canon/statement (:predicate a)) (model/reference-value? (:value a)))]
+                        [(get-in a [:value :value/target]) (first (model/evidence-of a))]))
+        area (fn [a] (filter #(= a (:area %)) ss))
+        date (some (fn [s] (when-let [t (:text (coded-date record s))] [t (ev (:fragment s))])) (area :coded-date))
+        ctry (boolean (seq (area :country)))]
+    (when (or date ctry)
+      {:dates (when date [date]) :country? ctry
+       :kind  (cond (content/manuscript? record)       :production
+                    (= :txt (content/leader-type record)) :publication)})))
+
+(defn- coded-key [manif] [manif :coded])
+
+(defn- created?
+  "Whether a field of `record` states the creation of its Manifestation."
+  [occs]
+  (boolean (some #(contains? event-kinds (kind-of %)) occs)))
+
+(defn- coded-productions
+  "The productions of a creation of `manif` the coded data alone state
+   (`coded-event`); its country is stated with the description's
+   (`palomar.plugins.lrmoo.description`)."
+  [rid manif {:keys [dates]}]
+  (let [{:keys [claim entity time]} (makers rid manif)
+        k (coded-key manif) id (model/mint-entity-id :lrmoo/F30_Manifestation_Creation k)]
+    (concat [(entity id :lrmoo/F30_Manifestation_Creation k)
+             (claim id :lrmoo/R24_created (model/reference manif) nil)]
+            (time id dates))))
 
 (defn- runner
   "The events of `record`, when it has exactly one Manifestation to hang them on."
   [record]
   (let [ms (view/manifestations record)]
     (if (= 1 (count ms))
-      (vec (mapcat #(event-productions (:id record) (:id (first ms)) %)
-                   (filter #(contains? event-kinds (kind-of %)) (map own-parts (occurrences record)))))
+      (let [occs  (map own-parts (occurrences record))
+            manif (:id (first ms))]
+        (vec (if (created? occs)
+               (mapcat #(event-productions (:id record) manif %) (filter #(contains? event-kinds (kind-of %)) occs))
+               (when-let [c (coded-event record)] (coded-productions (:id record) manif c)))))
       [])))
 
 (defn kinds
-  "Event id → the kind its field states (`:publication`, `:production`) for
-   the events `record` has or would have: the id is minted from the
-   Manifestation and the field occurrence, as `event-productions` mints it
-   (ADR 0120)."
+  "Event id → the kind stated of it (`:publication`, `:production`), by its
+   field or by the record's codes (`coded-event`), for the events `record` has
+   or would have: the id is minted from the Manifestation and the field
+   occurrence, as `event-productions` mints it (ADR 0120). An event of no
+   stated kind has no entry."
   [record]
   (let [ms (view/manifestations record)]
     (if (= 1 (count ms))
-      (into {} (for [o (map own-parts (occurrences record))
-                     :let [k (kind-of o)]
-                     :when (contains? event-kinds k)]
-                 [(model/mint-entity-id :lrmoo/F30_Manifestation_Creation [(:id (first ms)) (:fragment o)]) k]))
+      (let [occs  (map own-parts (occurrences record))
+            manif (:id (first ms))
+            id    (fn [k] (model/mint-entity-id :lrmoo/F30_Manifestation_Creation k))]
+        (if (created? occs)
+          (into {} (for [o occs :let [k (kind-of o)] :when (contains? event-kinds k)] [(id [manif (:fragment o)]) k]))
+          (if-let [k (:kind (coded-event record))] {(id (coded-key manif)) k} {})))
       {})))
 
 (def rule

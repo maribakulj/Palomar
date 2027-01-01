@@ -29,6 +29,21 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   keeps its 005 and its 040.
   **Breaking:** the 001 of a converted BnF record is no longer its ARK, and its
   numbers are no longer in 035.
+- **What a BnF record says of its publisher, its dates and its marks**
+  (ADR 0240 to 0244). A performance is described in a MODS `venue` note and a
+  Dublin Core description, and is published nowhere. A trade mark (INTERMARC
+  723, UNIMARC 716) is a text about the resource, no body. A record with no
+  imprint is dated and placed by its 008 or its 100 and 102. Each of several
+  publishers keeps its own place. A serial of no title proper has its key
+  title. INTERMARC's publisher headings (72X, 73X) reach Dublin Core, MODS and
+  MARC 21, with a MARC relator where the BnF's conversion establishes it.
+- **An imprint is called what its record says it is** in RDF and Linked Art: a
+  manuscript's is a "Production Statement", one of several possible events an
+  "Imprint Statement", no longer a "Publication Statement" (ADR 0243).
+- **Every Linked Art document validates** against the published JSON Schema of
+  its class (ADR 0243). The publication of a recording or a score is a
+  statement; the work is `conceptually_part_of` or an `AttributeAssignment`,
+  never `part_of`.
 
 - **A gold file of records read by hand** (`test/fixtures/record-gold`): what the
   RDF view and Linked Art must and must not say of fifteen records, checked by a
@@ -678,6 +693,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   `:sandbox` rewiring (ADR 0006).
 
 ### Fixed
+
+- **The name of an actor held its function** ("distrib. Abeille musique",
+  "Téléota prod. délégué"): it is the name alone. The ids of those actors
+  change (ADR 0244).
+- **A publisher's number was given the chapter after it** when INTERMARC 028
+  names the chapter first (ADR 0242).
+- **A loss of a part of the description named no field of the source**
+  (`:canon/statement-part`): it names the native one, `:intermarc/f245_f`, as
+  does an element's authority number (ADR 0244).
 
 - **The creator of the whole is the main author** (ADR 0220). A UNIMARC 702, a
   MARC 21 700, the composer of a film or the author of a song's words was

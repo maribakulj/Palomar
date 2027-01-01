@@ -1,6 +1,6 @@
 # 0199 — Every named agent is stated, in its function
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0241](./0241-a-trade-mark-is-no-agent.md))
 - Date: 2026-12-31
 - Amends: [ADR 0069](./0069-the-creator-is-the-actor-of-a-creation.md), [ADR 0153](./0153-a-main-entry-that-is-no-author-is-a-contributor-in-every-target.md)
 

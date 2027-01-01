@@ -1,7 +1,8 @@
 # 0058 — A mention is one occurrence, read from itself alone, whatever the format
 
 - Status: Accepted (the default engine is the probabilistic one: amendment of
-  2027-01-01, at the end)
+  2027-01-01, at the end; partially superseded by
+  [ADR 0241](./0241-a-trade-mark-is-no-agent.md): a trade mark is no mention)
 - Date: 2026-11-11
 - Amends: [ADR 0018](./0018-entity-resolution-at-scale.md) (amendments M3–M8:
   what a mention is, and where it comes from)

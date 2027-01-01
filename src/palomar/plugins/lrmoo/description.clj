@@ -8,6 +8,7 @@
                         —P2_has_type→ E55 Type (an edition statement)
      F3 —R33_has_string→ \"Title : subtitle. Part\" (an appellation, as its title)
      F3 —P2_has_type→ E55 Type \"Image fixe\" (the designation of its medium)
+     F3 —P67i→ E33 \"Rice records\", of the type Trade Mark (ADR 0241)
      E7 Activity (distributing) —P16_used_specific_object→ F3
      F32 Item Production Event —R27_materialized→ F3
 
@@ -26,7 +27,9 @@
             [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.view :as view]
+            [palomar.plugins.statement-export :as statement-export]
             [palomar.plugins.statements :as statements]
+            [palomar.plugins.trade-marks :as trade-marks]
             [palomar.plugins.transforms :as tx]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
@@ -35,15 +38,19 @@
 (def ^:private other-expression
   "it is the language of another text than the resource's own, and the view states no Expression but the record's")
 
-(def ^:private coded-date
-  "the code says what the two years bound (a publication, a copyright, a range in doubt), and no one event is so dated")
+(def ^:private date-type
+  "the code says how to read the two years, and the period they make is what is written")
+
+(def ^:private performance
+  "a performance is no edition, and the view states none of it")
 
 (def places
   "Area -> part kind -> where the view writes it: `{:rdf place :linked-art
    place}`, a place nil when it is not written, with `:why`.
    `:title`, the full title, a string of the Manifestation; `:medium`, a type
    of it; `:language`, the language of the Expression; `:country`, the place
-   of the one publication or production; any other place, the statement of that
+   of the one publication or production; `:date`, its date when no field gives
+   one (`statements/coded-period`); any other place, the statement of that
    type (`statement-types`)."
   (let [in   (fn [place & kinds] (into {} (map #(vector % {:rdf place :linked-art place})) kinds))
         lost (fn [why & kinds] (into {} (map #(vector % {:rdf nil :linked-art nil :why why})) kinds))]
@@ -63,7 +70,8 @@
                          (lost other-expression :intermediate :original :summary :contents :title-page :title-proper :libretto
                                :accompanying :subtitles))
      :country     (in :country :iso-3166 :marc)
-     :coded-date  (lost coded-date :type :first :second)}))
+     :performance (lost performance :place :country :theatre :director :date)
+     :coded-date  (merge (in :date :first :second) (lost date-type :type))}))
 
 (def ^:private aat "http://vocab.getty.edu/aat/")
 
@@ -78,12 +86,18 @@
    :material       {:label "Material Specific Statement"}
    :numbering      {:label "Numbering Statement"}
    :publication    {:label "Publication Statement"}
+   ;; the imprint of a resource whose record does not say that it was published
+   :imprint        {:label "Imprint Statement"}
    :distribution   {:label "Distribution Statement"}
    :manufacture    {:label "Manufacture Statement"}
    :copyright      {:label "Copyright Statement"}
    :series         {:label "Series Statement"}
    :series-entry   {:label "Series Entry"}
    :host           {:label "Host Publication Statement"}
+   :trade-mark     {:label "Trade Mark"}
+   ;; what Linked Art says as a text where it has no event to hang it on
+   :country-of     {:label "Country of Publication or Production"}
+   :date-of        {:label "Date of Publication or Production"}
    :life-dates     {:label "Life Dates Statement"}})
 
 (defn statement-type
@@ -125,18 +139,29 @@
   [t]
   (some-> t (str/replace #"\s+[/:;=,+]\s*$" "")))
 
+(defn- stated-event
+  "The key of `statement-types` a publication statement `s` has: the event it
+   states (`statement-export/nature`), which is a production for the imprint of
+   an unpublished resource, and `:imprint` for one that may be of several."
+  [s]
+  (case (statement-export/nature s)
+    nil          :publication
+    :creation    :production
+    :unspecified :imprint
+    (:event s)))
+
 (defn statements-of
   "The statements floor statement `s` makes, by the table: `[{:place :part
    :text} ..]`, `:place` a key of `statement-types`, `:part` the places of the
    table its text composes. A title area makes the statement of
    responsibility only."
-  [{:keys [area event] :as s}]
+  [{:keys [area] :as s}]
   (for [place (distinct (keep :rdf (vals (places area))))
         :when (contains? statement-types place)
         :let [kinds (into #{} (keep (fn [[k p]] (when (= place (:rdf p)) k))) (places area))
               t     (unmarked (statements/compose s kinds))]
         :when t]
-    {:place (if (= :publication place) (or event :publication) place) :part place :text t}))
+    {:place (if (= :publication place) (stated-event s) place) :part place :text t}))
 
 (defn full-title
   "The title of title statement `s` with all that follows it (another title
@@ -187,12 +212,13 @@
 (defn- event-parts
   "The place, agents and dates a publication statement gives the event of
    `kinds` (its place, agent and date kinds): `{:places :agents :dates}`,
-   without the formulas that name none."
+   without the formulas that name none, an agent by its name alone
+   (`events/agent-name`)."
   [s [place agent date]]
-  (let [named (fn [k] (distinct (for [t (statements/texts s k) :let [c (events/clean t)]
-                                      :when (and c (not-empty (text/norm c)) (not (events/unnamed? c)))] c)))]
-    {:places (named place)
-     :agents (named agent)
+  (let [named (fn [k read] (distinct (for [t (statements/texts s k) :let [c (read t)]
+                                           :when (and c (not-empty (text/norm c)) (not (events/unnamed? c)))] c)))]
+    {:places (named place events/clean)
+     :agents (named agent events/agent-name)
      :dates  (distinct (remove events/undated? (statements/texts s date)))}))
 
 (defn- other-events
@@ -236,6 +262,12 @@
   [record]
   (let [es (view/entities-of record :lrmoo/F30_Manifestation_Creation)]
     (when (= 1 (count es)) (:id (first es)))))
+
+(defn- event-dates
+  "The dates the time-spans of event `e` of `record` give."
+  [record e]
+  (let [objects (fn [s p] (for [a (:assertions record) :when (and (= s (:subject a)) (= p (:predicate a)))] (:value a)))]
+    (filter string? (mapcat #(objects (:value/target %) :crm/P82_at_some_time_within) (objects e :crm/P4_has_time-span)))))
 
 (defn- medium-type [m]
   (let [k ["medium" m]] {:id (model/mint-entity-id :crm/E55_Type k) :kind :crm/E55_Type :key k :label m}))
@@ -283,7 +315,22 @@
                           p [(entity n) (claim e :crm/P7_took_place_at (model/reference (:id n)) ev)]]
                       p))
      :publication (mapcat #(event-claims mk manif s ev %) (other-events s))
+     ;; the one publication or production has the coded date when none of its
+     ;; fields gives it one
+     :coded-date  (let [e (event-of record) {d :text} (events/coded-date record s)]
+                    (when (and e d (empty? (event-dates record e)))
+                      (let [k [e [d]] t (model/mint-entity-id :crm/E52_Time-Span k)]
+                        [(entity {:id t :kind :crm/E52_Time-Span :key k})
+                         (claim e :crm/P4_has_time-span (model/reference t) ev)
+                         (claim t :crm/P82_at_some_time_within d ev)])))
      nil)))
+
+(defn- mark-claims
+  "The claims of the trade marks `record` names: a text about Manifestation
+   `manif` each, of the type Trade Mark (`palomar.plugins.trade-marks`)."
+  [record mk manif]
+  (mapcat (fn [{:keys [text fragment evidence]}] ((:text mk) manif [manif "trade-mark" fragment] (statement-type :trade-mark) text evidence))
+          (trade-marks/occurrences record)))
 
 (defn- runner
   "The claims of `record`'s statements, when it has exactly one Manifestation."
@@ -294,8 +341,9 @@
             exprs (view/expression-of record manif)
             ev    (evidence record)
             mk    (makers record :rule.description/describe)]
-        (vec (mapcat #(statement-claims record mk manif (when (= 1 (count exprs)) (first exprs)) (ev (:fragment %)) %)
-                     (statements/occurrences record))))
+        (vec (concat (mapcat #(statement-claims record mk manif (when (= 1 (count exprs)) (first exprs)) (ev (:fragment %)) %)
+                             (statements/occurrences record))
+                     (mark-claims record mk manif))))
       [])))
 
 (def rule
@@ -312,8 +360,9 @@
 (defn- written-part?
   "Whether `view` (`:rdf` or `:linked-art`) writes part `p` of statement `s`
    of `record`: the table gives it a place, and the record a node to hang it
-   on. A language must be one."
-  [record view expr? event? {:keys [area] :as s} {:keys [kind text]}]
+   on. A language must be one; a coded year, one of a period the event is dated
+   by (`dates`)."
+  [record view expr? event? dates {:keys [area] :as s} {:keys [kind text]}]
   (let [place (get-in places [area kind view])]
     (and (some? place)
          (= 1 (count (view/manifestations record)))
@@ -321,9 +370,11 @@
            :language (and expr? (not (no-language text)))
            :country  (and event? (country? kind text))
            :title    (some? (full-title s))
+           :date     (and (contains? dates (:text (events/coded-date record s)))
+                          (contains? (statements/period-years s) kind))
            true))))
 
-(defn- why [{:keys [area]} {:keys [kind text]} place]
+(defn- why [record event? {:keys [area] :as s} {:keys [kind text]} place]
   (or (get-in places [area kind :why])
       (case place
         :language (if (no-language text) (str (pr-str text) " names no language") "the record has no Expression to say it of")
@@ -331,6 +382,10 @@
                     "the record states no one publication or production to say it of"
                     (str (pr-str text) " names no country"))
         :title    "its field gives no title proper"
+        :date     (cond (not event?) "the record states no one publication or production to date by it"
+                        (:why (events/coded-date record s)) (:why (events/coded-date record s))
+                        (not (contains? (statements/period-years s) kind)) "its type of date gives it no part in the period"
+                        :else "the date the record transcribes is written instead")
         "the record has no single Manifestation to say it of")))
 
 (defn parts
@@ -342,13 +397,15 @@
   ([record view accept?]
    (let [ms     (view/manifestations record)
          expr?  (boolean (and (= 1 (count ms)) (= 1 (count (view/expression-of record (:id (first ms)))))))
-         event? (some? (event-of record))]
+         event  (event-of record)
+         event? (some? event)
+         dates  (set (when event (event-dates record event)))]
      (for [s (statements/occurrences record) p (:parts s)
            :let [place (get-in places [(:area s) (:kind p) view])
                  no    (when place (accept? place))
-                 w?    (and (nil? no) (written-part? record view expr? event? s p))]]
+                 w?    (and (nil? no) (written-part? record view expr? event? dates s p))]]
        (cond-> {:statement s :part p :written? w?}
-         (not w?) (assoc :why (or no (why s p place))))))))
+         (not w?) (assoc :why (or no (why record event? s p place))))))))
 
 (defn source-key
   "The source subfield assertion `a` states, as `[field-fragment code]`, or
@@ -359,7 +416,8 @@
 
 (defn written?
   "A predicate on `record`'s facts: true for a statement, a part of one or
-   the native subfield it was read from, that `view` writes (`parts`)."
+   the native subfield it was read from, that `view` writes (`parts`), and for
+   a subfield of a trade mark it states."
   [record view & [accept?]]
   (let [ps    (parts record view (or accept? (constantly nil)))
         done  (into #{} (map (fn [{{:keys [fragment]} :statement p :part}] [fragment (:order p)])) (filter :written? ps))
@@ -367,7 +425,8 @@
         srcs  (evidence record)
         kinds (into #{} (for [{{:keys [fragment]} :statement {:keys [kind text]} :part w :written?} ps :when w
                               e (srcs fragment)] [(:fragment e) kind text]))
-        tags  (into {} (map (juxt :id (comp :tag :locator))) (:fragments record))]
+        tags  (into {} (map (juxt :id (comp :tag :locator))) (:fragments record))
+        marks (into #{} (map :fragment) (when (= 1 (count (view/manifestations record))) (trade-marks/occurrences record)))]
     (fn [{:keys [subject predicate value] :as a}]
       (boolean
        (case predicate
@@ -376,5 +435,7 @@
          :canon/statement-part (done [subject (get-in value [:value/fields :order])])
          (when (string? value)
            (when-let [[f code] (source-key a)]
-             (when-let [k (statements/kind-of (keyword (namespace predicate)) (tags f) code)]
-               (every? #(kinds [f k %]) (if (= "041" (tags f)) (re-seq #"[a-z]{3}" value) [(tx/strip-space value)]))))))))))
+             (if (contains? trade-marks/natives predicate)
+               (contains? marks f)
+               (when-let [k (statements/kind-of (keyword (namespace predicate)) (tags f) code)]
+                 (every? #(kinds [f k %]) (if (= "041" (tags f)) (re-seq #"[a-z]{3}" value) [(tx/strip-space value)])))))))))))

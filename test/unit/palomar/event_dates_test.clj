@@ -67,7 +67,8 @@
     (is (not (re-find #"ind2=\"1\">[^\n]*1999" o)) o)))
 
 (deftest linked-art-classifies-a-production-as-one
-  (let [doc  (json/read-str (out :linked-art (rec published)))
+  ;; of a text: a film's class has no events, and states them as texts (ADR 0243)
+  (let [doc  (json/read-str (out :linked-art (rec (str/replace published "00000ngm" "00000nam"))))
         acts (get doc "used_for")
         cls  (fn [a] (set (map #(get % "id") (get a "classified_as"))))]
     (is (= #{#{"http://vocab.getty.edu/aat/300054686"} #{"http://vocab.getty.edu/aat/300054713"}}

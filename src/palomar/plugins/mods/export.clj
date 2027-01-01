@@ -39,6 +39,7 @@
             [palomar.ledger :as ledger]
             [palomar.mentions :as mentions]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.content :as content]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.marc21.fields :as marc-fields]
@@ -47,7 +48,9 @@
             [palomar.plugins.record-id :as record-id]
             [palomar.plugins.statement-export :as se]
             [palomar.plugins.marcxml :as marcxml]
-            [palomar.plugins.subjects :as subjects]))
+            [palomar.plugins.statements :as statements]
+            [palomar.plugins.subjects :as subjects]
+            [palomar.plugins.trade-marks :as trade-marks]))
 
 (defn- xml-escape [s]
   (-> (str s)
@@ -101,6 +104,7 @@
    ;; a publisher of an originInfo of no event is read as the publisher
    [:publication :unspecified] {:agent (se/none "its field does not say that it published the resource, which a MODS publisher would")}
    [:publication :copyright]   {:agent (se/none "it names who holds the copyright, which a MODS publisher does not say")}
+   :performance {:place "venue" :country "venue" :theatre "venue" :director "venue" :date "venue"}
    :physical    {:extent "extent" :details "extent" :dimensions "extent" :accompanying "extent"}
    :series      {:title "title" :parallel "title" :other "subTitle" :responsibility "note" :part-number "partNumber" :part-name "partName"
                  :number "partNumber" :issn "identifier"}
@@ -111,6 +115,17 @@
                  :original (se/none no-original) :intermediate (se/none no-original)}
    :country     {:iso-3166 "country" :marc "country"}
    :coded-date  {:type (se/none "MODS has no element for a type of date") :first "date" :second "date"}})
+
+(def ^:private performance-table
+  "`statement-table`'s entries for the record of a performance, an event and no
+   edition: an `originInfo` would say that it was issued or made. Where and when
+   it was given is a `venue` note, the Library of Congress's own for a MARC 21
+   518 (date, time and place of an event), and what it was a performance of (a
+   revival, a first night) a `version identification` note."
+  (let [origin (se/none "the country of an originInfo is that of a publication, and the resource is a performance")]
+    {:country     {:iso-3166 origin :marc origin}
+     :edition     {:edition "version" :additional "version" :parallel "version" :responsibility "version"}
+     :coded-date  {:type (se/none "MODS has no element for a type of date") :first "venue" :second "venue"}}))
 
 (def ^:private object-parts
   "The `language/@objectPart` of a code that is not the text's, in the terms of
@@ -251,9 +266,14 @@
   (remove str/blank?
           (case area
             :title       (title-elements s)
-            :publication (for [ps (partition-by #(se/nature s %) (se/written s))] (origin-info (se/nature s (first ps)) ps))
-            :coded-date  [(coded-origin s)]
-            :edition     [(some->> (se/compose area (se/written s)) (el "edition") vector (wrap "originInfo" ""))]
+            :publication (for [ps (se/publisher-groups s)] (origin-info (se/nature s (first ps)) ps))
+            :performance [(some->> (se/performance-text s) (el "note" " type=\"venue\""))]
+            :coded-date  [(if-let [ps (seq (se/written s "venue"))]
+                            (el "note" " type=\"venue\"" (str "Représentation : " (str/join "-" (map :text ps))))
+                            (coded-origin s))]
+            :edition     (if (seq (se/written s "version"))
+                           [(some->> (se/compose area (se/written s)) (el "note" " type=\"version identification\""))]
+                           [(some->> (se/compose area (se/written s)) (el "edition") vector (wrap "originInfo" ""))])
             :country     (for [p (se/written s)]
                            (wrap "originInfo" ""
                                  [(wrap "place" ""
@@ -268,13 +288,19 @@
             :language    (for [p (se/written s)] (language-element s p))
             nil)))
 
-(def ^:private area-order [:title :publication :edition :country :coded-date :language :physical :material :numbering :series :series-entry :host])
+(def ^:private area-order [:title :publication :performance :edition :country :coded-date :language :physical :material :numbering :series :series-entry :host])
 
 (defn- placed
   "The statements of `record`, each part where MODS has it
    (`statement-export/placed`), area by area."
   [record]
-  (sort-by #(.indexOf ^java.util.List area-order (:area %)) (se/placed statement-table record)))
+  (let [show? (content/performance? record)
+        day?  (some #(= :date (:kind %)) (mapcat :parts (statements/of-area record :performance)))]
+    (sort-by #(.indexOf ^java.util.List area-order (:area %))
+             (se/placed (cond-> statement-table show? (merge performance-table)) record
+                        (fn [{:keys [area]} _]
+                          (when (and show? day? (= :coded-date area))
+                            {:cause :unimplemented :why "the day of the performance, which the record gives, is written instead"}))))))
 
 (def ^:private note-kind->element
   "MODS element for a note of a known `:canon/note-kind`; a general note is `<note>`."
@@ -561,7 +587,8 @@
                                      :canon/rights (rights-elements record open close)
                                      (for [v (canon-literals record p)] [open close v]))]
                 (element-line open close v))
-        lines (cond-> (-> (mapv #(str "  " %) said) (into body) (into (map subject-element) (subjects/occurrences record)))
+        marks (for [{:keys [text]} (trade-marks/occurrences record)] (str "  " (el "note" " type=\"trade mark\"" text)))
+        lines (cond-> (-> (mapv #(str "  " %) said) (into body) (into marks) (into (map subject-element) (subjects/occurrences record)))
                 rid (conj (element-line "<recordInfo><recordIdentifier>"
                                         "</recordIdentifier></recordInfo>" rid)))]
     (when (seq lines)
@@ -635,7 +662,9 @@
    (`export-coverage/unexpressed`)."
   [record]
   (concat
-   (qualifier-written record (cov/unexpressed record written-canon "mods" "MODS"))
+   ;; a trade mark is written as a note of that type
+   (remove #(contains? trade-marks/natives (dx/loss-source-field %))
+           (qualifier-written record (cov/unexpressed record written-canon "mods" "MODS")))
    (se/losses record (placed record) "MODS")
    (url-losses record)
    (unplaced-note-kinds record)
