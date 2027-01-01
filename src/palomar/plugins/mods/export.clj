@@ -600,18 +600,6 @@
         (el "relatedItem" [["type" "constituent"]] (el "part" nil (el "text" nil (txt qualifier (or (seq qualifies) [fact])))) id)
         id))))
 
-(defn- qualifier-written
-  "`losses` of `record` without those of the qualifiers its identifiers are
-   written with (`identifier-elements`)."
-  [record losses]
-  (let [told (into #{} (mapcat :qualifies) (identifiers/occurrences record))]
-    (keep (fn [l]
-            (let [fs (ledger/facts-of l)]
-              (if (some told fs)
-                (when-let [left (seq (remove told fs))] (vary-meta l assoc ::ledger/facts (set left)))
-                l)))
-          losses)))
-
 (defn- web-address?
   "Whether `v` is an absolute URI, which a `location/url` is (`xs:anyURI`)."
   [v]
@@ -647,6 +635,19 @@
      (for [[v facts] (canon-literals rest :canon/digital-object) :when (web-address? v)] (el "location" nil (el "url" nil (txt v facts))))
      (rights-elements rest)
      (map subject-element (subjects/occurrences rest)))))
+
+(defn- still-lost
+  "`losses` of the predicates of `record` the export does not write, each
+   naming only the facts no element writes after all (what an identifier is
+   the number of, a subject's language), and none that names no other."
+  [record losses]
+  (let [told (into #{} (comp (mapcat leaves) (mapcat peek)) (elements record))]
+    (keep (fn [l]
+            (let [fs (ledger/facts-of l)]
+              (if (some told fs)
+                (when-let [left (seq (remove told fs))] (vary-meta l assoc ::ledger/facts (set left)))
+                l)))
+          losses)))
 
 (defn ->mods-xml
   "Render `record`'s canonical content as a MODS v3 `<mods>` document, or `nil` if
@@ -733,7 +734,7 @@
    (`export-coverage/unexpressed`)."
   [record]
   (concat
-   (qualifier-written record (cov/unexpressed record written-canon "mods" "MODS"))
+   (still-lost record (cov/unexpressed record written-canon "mods" "MODS"))
    (se/losses record (placed record) "MODS")
    (url-losses record)
    (unplaced-note-kinds record)
