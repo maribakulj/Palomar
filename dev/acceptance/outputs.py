@@ -81,6 +81,8 @@ def related_item(d, e):
 def mods_el(d, e, p):
     if not isinstance(e.tag, str): return
     n, t = L(e), e.get("type")
+    if n == "identifier" and not p and e.get("displayLabel"): d.add("qualifier", e.get("displayLabel"), "identifier@displayLabel", of=[norm(e.text)])
+    if n == "classification" and e.get("displayLabel"): d.add("label", e.get("displayLabel"), "classification@displayLabel", of=norm(e.text))
     if n == "titleInfo":
         base = {None: "title_main", "alternative": "title_alt", "translated": "title_alt", "abbreviated": "title_alt", "uniform": "uniform"}.get(t, "title_alt")
         if p: base = "series"
@@ -140,6 +142,6 @@ def mods_el(d, e, p):
         for x in e.iter():
             if x.text and x.text.strip(): d.add("id" if L(x) == "recordIdentifier" else "admin", x.text, p + "recordInfo/" + L(x))
     elif n in ("note", "abstract", "tableOfContents", "genre", "classification", "typeOfResource", "accessCondition", "targetAudience"):
-        d.add({"note": {"statement of responsibility": "resp", "date/sequential designation": "numbering"}.get(t, "note") if not p else "series", "abstract": "abstract", "tableOfContents": "contents", "genre": "genre", "classification": "class", "typeOfResource": "type"}.get(n, "note"), e.text, p + n, type=t, display=e.get("displayLabel"), kinds=[k for k in ("Country of Publication or Production", "Date of Publication or Production") if k.lower() == (e.get("displayLabel") or "").lower()], scheme=e.get("authority") if n in ("genre", "classification") else None, edition=e.get("edition"))
+        d.add({"note": {"statement of responsibility": "resp", "date/sequential designation": "numbering"}.get(t, "note") if not p else "series", "abstract": "abstract", "tableOfContents": "contents", "genre": "genre", "classification": "class", "typeOfResource": "type"}.get(n, "note"), e.text, p + n, type=t, display=e.get("displayLabel"), kinds=[k for k in ("Country of Publication or Production", "Date of Publication or Production") if k.lower() == (e.get("displayLabel") or "").lower()], scheme=e.get("authority") if n in ("genre", "classification") else None, edition=e.get("edition"), ids=[i for i in [e.get("valueURI")] if i])
     elif n == "part" and p: d.add("series", text(e), p + "part")
     else: d.add("unknown", text(e), p + n)

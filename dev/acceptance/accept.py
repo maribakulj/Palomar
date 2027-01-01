@@ -79,6 +79,10 @@ class Run:
                 elif st != "kept" and (target, name) in lost.NO_ELEMENT and st != "elsewhere": st = "no element"
                 self.miss[(target, fmt, name, st)] += 1
                 if st in ("missing", "altered", "truncated", "record absent"): gone[a][(name, k)] += 1; self.example.setdefault((target, fmt, name), {}).setdefault(a, v)
+        each = by_record(loss) or {}
+        for a, d in good.items():
+            if a not in each: continue
+            for (name, k), n in lost.silent(recs[a], d, each[a], target).items(): self.undeclared[(target, fmt, name)] += n; self.example.setdefault((target, fmt, name), {}).setdefault(a, recs[a].raw(k[1:4])[:80]); self.where.setdefault((target, fmt, name), a)
         for name, n in self.unsaid(gone, loss, fmt, target).items(): self.undeclared[(target, fmt, name)] += n
     def unsaid(self, gone, loss, fmt, target):
         """The losses that the converter does not report: record by record where its report of each is there, else on the totals of the file."""

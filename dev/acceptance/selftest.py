@@ -258,7 +258,11 @@ def counted(b):
     for fmt, what, t, m, el in LOST:
         ok = n(b.run(fmt, t, m(X.GOOD[(fmt, t)])), el) == n(b.run(fmt, t, X.GOOD[(fmt, t)]), el) + 1; bad += not ok
         print("%-7s %s→%-10s %s" % ("counted" if ok else "MISSED", fmt, t, what))
-    print("%d injected losses, %d counted" % (len(LOST), len(LOST) - bad))
+    for what, fmt, rec, t, out, el, n in cases_words.LOST:        # with a loss report that declares nothing
+        recs = b.source(fmt, rec); doc = b.run(fmt, t, out, recs).docs[(fmt, t)][BOOK]; r = next(iter(recs.values()))
+        gone = sum(name == el and st == "missing" for name, _, _, st in lost.missing(r, doc, t)) + sum(k for (name, _), k in lost.silent(r, doc, {}, t).items() if name == el); ok = gone == n; bad += not ok
+        print("%-7s %s→%-10s %s%s" % ("counted" if ok else "MISSED", fmt, t, what, "" if ok else ": %d, not %d" % (gone, n)))
+    k = len(LOST) + len(cases_words.LOST); print("%d losses, %d counted as expected" % (k, k - bad))
     short = lost.undeclared({("publisher", "f260_c"): 2, ("language", "f041_a"): 1}, {"intermarc/f260_c": 1, "intermarc/f041_a": 1}, "im")     # a report that counts one of two lost publishers
     if short != {"publisher": 1}: print("MISSED  a loss the converter's report does not count: %s" % dict(short)); bad += 1
     one = lost.unsaid({("publisher", "f260_c"): 2, ("language", "f041_a"): 1, ("subtitle", "f245_e"): 1}, {"intermarc/f260_c": 1, "canon/title": 1}, "im")      # the report of one record: a field is named, or it is not

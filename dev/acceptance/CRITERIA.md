@@ -24,7 +24,7 @@ alone give that of `accept.py`. Each holds for each source format and each targe
 
 - **Identity (100 %)**: title proper, main author, date of publication (or the coded date when there is no other), language, type of
   resource, ARK, record number, ISBN, ISSN, ISMN, EAN. A record without one of these is not found, or is taken for another one.
-- **Access (99 %)**: subtitle, parts, parallel, uniform and further titles, statement of responsibility, other agents, their functions and
+- **Access (99 %)**: (each function of an agent counts, not one for all; the ISNI counts apart from the BnF's number, and MARC 21 holds it in $0 "(isni)…" or $1) subtitle, parts, parallel, uniform and further titles, statement of responsibility, other agents, their functions and
   authority numbers, publisher, place, extent, series, edition, notes, contents, abstract, subjects and genres with their authority
   numbers, publisher's numbers, link to the digital copy, scale, numbering, place and date of a performance. The one in a hundred is for
   a pattern of cataloguing met for the first time; criterion 5 still requires that it be declared.
@@ -35,6 +35,10 @@ retention tables. Dublin Core has no element for the place of publication, count
 numbers, edition, numbering, scale, statement of responsibility, or the facts of a performance; Linked Art gives agents and subjects as references, whose
 dates and authority numbers belong to their own documents; MARC 21 has no record for a performance. To add a line to this list is a
 decision of standards: it needs the clause, never a result.
+
+**The list of a heading** ($2: frTAV, RAMEAU) is one of the rest: MODS `@authority`, CIDOC CRM P71i, MARC 21 6XX $2 when the list has a code there (`ram`, `cdcng`, `frtav`, which stands in the list of classification schemes, "may also be used" for subjects).
+
+**Any other subfield** is not an element of these tables, but criterion 5 holds for it: when its words stand nowhere in the output, the converter's report of the record must name its field ("other value: 676 $a").
 
 "Kept" counts a value that stands under another meaning ("elsewhere"). A value put where it is false is a false value (criterion 1).
 

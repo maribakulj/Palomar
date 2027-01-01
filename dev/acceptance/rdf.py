@@ -127,7 +127,7 @@ def expression(g, d, e):
     extra(g, d, e, "F2")
 def types(g, d, n, lab, el):
     for x in g.out(n, "P2_has_type"):
-        for v in g.names(x) or [short(x)]: d.add(el, v, lab + " P2", node=x, vocs=vocs(g, x))
+        for v in g.names(x) or [short(x)]: d.add(el, v, lab + " P2", node=x, vocs=vocs(g, x), ids=g.ids(x))
 def vocs(g, x): return [v for s in g.inn(x, "P71_lists") for v in g.names(s)]
 def statement(g, d, s):
     """E33 with a type: a statement of the description, word for word."""
@@ -138,7 +138,7 @@ def statement(g, d, s):
 IMMATERIAL = re.compile("E55_|E53_|E21_|E74_|F39_|F11_|E4_|E52_")
 def element(g, d, x, path, kinds=()):
     """A concept that a heading is made of, with the number that identifies it."""
-    for n in g.names(x)[:1]: d.add("subject_element", n, path, ids=g.ids(x), node=x, kinds=kinds)
+    for n in g.names(x)[:1]: d.add("subject_element", n, path, ids=g.ids(x), node=x, kinds=kinds, vocs=vocs(g, x))
 def extra(g, d, n, lab):
     for p, vs in g.o[n].items():
         if p not in HANDLED:

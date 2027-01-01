@@ -4,7 +4,7 @@ import re
 from collections import Counter, defaultdict
 from source import toks, fold, bare
 from text import find
-from subjects import identified
+from subjects import identified, period, MARC_CODE
 from idents import strip_id, isbn13, NONE
 import codes
 import tables as T
@@ -15,12 +15,14 @@ NO_ELEMENT = {**{("dc", n): DCNO for n in ("place of publication", "country", "p
                                      "statement of responsibility", "edition", "numbering of serials", "scale, projection", "authority id of a kept subject")},
               ("dc", "language of the original"): "DCMES 1.1 language is that of the resource; the original is another one", ("dc", "copy-level agent"): "DCMES 1.1 contributor contributes to the resource; an owner or a binder of one copy does not",
               **{("linked-art", n): REF for n in ("life dates of a kept agent", "authority id of a kept agent", "authority id of a kept subject")}}
+ISNI, GENRE_ID, LIST = "ISNI of a kept agent", "authority id of a kept genre or form heading", "list that a kept heading comes from"
+NO_ELEMENT.update({("dc", n): DCNO for n in (ISNI, GENRE_ID, LIST)}); NO_ELEMENT.update({("linked-art", n): REF for n in (ISNI, GENRE_ID, LIST)})
 PART_ID = "authority id of an element of a kept compound subject"
 NO_ELEMENT.update({("dc", PART_ID): DCNO, ("linked-art", PART_ID): REF, ("marc21", PART_ID): "MARC 21 6XX $0 is the number of the heading; nothing says of which subfield it is (Appendix A)"})
 NO_RECORD = {"marc21": "MARC 21 Bibliographic describes resources: no record type for a performance (INTERMARC type v)"}
 # the least share of an element that a version must keep, in a target that can say it (CRITERIA.md); the elements not named here: REST
 IDENTITY = ("title proper", "main author (100/110; 700/710)", "date of publication", "date (coded only: 008/100)", "language", "type of resource", "ARK", "record number", "ISBN", "ISSN", "ISMN", "EAN")
-ACCESS = ("subtitle", "part number or title", "parallel title", "uniform title", "further title of the document", "statement of responsibility", "other named agent", "function of a kept agent", "authority id of a kept agent", "publisher", "place of publication",
+ACCESS = ("subtitle", "part number or title", "parallel title", "uniform title", "further title of the document", "statement of responsibility", "other named agent", "function of a kept agent", "authority id of a kept agent", ISNI, "publisher", "place of publication",
           "extent", "series", "edition", "notes (3XX)", "contents, tracks", "abstract", "subject heading (6XX)", "authority id of a kept subject", "form/genre heading (608)", "publisher number", PART_ID, "link to digital copy", "scale, projection", "numbering of serials", "place, theatre, date of a performance")
 REST = 0.90
 def least(name): return 1 if name in IDENTITY else 0.99 if name in ACCESS else REST
@@ -73,7 +75,7 @@ def missing(rec, doc, target=None):
     for f in t[:1]: out.append(("title proper", f.value, key(f), said.state(f.value, TT[:3] if f.role == "title" else TT) or "kept"))
     if doc and t and t[0].tag == "243" and target not in BRACKETED:
         out.append((SUPPLIED, t[0].value, "f243", "kept" if any("[" in (c.a.get("raw") or "") or c.a.get("supplied") == "yes" for e in TT for c in said.claims if c.el == e) else "missing"))
-    values(rec, said, ELEMENT, out); agents(rec, said, out); values(rec, said, ELEMENT2, out); dates(rec, said, out); coded(rec, said, out); numbers(rec, said, out); subjects(rec, said, out); values(rec, said, ELEMENT3, out); return out
+    values(rec, said, ELEMENT, out); agents(rec, said, out); values(rec, said, ELEMENT2, out); dates(rec, said, out); coded(rec, said, out); numbers(rec, said, out); subjects(rec, said, out, target); values(rec, said, ELEMENT3, out); return out
 def values(rec, said, elements, out, but=()):
     for name, roles, els, only in elements:
         for v, f in {f.value: f for f in reversed(rec.get(*roles)) if (not only or f.code in only) and f.tag not in but and not unknown(f.value) and (name != "link to digital copy" or ADDRESS.match(f.value))}.items():
@@ -90,11 +92,14 @@ def agents(rec, said, out):
         if hit: facets(rec, h, hit, out)
 def facets(rec, h, hit, out):
     add = lambda n, v, code, ok: out.append((n, v, "f%s_%s" % (h.tag, code), "kept" if ok else "missing"))
-    if set(h.codes) - {"9990", "570"}:       # "fonction indéterminée" says nothing
-        ok = any(set(h.codes) & set(c.a.get("fcodes", []) + [k for _, k in c.a.get("listed", [])]) or any(r in (T.rel_ok(rec.fmt, x) or ()) for x in h.codes for r in c.a.get("codes", [])) or any(t in h.codes or T.LABEL[rec.fmt].get(T.label_key(t), set()) & set(h.codes) for t in c.a.get("texts", [])) for c in hit if c.el == "agent")
-        add("function of a kept agent", h.name() + " " + ",".join(h.codes), "4", ok)
+    for x in dict.fromkeys(h.codes):       # each of his functions; "fonction indéterminée" says nothing
+        if x in ("9990", "570"): continue
+        ok = any(x in c.a.get("fcodes", []) + [k for _, k in c.a.get("listed", [])] + c.a.get("texts", []) or any(r in (T.rel_ok(rec.fmt, x) or ()) for r in c.a.get("codes", [])) or any(x in T.LABEL[rec.fmt].get(T.label_key(t), ()) for t in c.a.get("texts", [])) for c in hit if c.el == "agent")
+        add("function of a kept agent", h.name() + " " + x, "4", ok)
     if h.dates: add("life dates of a kept agent", h.dates[0], "d" if rec.fmt == "im" else "f", any(find(toks(c.value + " " + " ".join(c.a.get("dates", []))), toks(h.dates[0])) >= 0 for c in hit))
-    if h.ids: add("authority id of a kept agent", h.ids[0], "3", any(strip_id(x) in strip_id(i) for x in h.ids for c in hit for i in c.a.get("ids", []) + [c.a.get("node") or ""]))
+    given = [strip_id(i) for c in hit for i in c.a.get("ids", []) + [c.a.get("node") or ""]]; isni = [(c, v) for c, v in h.raw if c == ("1" if rec.fmt == "im" else "o")]; own = [x for x in h.ids if x not in [v for _, v in isni]]
+    if own: add("authority id of a kept agent", own[0], "3", any(strip_id(x) in i for x in own for i in given))
+    for c, v in isni[:1]: add(ISNI, v, c, any(strip_id(v)[-16:] in i for i in given))
 def dates(rec, said, out):
     at = [c for c in said.claims if c.el in ("date", "make_date", "made_date", "date_other", "prod_date", "dist_date", "copyright_date", "date008", "thing_date", *(("perf_date",) if rec.performance else ())) or "Date of Publication or Production" in c.a.get("kinds", ())]; ds = rec.get("date")
     for f in ds[:1]:
@@ -112,7 +117,7 @@ def numbers(rec, said, out):
     for r, nm in (("ark", "ARK"), ("recno", "record number"), ("isbn", "ISBN"), ("issn", "ISSN"), ("ismn", "ISMN"), ("ean", "EAN"), ("pubno", "publisher number")):
         for v, f in {strip_id(f.value): f for f in (rec.get(r)[:1] if r == "ark" else rec.get(r)) if not NONE.fullmatch(f.value)}.items():
             out.append((nm, f.value, key(f), "kept" if any(v in i or isbn13(v) in i for i in ids) else "elsewhere" if any(v in i for i in every) else "missing"))
-def subjects(rec, said, out):
+def subjects(rec, said, out, target=None):
     subs = [Counter(toks(c.value)) for c in said.claims if c.el in ("subject", "genre", "type") or c.el == "statement" and set(c.a["kinds"]) & {"Genre or Form Term", "Index Term"}]
     for tag, n, kind, vals, ids, voc in rec.subj:
         need = Counter(t for c, v in vals for t in toks(v)); lead = Counter(toks(vals[0][1]))
@@ -121,14 +126,35 @@ def subjects(rec, said, out):
         cut = next((c for c, v in vals if s == "truncated" and not any(not Counter(toks(v)) - x for x in subs if not lead - x)), vals[0][0])       # the subfield that is left out
         out.append((name, " -- ".join(v for _, v in vals), "f%s_%s" % (tag, cut), s))
         whole = any(not need - e for _, e in identified(rec, n)) if ids else False        # or does each number identify one element of the heading?
+        if s == "kept": listed(rec, said, tag, n, kind, vals, ids, voc, out, target)
         if kind not in ("genre", "free") and ids and s == "kept": out.append(("authority id of a kept subject" if whole else PART_ID, ids[0], "f%s_3" % tag, "kept" if any(strip_id(i) in strip_id(x) for i in ids for c in said.claims if c.el in ("subject", "subject_element") for x in c.a.get("ids", [])) else "missing"))
     values(rec, said, [("genre (640s)", ("genre",), ("genre", "subject", "type", "st:Genre or Form Term"), "")] if rec.fmt == "im" else [], out, ("608",))
+
+# the lists that have a code for MARC 21 6XX $2: loc.gov/standards/sourcelist subject.html, and classification.html, whose codes serve for subjects too (frtav)
+MARC_LIST = {"rameau", "ram", "frtav", "lcsh", "cdcng", "afnornfz44081", "bnfram"}
+def listed(rec, said, tag, n, kind, vals, ids, voc, out, target):
+    """The number of a genre heading, and the list ($2) that a heading comes from: UNIMARC 608 $2 frTAV; INTERMARC names a list in 615 and 619 alone."""
+    need = Counter(t for c, v in vals for t in toks(v)); own = [c for c in said.claims if c.el in ("subject", "subject_element", "genre", "type", "statement") and not need - Counter(toks(c.value))]
+    if kind == "genre" and ids and any(not need - e for _, e in identified(rec, n)): out.append((GENRE_ID, ids[0], "f%s_3" % tag, "kept" if any(strip_id(i) in strip_id(x) for i in ids for c in own for x in c.a.get("ids", [])) else "missing"))
+    if voc and (target != "marc21" or fold(voc) in MARC_LIST): out.append((LIST, voc, "f%s_2" % tag, "kept" if any(fold(MARC_CODE.get(x, x)) == fold(voc) for c in own for x in [c.a.get("scheme") or ""] + (c.a.get("vocs") or [])) else "missing"))
+MEASURED = {"im": "1234wu", "um": "234567o"}        # function, numbers and lists have elements of their own, above; $w, $5, $6, $7 control the field
+NOTHING = re.compile(r"\W*(und|zxx|mul|xxx?|s\.? ?[nl]\.?|sans marque|marque (indéterminée|non identifiée))\W*", re.I)
+def silent(rec, doc, fields, target):
+    """{(other value, native field): number} of the subfields whose words stand nowhere in the output and whose field the converter's loss report
+    of this record does not name. It knows nothing of the meaning of a field, so it sees what no element above names."""
+    pre = {"im": "intermarc/f", "um": "unimarc/f"}[rec.fmt]; out = Counter(); every = None
+    for tag, _, subs, n in rec.fields:
+        for c, v in subs:
+            if c in MEASURED[rec.fmt] or len(fold(v)) < 3 or pre + tag + "_" + c in fields or pre + tag in fields or NOTHING.fullmatch(v) or NONE.fullmatch(v) or c == "u" and not ADDRESS.match(v): continue
+            if every is None: every = fold(" ".join([c.value for c in doc.claims] + [str(x) for c in doc.claims for x in c.a.values()]))
+            if not any(fold(x) in every for x in {v, period(v), re.sub(r"^ISBN", "", v)}) and not any(len(p) and all(fold(y) in every for y in p) for p in [re.findall(r"\w{3,}", period(v))] if "+*" in v): out[("other value: %s $%s" % (tag, c), "f%s_%s" % (tag, c))] += 1
+    return out
 
 # the loss report names a field natively, or by its own canonical name
 DESCRIPTION = ("publisher", "place of publication", "printer", "distributor", "country", "statement of responsibility", "edition", "scale, projection", "numbering of serials")
 CANON = {"title": ("title proper", "subtitle", "further title of the document", "end of the title (245 $r, 243 $c)", "uniform title", "variant title", "label of a variant title", "part number or title", "parallel title"), "uniform-title": ("uniform title",), "agent": ("main author (100/110; 700/710)", "other named agent", "publisher/printer heading", "copy-level agent"),
-         "relator": ("function of a kept agent",), "role": ("function of a kept agent",), "agent-id": ("authority id of a kept agent",), "agent-authority": ("authority id of a kept agent",), "statement-part": DESCRIPTION,
-         "date": ("date of publication", "life dates of a kept agent", "date (coded only: 008/100)"), "subject": ("subject heading (6XX)", "form/genre heading (608)", "genre (640s)", "uncontrolled index term"), "subject-id": ("authority id of a kept subject", PART_ID), "subject-element-id": ("authority id of a kept subject", PART_ID), "note": ("notes (3XX)", "contents, tracks", "abstract"),
+         "relator": ("function of a kept agent",), "role": ("function of a kept agent",), "agent-id": ("authority id of a kept agent", ISNI), "agent-authority": ("authority id of a kept agent", ISNI), "statement-part": DESCRIPTION,
+         "date": ("date of publication", "life dates of a kept agent", "date (coded only: 008/100)"), "subject": ("subject heading (6XX)", "form/genre heading (608)", "genre (640s)", "uncontrolled index term"), "subject-id": ("authority id of a kept subject", PART_ID, GENRE_ID), "subject-element-id": ("authority id of a kept subject", PART_ID), "note": ("notes (3XX)", "contents, tracks", "abstract"),
          "identifier": ("ISBN", "ISSN", "ISMN", "EAN", "publisher number", "record number"), "digital-object": ("link to digital copy",)}
 def undeclared(lost, declared, fmt):
     """lost: {(element, native field): how many values are lost}, in one record or in one file; declared: {field: number} of the loss

@@ -39,3 +39,13 @@ WORDS = [
  ("one term in two lists", "um", MAPS, "ntriples", nt(about=[("E55_Type", "Hydrographie", "15225445", "AFNOR NF Z 44-081")]), None, F), ("one term in a list that no field names", "um", MAPS, "ntriples", nt(about=[("E55_Type", "Hydrographie", "15225445", "rameau")]), "another list", F),
  ("conditions of access in 506", "um", OPEN, "marc21", marc(f("506", a="libre et intégral")), None, F), ("506 with an indicator it does not have", "um", OPEN, "marc21", marc(f("506", "5 ", a="libre et intégral")), "506: indicator 1", B),
 ]
+# --- what is lost: (what, source format, record, target, output, element, lost or kept). The loss is counted, and, as no report declares it, undeclared
+TWO = im(many("700", ("3", "18181820"), ("1", "ISNI0000000121233290"), ("a", "Kerbrat"), ("m", "Yann"), ("4", "0070"), ("4", "0530"))); who = lambda *s: marc(many("700", ("a", "Kerbrat, Yann"), *s, ind="1 "))
+GENRE = um(f("608", a="fiction", _2="frTAV")); WRITTEN = im(f("247", a="The harbour", f="journal published in Brest"), title=("245", "1 ", [("a", TITLE), ("j", "Anne Talec, piano")]))
+kind = lambda ind, *s: marc(many("655", ("a", "fiction"), *s, ind=ind))
+LOST = [
+ ("both functions", "im", TWO, "marc21", who(("4", "aut"), ("4", "pht"), ("0", "(FrPBN)18181820"), ("0", "(isni)0000000121233290")), "function of a kept agent", 0), ("one function of two", "im", TWO, "marc21", who(("4", "aut"), ("0", "(FrPBN)18181820"), ("0", "(isni)0000000121233290")), "function of a kept agent", 1),
+ ("ISNI", "im", TWO, "marc21", who(("4", "aut"), ("4", "pht"), ("0", "(FrPBN)18181820")), "ISNI of a kept agent", 1), ("ISNI as an address", "im", TWO, "marc21", who(("4", "aut"), ("4", "pht"), ("1", "https://isni.org/isni/0000000121233290")), "ISNI of a kept agent", 0),
+ ("list of a genre", "um", GENRE, "marc21", kind(" 7", ("2", "frtav")), "list that a kept heading comes from", 0), ("list of a genre left out", "um", GENRE, "marc21", kind(" 4"), "list that a kept heading comes from", 1), ("list of a genre without a code for MARC 21", "um", um(f("608", a="fiction", _2="frTCP")), "marc21", kind(" 4"), "list that a kept heading comes from", 0),
+ ("responsibility of a parallel title", "im", WRITTEN, "marc21", marc(f("246", "31", a="The harbour"), title=f("245", "00", a=TITLE, c="Anne Talec, piano")), "other value: 247 $f", 1), ("performers in the title field", "im", WRITTEN, "marc21", marc(f("246", "31", a="The harbour", b="journal published in Brest")), "other value: 245 $j", 1), ("performers said elsewhere", "im", WRITTEN, "marc21", marc(f("500", a="Anne Talec, piano")), "other value: 245 $j", 0),
+]
