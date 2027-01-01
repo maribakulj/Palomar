@@ -1,16 +1,16 @@
 """Imprint statements: a publisher (distributor, printer…) keeps its own places and its own dates, in an event of its own kind."""
 import re
-from source import toks, bare, segment
+from source import toks, fold, bare, segment
 LRM = "LRMoo 1.0 F30/F32"
 STD = {"originInfo": "MODS 3.7 originInfo", "260": "MARC 21 260", "260$e": "MARC 21 260", "264": "MARC 21 264", "F30": LRM, "F32": LRM, "E7": "CIDOC CRM E7"}
 KINDS = {None: {"publication", "production", "distribution", "manufacture", "copyright"}, "making": {"production", "manufacture"}, "F30": {"publication", "production", "copyright"}}
-DISTRIBUTES = re.compile(r"\b(distrib|distr|diff)\b", re.I); MAKES_KNOWN = re.compile(r"\b(prod|éd|ed|éditeur|label)\b", re.I)
+DISTRIBUTES = re.compile(r"\b(distrib|distr|diff)\b|\b(distributed|distribué|diffusé)e?s?\b[^:;]{0,30}? (by|par)\b|[\[(]\s*(distribution|diffusion|distributeur|diffuseur)\s*[\])]", re.I); MAKES_KNOWN = re.compile(r"\b(prod|éd|ed|éditeur|label)\b", re.I)
 PAIRS = (("name", "place"), ("name", "date"), ("place", "date"))
 
 def within(v, values, date=False):
     """Is the value one of these? A date may be given as its year alone."""
     t = toks(v)
-    if any(t in (toks(x), toks(bare(x))) for x in values): return True
+    if any(t in (toks(x), toks(bare(x))) or not date and len(fold(v)) > 2 and fold(v) == fold(x) for x in values): return True      # Tōkyō, [Tokyo]
     return date and re.fullmatch(r"\d{4}", v) is not None and any(v in x for x in values)
 def fields(ev):
     """The statements of an event: one, or those its document order separates."""
@@ -31,16 +31,23 @@ def orphan(parts, groups):
     for n in (n for p in parts if not p["place"] for n in p["name"]):
         own = [p for g in groups if within(n, g.names) for p in g.places]
         if own and places and not any(within(p, places) for p in own): return n, own[0]
+def joint(ev, groups, doc):
+    """One event of several co-publishers: a set of actors and a set of places (CRM P14, P7), no pair. True to the source when they
+    publish at the same date (an event has one time-span), nothing is added, and the statement is given word for word beside it."""
+    if "items" in ev or len(ev["name"]) < 2: return False
+    own = [g for g in groups if any(within(n, g.names) for n in ev["name"])]
+    said = [c.value for c in doc.claims if c.el == "statement" and "Publication Statement" in c.a["kinds"]]
+    return len({tuple(g.dates) for g in own}) == 1 and all(any(within(p, g.places) for g in own) for p in ev["place"]) and any(all(bare(n) in s for n in ev["name"]) for s in said)
 def events(rec, doc, target, add):
     for ev in doc.events:
         groups = [g for g in rec.groups if g.kind in KINDS.get("F30" if ev["path"] == "F30" else ev["kind"], {ev["kind"]})]
         c = Stated(ev); std = STD.get(ev["path"], "Linked Art 1.0 Activity"); raw = rec.raw(*{g.n for g in rec.groups})
         parts = fields(ev); wrong = next((m for p in parts for m in [misplaced(p, groups)] if m), None)
-        if wrong: add("false", "G statements of several publishers mixed in one " + c.path, c, raw, std, "%s is not the source's for %s" % wrong[::-1])
+        if wrong and joint(ev, groups, doc): pass
+        elif wrong: add("false", "G statements of several publishers mixed in one " + c.path, c, raw, std, "%s is not the source's for %s" % wrong[::-1])
         elif "items" in ev and not ev.get("sequence") and orphan(parts, groups): add("false", "G publisher left beside the place of another", c, raw, std, "%s is of %s" % orphan(parts, groups))
-        elif len(parts) > 1 and not ev.get("sequence") and len({(tuple(g.names), tuple(g.places)) for g in groups}) > 1: add("read", "G several publishers in one %s, told apart by their order only" % c.path, c, raw, std)
         names = [n for p in parts for n in p["name"]]
-        if rec.performance and ev["kind"] != "production": add("false", "E a performance stated as a publication", c, rec.raw("265", "260", "044"), std, "INTERMARC record type v")
+        if rec.performance and ev["kind"] != "production" and ev.get("issued", True): add("false", "E a performance stated as a publication", c, rec.raw("265", "260", "044"), std, "INTERMARC record type v")
         if ev.get("named", True) and (ev["kind"] == "publication" or ev["path"] == "F30"): distributor(c, names, groups, add, raw, std)
         if ev.get("named", True) and ev["kind"] == "distribution": undistributed(rec, c, names, add, raw, std)
 def distributor(c, names, groups, add, raw, std):

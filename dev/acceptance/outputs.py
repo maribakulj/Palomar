@@ -55,6 +55,12 @@ def mods_name(d, e, p, el):
     d.add(el, " ".join(v for t, v in parts if t != "date"), p + "name", name=" ".join(v for t, v in parts if t != "date"),
           dates=[v for t, v in parts if t == "date"], codes=codes, texts=texts, kind=e.get("type"), ids=[norm(x.text) for x in e.findall(MODS + "nameIdentifier")],
           as_="creator" if "creator" in [t.lower() for t in texts] or "cre" in codes or e.get("usage") == "primary" else None)
+def component(d, e):
+    """A part of the resource, known by its number and its label: <part><text>v. 1</text></part><identifier>…"""
+    numbers = e.findall(MODS + "identifier"); parts = [norm(text(x)) for x in e.findall(MODS + "part")]
+    if not numbers or not parts or any(L(x) not in ("part", "identifier") for x in e): return False
+    for x in numbers: d.add("component", x.text, "relatedItem[constituent]/identifier", type=x.get("type"), label=" ".join(parts))
+    return True
 def mods_el(d, e, p):
     if not isinstance(e.tag, str): return
     n, t = L(e), e.get("type")
@@ -65,9 +71,9 @@ def mods_el(d, e, p):
         for c in e:
             k = L(c)
             if k == "nonSort": continue
-            if k == "title" and ns: d.add(base, ns + (" " if ns[-1].isalnum() or ns[-1] in ".,;:!?" else "") + norm(c.text), p + "titleInfo/nonSort+title"); continue
+            if k == "title" and ns: d.add(base, ns + (" " if ns[-1].isalnum() or ns[-1] in ".,;:!?" else "") + norm(c.text), p + "titleInfo/nonSort+title", supplied=e.get("supplied")); continue
             own = " ".join(norm(x.text) for x in e if L(x) == "title") if k == "subTitle" and not p else None
-            d.add({"subTitle": "subtitle", "partNumber": "part", "partName": "part"}.get(k, base) if base == "title_main" else base, c.text, p + "titleInfo%s/%s" % ("[%s]" % t if t else "", k), of=own)
+            d.add({"subTitle": "subtitle", "partNumber": "part", "partName": "part"}.get(k, base) if base == "title_main" else base, c.text, p + "titleInfo%s/%s" % ("[%s]" % t if t else "", k), of=own, supplied=e.get("supplied"))
     elif n == "name": mods_name(d, e, p, "agent" if not p else "series_agent")
     elif n == "originInfo":
         ev = e.get("eventType"); items = []
@@ -87,7 +93,8 @@ def mods_el(d, e, p):
                 d.add({"dateIssued": pre + "date", "dateCreated": "prod_date", "copyrightDate": "copyright_date", "dateCaptured": "capture_date"}.get(k) or
                       {"production": "prod_date", "distribution": "dist_date", "manufacture": "print_date"}.get(kk, "date_other"), c.text, q, encoding=c.get("encoding"))
             else: d.add({"edition": "edition", "issuance": "issuance", "frequency": "frequency"}.get(k, "unknown"), c.text, q)
-        if not p: d.events.append({"kind": kind, "strict": kind is not None, "path": "originInfo", "items": items})
+        if not p: d.events.append({"kind": kind, "strict": kind is not None, "path": "originInfo", "items": items,
+                                "issued": ev in ("publication", "distribution") or bool({L(c) for c in e} & {"publisher", "dateIssued", "copyrightDate"})})
     elif n == "language":
         for x in e: d.add("lang" if e.get("objectPart") in (None, "text") else "lang_other", x.text, p + "language", part=e.get("objectPart"), code=x.get("type"))
     elif n == "physicalDescription":
@@ -102,6 +109,7 @@ def mods_el(d, e, p):
             else: vals.append(norm(" ".join(t for t in x.itertext() if t.strip())))
         if vals: d.add("subject", " ".join(vals), p + "subject/" + "+".join(kinds), vals=vals, scheme=e.get("authority"), ids=[i for x in e.iter() for i in [x.get("valueURI")] if i], kind={"name": {"personal": "name", "corporate": "corp"}.get(e.find(MODS + "name").get("type") if e.find(MODS + "name") is not None else "", "anyname"), "geographic": "geo", "topic": "topic", "temporal": "time", "genre": "genre", "titleInfo": "title", "hierarchicalGeographic": "geo"}.get(kinds[0]))
     elif n == "relatedItem":
+        if t == "constituent" and not p and component(d, e): return
         for x in e: mods_el(d, x, p + "relatedItem[%s]/" % t)
     elif n == "identifier": d.add({"isbn": "isbn", "issn": "issn", "issn-l": "issn"}.get(t, "id") if not p else "series", e.text, p + "identifier", type=t, invalid=e.get("invalid"))
     elif n == "location":
@@ -112,4 +120,5 @@ def mods_el(d, e, p):
             if x.text and x.text.strip(): d.add("id" if L(x) == "recordIdentifier" else "admin", x.text, p + "recordInfo/" + L(x))
     elif n in ("note", "abstract", "tableOfContents", "genre", "classification", "typeOfResource", "accessCondition", "targetAudience"):
         d.add({"note": {"statement of responsibility": "resp", "date/sequential designation": "numbering"}.get(t, "note") if not p else "series", "abstract": "abstract", "tableOfContents": "contents", "genre": "genre", "classification": "class", "typeOfResource": "type"}.get(n, "note"), e.text, p + n, type=t, scheme=e.get("authority") if n == "genre" else None)
+    elif n == "part" and p: d.add("series", text(e), p + "part")
     else: d.add("unknown", text(e), p + n)

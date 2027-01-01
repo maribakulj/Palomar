@@ -13,7 +13,7 @@ B264 = {"0": ("production", "prod_place", "producer", "prod_date"), "1": ("publi
         "3": ("manufacture", "print_place", "printer", "print_date"), "4": ("copyright", "place", "publisher", "copyright_date")}
 B260 = {"a": "place", "b": "publisher", "c": "date", "e": "print_place", "f": "printer", "g": "print_date"}
 MEANING = {  # tag -> {subfield: meaning}; '*' for the other subfields
- "020": {"a": "isbn", "z": "isbn_bad"}, "022": {"a": "issn", "l": "issn", "*": "isbn_bad"}, "024": {"a": "id", "z": "isbn_bad"}, "028": {"a": "pubno", "b": "pubno"}, "035": {"a": "id"}, "040": {"*": "admin"}, "010": {"a": "id"}, "015": {"a": "id"},
+ "020": {"a": "isbn", "z": "isbn_bad", "q": "qualifier"}, "022": {"a": "issn", "l": "issn", "*": "isbn_bad"}, "024": {"a": "id", "z": "isbn_bad", "q": "qualifier"}, "028": {"a": "pubno", "b": "pubno", "q": "qualifier"}, "035": {"a": "id"}, "040": {"*": "admin"}, "010": {"a": "id"}, "015": {"a": "id"},
  "041": {"a": "lang", "h": "lang_orig", "*": "lang_other"}, "044": {"a": "country21"}, "130": {"*": "uniform"}, "240": {"*": "uniform"}, "242": {"*": "title_alt"}, "246": {"*": "title_alt"}, "222": {"*": "title_alt"}, "210": {"*": "title_alt"}, "740": {"*": "title_alt"},
  "245": {"a": "title_main", "b": "subtitle", "c": "resp", "n": "part", "p": "part", "h": "gmd"}, "250": {"*": "edition"}, "254": {"*": "music_format"}, "255": {"*": "carto_math"}, "256": {"*": "file_type"}, "260": B260,
  "300": {"a": "extent", "b": "illus", "c": "dims", "e": "accomp"}, "310": {"*": "frequency"}, "336": {"*": "rdacontent"}, "337": {"*": "rdacontent"}, "338": {"*": "rdacontent"}, "362": {"*": "numbering"},
@@ -38,6 +38,10 @@ def coded(d):
         if v and v not in ("xx", "und", "vp"): d.add(k, v, "008/%d" % a)
     if f[6:15].strip(" |"): d.add("date008", f[6:15], "008/06")
 def field(d, t, i1, i2, s):
+    if t == "880" and s and s[0][0] == "6":      # the field it repeats in another script
+        k = len(d.claims); field(d, s[0][1][:3], i1, i2, s[1:])
+        for c in d.claims[k:]: c.path = "880/" + c.path
+        return
     g = lambda cs: [norm(v) for c, v in s if c in cs]
     p = lambda c: "%s$%s" % (t, c)
     if t in NAMES: name(d, t, i1, s, g, p); return
@@ -49,7 +53,7 @@ def field(d, t, i1, i2, s):
     if t == "264": kind, *el = B264.get(i2, B264["1"]); m = dict(zip("abc", el))
     for c, v in s:
         if c in "2068" and t != "490": continue
-        d.add(m.get(c, m.get("*", "unknown")), v, p(c), ind=i1 + i2)
+        d.add(m.get(c, m.get("*", "unknown")), v, p(c), ind=i1 + i2, **({"of": g("az")} if c == "q" and t in ("020", "024", "028") else {}))
         if t in ("260", "264") and c in "abc": items.append(({"a": "place", "b": "name", "c": "date"}[c], norm(v)))
     if items: d.events.append({"kind": kind, "strict": kind is not None, "path": t, "items": items, "sequence": t == "260"})
     made = [({"e": "place", "f": "name", "g": "date"}[c], norm(v)) for c, v in s if t == "260" and c in "efg"]
@@ -113,7 +117,6 @@ def field_faults(t, i1, i2, s):
         if c == "a": out += number_faults(t, i1, v, show(t, s))
         if t == "041" and c not in "2678" and i2 == " " and v not in codes.LANGUAGE: bad("041: %r is not a MARC language code" % v)
     if t == "720" and n["0"]: bad("720 (uncontrolled name) for a name that carries an authority number")
-    if t == "041" and i1 == "0" and n["h"]: bad("041 first indicator 0 (no translation) with $h, language of the original")
     return out
 def number_faults(t, i1, v, sh):
     x = re.sub(r"[\s-]", "", v)

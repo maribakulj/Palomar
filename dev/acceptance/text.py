@@ -6,7 +6,8 @@ from source import toks, fold, norm
 class Finding(dict): pass
 def F(level, family, el, out, src, std, note=""):
     """level: "false" (the output says what the source does not), "breach" (the output breaks the rules of its own format),
-    "read" (a human must decide). A loss is never a finding here: see lost.py."""
+    "read" (a human must decide), "source" (the BnF's own records contradict themselves: for the cataloguers, no verdict on the converter),
+    "measure" (a quality of the graph that no standard requires, counted). A loss is never a finding here: see lost.py."""
     return Finding(level=level, family=family, element=el, output=out, source=src, standard=std, note=note)
 
 # ------------------------------------------------------------ token cover
@@ -77,11 +78,13 @@ BR = set("[]()<>")
 def punct(c, fs, add, src, others=()):
     """Same words: are the characters between them the source's?"""
     raw = norm(c.a.get("raw"))
-    if c.a.get("stated") and not any("?" in f.value for f in fs): return      # the name of a node; the document gives the statement word for word
+    node = c.a.get("stated")      # the name of a node; the document gives the statement word for word
+    if node and not any("?" in f.value for f in fs): return
     for f in fs:
         if any(toks(o.value) == toks(f.value) and o.value in raw for o in others): continue     # another field says it so
         if f.value in raw or f.value.replace("*", "") in raw or f.value.strip(" .,;:/") in raw: continue
         lost = Counter(ch for ch in f.value if not ch.isalnum() and ch != " ") - Counter(ch for ch in raw if not ch.isalnum() and ch != " ")
         brackets = bool(lost) and set(lost) <= BR
+        if node and brackets: continue
         fam = "A supplied-data brackets dropped" if brackets else "A query mark (uncertainty) dropped" if "?" in lost else "A punctuation changed"
         add("read", fam, c, src([f]), "ISBD A.7: square brackets mark data not taken from the source" if brackets else ""); return

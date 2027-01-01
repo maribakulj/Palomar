@@ -5,7 +5,8 @@ import lost
 TS = ["dc", "mods", "marc21", "ntriples", "linked-art"]
 HEAD = {"dc": "Dublin Core", "mods": "MODS", "marc21": "MARC 21", "ntriples": "LRMoo RDF", "linked-art": "Linked Art"}
 FMT = {"im": "INTERMARC", "um": "UNIMARC"}
-TITLE = {"false": "False values: the output says what the source does not say", "breach": "Breaches of the output format", "read": "To read by a human: no verdict"}
+TITLE = {"false": "False values: the output says what the source does not say", "breach": "Breaches of the output format", "read": "To read by a human: no verdict",
+         "source": "For the cataloguers: the BnF's own records contradict themselves (no verdict on the converter)", "measure": "Measures of the graphs: no standard requires it, no verdict"}
 def esc(s): return str(s).replace("|", "\\|").replace("`", "'").replace("\n", " ")
 
 def families(run):
@@ -46,6 +47,17 @@ def retention(run):
     for (t, n), r in lost.NO_ELEMENT.items(): why[(t, r)].append(n)
     out += ["Why the target has no element:", ""] + ["- %s, %s: %s" % (HEAD[t], ", ".join(ns), r) for (t, r), ns in why.items()] + ["- %s, performances: %s" % (HEAD[t], r) for t, r in lost.NO_RECORD.items()]
     return out + [""]
+def below(run):
+    """[(element, source format, target, kept, values)]: what is kept less than CRITERIA.md asks."""
+    out = []
+    for (n, fmt, t), c in rows(run).items():
+        s = sum(c.values()) - c["no element"] - c["no record type"]; k = c["kept"] + c["elsewhere"]
+        if t in TS and s and (t, n) not in lost.NO_ELEMENT and k < lost.least(n) * s: out.append((n, fmt, t, k, s))
+    return out
+def below_table(run):
+    out = ["## Elements kept less than the criteria ask", "", "| element | asked | from | " + " | ".join(HEAD[t] for t in TS) + " |", "|---" * (len(TS) + 3) + "|"]; by = {}
+    for n, fmt, t, k, s in below(run): by.setdefault((n, fmt), {})[t] = "%d/%d" % (k, s)
+    return out + ["| %s | %d%% | %s | %s |" % (n, 100 * lost.least(n), FMT[fmt], " | ".join(x.get(t, "") for t in TS)) for (n, fmt), x in sorted(by.items(), key=lambda i: (-lost.least(i[0][0]), i[0]))] + [""]
 def undeclared_table(run):
     out = ["## Losses the converter does not declare", "", "| element | from | to | values lost and not declared | example |", "|---|---|---|---|---|"]
     for (t, fmt, n), k in sorted(run.undeclared.items(), key=lambda x: -x[1]): out.append("| %s | %s | %s | %d | %s: %s |" % (n, FMT[fmt], HEAD.get(t, t), k, *map(esc, (run.example[(t, fmt, n)][0], run.example[(t, fmt, n)][1][:80]))))
@@ -59,6 +71,7 @@ def write(run, out, dt):
         for (n, a, t), c in sorted(rows(run).items()): f.write("\t".join(map(str, (n, a, t, *(c[s] for s in STATES), run.undeclared[(t, a, n)]))) + "\n")
     fams = families(run); L = ["# Acceptance report", "", "%.0f s. Records in: %s" % (dt, ", ".join("%s→%s %d" % (a, b, n) for (a, b, _), n in sorted(run.n.items()))), ""]
     for lv in ("false", "breach"): L += ["## " + TITLE[lv], "", "Number of records, in all and per output.", ""] + summary_table(fams.get(lv, []))
-    L += undeclared_table(run) + retention(run)
+    L += undeclared_table(run) + below_table(run) + retention(run)
+    for lv in ("read", "source", "measure"): L += ["## " + TITLE[lv], ""] + summary_table(fams.get(lv, []))
     for lv in TITLE: L += ["## " + TITLE[lv] + ", with examples", ""] + [x for f, xs in fams.get(lv, []) for x in examples(f, xs)]
     open(os.path.join(out, "report.md"), "w", encoding="utf-8").write("\n".join(L) + "\n")

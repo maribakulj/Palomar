@@ -7,7 +7,7 @@
 its format, or loses a value that the converter's own report does not count."""
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import argparse, glob, json, time
+import argparse, glob, json, re, time
 from collections import Counter, defaultdict
 from lxml import etree
 import source, outputs, marc21, linkedart, rdf, checks, compare, lost, report, schemas
@@ -65,13 +65,13 @@ class Run:
             else: good.setdefault(d.ark, d)
         return good
     def records(self, recs, good, fmt, target, loss, put, std):
-        gone = defaultdict(set)
+        gone = defaultdict(set); absent = [a for a in recs if a not in good]; known = len(absent) <= refused_records(loss)
         for a, r in recs.items():
             d = good.get(a); refused = r.performance and target in lost.NO_RECORD
             if d is not None:
                 for f in checks.check(r, d, target): put(f, a)
-            elif not refused: put(F("read", "M the whole record is absent from the output", "record", "", "%s | %s" % (r.leader, r.raw("245", "243", "200")[:200]), std), a)
-            for name, v, k, st in lost.missing(r, d):
+            elif not known: put(F("breach", "M a record is absent from the output and the converter does not say so", "record", "%d absent, %d reported" % (len(absent), refused_records(loss)), "%s | %s" % (r.leader, r.raw("245", "243", "200")[:200]), std), a)
+            for name, v, k, st in lost.missing(r, d, target):
                 if d is None: st = "no record type" if refused else "record absent"
                 elif st != "kept" and (target, name) in lost.NO_ELEMENT and st != "elsewhere": st = "no element"
                 self.miss[(target, fmt, name, st)] += 1
@@ -102,12 +102,19 @@ def declared(path):
     try: return json.load(open(path))["by-edge"]["export"]["by-source-field"]
     except (ValueError, KeyError) as e: print("no loss report:", path, e, file=sys.stderr); return {}
 
+def refused_records(path):
+    """How many records of the file the converter says it did not write, in the text report beside the output. It names none."""
+    p = (path or "").replace(".report.json", ".loss")
+    if not os.path.exists(p): return 0
+    said = [int(n) for l in open(p, encoding="utf-8") for n in re.findall(r"\((\d+) records? the target cannot write|refused (\d+)", l) for n in n if n]
+    return max(said, default=0)
+
 def check_source(run, work, src, targets):
     b = os.path.basename(src)[:-4]; fmt = b[:2]; recs = source.read(src, fmt); nt = None
     for t in targets:
         p = os.path.join(work, "out", b + "." + t)
         if not os.path.exists(p):
-            if not os.path.exists(p + ".loss"): print("no output", p, file=sys.stderr); continue
+            if not os.path.exists(p + ".loss"): run.put(F("breach", "M no output and no report for a file of records", p, "%d records" % len(recs), src, "robustness"), None, fmt, t); continue
             p = None                         # converted, and the converter wrote no document: every record is absent
         if t == "turtle" and nt is not None and p: run.same_graph(p, nt, fmt, len(recs)); continue
         r = run.check_file(recs, fmt, t, p, os.path.join(work, "out", b + "." + t + ".report.json"))
@@ -118,5 +125,5 @@ def main():
     for src in sorted(glob.glob(os.path.join(o.workdir, "in", "*.xml"))): check_source(run, o.workdir, src, o.targets.split(","))
     run.cross(); report.write(run, o.report or os.path.join(o.workdir, "report"), time.time() - t0)
     c = Counter(f["level"] for f in run.find); u = sum(run.undeclared.values())
-    print("%d false, %d breaches of a format, %d losses not declared, %d to read, %.0f s" % (c["false"], c["breach"], u, c["read"], time.time() - t0)); sys.exit(1 if c["false"] or c["breach"] or u else 0)
+    print("%d false, %d breaches of a format, %d losses not declared, %d elements kept less than asked, %d to read, %d contradictions of the sources, %.0f s" % (c["false"], c["breach"], u, len(report.below(run)), c["read"], c["source"], time.time() - t0)); sys.exit(1 if c["false"] or c["breach"] or u else 0)
 if __name__ == "__main__": main()

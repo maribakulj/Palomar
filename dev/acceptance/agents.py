@@ -100,9 +100,8 @@ def responsibility(rec, c, hs, target, add, raw):
         add("false" if not main or lv <= {"item", "manifestation"} else "read", "R %s written creator" % who, c, raw, {"dc": DCMES + " creator: the entity primarily responsible for making the resource", "mods": MODS + " role creator", "marc21": "MARC 21 1XX main entry"}[target], ",".join(codes))
     elif as_ == "creator" and codes and "tdi" in rec.content and not any(creates(rec, h, "expression") for h in hs):
         add("false", "R the composer, the author of the words or a performer of a film written its creator", c, raw, {"dc": DCMES + " creator", "mods": MODS + " usage primary", "marc21": "MARC 21 1XX main entry"}[target], ",".join(codes))
-    if as_ == "contributor" and target == "dc" and codes and lv <= {"manifestation"}: add("read", "R publisher or printer heading written contributor", c, raw, DCMES + ": publisher is its own element", ",".join(codes))
-    if as_ == "contributor" and main and any(T.authorial(rec.fmt, k) for k in codes) and not c.a.get("also_creator"):
-        add("false" if entry else "read", "R main author written contributor" if entry else "R co-author (UNIMARC 701/711, equal responsibility) written contributor", c, raw, DCMES, "the BnF's own Dublin Core does so too")
+    if as_ == "contributor" and main and any(T.authorial(rec.fmt, k) for k in codes) and not c.a.get("also_creator") and entry:
+        add("false", "R main author written contributor", c, raw, DCMES)        # a co-author (701/711) may be one: the BnF's own Dublin Core does so
 def level(rec, c, hs, add, raw):
     """RDF and Linked Art: which creation the agent took part in."""
     lvl = c.a.get("lvl"); codes = [k for h in hs for k in h.codes]; have = {T.level(rec.fmt, k) for k in codes}

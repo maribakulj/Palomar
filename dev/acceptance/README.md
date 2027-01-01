@@ -9,6 +9,7 @@ pairing of the same records as the BnF publishes them in INTERMARC, UNIMARC and 
 Needs Python 3, `lxml`, `rdflib` (Turtle only), and `clojure` for `convert.py`. Downloaded data stays outside the repository.
 
     D=/path/outside/the/repository
+    python3 -I draw.py $D/lot-N --seed N --exclude <arks or corpus>   # a lot never seen, at random, by document type, in the three formats: see CRITERIA.md
     python3 -I fetch.py <intermarc-dir>[,<another>] $D/src          # UNIMARC and Dublin Core of the same records; resumable; --watch 120 follows a growing corpus
     python3 -I convert.py $D/run --im <intermarc-dir> --um $D/src/um   # Palomar's command line, two JVMs at most
     python3 -I accept.py $D/run --vocab $D/vocab --bnf-dc $D/src/dc   # report in $D/run/report; about a minute for 2500 records
@@ -29,9 +30,12 @@ shows the errors that are no longer seen:
 - **breach**: the output breaks the rules of its own format (schema, indicators, mandatory field, a number in the wrong field).
 - **lost**: the source states it, the output does not. Never a finding: counted per element, target and source format. A loss is
   *declared* when the converter's own loss report counts it, and has *no element* when the target has none, with the reason.
-- **to read**: a human must decide; no verdict.
+- **to read**: a human must decide; no verdict. A rule comes here only when no standard settles it.
+- **for the cataloguers**: the BnF's own records contradict themselves (date of the imprint and of 008, leader and 181); no verdict on the converter.
+- **measures**: qualities of the graphs that no standard requires, counted.
 
-The exit code is 1 for a false value, a breach or a loss that is not declared. The report has `report.md` (tables a librarian can
+The exit code is 1 for a false value, a breach or a loss that is not declared. [CRITERIA.md](CRITERIA.md) says when a
+version is fit for production. The report has `report.md` (tables a librarian can
 read first, then examples with the raw source), `findings.jsonl` (every finding) and `retention.tsv`.
 
 ## Files
@@ -49,17 +53,24 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `lost.py` | what is missing, and whether it is declared |
 | `marcformat.py`, `schemas.py` | the formats themselves; `marcformat.py` and `codes.py` are generated from the loc.gov pages of MARC 21 |
 | `fixtures.py`, `selftest.py` | invented records with their correct outputs, and the errors injected in them |
+| `cases.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
+| `draw.py` | draws a lot; `fetch.py`, `convert.py`, `pair.py` prepare and compare a corpus |
 
 ## What it cannot see
 
 - An error the BnF's own record contains: the source is taken as true.
 - The loss report gives totals per field for a whole file, not per record: a loss is taken as declared when the total of its field
-  is large enough. This favours the converter.
+  is large enough. This favours the converter. Some of its names are lumps (`canon/statement-part` is the publisher, the place, the statement
+  of responsibility, the edition, the scale… together): the same. It also names no record it refuses: only their number is compared.
 - A value that is right but stands in a source field whose meaning is ambiguous (free notes, 9XX, local subjects).
 - Two agents of the same name in one record cannot be told apart unless the output carries their authority number.
-- Several publishers in one MODS `originInfo` or MARC 21 264: only their order tells them apart; reported "to read".
+- Several publishers in one MODS `originInfo` or MARC 21 264: only their order tells them apart; it is read in that order.
 - INTERMARC codes are read through the BnF's function list and its UNIMARC; kitcat.bnf.fr (the INTERMARC manual) could not be opened, so
-  the second indicator of 260 is inferred: 1 publication, 2 and 4 distribution.
+  what follows is inferred from the pairs of records: the second indicator of 260 (1 publication, 2 and 4 distribution), the words that
+  introduce 314, 316 and 325 (`INTRO` in `tables.py`), 315 as another performance than the one described.
 - A language given as a word is not checked; subject source codes of MARC 21 are only refused when they contain a space.
 - Whether a record should share a Work with another one is a cataloguing judgement: sharing is reported, a missing share is not.
-- Whether a physical object may be a `PropositionalObject`, or a record of it an F3 Manifestation, is reported "to read".
+- Whether the record of a single object may be an F3 Manifestation is not judged; that it is no `PropositionalObject` is.
+- A title made by the cataloguer (INTERMARC 243) without its brackets is a false value in MARC 21 and MODS, which have a mark for it; in
+  Dublin Core, RDF and Linked Art, where a title is any name of the resource, the missing mark is a loss.
+- The words "[sans réf.]" are accepted in MARC 21 028 $a, where the field is transcribed, and false as an identifier elsewhere.

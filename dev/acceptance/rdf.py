@@ -202,12 +202,12 @@ def structure(g, v):
         for ev, pr, tgt in (("F27_Work_Creation", "R16_created", "F1_Work"), ("F28_Expression_Creation", "R17_created", "F2_Expression"), ("F30_Manifestation_Creation", "R24_created", "F3_Manifestation")):
             if ev in ty and len(g.out(n, pr)) != 1: f.append(("false", "creation event with %s %s" % ("no" if not g.out(n, pr) else "several", tgt), n, n, 1))
         if "F2_Expression" in ty and not g.inn(n, "R3_is_realised_in") and not any(g.out(c, "R19_created_a_realisation_of") for c in g.inn(n, "R17_created")): nowork.append(n)
-    if nowork: f.append(("read", "Expression that realises no Work (LRMoo: every F2 realises an F1)", "%d Expressions of %d" % (len(nowork), sum("F2_Expression" in t for t in g.ty.values())), nowork[0], len(nowork)))
+    if nowork: f.append(("measure", "Expression that realises no Work (LRMoo: every F2 realises an F1)", "%d Expressions of %d" % (len(nowork), sum("F2_Expression" in t for t in g.ty.values())), nowork[0], len(nowork)))
     ids = defaultdict(set)
     for n, ty in g.ty.items():
         if ty & {"E21_Person", "E74_Group"}:
             for i in g.ids(n):
                 if re.fullmatch(r"\d{8}", i or ""): ids[i].add(n)
     for i, ns in ids.items():
-        if len(ns) > 1: f.append(("read", "one authority record, several actor nodes", "%s: %s" % (i, " / ".join(str(g.names(x)) for x in sorted(ns))), sorted(ns)[0], 1))
+        if len(ns) > 1: f.append(("measure", "one authority record, several actor nodes", "%s: %s" % (i, " / ".join(str(g.names(x)) for x in sorted(ns))), sorted(ns)[0], 1))
     return f

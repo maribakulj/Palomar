@@ -18,12 +18,13 @@ def shared(g, docs, recs):
             if c.a.get("node") and c.el in ("place", "make_place", "print_place", "dist_place"): P[c.a["node"]].append((d, c))
             elif c.a.get("node") and c.el in ("agent", "maker"): A[c.a["node"]].append((d, c))
     def key(r):
-        u = r.get("uniform"); t = [f for f in (u or r.get("title")) if f.code == "a"]
-        return fold(t[0].value) if t else "", {i for h in r.heads if h.main for i in h.ids}
+        u = r.get("uniform"); t = [f for f in (u or r.get("title")) if f.code == "a"]; no = sorted(v for tg, _, s, _ in r.fields if tg in ("144", "145", "500") for c, v in s if c == "3")
+        return fold(t[0].value) if t else "", {i for h in r.heads if h.main for i in h.ids}, no
     for lab, X in (("Expression", M), ("Work", W)):
         for n, ds in X.items():
             if len(ds) < 2: continue
             ks = [key(recs[d.ark]) for d in ds]; r0 = ds[0]
+            if lab == "Work" and ks[0][2] and all(k[2] == ks[0][2] for k in ks): continue      # one authority record of the uniform title: one Work
             diff = len({k[0] for k in ks}) > 1; au = [k[1] for k in ks if k[1]]; dis = any(not (a & b) for a in au for b in au)
             ev = " ⏎ ".join("%s: %s" % (d.ark, recs[d.ark].raw("145", "144", "500", "245", "200", "100", "700")) for d in ds[:3])
             out.append((r0.ark, F("false" if dis or (diff and not au) else "read", "E records sharing one %s%s" % (lab, " with other titles or authors" if diff or dis else ""), n, " / ".join(d.ark for d in ds[:6]), ev, LR + " F1/F2", "%d records" % len(ds))))
@@ -59,16 +60,21 @@ def summary(doc):
 def relators(rec, name):
     """MARC relators of every function the record gives to this name."""
     return {r for h in rec.heads if str(sorted(frozenset(fold(x) for x in toks(h.name())))) == name for k in h.codes for r in T.rel_ok(rec.fmt, k) or ()}
+CODED = {"lang": ("lang",), "ldr06": ("content",), "la_type": ("content",)}
+def differ(a, b, roles): return {f.value.lower() for f in a.get(*roles)} != {f.value.lower() for f in b.get(*roles)}
+def own(doc, rec):
+    """Each title is, word for word, one its own source gives."""
+    return all(judge(t, TITLE + ALT, rec)[0] in ("ok", "multi") for t in a_title(doc))
 def contradictions(a, b, recA, recB, target):
     """Same record, two source formats."""
     A, B, out = summary(a), summary(b), []
     def bad(level, what, x, y, *tags): out.append(F(level, "X INTERMARC and UNIMARC outputs differ: " + what, what, "from INTERMARC: %s | from UNIMARC: %s" % (x, y), "IM %s | UM %s" % (recA.raw(*tags[0]), recB.raw(*tags[1])), "same record, two BnF publications"))
     bag = lambda d: [Counter(fold(x) for x in toks(t)) for t in a_title(d) if not t.startswith("urn:")]
     if A["title"] and B["title"] and not any(not x - y or not y - x for x in bag(a) for y in bag(b)): bad("false", "title", A["title"], B["title"], ("245", "243"), ("200",))
-    elif A["title"] and B["title"] and not A["title"] & B["title"]: bad("read", "title (one longer)", a_title(a), a_title(b), ("245", "243"), ("200",))
+    elif A["title"] and B["title"] and not A["title"] & B["title"] and not (own(a, recA) and own(b, recB)): bad("read", "title (one longer)", a_title(a), a_title(b), ("245", "243"), ("200",))
     if A["year"] and B["year"] and not A["year"] & B["year"]: bad("false", "date", A["year"], B["year"], ("260", "261", "008"), ("210", "214", "100"))
     for k in ("lang", "isbn", "ldr06", "ldr07", "la_type"):     # a code may differ because the two sources do
-        if A[k] and B[k] and not A[k] & B[k]: bad("read" if k in ("lang", "ldr06", "la_type") else "false", k, A[k], B[k], ("020", "041", "008", "051"), ("010", "101", "181"))
+        if A[k] and B[k] and not A[k] & B[k]: bad("source" if k in CODED and (differ(recA, recB, CODED[k]) or k == "ldr06" and B[k] == {recB.leader[6:7]}) else "read" if k in ("ldr06", "la_type") else "false", k, A[k], B[k], ("020", "041", "008", "051"), ("010", "101", "181"))
     for k in ("publisher", "place"):
         if A[k] and B[k] and not any(x in y or y in x for x in A[k] for y in B[k]): bad("false", k, A[k], B[k], ("260", "261", "270"), ("210", "214"))
     for k in set(A) & set(B):
@@ -82,11 +88,11 @@ def bnf_dc(doc, ref, target, rec):
     for c in ref.claims: R[c.path[3:]].append(c.value)
     def bad(level, what, x, y): out.append(F(level, "X contradicts the BnF's Dublin Core: " + what, what, str(x), str(y), "catalogue.bnf.fr SRU, recordSchema=dublincore"))
     rt = [Counter(fold(x) for x in toks(t)) for t in R["title"]]; mine = [Counter(fold(x) for x in toks(t)) for t in a_title(doc) if "urn:" not in t]
-    if mine and rt and not any(not x - y or not y - x for x in mine for y in rt): bad("read" if any(judge(t, TITLE + ALT, rec)[0] == "ok" for t in a_title(doc)) else "false", "title", a_title(doc), R["title"])
+    if mine and rt and not any(not x - y or not y - x for x in mine for y in rt) and not own(doc, rec): bad("false", "title", a_title(doc), R["title"])
     ry = set(re.findall(r"\d{4}", " ".join(R["date"]))) 
     rr = [re.findall(r"\d{4}", x) for x in R["date"]]
-    if A["year"] and ry and not A["year"] & ry and not any(len(x) == 2 and all(x[0] <= y <= x[1] for y in A["year"]) for x in rr): bad("read", "date", A["year"], R["date"])
-    if A["lang"] and R["language"] and not A["lang"] & {"zxx" if fold(x) == "sanscontenulinguistique" else fold(x) for x in R["language"]}: bad("read" if A["lang"] <= {fold(f.value) for f in rec.get("lang")} else "false", "language", A["lang"], R["language"])
+    if A["year"] and ry and not A["year"] & ry and not any(len(x) == 2 and all(x[0] <= y <= x[1] for y in A["year"]) for x in rr): bad("source" if A["year"] <= set(re.findall(r"\d{4}", " ".join(f.value for f in rec.get("date", "prod_date", "copyright_date")))) else "read", "date", A["year"], R["date"])
+    if A["lang"] and R["language"] and not A["lang"] & {"zxx" if fold(x) == "sanscontenulinguistique" else fold(x) for x in R["language"]}: bad("source" if A["lang"] <= {fold(f.value) for f in rec.get("lang")} else "false", "language", A["lang"], R["language"])
     # an agent the BnF leaves out of its Dublin Core is an omission of that export: not reported
     cre = [Counter(fold(t) for t in toks(x)) for x in R["creator"]]; con = [Counter(fold(t) for t in toks(x)) for x in R["contributor"]]
     names_ = {tuple(sorted(fold(t) for t in toks(c.a["name"] or ""))) for c in doc.claims if c.el == "agent" and c.a.get("as_") == "creator"}
@@ -96,6 +102,6 @@ def bnf_dc(doc, ref, target, rec):
         if c.a["as_"] == "contributor" and inc and not ino and tuple(sorted(n.elements())) not in names_:
             main = any(h.tag in (("100", "101", "110", "111") if rec.fmt == "im" else ("700", "710")) and Counter(fold(t) for t in toks(h.name())) == n for h in rec.heads)
             if main: bad("false", "its creator, the main entry of the record, is written contributor", c.a["name"], R["creator"])
-        if c.a["as_"] == "creator" and ino and not inc: bad("read", "its contributor is written creator", c.a["name"], R["contributor"])
-    if A["publisher"] and R["publisher"] and not any(p in fold(x) or fold(x) in p for p in A["publisher"] for x in R["publisher"]): bad("read", "publisher", A["publisher"], R["publisher"])
+        if c.a["as_"] == "creator" and ino and not inc and not any(h.main and Counter(fold(t) for t in toks(h.name())) == n for h in rec.heads): bad("read", "its contributor is written creator", c.a["name"], R["contributor"])
+    if A["publisher"] and R["publisher"] and not any(p in fold(x) or fold(x) in p for p in A["publisher"] for x in R["publisher"]) and not all(judge(c.value, ("publisher", "distributor", "producer"), rec)[0] in ("ok", "truncated") for c in doc.claims if c.el == "publisher"): bad("false", "publisher", A["publisher"], R["publisher"])
     return out

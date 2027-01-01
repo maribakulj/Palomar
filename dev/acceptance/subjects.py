@@ -19,7 +19,7 @@ def subject(rec, c, target, add, src):
     h, miss, used = best; tag, n, kind, vals, ids, voc = h; raw = rec.raw(n)
     if kind == "genre" and target != "dc" and c.a.get("kind") != "genre": add("read", "R form or genre heading (608) as a subject", c, raw, std)
     quals = "gocd" if rec.fmt == "im" else "cgf"
-    if miss: add("read" if all(k in quals + "0" for k, _ in miss) else "false", "A truncated: subject heading without " + "/".join("$" + k for k, _ in miss[:3]), c, raw, std, "missing: " + "; ".join(x for _, x in miss))
+    if any(k not in quals + "0" for k, _ in miss): add("false", "A truncated: subject heading without " + "/".join("$" + k for k, _ in miss[:3]), c, raw, std, "missing: " + "; ".join(x for _, x in miss))
     kind_of(c, kind, used, target, add, raw, std); authority(rec, c, h, ct, add, raw, std); scheme(rec, c, h, add, raw, std)
 def heading(rec, c, ct):
     """The source heading the claim states: (heading, subfields left out, facts used), the most complete one first."""
@@ -45,11 +45,12 @@ def kind_of(c, kind, used, target, add, raw, std):
 
 def identified(rec, n):
     """[(authority number, tokens of the element it identifies)]. $3 stands before the element; it identifies that element
-    alone, not the heading with its subdivisions."""
+    with the subdivisions that follow, up to the next $3: one number
+    before the whole heading is that of the whole heading (the BnF's authority file has "Paris (France) -- Palais Garnier")."""
     subs = next(s for _, _, s, m in rec.fields if m == n); out = []
     for c, v in subs:
         if c == "3": out.append((v, [], [])); continue
-        if out and c not in "w0123456789" and not (out[-1][1] and c in SUBDIVISION): out[-1][1].append(c); out[-1][2].append(v)
+        if out and c not in "w0123456789": out[-1][1].append(c); out[-1][2].append(v)
     return [(i, Counter(t for v in vs for t in toks(v))) for i, _, vs in out]
 def authority(rec, c, h, ct, add, raw, std):
     cid = [strip_id(i) for i in c.a.get("ids", []) if i]

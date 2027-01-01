@@ -18,7 +18,7 @@ def fold(s):
     return "".join(c for c in s if c.isalnum())
 
 WORDS = r"(?:prod|producteur|éd|éditeur|distrib|distributeur|distr|diff)\.?(?: délégué)?"
-AFTER = re.compile(r"\s*[\[(]+\s*%s(?:\s*[,.]\s*%s)*\s*[\])]+$" % (WORDS, WORDS), re.I); BEFORE = re.compile(r"^(\[?)\s*(?:distrib|distr|diff)\. (?:by )?", re.I)
+AFTER = re.compile(r"\s*[\[(]+\s*%s(?:\s*[,.]\s*%s)*\s*[\])]+$" % (WORDS, WORDS), re.I); BEFORE = re.compile(r"^(\[?)\s*(?:(?:distrib|distr|diff)\. (?:by )?|(?:distributed|distribué|diffusé)e?s?\b[^:;]{0,30}? (?:by|par) )", re.I)
 def bare(s):
     """The name of a publisher without the word by which the cataloguer says what it does: Telsev [distrib.], distrib. Abeille musique."""
     return BEFORE.sub(r"\1", AFTER.sub("", s)) or s

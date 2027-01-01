@@ -5,7 +5,7 @@ findings, are tested on the count of what is missing.      python3 -I selftest.p
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re, tempfile
-import accept, fixtures as X, lost, source, tables as T
+import accept, cases, outputs, fixtures as X, lost, source, tables as T
 from fixtures import BOOK, CORP, FILM, SHOW, TWO, COPY
 
 def sub(a, b, n=1):
@@ -47,7 +47,7 @@ TEXT = [
  ("im", "a title as subject", "dc", sub("<dc:subject>Kerbrat, Yann (1820-1890)", "<dc:subject>Annuaire des marées"), "subject", F),
  ("im", "a publisher described as a collection", "dc", sub("Collection : Rives ; 12", "Collection : Éditions du Môle"), "note", F),
  ("im", "type of another content", "dc", sub("<dc:type>text<", "<dc:type>sound<"), "type not that of the content", F),
- ("im", "record dropped", "dc", rx(r"<metadata><dc:title>Annuaire.*?</metadata>", ""), "whole record is absent", "read"),
+ ("im", "record dropped", "dc", rx(r"<metadata><dc:title>Annuaire.*?</metadata>", ""), "absent from the output and the converter does not say so", B),
  ("im", "record written twice", "dc", rx(r"(<metadata><dc:title>Annuaire.*?</metadata>)", r"\1\1"), "written 2 times", F),
  ("im", "values moved to the other record", "dc", seq(sub("<dc:publisher>Presses de l'estuaire</dc:publisher>", ""), sub("<dc:publisher>Éditions du Môle", "<dc:publisher>Presses de l'estuaire</dc:publisher><dc:publisher>Éditions du Môle")), "absent from the source: publisher", F),
  ("im", "title parts put in another order", "dc", sub("Le port de sel : récit d'une traversée", "récit d'une traversée : Le port de sel"), "another order", "read"),
@@ -72,7 +72,7 @@ TEXT = [
  ("im", "publishers' dates swapped", "mods", swap("<dateIssued>1961<", "<dateIssued>1962<"), "statements of several publishers mixed", F),
  ("im", "publisher beside the place of another", "mods", sub(X.origin("Metz", "Alpha", "1961") + X.origin("Nancy", "Beta", "1962"), "<originInfo><place><placeTerm type=\"text\">Metz</placeTerm></place><publisher>Alpha</publisher><dateIssued>1961</dateIssued><publisher>Beta</publisher></originInfo>"), "left beside the place of another", F),
  ("im", "publisher given as distributor", "mods", swap("Films du Cap", "Studio Nord"), "given as distributor", F),
- ("im", "performance given an originInfo", "mods", sub("<note>Texte en vers", "<originInfo><place><placeTerm type=\"text\">Paris</placeTerm></place></originInfo><note>Texte en vers"), "performance stated as a publication", F),
+ ("im", "performance given an originInfo", "mods", sub("<note>Texte en vers", "<originInfo><publisher>Petit-Théâtre</publisher></originInfo><note>Texte en vers"), "performance stated as a publication", F),
  ("im", "composer of a film written primary", "mods", sub('<name type="personal"><namePart>Astruc', '<name type="personal" usage="primary"><namePart>Astruc'), "written its creator", F),
  ("im", "composer of a film written creator", "dc", sub("<dc:contributor>Astruc, Solange</dc:contributor>", "<dc:creator>Astruc, Solange</dc:creator>"), "written its creator", F),
  ("um", "subtitle given to another title", "mods", sub("<title>Les sables</title><subTitle>roman", "<title>Les sables</title></titleInfo><titleInfo><title>Dunes</title><subTitle>roman"), "another title", F),
@@ -119,7 +119,7 @@ TEXT = [
  ("im", "type of date that is no code", "marc21", sub("010101s1987", "010101z1987"), "type of date 'z'", B),
  ("im", "questionable date without its range", "marc21", sub("010101s1987", "010101q1987"), "latest possible date", B),
  ("im", "country that is no MARC code", "marc21", sub("1987    fr ", "1987    zq "), "country 'zq' is not a code", B),
- ("im", "041 says no translation beside an original language", "marc21", sub('tag="041" ind1="1"', 'tag="041" ind1="0"'), "041 first indicator", B),
+ ("im", "041 says no translation beside an original language", "marc21", sub('tag="041" ind1="1"', 'tag="041" ind1="0"'), "041 first indicator", F),
  ("im", "041 language that is no MARC code", "marc21", sub(sf("h", "eng"), sf("h", "zz9")), "is not a MARC language code", B),
  ("im", "720 for a name that has an authority number", "marc21", sub(df("700", "1 ", ("a", "Quenneville, Paul"), ("4", "trl"), ("0", "(FrPBN)55555555")), df("720", "1 ", ("a", "Quenneville, Paul"), ("4", "trl"), ("0", "(FrPBN)55555555"))), "720", B),
  ("im", "$0 without its source", "marc21", sub("(FrPBN)55555555", "55555555"), "$0 without", B),
@@ -216,7 +216,11 @@ class Bench:
         p = os.path.join(self.d, name)
         with open(p, "w", encoding="utf-8") as f: f.write(text)
         return p
-    def run(self, fmt, target, text): r = accept.Run(self.vocab); r.check_file(self.src[fmt], fmt, target, self.file("x." + target, text)); return r
+    def run(self, fmt, target, text, src=None, said=""):
+        """said: the converter's own report. By default it names the performance, which MARC 21 cannot hold."""
+        self.file("x.loss", said or ("(1 record the target cannot write)" if target == "marc21" and src is None else ""))
+        r = accept.Run(self.vocab); r.check_file(src or self.src[fmt], fmt, target, self.file("x." + target, text), os.path.join(self.d, "x.report.json")); return r
+    def source(self, fmt, *records): return source.read(self.file("c.xml", X.wrap(records)), fmt)
 def correct(b):
     """The correct outputs raise nothing at all. -> {output: families}, faults"""
     bad = 0
@@ -230,6 +234,24 @@ def seen(b):
         fs = b.run(fmt, t, text).find; hit = [f for f in fs if fam in f["family"] and f["level"] == lv]; bad += not hit
         print("%-7s %s→%-10s %-58s %s" % ("seen" if hit else "MISSED", fmt, t, what, hit[0]["family"] if hit else "expected %r, got %s" % (fam, sorted({f["level"] + " " + f["family"] for f in fs}))))
     print("%d injected errors, %d detected" % (len(xs), len(xs) - bad)); return bad
+VERDICT = ("false", "breach", "read")
+def tell(what, fs, fam, lv):
+    """A right output (fam None) raises no finding; a wrong one, the finding expected. -> 1 when it is not so"""
+    hit = [f for f in fs if (f["level"] in VERDICT if fam is None else fam in f["family"] and f["level"] == lv)]; bad = bool(hit) == (fam is None)
+    print("%-8s %-70s %s" % (("FALSE ALARM" if fam is None else "MISSED") if bad else "accepted" if fam is None else "seen", what, "; ".join(sorted({f["level"] + " " + f["family"] for f in (hit if fam else fs)})) or "-")); return bad
+def patterns(b):
+    """The patterns of cases.py: the right output accepted, the wrong one seen."""
+    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES)
+    bad += sum(tell(what, b.run("im", "ntriples", out, b.source("im", *recs)).find, fam, F) for what, recs, out, fam in cases.SHARED)
+    for what, a, outa, u, outu, ref, fam, lv in cases.CROSS:
+        r = accept.Run(b.vocab); d = outputs.Doc(BOOK); r.ref = {BOOK: d}
+        for k, v in ref.items(): d.add(k, v, "dc:" + k)
+        for fmt, rec, out in (("im", a, outa), ("um", u, outu)): r.check_file(b.source(fmt, rec), fmt, "dc", b.file("x.dc", out))
+        r.find = []; r.cross(); bad += tell(what, r.find, fam, lv)
+    gone = X.GOOD["im", "dc"]; gone = re.sub(r"<metadata><dc:title>Annuaire.*?</metadata>", "", gone, flags=re.S)
+    bad += tell("a record left out, and reported", b.run("im", "dc", gone, said="incomplete: 4 of 5 records written; refused 1").find, None, F)
+    bad += tell("two records left out, one reported", b.run("im", "dc", re.sub(r"<metadata>\s*<dc:title>Volte.*?</metadata>", "", gone, flags=re.S), said="incomplete: 4 of 5 records written; refused 1").find, "does not say so", B)
+    n = len(cases.CASES) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
 def counted(b):
     bad = 0; n = lambda r, el: sum(k for (_, _, name, st), k in r.miss.items() if name == el and st in ("missing", "truncated", "altered"))
     for fmt, what, t, m, el in LOST:
@@ -241,6 +263,6 @@ def counted(b):
     return bad
 def main():
     vocab = sys.argv[sys.argv.index("--vocab") + 1] if "--vocab" in sys.argv else None
-    with tempfile.TemporaryDirectory() as d: b = Bench(vocab, d); bad = correct(b) + seen(b) + counted(b)
+    with tempfile.TemporaryDirectory() as d: b = Bench(vocab, d); bad = correct(b) + seen(b) + patterns(b) + counted(b)
     sys.exit(1 if bad else 0)
 if __name__ == "__main__": main()

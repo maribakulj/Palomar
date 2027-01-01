@@ -65,7 +65,10 @@ UM214 = {"0": UM["210"], " ": UM["210"],
          "4": {"d": "copyright_date", "*": "imprint_transcribed"}}
 # INTERMARC 260 second indicator, read off the 214 the BnF's UNIMARC gives for it: 1 → #0 publication, 2 and 4 → #2 distribution
 IM260 = {i: {"a": "dist_place", "b": "address", "c": "distributor", "d": "dist_date", "*": "date_other"} for i in "24"}
-SKIP = {"im": set("w0123456789") | {"zz", "k"}, "um": set("0123456789")}   # links, control and authority subfields: never a display value
+SKIP = {"im": set("w0123456789") | {"zz"}, "um": set("0123456789")}   # links, control and authority subfields: never a display value
+# The word by which the BnF's own UNIMARC and Dublin Core introduce a coded INTERMARC note: (tag, first indicator or None for any) -> word.
+# Read off the pairs of the same record in both formats. 265 is the performance described; 315 is another performance, and has no word.
+INTRO = {("314", "2"): "Enregistrement", ("314", "3"): "Tournage", ("316", None): "Première diffusion", ("325", None): "Source", ("265", None): "Représentation"}
 
 # heading subfields: name parts that make the identity (required), and qualifiers
 HEAD = {("im", "p"): ("amh", "dercqxn"), ("im", "c"): ("ab", "cdeilqnkgu"),
