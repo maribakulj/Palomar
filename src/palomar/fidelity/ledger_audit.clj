@@ -18,6 +18,10 @@
       (`standard`), a short table written from the format's definitions: a
       fault the exporter and Palomar's reader share would pass 2 and 3.
 
+   A part of a statement (a place, an extent) is written with ISBD's marks, in
+   a subfield that may hold others: `palomar.fidelity.marc21-description`
+   judges it, its order, its indicators and the 008.
+
    A fact with no place is reported when a loss names it, and a silent loss
    otherwise. The other way round, a subfield no fact claims, or a fact read
    at a place that no fact claimed there states, is invented.
@@ -26,9 +30,11 @@
    value: a loss accounts for the facts it names, and for no other."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.fidelity.marc21-description :as md]
             [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
+            [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.transforms :as tx]))
 
@@ -40,7 +46,9 @@
 (def ^:private context-coords
   "The coords whose value is a keyword, which say how a value is to be
    taken, and the predicates each qualifies."
-  (select-keys cov/coord-bases [:canon/role :canon/note-kind :canon/subject-kind :canon/subject-relation :canon/rights-scope]))
+  (assoc (select-keys cov/coord-bases [:canon/role :canon/note-kind :canon/subject-kind :canon/subject-relation :canon/rights-scope])
+         :canon/statement-area  #{:canon/statement-part}
+         :canon/statement-event #{:canon/statement-part}))
 
 (defn- contexts
   "Function of a fact of assertions `as` to its context: `{coord keyword}`,
@@ -57,6 +65,17 @@
    and value; of a subdivision, its text (its kind is its context)."
   [[_ predicate value]]
   [predicate (norm (if (model/structured-value? value) (get-in value [:value/fields :text]) value))])
+
+(defn- says?
+  "Whether the reading `r` of a subfield (`said`) says what the fact `f`
+   does: the same value; a title, a name or a date, before the mark ISBD ends
+   its subfield with too."
+  [f r]
+  (let [[p v :as s] (said f) [q w] r]
+    (or (= s r)
+        (and (= :canon/subject-scheme p q) (md/term-source? v w))
+        (and (= p q) (contains? #{:canon/title :canon/agent :canon/date} p) (string? v) (string? w)
+             (str/starts-with? w v) (boolean (re-matches #"\s?[/:;,.=]" (subs w (count v))))))))
 
 (defn- full-context
   "`context` of a fact, with a subdivision's kind."
@@ -89,7 +108,9 @@
         name-field (cond (#{"100" "110" "111"} tag) :creator (#{"700" "710" "711" "720"} tag) :contributor)
         imprint?   (contains? #{"260" "264"} tag)]
     (case predicate
-      :canon/title          (when (and (= "245" tag) (in? #{"a" "n" "p"})) {})
+      ;; a further title is in $b, or after a responsibility in $c; a varying
+      ;; one in 246, one in another script in 880
+      :canon/title          (when (and (contains? #{"245" "246" "880"} tag) (in? #{"a" "b" "c" "n" "p"})) {})
       :canon/uniform-title  (when (= "240" tag) {})
       :canon/agent          (cond (and name-field (not (in? #{"0" "1" "4"}))) {:canon/role #{name-field}}
                                   (and imprint? (in? #{"b"}))                 {:canon/role #{:publisher}})
@@ -98,10 +119,10 @@
       :canon/agent-id       (when (and name-field (in? #{"1"})) {})
       :canon/date           (when (and imprint? (in? #{"c"}))
                               (if (= "264" tag)
-                                {:canon/role (case ind2 "0" #{:production} "2" #{:distribution} "3" #{:manufacture} #{nil})}
+                                {:canon/role (case ind2 "0" #{:production} "2" #{:distribution} "3" #{:manufacture} "1" #{nil} #{:unspecified})}
                                 ;; of an unpublished resource, its creation
                                 {:canon/role #{nil :creation}}))
-      :canon/identifier     (when (and (= "024" tag) (in? #{"a"})) {})
+      :canon/identifier     (when (and (contains? #{"010" "015" "016" "017" "020" "022" "024" "025" "028" "030" "032" "035" "037"} tag) (in? #{"a"})) {})
       :canon/digital-object (when (and (= "856" tag) (in? #{"u"})) {})
       :canon/note           (when (in? #{"a"})
                               (case tag "500" {:canon/note-kind #{nil}} "505" {:canon/note-kind #{:contents}}
@@ -179,9 +200,12 @@
    value, under that code, at that index of that field."
   [fields {:keys [tag occurrence index code value]}]
   (let [l (fields [tag occurrence])]
-    (if index
+    (cond
+      index
       (let [[c v] (get (vec (:subfields l)) index)] (and (= code c) (= (norm value) (norm v))))
-      (and l (= (norm value) (norm (:value l)))))))
+      ;; the positions of a coded field count
+      (= "008" tag) (= value (:value l))
+      :else         (and l (= (norm value) (norm (:value l)))))))
 
 (def ^:private role-rank
   "The agent roles ranked by how much they say (ADR 0142)."
@@ -222,6 +246,40 @@
         (boolean (and (seq v) (re-find (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))
                                        (norm (str/replace text #"[\[\]]" ""))))))))
 
+(defn- words [s] (re-seq #"[\p{L}\p{M}\p{N}]+" (str s)))
+
+(defn- in-order? [xs ys]
+  (empty? (reduce (fn [xs y] (if (= (first xs) y) (rest xs) xs)) xs ys)))
+
+(defn- title-said?
+  "Whether the subfields at `places` say the title `v`: where MARC 21 holds a
+   title (`standard`), in one field, its words in their order. What else those
+   subfields say is their parts' to answer for."
+  [places v]
+  (and (= 1 (count (distinct (map (juxt :tag :occurrence) places))))
+       (every? #(standard % nil :canon/title) places)
+       (in-order? (words v) (mapcat (comp words :value) (sort-by :index places)))))
+
+(defn- described
+  "What `palomar.fidelity.marc21-description` is asked: of `record`, its
+   `:fmt`, its `:statements`, each part with the fact it is, and the locators
+   of the fields each fact was read from (`:source`)."
+  [record]
+  (let [locs (into {} (map (juxt :id :locator)) (:fragments record))]
+    {:fmt        (some #(#{:marc21 :unimarc :intermarc} (some-> (:predicate %) namespace keyword)) (:assertions record))
+     :statements (for [{:keys [fragment] :as s} (statements/occurrences record)]
+                   (assoc s :parts (vec (for [p (:parts s)] (assoc p :fact [fragment :canon/statement-part (model/structured p)] :source (:locator s))))))
+     :source     (reduce (fn [m a] (update m (ledger/fact a) (fnil into []) (keep locs (keep :fragment (model/evidence-of a))))) {} (:assertions record))
+     ;; the source's own coded field: its date entered on file, yymmdd, and
+     ;; the language an INTERMARC 008 codes
+     :language   (some (fn [{:keys [tag value]}] (when (and (= "008" tag) (<= 34 (count value))) (subs value 31 34))) (vals locs))
+     :entered    (some (fn [{:keys [tag value subfields]}]
+                         (case tag
+                           "008" (when (<= 6 (count value)) (subs value 0 6))
+                           "100" (some (fn [[c v]] (when (and (= "a" c) (re-find #"^\d{8}" (str v))) (subs v 2 8))) subfields)
+                           nil))
+                       (vals locs))}))
+
 (defn judge
   "Judge an export: `entries` is its ledger, `record` what it exports (the
    assertions it states) and `back` the record its document reads back as,
@@ -239,15 +297,30 @@
         entries (aligned entries fields)
         read-at (if back (readings back) {})
         context (contexts (:assertions record))
+        {:keys [fmt source] stmts :statements :as d} (described record)
+        parts   (into {} (for [s stmts p (:parts s)] [(:fact p) p]))
+        part?   (md/statement-verdicts (map #(assoc % :fmt fmt) stmts) (comp :at entries) fields)
         written
         (memoize
          (fn [[_ predicate _ :as f] {:keys [at losses]}]
            (if-not (every? #(holds? fields %) at)
              {:class :misplaced}
-             (if-not (= "canon" (namespace predicate))
-               {:class :present}
+             (cond
+               (not= "canon" (namespace predicate)) {:class :present}
+               ;; a part: what MARC 21 says of its subfield, and the area and
+               ;; event Palomar's reader takes the field for, where it reads it
+               (contains? parts f)
+               (let [mine  (context f)
+                     same? (fn [p] (some #(and (= predicate (first (:said %))) (= mine (:context %))) (read-at [(:tag p) (:occurrence p)])))]
+                 {:class (if (and (part? f) (every? same? (remove #(contains? #{"008" "044" "246" "880"} (:tag %)) at))) :present :misread)})
+               (= :canon/title predicate)
+               {:class (if (title-said? at (nth f 2)) :present :misread)}
+               (and (= :canon/identifier predicate) (seq (source f))
+                    (not-every? (fn [p] (some #(md/number-ok? fmt % (nth f 2) (fields [(:tag p) (:occurrence p)])) (source f))) at))
+               {:class :misread}
+               :else
                (let [mine (full-context context f)
-                     here (for [p (distinct (map (juxt :tag :occurrence) at)) r (read-at p) :when (= (said f) (:said r))] (:context r))
+                     here (for [p (distinct (map (juxt :tag :occurrence) at)) r (read-at p) :when (says? f (:said r))] (:context r))
                      diff (fn [theirs] (for [c (distinct (concat (keys mine) (keys theirs))) :when (not= (mine c) (theirs c))] c))
                      ;; the reading closest to the fact
                      r    (when (seq here) (apply min-key (comp count diff) here))
@@ -278,13 +351,26 @@
               (let [js (map (juxt entries of) through)
                     on (filter #(contains? #{:present :weakened} (:class (second %))) js)
                     v  (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label)]
-                (cond (some (fn [[{:keys [at]} _]] (word-in? (text-at fields at) v)) on) {:class :present}
-                      (some #(= :reported (:class (second %))) js) (some #(when (= :reported (:class %)) %) (map second js))
-                      :else {:class :misplaced}))
+                (cond ;; a scheme is written as its LoC code, judged where it is
+                  (some (fn [[[_ p w] j]] (and (= :canon/subject-scheme p) (= :present (:class j)) (= (norm w) (norm value))))
+                        (map vector through (map second js))) {:class :present}
+                      ;; a part says its text, judged where it is
+                  (some (fn [[o j]] (and (= :present (:class j)) (= (norm (:text (parts o))) (norm value)))) (map vector through (map second js))) {:class :present}
+                  (some (fn [[{:keys [at]} _]] (word-in? (text-at fields at) v)) on) {:class :present}
+                  (some #(= :reported (:class (second %))) js) (some #(when (= :reported (:class %)) %) (map second js))
+                  :else {:class :misplaced}))
               :else        (if-let [l (absence-loss losses predicate)] {:class :reported :loss l} {:class :silent}))))
         claims  (for [[f {:keys [at]}] entries p at] [p f])
         claimed (into #{} (map (fn [[p _]] [(:tag p) (:occurrence p) (:index p)])) claims)
-        stated  (reduce (fn [m [p f]] (update m [(:tag p) (:occurrence p)] (fnil conj #{}) (said f))) {} claims)]
+        stated  (reduce (fn [m [p f]] (update m [(:tag p) (:occurrence p)] (fnil conj #{}) f)) {} claims)
+        by-place (reduce (fn [m [p f]] (cond-> m (parts f) (update [(:tag p) (:occurrence p) (:index p)] (fnil conj []) (parts f)))) {} claims)
+        ;; the publisher or the date a reader makes of a part claimed there
+        named?   (fn [place p v]
+                   (some #(and (= (if (= :canon/agent p) :agent :date) (:kind %)) (says? [nil p (:text %)] [p v]))
+                         (keep parts (get stated place))))
+        ;; the title a reader makes of the subfields its parts claim
+        title-of (fn [place] (words (str/join " " (for [[i [c v]] (map-indexed vector (:subfields (fields place)))
+                                                        :when (and (contains? #{"a" "n" "p"} c) (by-place (conj place i)))] v))))]
     {:of of
      :invented
      (vec (distinct
@@ -294,5 +380,13 @@
                   :when (and (not (contains? claimed [tag n i])) (not (str/blank? v)))]
               {:predicate (keyword "marc21" (str "f" tag "_" c)) :value (norm v)})
             (for [[place rs] (sort-by key read-at) {[p v :as s] :said c :context} rs
-                  :when (not (contains? (get stated place) s))]
-              (cond-> {:predicate p :value v} (:canon/role c) (assoc :role (:canon/role c)))))))}))
+                  :when (not (or (some #(says? % s) (get stated place))
+                                 ;; judged by the parts it is made of
+                                 (= :canon/statement-part p)
+                                 (and (= :canon/title p) (= (words v) (title-of place)))
+                                 (and (contains? #{:canon/agent :canon/date} p) (named? place p v))))]
+              (cond-> {:predicate p :value v} (:canon/role c) (assoc :role (:canon/role c))))
+            (md/invented fmt fields by-place
+                         {:coded   (select-keys d [:entered :language])
+                          :main?   (boolean (some #(contains? #{"100" "110" "111"} (first %)) (keys fields)))
+                          :src     (fn [place] (distinct (mapcat #(if-let [p (parts %)] [(:source p)] (when (= "canon" (namespace (second %))) (source %))) (get stated place))))}))))}))

@@ -14,6 +14,7 @@
             [palomar.plugins.lrmoo.project :as project]
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.marc21.export :as mex]
+            [palomar.plugins.statements :as statements]
             [palomar.runtime :as runtime]))
 
 (def ^:private fixture
@@ -25,11 +26,11 @@
 
 (defn- ->canonical
   "Import MARCXML `xml`, return the normalised floor record whose id matches `id`
-   (or the first record when `id` is nil)."
+   (or the first record when `id` is nil), with its statements."
   [xml id]
   (let [recs (marc21/ingest xml {})
         rec  (if id (first (filter #(= id (:id %)) recs)) (first recs))]
-    (:record (runtime/run-phase rec (compiled) :normalize))))
+    (statements/add-statements :marc21 (:record (runtime/run-phase rec (compiled) :normalize)))))
 
 (defn- floor-literals [record pred]
   (->> (:assertions record)
@@ -48,10 +49,9 @@
       (is (str/includes? out "Charles, Ray,"))
       (is (str/includes? out "tag=\"260\""))
       (is (str/includes? out "[1957?]"))
-      ;; the identifier's MARC tag is not on the floor: 024 8_, a standard
-      ;; number of unspecified type, never an LCCN (010) it may not be
-      (is (str/includes? out "<datafield tag=\"024\" ind1=\"8\" ind2=\" \"><subfield code=\"a\">91758335</subfield>"))
-      (is (not (str/includes? out "tag=\"010\"")))
+      ;; each number in its own field
+      (is (str/includes? out "<datafield tag=\"010\" ind1=\" \" ind2=\" \"><subfield code=\"a\">91758335</subfield>"))
+      (is (not (str/includes? out "tag=\"024\"")))
       (testing "the 3 notes come back to their own fields (500/505/511), by :canon/note-kind"
         (is (= 1 (count (re-seq #"tag=\"500\"" out))))
         (is (= 1 (count (re-seq #"tag=\"505\"" out))))
@@ -60,10 +60,9 @@
         (is (str/includes? out "piano &amp; celeste"))))))
 
 (deftest fields-off-the-floor-do-not-survive-the-trip
-  (testing "subjects (650) and physical description (300) are gone — the floor never carried them"
+  (testing "a cataloguing source (040) is gone — the floor never carried it; the description (300) is not"
     (let [out (mex/->marcxml (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b))]
-      (is (not (str/includes? out "tag=\"650\"")))
-      (is (not (str/includes? out "tag=\"300\"")))
+      (is (str/includes? out "tag=\"300\""))
       (is (not (str/includes? out "tag=\"040\""))))))
 
 (deftest the-round-trip-is-id-stable-and-idempotent
@@ -84,21 +83,21 @@
     (let [canon (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b)]
       (is (not (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f001)))
       (is (not (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f650_a)))   ; a subject, carried (ADR 0075)
-      (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f300_a))))) ; physical
+      (is (not (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f300_a)))  ; physical, a statement (ADR 0190)
+      (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f040_a)))))     ; cataloguing source
 
 (deftest the-round-trip-loss-report-quantifies-the-whole-gap
-  (testing "15 floor-coverage drops (import) + 3 collapses and the blanked indicators (export) = the trip's loss"
+  (testing "8 floor-coverage drops (import) + the agent fields' collapse and the blanked indicators (export) = the trip's loss"
     (let [canon  (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b)
           report (lr/conversion-report (mex/export-losses canon) {:records 1})]
-      (is (= 15 (get-in report [:by-edge :import :total])))   ; the leader reported; the 003 written back; the 650s carried; the 028 $a read (ADR 0105)
-      (is (= 4 (get-in report [:by-edge :export :total])))
-      (is (= 16 (get-in report [:by-category :dropped])))
+      (is (= 8 (get-in report [:by-edge :import :total])))   ; the leader, 005, 007, 040 $a $c, 050, 700 $d $4; the 008, the description and the numbers written back
+      (is (= 2 (get-in report [:by-edge :export :total])))
+      (is (= 9 (get-in report [:by-category :dropped])))
       (is (some #(= :marc21/indicators (get-in % [:detail :loss/source-field])) (mex/export-losses canon)))
       (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/leader))
-      (is (= 3 (get-in report [:by-category :under-specified])))
+      (is (= 1 (get-in report [:by-category :under-specified])))
       (testing "the collapses name the multi-source canonical predicates"
-        (is (= #{:canon/agent :canon/date :canon/identifier}
-               mex/collapsed-predicates)))
+        (is (= #{:canon/agent} mex/collapsed-predicates)))
       (testing "renders for an institutional audit"
         (let [text (lr/format-conversion-report report)]
           (is (str/includes? text "import edge"))
@@ -193,9 +192,8 @@
       (is (= out (mex/->marcxml (->canonical out nil))) "idempotent"))))
 
 (deftest an-identifier-is-written-with-no-type-it-may-not-have
-  (testing "D10: a URL or a DOI (a HAL record's identifiers) is written in 024 with
-            first indicator 8, unspecified type, not in 010 as an LCCN, and reads
-            back as an identifier"
+  (testing "a DOI is written in the 024 and with the source its MARC 21 record
+            gives it, not in 010 as an LCCN, and reads back as an identifier"
     (let [xml  (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000nam a2200000 i 4500</leader>"
                     "<controlfield tag=\"001\">x1</controlfield>"
                     "<datafield tag=\"024\" ind1=\"7\" ind2=\" \"><subfield code=\"a\">10.1016/j.example.2020.01.001</subfield><subfield code=\"2\">doi</subfield></datafield>"
@@ -204,6 +202,6 @@
           c1   (->canonical xml nil)
           out  (mex/->marcxml c1)]
       (is (= #{"10.1016/j.example.2020.01.001"} (floor-literals c1 :canon/identifier)))
-      (is (str/includes? out "<datafield tag=\"024\" ind1=\"8\" ind2=\" \"><subfield code=\"a\">10.1016/j.example.2020.01.001</subfield>"))
+      (is (str/includes? out "<datafield tag=\"024\" ind1=\"7\" ind2=\" \"><subfield code=\"a\">10.1016/j.example.2020.01.001</subfield><subfield code=\"2\">doi</subfield>"))
       (is (not (str/includes? out "tag=\"010\"")))
       (is (= #{"10.1016/j.example.2020.01.001"} (floor-literals (->canonical out nil) :canon/identifier))))))

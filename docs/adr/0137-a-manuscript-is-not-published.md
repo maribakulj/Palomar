@@ -1,6 +1,6 @@
 # 0137 — A manuscript is not published, and a publication stays one
 
-- Status: Accepted
+- Status: Accepted (a statement of no stated event partially superseded by [ADR 0197](./0197-the-marc-21-description-is-its-source-s-areas.md))
 - Date: 2026-12-26
 - Amends: [ADR 0128](./0128-a-date-of-no-stated-event-is-no-publication-date.md) (a date of no stated event), [ADR 0136](./0136-the-imprint-of-an-unpublished-resource-dates-its-creation.md) (the imprint of an unpublished resource)
 

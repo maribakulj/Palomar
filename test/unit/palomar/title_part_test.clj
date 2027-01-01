@@ -2,9 +2,8 @@
   "A title with a part is the title of the part: MARC 21 245 `$a $n $p`,
    UNIMARC 200 `$a $h $i`, INTERMARC 245 `$a $h $i` are one title (ADR
    0151). \"Annual report.\" alone names the publication the part belongs
-   to, another resource. MARC 21 writes a MARC 21 source's title in its own
-   subfields; a title written in one `$a` from another source is reported,
-   as MODS reports a part written in its title."
+   to, another resource. MARC 21 writes each part in its own subfield; MODS
+   reports a part written in its title."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
@@ -67,8 +66,18 @@
     (is (str/includes? out "<subfield code=\"a\">Annual report.</subfield><subfield code=\"n\">Part 2,</subfield><subfield code=\"p\">Statistics /</subfield>") out)
     (is (= :faithful (fid/verdict (fid/audit {:from :marc21 :to :marc21 :source src}))))))
 
+(deftest marc21-writes-a-bnf-title-s-parts-in-their-subfields
+  (doseq [[from fields] {:unimarc   ["Aspasie." ["n" "Acte 2,"] ["p" "Le tombeau"]]
+                         :intermarc ["Histoire naturelle des serpens." ["n" "Tome second"]]}]
+    (testing from
+      (let [[src] (sources from)
+            out   (:output (convert/convert {:from from :to :marc21 :source src}))
+            [a & parts] fields]
+        (is (str/includes? out (apply str (for [[c v] (cons ["a" a] parts)] (str "<subfield code=\"" c "\">" v "</subfield>")))) out)
+        (is (= :faithful (fid/verdict (fid/audit {:from from :to :marc21 :source src}))))))))
+
 (deftest a-part-written-in-the-title-is-reported
-  (doseq [[from to] [[:unimarc :marc21] [:marc21 :mods]]]
+  (doseq [[from to] [[:marc21 :mods]]]
     (let [[src] (sources from)
           r      (first (:records (convert/to-wemi from {} src)))
           losses ((get-in (var-get #'convert/exporters) [to :losses]) r)]

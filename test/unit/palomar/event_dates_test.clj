@@ -61,8 +61,8 @@
 (deftest marc21-writes-the-event-back-as-its-indicator
   (let [o (out :marc21 (rec published))]
     (is (re-find #"tag=\"264\" ind1=\" \" ind2=\"0\"><subfield code=\"c\">1999</subfield>" o) o)
-    (is (re-find #"tag=\"260\"[^\n]*<subfield code=\"c\">2000</subfield>" o) o)
-    (is (not (re-find #"tag=\"260\"[^\n]*1999" o)) o)))
+    (is (re-find #"tag=\"264\" ind1=\" \" ind2=\"1\">[^\n]*<subfield code=\"c\">2000</subfield>" o) o)
+    (is (not (re-find #"ind2=\"1\">[^\n]*1999" o)) o)))
 
 (deftest linked-art-classifies-a-production-as-one
   (let [doc  (json/read-str (out :linked-art (rec published)))

@@ -50,7 +50,8 @@
   (doseq [to [:dc :mods :marc21]]
     (testing (name to)
       (let [out (:output (convert/convert {:from :marc21 :to to :source source}))]
-        (is (not (str/includes? out "2021")) out)
+        ;; a copyright date is written only as one, which MODS and MARC 21 can say
+        (is (not (str/includes? (str/replace out #"<copyrightDate>[^<]*</copyrightDate>|<datafield tag=\"264\" ind1=\" \" ind2=\"4\">.*" "") "2021")) out)
         (is (not (str/includes? out "example.org/description")))
         (is (not (str/includes? out "Mullins")))
         (is (not (str/includes? out "Perak")))))))

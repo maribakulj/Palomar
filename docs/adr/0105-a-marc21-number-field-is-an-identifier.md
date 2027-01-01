@@ -1,6 +1,6 @@
 # 0105 — A MARC21 number field is an identifier of the resource
 
-- Status: Accepted
+- Status: Accepted (the field it is written in amended by [ADR 0196](./0196-a-marc-21-coded-field-says-what-the-source-codes.md))
 - Date: 2026-12-24
 - Amends: [ADR 0007](./0007-plugins-as-data.md) (the MARC21 plugin's
   mapping, which read 010, 020, 022, 024 and 035 alone)

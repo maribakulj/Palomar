@@ -1,6 +1,6 @@
 # 0081 — What every output is
 
-- Status: Accepted
+- Status: Accepted (the refused types partially superseded by [ADR 0195](./0195-the-marc-21-type-of-a-bnf-record-is-the-bnf-s-own.md))
 - Date: 2026-12-22
 - Applies: [ADR 0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md)
   (E1 in part, E6; safety before loss)

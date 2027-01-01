@@ -26,7 +26,8 @@
             [palomar.model :as model]
             [palomar.plugins.transforms :as tx]
             [palomar.rules :as rules]
-            [palomar.runtime :as runtime]))
+            [palomar.runtime :as runtime]
+            [palomar.text :as text]))
 
 (def areas
   "The values of `:canon/statement-area`."
@@ -170,14 +171,14 @@
   (let [part  (fn [k [a b]] (when-let [v (some-> (at s a b) text)] (when-not (re-matches #"[|#^]+" v) [k v])))
         dates (keep identity [(when type (part :type type)) (when first (part :first first)) (when second (part :second second))])
         [list from to] country
-        ctry  (when country (some-> (at s from to) text str/lower-case))
+        ctry  (when country (some-> (at s from to) text text/lower))
         lang  (when (and language (not own-language?)) (apply at s language))]
     (cond-> []
       (some #(#{:first :second} (clojure.core/first %)) dates) (conj {:area :coded-date :parts dates})
       (and ctry (re-matches (if (= :marc list) #"[a-z]{2,3}" #"[a-z]{2}") ctry)
            ;; codes for no country: unknown, several, none (INTERMARC), MARC 21's xx and vp
            (not (contains? #{"xx" "vp" "oo" "yy" "aa" "zz"} ctry)))
-      (conj {:area :country :parts [[list (if (= :marc list) ctry (str/upper-case ctry))]]})
+      (conj {:area :country :parts [[list (if (= :marc list) ctry (text/upper ctry))]]})
       (and lang (re-matches language-code lang) (not (no-language lang)))
       (conj {:area :language :parts [[:text lang]]}))))
 

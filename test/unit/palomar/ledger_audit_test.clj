@@ -45,8 +45,9 @@
           of  (fn [p v] (some (fn [[[_ q w] e]] (when (= [p v] [q w]) e)) l))]
       (is (= [{:tag "700" :occurrence 1 :index 0 :code "a" :value "Doré, Gustave"}] (:at (of :canon/agent "Doré, Gustave"))))
       (is (= [{:tag "100" :occurrence 0 :index 1 :code "4" :value "aut"}] (:at (of :canon/relator "aut"))))
-      (testing "a native is written through the canonical fact read from it"
-        (is (= [:canon/title] (map second (:through (of :marc21/f245_a "Un titre"))))))
+      (testing "a native of the description is written where the title read from it is"
+        (is (= [{:tag "245" :occurrence 0 :index 0 :code "a" :value "Un titre"}]
+               (:at (of :canon/title "Un titre")) (:at (of :marc21/f245_a "Un titre")))))
       (testing "the unread function term has no $4: its loss names it, and no other relator"
         (is (= [[:canon/relator "marc21:cartooner"]]
                (for [d (mex/export-losses @book)
@@ -68,15 +69,15 @@
     (is (= [{:predicate :canon/relator :value "marc21:cartooner"}]
            (map #(dissoc % :subject) (:unaccounted (broken 'unwritten-relators (constantly nil)))))))
   (testing "a value altered"
-    (let [f (original 'title-fields)
-          a (broken 'title-fields (fn [& xs] (map #(update-in % [:subfields 0 :value] subs 0 5) (apply f xs))))]
+    (let [f (original 'datafields)
+          a (broken 'datafields (fn [r] (map #(cond-> % (= "245" (:tag %)) (update-in [:subfields 0 :value] subs 0 5)) (f r))))]
       (is (= :flagged (fid/verdict a)))
       (is (some #(= "Un ti" (:value %)) (:invented a)))))
   (testing "a note written as one of another kind"
     (is (some #(= "Un résumé" (:value %)) (get-in (broken 'note-kind->tag {}) [:roles :unaccounted]))))
   (testing "a contributor written as a main entry"
     (let [f (original 'agent-fields)
-          a (broken 'agent-fields (fn [r] (map #(update % :tag (fn [t] (get {"700" "100"} t t))) (f r))))]
+          a (broken 'agent-fields (fn [& xs] (map #(update % :tag (fn [t] (get {"700" "100"} t t))) (apply f xs))))]
       (is (some #(= {:predicate :canon/agent :value "Bayard, Émile" :role :contributor} %) (get-in a [:roles :unaccounted]))))))
 
 (deftest a-fault-the-reader-shares-is-seen

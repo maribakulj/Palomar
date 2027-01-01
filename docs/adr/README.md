@@ -94,7 +94,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0078](./0078-intermarc-subjects-as-the-bnf-documents-them.md) | INTERMARC's subjects, as the BnF documents them | Accepted (an undated 619 `$z` amended by 0080; a 619 of blank second indicator by 0084) |
 | [0079](./0079-the-v1-perimeter-and-what-counts-as-an-error.md) | The V1 perimeter, and what counts as an error | Accepted (its perimeter amended by 0088: MARC authority records are not converted) |
 | [0080](./0080-known-errors-read-out-at-the-source.md) | Known errors, read out at the source | Accepted |
-| [0081](./0081-what-every-output-is.md) | What every output is | Accepted |
+| [0081](./0081-what-every-output-is.md) | What every output is | Accepted (the refused types partially superseded by 0195) |
 | [0082](./0082-the-audit-s-blind-spots.md) | The audit's blind spots | Accepted |
 | [0083](./0083-a-unimarc-name-is-read-within-its-field.md) | A UNIMARC name is read within its field | Accepted |
 | [0084](./0084-an-index-term-of-no-stated-type.md) | An index term of no stated type | Accepted |
@@ -141,7 +141,7 @@ Briefly, what else was on the table and why it was rejected.
 What becomes easier. What becomes harder. What future decisions are gated on this.
 ```
 | [0104](./0104-an-intermarc-record-s-agents-are-its-headings.md) | An INTERMARC record's agents are its 1XX and 7XX headings | Accepted |
-| [0105](./0105-a-marc21-number-field-is-an-identifier.md) | A MARC21 number field is an identifier of the resource | Accepted |
+| [0105](./0105-a-marc21-number-field-is-an-identifier.md) | A MARC21 number field is an identifier of the resource | Accepted (the field it is written in amended by 0196) |
 | [0106](./0106-a-marc21-uncontrolled-name-is-a-contributor.md) | A MARC21 uncontrolled name is a contributor | Accepted |
 | [0107](./0107-a-subject-s-scheme-in-the-rdf-view.md) | The RDF view writes a subject's scheme as its authority document | Accepted |
 | [0108](./0108-a-subject-s-id-in-the-rdf-view.md) | The RDF view writes a subject's id that is no IRI on its node | Accepted |
@@ -173,7 +173,7 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0134](./0134-an-output-states-no-identifier-or-event-kind-its-source-does-not.md) | An output states no identifier or event kind its source does not | Accepted (the images of one Canvas amended by 0173) |
 | [0135](./0135-a-qualifier-loss-accounts-only-for-a-value-read-back-in-its-field.md) | A qualifier loss accounts only for a value read back in its field | Accepted |
 | [0136](./0136-the-imprint-of-an-unpublished-resource-dates-its-creation.md) | The imprint of an unpublished resource dates its creation | Accepted |
-| [0137](./0137-a-manuscript-is-not-published.md) | A manuscript is not published, and a publication stays one | Accepted |
+| [0137](./0137-a-manuscript-is-not-published.md) | A manuscript is not published, and a publication stays one | Accepted (a statement of no stated event partially superseded by 0197) |
 | [0138](./0138-a-creator-by-its-relator-code-is-referenced.md) | A creator that only its relator code makes one is referenced | Accepted |
 | [0139](./0139-an-origin-info-value-not-read-is-reported.md) | An originInfo value the MODS reader does not read is reported | Accepted |
 | [0140](./0140-a-rejected-attribution-names-no-maker.md) | A rejected attribution names no maker | Accepted |
@@ -216,3 +216,6 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0182](./0182-a-marcxchange-record-is-identified-by-its-ark-or-its-001.md) | A MARCXChange record is identified by its ARK, or by its 001 | Accepted |
 | [0190](./0190-the-floor-carries-the-areas-of-the-description.md) | The floor carries the areas of the description | Accepted |
 | [0191](./0191-a-bnf-main-entry-is-the-creator-as-the-bnf-publishes-it.md) | A BnF main entry is the creator, as the BnF publishes it | Accepted |
+| [0195](./0195-the-marc-21-type-of-a-bnf-record-is-the-bnf-s-own.md) | The MARC 21 type of a BnF record is the one the BnF gives it | Accepted |
+| [0196](./0196-a-marc-21-coded-field-says-what-the-source-codes.md) | A MARC 21 coded field says what its source codes, and a number is in its field | Accepted |
+| [0197](./0197-the-marc-21-description-is-its-source-s-areas.md) | The MARC 21 description is written from its source's areas | Accepted |

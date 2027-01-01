@@ -195,8 +195,10 @@
   (let [r   (pivot :unimarc (unimarc ["606" " " "3" "11933281" "a" "Gravure" "y" "France" "z" "17e siècle" "2" "rameau"]
                                      ["608" " " "a" "Estampes" "2" "rameau"]))
         out (:output (export :marc21 r))]
-    (is (str/includes? out "<datafield tag=\"650\" ind1=\" \" ind2=\"7\"><subfield code=\"a\">Gravure</subfield><subfield code=\"z\">France</subfield><subfield code=\"y\">17e siècle</subfield><subfield code=\"2\">rameau</subfield><subfield code=\"0\">11933281</subfield></datafield>") out)
-    (is (= (coords-of (subjects r)) (coords-of (subjects (pivot :marc21 out)))))))
+    (is (str/includes? out "<datafield tag=\"650\" ind1=\" \" ind2=\"7\"><subfield code=\"a\">Gravure</subfield><subfield code=\"z\">France</subfield><subfield code=\"y\">17e siècle</subfield><subfield code=\"2\">ram</subfield><subfield code=\"0\">11933281</subfield></datafield>") out)
+    ;; RAMEAU's code in the LoC's list of subject term sources is ram
+    (is (= (update-vals (coords-of (subjects r)) #(assoc % :canon/subject-scheme "ram"))
+           (coords-of (subjects (pivot :marc21 out)))))))
 
 (deftest mods-writes-each-subject-and-reads-it-back
   (let [r   (pivot :marc21 marc21-subjects)

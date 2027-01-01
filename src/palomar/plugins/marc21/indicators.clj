@@ -57,7 +57,9 @@
   "Tag -> `[ind1 ind2]`, the values MARC 21 defines for each indicator of
    the fields the exporters write (a blank `\" \"` among them where it is
    defined). A field not listed is not checked."
-  {"100" [#{"0" "1" "3"} #{" "}]
+  {"028" [#{"0" "1" "2" "3" "4" "5" "6"} #{"0" "1" "2" "3"}]
+   "041" [#{" " "0" "1"} #{" " "7"}]
+   "100" [#{"0" "1" "3"} #{" "}]
    "110" [#{"0" "1" "2"} #{" "}]
    "111" [#{"0" "1" "2"} #{" "}]
    "700" [#{"0" "1" "3"} #{" " "2"}]
@@ -69,6 +71,8 @@
    "246" [#{"0" "1" "2" "3"} (into #{" "} (map str "012345678"))]
    "260" [#{" " "2" "3"} #{" "}]
    "264" [#{" " "2" "3"} #{"0" "1" "2" "3" "4"}]
+   "362" [#{"0" "1"} #{" "}]
+   "490" [#{"0" "1"} #{" "}]
    "505" [#{"0" "1" "2" "8"} #{" " "0"}]
    "511" [#{"0" "1"} #{" "}]
    "520" [#{" " "0" "1" "2" "3" "4" "8"} #{" "}]
@@ -87,7 +91,7 @@
   {["100" 1] "the form of the name" ["110" 1] "the form of the name" ["111" 1] "the form of the name"
    ["700" 1] "the form of the name" ["710" 1] "the form of the name" ["711" 1] "the form of the name"
    ["600" 1] "the form of the name" ["610" 1] "the form of the name" ["611" 1] "the form of the name"
-   ["240" 2] "the count of nonfiling characters" ["245" 2] "the count of nonfiling characters"})
+   ["362" 1] "the format of the designation" ["240" 2] "the count of nonfiling characters" ["245" 2] "the count of nonfiling characters"})
 
 (defn undefined
   "`[tag position value]`, position 1 or 2, of each indicator of MARCXML

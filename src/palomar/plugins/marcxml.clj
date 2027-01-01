@@ -272,16 +272,16 @@
                  (let [sfs (vec (for [sf (:content field)
                                       :when (= "subfield" (local-name sf))]
                                   [(attr sf "code") (read-value ns tag (text-of sf))]))
-                       m3  (some (fn [[c v]] (when (= "3" c) (some-> v str/trim))) sfs)]
+                       m3  (some (fn [[c v]] (when (= "3" c) (some-> v str/trim))) sfs)
+                       filing (some->> (filter #(= "a" (attr % "code")) (:content field)) first text-of (filing-position ns tag))]
                    (cond-> {:tag        tag
                             :occurrence n
                             :ind1       (attr field "ind1")
                             :ind2       (attr field "ind2")
                             :subfields  sfs}
                      m3 (assoc :materials m3)
-                     ;; where its first subfield starts filing, said by its mark
-                     (some->> (:content field) (filter map?) first text-of (filing-position ns tag))
-                     (assoc :filing (filing-position ns tag (text-of (first (filter map? (:content field))))))
+                     ;; where its title starts filing, said by its mark
+                     filing (assoc :filing filing)
                      (some (fn [[c _]] (= "t" c)) sfs) (assoc :titled "t")
                      (when-let [cs (get-in part-codes [ns tag])]
                        (some (fn [[c v]] (and (cs c) (not (str/blank? v)))) sfs)) (assoc :parted "p")

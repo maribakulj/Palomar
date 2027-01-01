@@ -18,6 +18,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **MARC 21 writes the whole description** (ADR 0195, 0196, 0197). A record
+  read from INTERMARC, UNIMARC or MARC 21 is written with its leader, its 008,
+  its languages and countries (041, 044), its title (one 245, with its parts
+  in their subfields), its edition, mathematical and music data, publication
+  (260 or 264), physical description, numbering and series, each from what its
+  source states, following the Library of Congress's UNIMARC to MARC 21
+  specifications. An ISBN is an 020, an ISSN an 022, an EAN and an ISMN an 024
+  of their type, a publisher's number an 028. A 6XX `$2` holds only a code of
+  the Library of Congress's lists. INTERMARC types that were refused are read
+  as the BnF converts them. The audit judges every new field by a table
+  written from MARC 21.
+
 - **The MARC 21 export keeps a ledger, and the audit checks it** (ADR 0168).
   For each fact of a record the exporter says where it wrote it or which loss
   accounts for it, in the pass that writes; the audit reads the document at
