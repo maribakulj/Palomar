@@ -550,6 +550,8 @@
             (for [[[tag n] l] (sort-by key fields)
                   :when (and (re-matches #"00\d" (str tag)) (not= "008" tag) (not (contains? claimed [tag n nil]))
                              (not (own? l nil (:value l)))
+                             ;; held against the source and the time given by `wording`
+                             (not= "005" tag)
                              (not (and (= ["001" 0] [tag n]) (= id (:value l)))))]
               {:predicate (keyword "marc21" (str "f" tag)) :value (norm (:value l))})
             (for [[[tag n] l] (sort-by key fields)

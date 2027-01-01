@@ -14,6 +14,7 @@
             [clojure.string :as str]
             [palomar.model :as model]
             [palomar.plugins.content :as content]
+            [palomar.plugins.marc21.source :as source]
             [palomar.plugins.statements :as statements]
             [palomar.xml :as rx]))
 
@@ -54,7 +55,7 @@
                         e (:content m) :when (and (map? e) (= "titleInfo" (local e))) t (:content e)
                         :when (and (map? t) (= "title" (local t)))]
                     [(text t) (= "yes" (get-in e [:attrs :supplied]))])
-      :marc21     (for [f (elements (document output)) :when (= "245" (get-in f [:attrs :tag])) a (subfields f "a")] [a (own? a)])
+      :marc21     (for [f (elements (document output)) :when (#{"245" "246"} (get-in f [:attrs :tag])) a (subfields f "a")] [a (own? a)])
       nil)))
 
 (defn- numbers
@@ -84,6 +85,21 @@
               f008 (raw "controlfield" "008")]
         :when (and (< 7 (count ldr)) (< 6 (count f008)) (#{\c \d} (nth f008 6)) (not (#{\s \b \i} (nth ldr 7))))]
     {:predicate :marc21/f008 :value (subs f008 6 7) :reason :type-of-date}))
+
+(defn- time-errors
+  "The 005 of the MARC 21 `output` of `record` that is not the time its source
+   gives, nor, when it gives none, the one the export was given; and one of these
+   that is not written."
+  [record output]
+  (let [own   (some (fn [{:keys [locator]}] (when (= "005" (:tag locator)) (:value locator)))
+                    (when (some #(and (keyword? (:predicate %)) (#{"marc21" "unimarc"} (namespace (:predicate %)))) (:assertions record)) (:fragments record)))
+        given (when-let [[_ t f] (re-matches #"(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?)(?:\.(\d)\d*)?" (str source/*transaction-time*))]
+                (let [d (str/replace t #"\D" "")] (str d (when (= 12 (count d)) "00") "." (or f "0"))))
+        due   (or own given)]
+    (for [d [(document output)] r (elements d) :when (= "record" (local r))
+          :let [v (some #(when (and (map? %) (= "controlfield" (local %)) (= "005" (get-in % [:attrs :tag]))) (text %)) (:content r))]
+          :when (not= (some-> due str/trim) v)]
+      {:predicate :marc21/f005 :value (or v due) :reason :transaction-time})))
 
 (defn- bnf? [record] (some #(and (keyword? (:predicate %)) (#{"intermarc" "unimarc"} (namespace (:predicate %)))) (:assertions record)))
 
@@ -229,6 +245,7 @@
   (concat
    (:errors (agent-details to record output))
    (when (and (= :marc21 to) (bnf? record)) (level-errors output))
+   (when (= :marc21 to) (time-errors record output))
    (when (= :mods to) (language-errors output))
    (when (= :mods to) (resource-type-errors record output))
    (when (#{:ntriples :linked-art} to) (content-type-errors to record output))

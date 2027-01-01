@@ -18,11 +18,16 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **The 005 of MARC 21 can be supplied** (ADR 0246): `--transaction-time
+  2027-01-01T12:00:00`, `:transaction-time` in the library, for `convert`, `report`
+  and `audit`. It is written in the records whose source has none. Without it the
+  loss report says that the mandatory 005 is not written. The clock is never read.
 - **The other titles, the links, the class marks and the agents of a BnF record
   say what they are** (ADR 0255 to 0259, 0270). A title the cataloguer made is
   bracketed, or `supplied` in MODS. `[sans réf.]` is no number. Each element of a
   uniform title has its MARC 21 subfield. Parallel, variant and form titles,
-  related resources, Dewey and UDC marks are written with their type. Dublin Core
+  related resources, Dewey and UDC marks are written with their type; a part of
+  one alone in its field is declared. Dublin Core
   and MODS have the dates of a life; MODS has authority numbers, and the
   functions no MARC relator says, by their names. The participants of an INTERMARC
   703 or 713 are contributors.

@@ -148,3 +148,17 @@
     (is (= ["__ $aMarque : Thomson TO7 (1982-1984)"] (marc (out :marc21 r) "500")))
     (faithful r)
     (doseq [to [:dc :marc21]] (is (not= :faithful (mxc/verdict to r #(str/replace % "Thomson" "Thompson"))) (str to)))))
+
+(deftest a-part-of-no-title-names-none
+  (testing "the date of another title, or the edition of a class mark, alone in its field: no field, and a declared loss"
+    (doseq [[fmt tag code out-tag] [[:intermarc "140" "j" "243"] [:unimarc "503" "i" "246"] [:unimarc "421" "o" "770"]
+                                    [:unimarc "676" "v" "082"] [:intermarc "748" "e" "777"] [:unimarc "686" "2" "084"]]
+            :let [r (mxc/record fmt [(if (= :unimarc fmt) "200" "245") "1 " "a" "Coriolan"] [tag "  " code "Zqx"])]]
+      (is (empty? (mxc/marc (mxc/out :marc21 r) out-tag)) (str fmt tag code))
+      (doseq [to mxc/targets]
+        (is (some #(= (keyword (name fmt) (str "f" tag "_" code)) (first %)) (mxc/lost to r)) (str fmt tag code to)))
+      (is (= {} (mxc/faults r)) (str fmt tag code))))
+  (testing "a resource changed back to another is the 785 of second indicator 8"
+    (let [r (mxc/record :unimarc ["200" "1 " "a" "Coriolan"] ["448" " 1" "t" "Le Journal"])]
+      (is (= ["08 $tLe Journal"] (mxc/marc (mxc/out :marc21 r) "785")))
+      (is (= {} (mxc/faults r))))))

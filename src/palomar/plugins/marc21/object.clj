@@ -30,6 +30,7 @@
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lido :as lido]
+            [palomar.plugins.marc21.source :as source]
             [palomar.plugins.record-id :as record-id]))
 
 (defn- xml-escape [s]
@@ -264,6 +265,7 @@
          (when ctrl (str "  <controlfield tag=\"001\">" (xml-escape ctrl) "</controlfield>\n"))
          ;; whose 001 it is
          (when (and ctrl org) (str "  <controlfield tag=\"003\">" (xml-escape org) "</controlfield>\n"))
+         (when-let [t (source/given-time)] (str "  <controlfield tag=\"005\">" t "</controlfield>\n"))
          ;; in tag order, as MARC has its fields
          (str/join "\n" (sort-by #(re-find #"tag=\"\d+\"" %) fields*))
          "\n</record>")))
@@ -281,7 +283,7 @@
                     :message (str "no MARC 21 record written: no work type says whether the object is a two-dimensional graphic"
                                   " or a three-dimensional artefact, and Leader/06 has no code for an object of unknown type")})
           (map #(assoc-in % [:detail :loss/cause] :inexpressible) (cov/unexpressed record #{} "MARC21 object")))
-    (export-losses* record)))
+    (concat (source/time-losses record) (export-losses* record))))
 
 (defn- export-losses*
   [record]

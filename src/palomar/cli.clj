@@ -8,7 +8,7 @@
      palomar convert       <input-file> --from <fmt> --to <fmt> [--record-id <id>] [--out <file>]
      palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]
      palomar report        <input-file> --from <fmt> --to <fmt> [--record-id <id>]
-     palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]
+     palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--transaction-time <t>] [--format text|edn|json] [--record-id <id>]
      palomar inspect       <input-file> --from <fmt> [--record-id <id>]
      palomar reconcile     <input-file> --from <fmt> [--authorities <file|index>] [--engine probabilistic|historical] [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
@@ -80,11 +80,11 @@
    ["palomar — documentary-metadata conversion through the LRMoo pivot"
     ""
     "Usage:"
-    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--guard] [--with-proposals] [--require-provenance] [--base-iri <iri>] [--manifest <file>] [--record-id <id>] [--out <file>]"
+    "  palomar convert       <input-file> --from <fmt> --to <fmt> [--guard] [--with-proposals] [--require-provenance] [--base-iri <iri>] [--transaction-time <t>] [--manifest <file>] [--record-id <id>] [--out <file>]"
     "  palomar convert       <input-file> --from <marc-fmt> --to <fmt> --stream --out <file>"
     "  palomar validate      <input-file> --from <fmt> [--policy <p>] [--record-id <id>]"
-    "  palomar report        <input-file> --from <fmt> --to <fmt> [--format text|edn|json] [--record-id <id>]"
-    "  palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]"
+    "  palomar report        <input-file> --from <fmt> --to <fmt> [--transaction-time <t>] [--format text|edn|json] [--record-id <id>]"
+    "  palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--transaction-time <t>] [--format text|edn|json] [--record-id <id>]"
     "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]"
     "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
@@ -126,6 +126,9 @@
     "  --stream      convert in bounded memory, streaming a large MARC dump or LIDO lidoWrap to --out (WP-7)"
     "  --base-iri    convert: the IRI prefix (ending in / or #) the minted nodes are named under, instead of"
     "                urn:palomar:, in every RDF target and in Linked Art"
+    "  --transaction-time  convert, report, audit: when the records are loaded, a local date and time in ISO 8601"
+    "                (2027-01-01T12:00:00), which the 005 of a MARC 21 record gives when its source has none. Without it"
+    "                that 005, mandatory at national level, is not written and the loss report says so; the clock is never read"
     "  --guard       convert: write only the records the fidelity audit finds faithful, within the V1 perimeter;"
     "                each other record is quarantined, not written, and the report names it with its reasons (ADR 0090)"
     "                convert writes no record that states no identifier, and names it by its place; it exits 3,"
@@ -524,6 +527,7 @@ error: nothing is read")}}
                                        :require-provenance? (boolean (get flags "require-provenance"))
                                        :guard? (boolean (get flags "guard"))
                                        :base-iri (get flags "base-iri")
+                                       :transaction-time (get flags "transaction-time")
                                        :opts   opts})
               mpath  (get flags "manifest")
               ;; written beside their paths, then moved: the manifest names
@@ -537,7 +541,8 @@ error: nothing is read")}}
                                                                      with-proposals (assoc :with-proposals? true)
                                                                      (get flags "require-provenance") (assoc :require-provenance? true)
                                                                      (get flags "guard") (assoc :guard? true)
-                                                                     (get flags "base-iri") (assoc :base-iri (get flags "base-iri")))})))))
+                                                                     (get flags "base-iri") (assoc :base-iri (get flags "base-iri"))
+                                                                     (get flags "transaction-time") (assoc :transaction-time (get flags "transaction-time")))})))))
               report (str (lr/format-conversion-report (:loss result))
                           "\n(" (:records result) " record"
                           (when (not= 1 (:records result)) "s") " converted)"
@@ -714,6 +719,7 @@ error: nothing is read")}}
                                 :guard? (boolean (get flags "guard"))
                                 :quarantine (fn [q] (swap! held conj q))
                                 :base-iri (get flags "base-iri")
+                                :transaction-time (get flags "transaction-time")
                                 ;; one more read, in constant memory: the same
                                 ;; document digest as batch;
                                 ;; a pipe can be read but once (I2 review)
@@ -739,7 +745,9 @@ error: nothing is read")}}
                                            :result (assoc res :output (:tmp @o)) :started-at started
                                            :opts (cond-> (assoc opts :stream? true)
                                                    (get flags "with-proposals") (assoc :with-proposals? true)
-                                                   (get flags "guard") (assoc :guard? true))})))
+                                                   (get flags "guard") (assoc :guard? true)
+                                                   (get flags "base-iri") (assoc :base-iri (get flags "base-iri"))
+                                                   (get flags "transaction-time") (assoc :transaction-time (get flags "transaction-time")))})))
           (let [report (str (lr/format-conversion-report (:loss res))
                             (invalid-note (:invalid res))
                             (refused-note (:refused res))
@@ -794,7 +802,7 @@ error: nothing is read")}}
       (not (#{"text" "edn" "json"} fmt))
       {:exit 2 :out "" :err (str "report --format must be 'text', 'edn' or 'json' (got " (pr-str fmt) ")")}
       :else
-      (guard #(let [{:keys [report records loss account] :as result} (convert/convert-report (assoc r :to (keyword to)))]
+      (guard #(let [{:keys [report records loss account] :as result} (convert/convert-report (assoc r :to (keyword to) :transaction-time (get flags "transaction-time")))]
                 {:exit (if (zero? (:read account)) 3 (exit-of account))
                  :out  (case fmt
                          "edn"  (with-out-str (pprint/pprint (assoc loss :records records)))
@@ -826,7 +834,8 @@ error: nothing is read")}}
       :else
       (guard #(let [a (fidelity/audit (assoc r :to (keyword to)
                                              :export {:with-proposals? (boolean (get flags "with-proposals"))
-                                                      :base-iri        (get flags "base-iri")}))]
+                                                      :base-iri        (get flags "base-iri")
+                                                      :transaction-time (get flags "transaction-time")}))]
                 {:exit (case (fidelity/verdict a) :faithful 0 :flagged 1 :unchecked 3)
                  :out  (case fmt
                          "edn"  (with-out-str (pprint/pprint a))
@@ -1188,7 +1197,7 @@ error: nothing is read")}}
                                                 "; any other conversion is experimental")})}
    "ir-schema"     {:options #{} :files 0 :roles no-files
                     :run   (fn [_ _] {:exit 0 :out (ir/schema-edn) :err ""})}
-   "convert"       {:options #{"from" "to" "record-id" "out" "manifest" "metadata-prefix" "base-iri" "stream" "guard"
+   "convert"       {:options #{"from" "to" "record-id" "out" "manifest" "metadata-prefix" "base-iri" "transaction-time" "stream" "guard"
                                "facts-only" "with-proposals" "fail-on-invalid" "require-provenance"}
                     :files 1
                     :roles (fn [{:strs [out manifest]} positional]
@@ -1199,8 +1208,8 @@ error: nothing is read")}}
                                (do-convert-stream flags (first positional))
                                (do-convert flags (first positional))))}
    "validate"      {:options #{"from" "policy" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-validate flags (first positional)))}
-   "report"        {:options #{"from" "to" "format" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-report flags (first positional)))}
-   "audit"         {:options #{"from" "to" "with-proposals" "facts-only" "base-iri" "format" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-audit flags (first positional)))}
+   "report"        {:options #{"from" "to" "format" "transaction-time" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-report flags (first positional)))}
+   "audit"         {:options #{"from" "to" "with-proposals" "facts-only" "base-iri" "transaction-time" "format" "record-id"} :files 1 :roles input-only :run (fn [flags positional] (do-audit flags (first positional)))}
    "carry-decisions" {:options #{} :files 2
                       :roles (fn [_ [old new]] {:reads [["the curated IR file" old] ["the re-imported IR file" new]] :writes []})
                       :run   (fn [flags positional] (do-carry-decisions flags positional))}

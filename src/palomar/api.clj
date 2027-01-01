@@ -66,13 +66,14 @@
    provenance; without it `:loss` holds an `:export/unsourced-fact` warning
    per such record. `:base-iri` names the minted nodes under
    an institution's IRI prefix (ending in `/` or `#`) instead of
-   `urn:palomar:`."
+   `urn:palomar:`. `:transaction-time`, a local date and time in ISO 8601, is the
+   005 of a MARC 21 record whose source has none."
   ([to records] (convert/export-records to records))
   ([to records opts] (convert/export-records to records opts)))
 
 (defn convert
   "Read and write in one call. `request`: `{:from :to :source :opts
-   :with-proposals? :fail-on-invalid? :require-provenance? :base-iri}`; the report's
+   :with-proposals? :fail-on-invalid? :require-provenance? :base-iri :transaction-time}`; the report's
    `:unsourced-facts` counts the facts stated with no provenance. Returns `{:output string :records n :loss report :deleted [id…] :invalid {:records n :errors [...]}}`,
    `:records` the records written, and `:refused` those the target cannot
    write, when there are any (ADR 0131)."

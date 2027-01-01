@@ -310,14 +310,23 @@
   [event {:keys [ind2] :as locator}]
   (cond (map? event) (get event (str ind2)) (fn? event) (event locator) :else event))
 
+(def ^:private heads
+  "Area -> the kinds of part of which it has one at least. The date or the
+   number of another title names none, nor does the edition of a class mark:
+   alone in its field, it states nothing, and stays the source's own."
+  {:variant        #{:proper}
+   :related        #{:title :issn :isbn :url :reference}
+   :classification #{:number}})
+
 (defn- field-statement
   "The statement of the data field at `locator`, read by `spec` (an entry of
-   `fields`), or nil when it has none of its parts."
+   `fields`), or nil when it has none of its parts, or none of its `heads`."
   [{:keys [area parts event where else]} {:keys [subfields] :as locator}]
   (if (every? (fn [[i vs]] (contains? vs (str (i locator)))) where)
     (when-let [ps (seq (for [[c v] subfields :let [k (parts c) t (text v)] :when (and k t)] [k t]))]
-      (let [ev (or (event-of event locator) (case area :variant :other :related :other nil))]
-        (cond-> {:area area :parts ps} ev (assoc :event ev))))
+      (when (or (nil? (heads area)) (some (comp (heads area) first) ps))
+        (let [ev (or (event-of event locator) (case area :variant :other :related :other nil))]
+          (cond-> {:area area :parts ps} ev (assoc :event ev)))))
     (when else (recur else locator))))
 
 (def ^:private language-code #"[a-z]{3}")

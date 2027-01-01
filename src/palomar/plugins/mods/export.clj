@@ -170,9 +170,10 @@
 (defn- title-info
   "The `titleInfo` of the title parts `ps` of one title; `skip` characters of
    the first do not file, and are its `nonSort`. `supplied?` says that the
-   cataloguer made it, and not the resource."
-  [ps skip supplied?]
-  (wrap "titleInfo" (str (when (= :parallel (:as (first ps))) " type=\"translated\"") (when supplied? " supplied=\"yes\""))
+   cataloguer made it, and not the resource; `beside?` that the resource bears
+   another, to which this one is an alternative."
+  [ps skip supplied? beside?]
+  (wrap "titleInfo" (str (cond (= :parallel (:as (first ps))) " type=\"translated\"" beside? " type=\"alternative\"") (when supplied? " supplied=\"yes\""))
         (for [[i {:keys [at text]}] (map-indexed vector ps)
               :let [t (se/unmarked text) n (if (and (zero? i) (= "title" at)) skip 0)]]
           (str (when (pos? n) (el "nonSort" (subs t 0 n))) (el at (subs t n))))))
@@ -180,13 +181,15 @@
 (defn- title-elements
   "The elements of title statement `s`: a `titleInfo` per title with its other
    title information and its parts, a responsibility `note` per title that has
-   one, and the medium as a `form`."
-  [{:keys [locator] :as s}]
+   one, and the medium as a `form`. Its `:beside?` says that the record gives a
+   title the resource bears, and this one is the cataloguer's (`beside`)."
+  [{:keys [locator beside?] :as s}]
   (let [skip (fn [ps] (if (= 1 (:order (first ps))) (nonfiling locator (se/unmarked (:text (first ps)))) 0))]
     (concat
      (mapcat (fn [g]
                (let [ps (filter #(#{"title" "subTitle" "partNumber" "partName"} (:at %)) g)]
-                 [(title-info ps (skip ps) (or (statements/supplied? s) (boolean (re-matches #"\[[^\[\]]*\]" (str (:text (first ps)))))))
+                 [(title-info ps (skip ps) (or (statements/supplied? s) (boolean (re-matches #"\[[^\[\]]*\]" (str (:text (first ps))))))
+                              beside?)
                   (some->> (se/compose :title (filter #(= "note" (:at %)) g)) (el "note" " type=\"statement of responsibility\""))]))
              (se/title-groups s))
      (for [p (se/written s "form")]
@@ -267,7 +270,7 @@
   (let [ps     (se/written s "title" "subTitle" "partNumber" "partName")
         groups (reduce (fn [acc p] (if (or (empty? acc) (= "title" (:at p))) (conj acc [p]) (conj (pop acc) (conj (peek acc) p)))) [] ps)]
     (wrap "relatedItem" " type=\"series\""
-          (concat (for [g groups] (title-info (map #(assoc % :as (:kind %)) g) 0 false))
+          (concat (for [g groups] (title-info (map #(assoc % :as (:kind %)) g) 0 false false))
                   [(some->> (se/compose :series (se/written s "note")) (el "note" " type=\"statement of responsibility\""))]
                   (for [{:keys [text]} (se/written s "identifier")] (issn-element text))))))
 
@@ -688,6 +691,13 @@
   [record]
   (for [v (content/type-names record)] (str "  " (el "typeOfResource" "" v))))
 
+(defn- beside
+  "The statements `ss`, a title the cataloguer made marked `:beside?` when another
+   is the resource's own."
+  [ss]
+  (let [own? (fn [s] (and (= :title (:area s)) (not (statements/supplied? s)) (some (comp #{:proper} :kind) (:parts s))))]
+    (if (some own? ss) (map #(cond-> % (and (= :title (:area %)) (statements/supplied? %)) (assoc :beside? true)) ss) ss)))
+
 (defn ->mods-xml
   "Render `record`'s canonical content as a MODS v3 `<mods>` document, or `nil` if
    it carries nothing exportable. `recordInfo/recordIdentifier` comes from `:source`
@@ -695,7 +705,7 @@
   [record]
   (let [rid   (record-id/source-identifier record)
         ;; what a statement says is written from it, in its own elements
-        said  (mapcat statement-elements (sort-by #(not= :title (:area %)) (placed record)))
+        said  (mapcat statement-elements (beside (sort-by #(not= :title (:area %)) (placed record))))
         record (se/uncovered record)
         body  (for [[p open close] canon->mods
                     [open close v] (case p

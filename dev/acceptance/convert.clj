@@ -6,6 +6,9 @@
 ;; <output>.records.jsonl, one line {"ark", "fields": {source field: number}} for each record.
 (require '[clojure.java.io :as io] '[clojure.string :as str] '[clojure.data.json :as json] '[palomar.cli :as cli])
 
+;; the time the lot is loaded, as production gives it: fixed, so that two runs write the same
+(def loaded "2027-01-01T12:00:00")
+
 (defn lost-fields
   "The losses of the export, by source field, in the loss report (JSON text) of one file."
   [text]
@@ -17,7 +20,7 @@
   (when (.isDirectory dir)
     (with-open [w (io/writer (str out ".records.jsonl"))]
       (doseq [f (sort (.listFiles dir))]
-        (let [r (cli/run ["report" (.getPath f) "--from" from "--to" to "--format" "json"])]
+        (let [r (cli/run ["report" (.getPath f) "--from" from "--to" to "--format" "json" "--transaction-time" loaded])]
           (.write w (str (json/write-str {"ark" (str/replace (.getName f) ".xml" "") "fields" (lost-fields (:out r))}) "\n")))))))
 
 (defn convert!
@@ -25,8 +28,8 @@
   (let [base (str/replace (.getName (io/file page)) ".xml" "")
         out  (str wd "/out/" base "." to)
         from ({"im" "intermarc" "um" "unimarc"} (subs base 0 2))
-        r    (cli/run ["convert" page "--from" from "--to" to "--out" out])
-        j    (cli/run ["report" page "--from" from "--to" to "--format" "json"])]
+        r    (cli/run ["convert" page "--from" from "--to" to "--out" out "--transaction-time" loaded])
+        j    (cli/run ["report" page "--from" from "--to" to "--format" "json" "--transaction-time" loaded])]
     (spit (str out ".loss") (:err r))
     (spit (str out ".report.json") (:out j))
     (when-not (= to "turtle") (report-records! (io/file wd "one" base) from to out))

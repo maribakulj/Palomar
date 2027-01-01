@@ -202,7 +202,7 @@
         ind1   (if main? "1" "0")
         link   (fn [s to] (piece "6" to (take 1 (coded/area-facts s))))
         num    (fn [i] (text/fmt "%02d" (inc i)))
-        varying (for [s others :when (not (script? s))] (varying-title record s (of s)))]
+        varying (for [s others :when (not (script? s)) :let [[ps of'] (shown s (of s))]] (varying-title record (assoc s :parts ps) of'))]
     {:fields (concat
               [(field "245" (concat (map-indexed (fn [i _] (link main (str "880-" (num i)))) alts) sfs) [ind1 (digit main sfs)])]
               (map-indexed (fn [i s] (let [sfs (pieces-of (:laid (lay s)))]
@@ -423,6 +423,7 @@
   (let [ev       (:event s)
         show?    (#{:show :same-show} ev)
         [tag i2] (related-fields ev ["787" "8"])
+        unnamed? (nil? (related-fields ev))
         {urls true ps false} (group-by #(= :url (:kind %)) (:parts s))
         laid     (reduce (fn [laid {:keys [kind text] :as p}]
                            (let [code (if (and show? (= :date kind)) "n" (related-codes kind))]
@@ -430,10 +431,10 @@
                                (join-to laid (mark-for (case kind :other " :" :date "," ".") text) text (of p))
                                (open-new laid code nil text (of p)))))
                          [] ps)
-        words    (when (= "8" i2) (se/note-words ev))]
+        words    (when unnamed? (se/note-words ev))]
     (concat
      (when (seq ps)
-       [(field tag (concat (when words [(piece "i" (str words " :") (take 1 (coded/area-facts s)))]) (pieces-of laid)) ["0" (if (or words (not= "8" i2)) i2 " ")])])
+       [(field tag (concat (when words [(piece "i" (str words " :") (take 1 (coded/area-facts s)))]) (pieces-of laid)) ["0" (if (and unnamed? (nil? words)) " " i2)])])
      (for [p urls] (field "856" [(piece "u" (:text p) (of p))] [(if (re-find #"(?i)^https?:" (:text p)) "4" " ") "1"])))))
 
 (defn- class-field

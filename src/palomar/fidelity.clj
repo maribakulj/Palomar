@@ -68,6 +68,7 @@
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.rdf-read :as rr]
             [palomar.plugins.marc21.export :as marc21-export]
+            [palomar.plugins.marc21.source :as source]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
@@ -1825,13 +1826,14 @@
    (`:with-proposals? true`): it judges the exporter, and withholding them is
    the export's policy. `export-opts` audits the very output `convert` writes
    instead: `:with-proposals?` false checks the
-   facts in force only, and `:base-iri` names the minted nodes as the export
-   does."
+   facts in force only, `:base-iri` names the minted nodes as the export
+   does, and `:transaction-time` is the 005 it writes."
   ([to record] (audit-record to record []))
   ([to record losses] (audit-record to record losses {:with-proposals? true}))
-  ([to record losses {:keys [with-proposals? base-iri] :as export-opts}]
+  ([to record losses {:keys [with-proposals? base-iri transaction-time] :as export-opts}]
    (binding [*stated?*         (if with-proposals? (complement model/out-of-force?) model/in-force?)
-             export/*base-iri* base-iri]
+             export/*base-iri* base-iri
+             source/*transaction-time* transaction-time]
      (audit-record* to record losses export-opts))))
 
 (defn- audit-by-loss
@@ -2110,7 +2112,7 @@
    them.
 
    `:export` holds the options the output is written with, as `convert`
-   takes them (`:with-proposals?`, `:base-iri`): the audit judges that
+   takes them (`:with-proposals?`, `:base-iri`, `:transaction-time`): the audit judges that
    output, proposals counted as stated only when they are written. It
    defaults to `{:with-proposals? true}`, the widest output; the CLI passes
    what `convert` would write."

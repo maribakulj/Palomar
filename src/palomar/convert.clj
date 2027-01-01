@@ -55,6 +55,7 @@
             [palomar.plugins.marc21.authority :as marc21-authority]
             [palomar.plugins.marc21.object :as marc21-object]
             [palomar.plugins.marc21.export :as marc21-export]
+            [palomar.plugins.marc21.source :as source]
             [palomar.plugins.mods.export :as mods-export]
             [palomar.runtime :as runtime]
             [palomar.spokes :as spokes]))
@@ -656,14 +657,21 @@
    `:base-iri` names the nodes Palomar mints (entities, records, their
    appellations) under an institution's IRI prefix instead of `urn:palomar:`,
    in every RDF writer and in Linked Art (`export/*base-iri*`);
-   one that is no IRI prefix ending in `/` or `#` is refused."
+   one that is no IRI prefix ending in `/` or `#` is refused.
+
+   `:transaction-time`, a local date and time in ISO 8601, is when the records
+   are loaded: it is the 005 of a MARC 21 record whose source has none
+   (`source/*transaction-time*`, ADR 0246); any other value is refused."
   ([to records] (export-records to records {}))
-  ([to records {:keys [with-proposals? bare? require-provenance? base-iri]}]
+  ([to records {:keys [with-proposals? bare? require-provenance? base-iri transaction-time]}]
    (when-not (contains? exporters to)
      (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
    (when-let [problem (and base-iri (export/base-iri-problem base-iri))]
      (throw (ex-info (str "--base-iri " (pr-str base-iri) " cannot prefix an IRI: " problem)
                      {:base-iri base-iri :problem problem})))
+   (when-let [problem (and transaction-time (source/transaction-time-problem transaction-time))]
+     (throw (ex-info (str "--transaction-time " (pr-str transaction-time) " cannot be a 005: " problem)
+                     {:transaction-time transaction-time :problem problem})))
    (check-accepts! to records)
    (let [{checked :records found :diagnostics} (if (identity-profiles to)
                                                  (identity-check/with-conflicts records)
@@ -679,15 +687,16 @@
                         records)
          unsourced (vec (unsourced-facts to records))]
      (when require-provenance? (refuse-unsourced! unsourced))
-     (let [docs (binding [export/*base-iri* base-iri]
-                  (into [] (comp (map render) (remove str/blank?)) records))]
+     (let [[docs lost] (binding [export/*base-iri* base-iri source/*transaction-time* transaction-time]
+                         [(into [] (comp (map render) (remove str/blank?)) records)
+                          (into [] (mapcat #(concat (losses %) (provenance-losses to %))) records)])]
        {:output   (if bare? (str/join "\n" docs) (wrap to docs)) ; a stream wraps once (`collection`)
         ;; a record the target renders to nothing is refused, its loss
         ;; declared (ADR 0131)
         :written  (count docs)
         :loss     (-> (into (vec found) held)
                       (into unsourced)
-                      (into (mapcat #(concat (losses %) (provenance-losses to %))) records))
+                      (into lost))
         :withheld withheld}))))
 
 (defn- invalid-records
@@ -790,8 +799,8 @@
    `:no-metadata` names an OAI-PMH response's live records it gives no
    metadata for, and `:resumption-token` says the response is one page of a
    longer list. A key `request` does not take is refused."
-  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri guard?] :or {opts {}} :as request}]
-  (check-request! request #{:from :to :source :opts :with-proposals? :fail-on-invalid? :require-provenance? :base-iri :guard?})
+  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri transaction-time guard?] :or {opts {}} :as request}]
+  (check-request! request #{:from :to :source :opts :with-proposals? :fail-on-invalid? :require-provenance? :base-iri :transaction-time :guard?})
   (when-not (contains? (source-formats) from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
@@ -802,7 +811,7 @@
         ;; quarantined, not written
         ;; record by record, not by id
         checked         (when guard?
-                          (mapv #(vector % (guard-record from to opts % ingest {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
+                          (mapv #(vector % (guard-record from to opts % ingest {:with-proposals? (boolean with-proposals?) :base-iri base-iri :transaction-time transaction-time}))
                                 all))
         quarantine      (when guard? (vec (keep second checked)))
         records         (if guard? (vec (keep (fn [[r q]] (when-not q r)) checked)) all)
@@ -811,7 +820,7 @@
         projection-loss (dx/collect-many records)
         {output :output export-loss :loss withheld :withheld written :written}
         (export-records to records {:with-proposals? with-proposals? :require-provenance? require-provenance?
-                                    :base-iri base-iri})
+                                    :base-iri base-iri :transaction-time transaction-time})
         found           (filter #(= identity-check/code (:code %)) export-loss)
         unsourced       (filter #(= unsourced-code (:code %)) export-loss)]
     (with-account
@@ -915,8 +924,8 @@
    the digest of its record's content and its place.
 
    `:account` and an unknown key of `request` are as in `convert`."
-  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256 guard? quarantine census] :as request} emit]
-  (check-request! request #{:from :to :records :with-proposals? :fail-on-invalid? :require-provenance? :base-iri
+  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri transaction-time source-sha256 guard? quarantine census] :as request} emit]
+  (check-request! request #{:from :to :records :with-proposals? :fail-on-invalid? :require-provenance? :base-iri :transaction-time
                             :source-sha256 :guard? :quarantine :census})
   (when-not (contains? spokes/plugins from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
@@ -961,14 +970,14 @@
                                 _    (refuse-unchecked-identity! wemi at)
                           ;; guarded (ADR 0090): a record the audit does not
                           ;; vouch for is handed to `quarantine`, not written
-                                held (when guard? (guard-record from to {} wemi [] {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
+                                held (when guard? (guard-record from to {} wemi [] {:with-proposals? (boolean with-proposals?) :base-iri base-iri :transaction-time transaction-time}))
                                 _    (when (and held quarantine) (quarantine (assoc held :at at)))
                                 {doc :output loss :loss w :withheld}
                                 (if held
                                   {:output "" :loss [] :withheld 0}
                                   (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
                                                                   :require-provenance? require-provenance?
-                                                                  :base-iri base-iri})
+                                                                  :base-iri base-iri :transaction-time transaction-time})
                                        (catch clojure.lang.ExceptionInfo e
                                          (if (:unsourced (ex-data e))
                                            (throw (ex-info (str "record " at ": " (ex-message e) "; the streamed conversion is refused there")

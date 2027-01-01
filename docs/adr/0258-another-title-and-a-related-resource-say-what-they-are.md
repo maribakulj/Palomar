@@ -30,6 +30,12 @@ most BnF records (185 links of 351, 103 variant titles): INTERMARC 210 to 247,
    of the type "Electronic Location": a record does not say whether the resource, a
    copy or a site is found there. A number in `$u` is no address.
 
+6. **A part alone names nothing.** The date, the number or the label of another title
+   with no title proper, the other title information of a related resource with no
+   title, number of its own, address or reference, and the edition or the caption
+   of a class mark with no number are no statement: a date is not a title, and no
+   field is written. Each is declared lost in every target.
+
 ## Consequences
 
 A related resource is described, not linked: a graph node for it would need an

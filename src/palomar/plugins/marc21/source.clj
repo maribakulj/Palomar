@@ -92,21 +92,65 @@
         own (when (#{:unimarc :intermarc} (f/source-format record)) (f/control-value record "001"))]
     (if (and own (or (nil? id) (link? id))) own id)))
 
+(def ^:dynamic *transaction-time*
+  "The time at which the records written are loaded, in ISO 8601, local and
+   without a zone (`2027-01-01T12:00:00`), as whoever loads them gives it, or
+   nil. Bound by `convert/export-records` from its `:transaction-time` option,
+   which `transaction-time-problem` checks first. The clock is never read."
+  nil)
+
+(defn- local-time [v] (try (java.time.LocalDateTime/parse (str v)) (catch java.time.format.DateTimeParseException _ nil)))
+
+(defn transaction-time-problem
+  "Why `v` is no time a 005 can be written from, or nil when it is one: a date
+   and a time of day in ISO 8601, without a zone, a year of four digits."
+  [v]
+  (let [t (local-time v)]
+    (cond (nil? t) "it is not a local date and time in ISO 8601, without a zone, such as 2027-01-01T12:00:00"
+          (not (<= 0 (.getYear ^java.time.LocalDateTime t) 9999)) "its year has not four digits")))
+
+(def ^:private field-005
+  "How a 005 is written: `yyyymmddhhmmss.f`, the last a tenth of a second."
+  (java.time.format.DateTimeFormatter/ofPattern "uuuuMMddHHmmss.S" java.util.Locale/ROOT))
+
+(defn given-time
+  "The value of a 005 that `*transaction-time*` makes, or nil."
+  []
+  (some-> *transaction-time* ^java.time.LocalDateTime local-time (.format ^java.time.format.DateTimeFormatter field-005)))
+
+(defn- own-time
+  "The 005 of `record`'s own source, MARC 21 or UNIMARC, or nil."
+  [record]
+  (when (#{:unimarc :marc21} (f/source-format record)) (f/control-value record "005")))
+
+(defn time-losses
+  "MARC 21 makes the 005 mandatory at national level: when neither `record`'s
+   source nor `*transaction-time*` gives one, that it is not written, and how
+   it is supplied (ADR 0246)."
+  [record]
+  (when-not (or (own-time record) (given-time))
+    [(dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :marc21/f005 :aspect :qualifier
+               :cause :inexpressible
+               :message (str "no 005 is written, the time of the latest transaction, which MARC 21 makes mandatory at national level: the source gives none."
+                             " Whoever loads the records supplies it with --transaction-time (:transaction-time)")})]))
+
 (defn control-fields
   "The control fields 001, 003 and 005 of `record` (`{:tag :value :facts}`):
    its control number; the code of the organization it is of; the time of its
-   latest transaction, when its source gives one."
+   latest transaction, its source's, else the one given (`given-time`)."
   [record]
   (let [n    (control-number record)
         fmt  (f/source-format record)
         own  (fn [tag] (some #(when (and (= (keyword (name (or fmt :none)) (str "f" tag)) (:predicate %)) (string? (:value %)) (model/in-force? %)) (:value %))
                              (:assertions record)))
         org  (if (= :marc21 fmt) (own "003") (organization record))
-        time* (when (#{:unimarc :marc21} fmt) (own "005"))]
+        time* (own-time record)
+        given (when-not time* (given-time))]
     (cond-> []
       n                  (conj {:tag "001" :value n :facts (own-facts record "001" n)})
       (and n org)        (conj {:tag "003" :value org :facts (when (= :marc21 fmt) (own-facts record "003" org))})
-      time*              (conj {:tag "005" :value time* :facts (own-facts record "005" time*)}))))
+      time*              (conj {:tag "005" :value time* :facts (own-facts record "005" time*)})
+      given              (conj {:tag "005" :value given :facts nil}))))
 
 (defn persistent
   "The 024 of `record`'s persistent identifier, which a UNIMARC or an INTERMARC
@@ -183,9 +227,12 @@
 
 (defn losses
   "What `record` does not say of itself, and MARC 21 asks for: whose its
-   control number is, when its source names no agency with a code."
+   control number is, when its source names no agency with a code; and the time
+   of its latest transaction (`time-losses`)."
   [record]
-  (when (and (#{:unimarc :intermarc} (f/source-format record)) (control-number record) (nil? (organization record)))
-    [(dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field (keyword (name (f/source-format record)) "f001") :aspect :qualifier
-               :value (control-number record) :cause :inexpressible
-               :message "no 003 says whose the control number is: the source names no agency that issued the record, or several, or one without a code"})]))
+  (concat
+   (time-losses record)
+   (when (and (#{:unimarc :intermarc} (f/source-format record)) (control-number record) (nil? (organization record)))
+     [(dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field (keyword (name (f/source-format record)) "f001") :aspect :qualifier
+                :value (control-number record) :cause :inexpressible
+                :message "no 003 says whose the control number is: the source names no agency that issued the record, or several, or one without a code"})])))

@@ -18,6 +18,8 @@ record describes.
    the square brackets ISBD prescribes and the BnF's own UNIMARC 200 and Dublin
    Core have. What the source brackets is not bracketed twice. The title proper,
    `$a`, always leads; a 243 `$e` is its remainder, never the title alone.
+   Beside a title the resource bears (a 245), it is still supplied: bracketed in the
+   MARC 21 246, and in MODS `type="alternative" supplied="yes"`.
 2. **A formula that says that there is no number is no identifier**
    (`identifiers/no-number?`). MARC 21 keeps it in 028 `$a`, which
    transcribes; the other targets declare it.

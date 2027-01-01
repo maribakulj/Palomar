@@ -46,7 +46,8 @@
         titles (fn [base ti]
                  (let [kids (children ti)
                        ns   (some #(when (= "nonSort" (local %)) (text %)) kids)
-                       t    (attribute ti :type)]
+                       ;; a title the cataloguer gives beside the resource's own is one all the same
+                       t    (let [t (attribute ti :type)] (when-not (= "alternative" t) t))]
                    (for [k kids :when (not= "nonSort" (local k))]
                      [(conj base (local k) t) (if (and ns (= "title" (local k))) (str ns (text k)) (text k))])))]
     (case n

@@ -75,3 +75,12 @@
     (is (contains? (mxc/lost :mods r) [:intermarc/f008 "frd"]))
     (is (= {} (mxc/faults r)))
     (is (= :flagged (mxc/verdict :mods r #(str/replace % "</mods>" "<language><languageTerm type=\"code\" authority=\"iso639-2b\">frd</languageTerm></language></mods>"))))))
+
+(deftest a-made-title-beside-the-one-borne-says-so-too
+  (let [r (mxc/record :intermarc ["245" "1 " "a" "Coriolan"] ["243" "1 " "a" "Programme" "c" "affiche"])]
+    (is (= ["3_ $a[Programme] :$baffiche"] (mxc/marc (mxc/out :marc21 r) "246")))
+    (is (str/includes? (mxc/out :mods r) "<titleInfo type=\"alternative\" supplied=\"yes\"><title>Programme</title><subTitle>affiche</subTitle></titleInfo>"))
+    (is (str/includes? (mxc/out :dc r) "<dc:title>[Programme : affiche]</dc:title>"))
+    (is (= {} (mxc/faults r)))
+    (is (= :flagged (mxc/verdict :marc21 r #(str/replace % "[Programme]" "Programme"))))
+    (is (= :flagged (mxc/verdict :mods r #(str/replace % " supplied=\"yes\"" ""))))))

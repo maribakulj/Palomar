@@ -28,6 +28,7 @@
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
+            [palomar.plugins.marc21.source :as source]
             [palomar.plugins.record-id :as record-id]))
 
 (defn- xml-escape [s]
@@ -107,6 +108,7 @@
     (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\">\n"
          "  <leader>" (leader record) "</leader>\n"
          (when ctrl (str "  <controlfield tag=\"001\">" (xml-escape ctrl) "</controlfield>\n"))
+         (when-let [t (source/given-time)] (str "  <controlfield tag=\"005\">" t "</controlfield>\n"))
          (str/join "\n" fields)
          "\n</record>")))
 
@@ -115,6 +117,7 @@
    creator written as an uncontrolled name (`name-field`)."
   [record]
   (concat
+   (source/time-losses record)
    (for [p (distinct (keep #(let [p (:predicate %)] (when (and (= "ead" (namespace p)) (not (written p))) p))
                            (:assertions record)))]
      (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p

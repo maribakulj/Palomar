@@ -19,6 +19,15 @@ field holds the date of the last change. So a record of the BnF has no 005: an
 invented time would tell a system that its own copy is out of date, or is not.
 The system that loads a record gives it its 005.
 
+**Whoever loads the records may say when.** 005 is mandatory at national level, and
+the one who loads knows its time. `--transaction-time 2027-01-01T12:00:00`
+(`:transaction-time` in the library) writes it, `20270101120000.0`, in each record
+whose source has none; a source's own stays. It is a local time in ISO 8601, as the
+field has no zone: a value with one, or with no time of day, is refused. Without the
+option no 005 is written, and a loss of each such record says so and names the
+option. The clock is never read: the same command writes the same bytes. The
+audit holds the 005 against the source's, else against the time given.
+
 **040** comes from UNIMARC 801 by the same tables: second indicator 0 is `$a`,
 1 `$c`, 2 and 3 `$d`; `$g` is `$e`, `AFNOR` under its Description Convention
 code, `ncafnor`. The language of cataloguing, `$b`, is 100 `$a` 22-24. The
@@ -34,6 +43,7 @@ A MARC 21 source's 005 and 040 are written as they are.
 
 ## Consequences
 
-- A checker of the national level reports that 005 is absent from each record
-  of the BnF. This is a limit of the source.
+- Without `--transaction-time`, a checker of the national level reports that 005
+  is absent from each record of the BnF: production gives the option, and the
+  acceptance lots (`dev/acceptance/convert.clj`) do, with a fixed time.
 - 801 `$c` and the country `$a` are declared, as the 017's number and date.
