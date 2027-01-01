@@ -126,7 +126,7 @@
 
 (deftest the-name-of-an-actor-is-its-name
   (doseq [[s n] {"[distrib. Abeille musique]" "Abeille musique" "Téléota [prod. délégué]" "Téléota" "X [éd., distrib.]" "X"
-                 "distributed [...] by Softgold" "Softgold" "distrib. by Bandai" "Bandai" "Belin [diff.]" "Belin" "X (prod., diff.)" "X"
+                 "distributed [...] by Softgold" "Softgold" "distrib. by Bandai" "Bandai" "Belin [diff.]" "Belin" "[Arrow films [distrib.]]" "Arrow films" "[20th century-Fox [prod.]]" "20th century-Fox" "[A] [B]" "A B" "X (prod., diff.)" "X"
                  "Les Films du losange [prod.]" "Les Films du losange" "Grasset :" "Grasset" "[S.n.]" "S.n."
                  ;; words of a name
                  "Éd. Fleurus" "Éd. Fleurus" "Diffusion generale de librairie" "Diffusion generale de librairie"
@@ -142,7 +142,9 @@
     (is (re-find #"P190_has_symbolic_content> \"Abeille musique\"" nt))
     (is (not (re-find #"P190_has_symbolic_content> \"[^\"]*(Téléota prod|^distrib\. )" nt)))
     (is (re-find #"\"Paris : Téléota \[prod\. délégué\]" nt) "the statement keeps the words of the source")
-    (faithful? r)))
+    (faithful? r)
+    (testing "the audit sees a function written in a name"
+      (is (not= :faithful (verdict :ntriples r (str/replace nt "\"Téléota\"" "\"Téléota prod. délégué\"")))))))
 
 (deftest each-publisher-is-where-its-group-says
   (let [r   (record :intermarc im-text ["051" "  " "a" "txt"] ["245" "1 " "a" "T"]
@@ -158,12 +160,21 @@
                                 (get-in p ["timespan" "identified_by" 0 "content"])])))))
     (is (= 2 (count (re-seq #"<originInfo>.*?<dateIssued>1997</dateIssued></originInfo>" m))) m)
     (is (str/includes? m "Cambridge</placeTerm></place><publisher>Black Bear</publisher><dateIssued>"))
-    (faithful? r)))
+    (faithful? r)
+    (testing "the audit sees each publisher given the other's place"
+      (let [swapped (fn [s re] (let [[x y] (distinct (map second (re-seq re s)))] (-> s (str/replace x "@@") (str/replace y x) (str/replace "@@" y))))]
+        (is (not= :faithful (verdict :mods r (str/replace m #"(?s)Cambridge(.*?)Mainz" "Mainz$1Cambridge"))))
+        (is (not= :faithful (verdict :ntriples r (swapped nt #"P9_consists_of> (<[^>]+>)"))) "RDF")
+        (let [la (out :linked-art r)]
+          (is (not= :faithful (verdict :linked-art r (-> la (str/replace "\"_label\":\"Cambridge\"" "\"_label\":\"@\"") (str/replace "\"_label\":\"Mainz\"" "\"_label\":\"Cambridge\"") (str/replace "\"_label\":\"@\"" "\"_label\":\"Mainz\"")))) "Linked Art"))))))
 
 (deftest publishers-of-one-place-are-one-group
   (is (nil? (events/part-groups [{:kind :place :text "Paris"} {:kind :agent :text "A"} {:kind :agent :text "B"} {:kind :date :text "1998"}])))
   (is (nil? (events/part-groups [{:kind :place :text "Paris"} {:kind :agent :text "A"} {:kind :place :text "[Paris]"} {:kind :agent :text "B"}])))
-  (is (= 2 (count (events/part-groups [{:kind :place :text "[S.l.]"} {:kind :agent :text "A"} {:kind :place :text "[France]"} {:kind :agent :text "B"}])))))
+  (is (= 2 (count (events/part-groups [{:kind :place :text "[S.l.]"} {:kind :agent :text "A"} {:kind :place :text "[France]"} {:kind :agent :text "B"}]))))
+  (is (= 3 (count (events/part-groups [{:kind :place :text "[S.l.]"} {:kind :agent :text "A"} {:kind :place :text "[France]"} {:kind :agent :text "B"}
+                                       {:kind :place :text "[S.l.]"} {:kind :agent :text "C"}])))
+      "one of three is in France, and it is said of no other"))
 
 ;; --- what only the codes say ------------------------------------------------------
 
@@ -252,6 +263,18 @@
       (is (contains? (lost-fields to r) :intermarc/f606_3) (str to)))
     (is (str/includes? (out :ntriples r) "\"11937439\"") "RDF writes it, on the node of its element")
     (faithful? r)))
+
+;; --- what a class has no property for --------------------------------------------
+
+(deftest the-subject-of-a-program-is-assigned-to-it
+  (let [r (record :intermarc "00842c0 m 22000272  45s " ["051" "  " "a" "ntc"] ["245" "1 " "a" "T"] ["606" "  " "3" "11932700" "a" "Renards"])
+        d (document r)
+        a (fn [d] (for [x (get d "attributed_by") :when (= "about" (get x "assigned_property"))] (get-in x ["assigned" 0 "_label"])))]
+    (is (= "DigitalObject" (get d "type")))
+    (is (nil? (get d "about")) "the schema of a program has no such property (ADR 0243)")
+    (is (= ["Renards"] (a d)))
+    (faithful? r :linked-art)
+    (is (not= :faithful (verdict :linked-art r (str/replace (out :linked-art r) "\"Renards\"" "\"Loups\""))))))
 
 ;; --- what is a publisher's heading, and a number's part --------------------------
 

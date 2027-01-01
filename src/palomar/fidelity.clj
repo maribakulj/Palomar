@@ -1189,11 +1189,15 @@
 (defn- linked-art-text-roles
   "What a Linked Art `output` says of the resource a bibliographic record
    describes: its forms and its medium (`classified_as`) and what it is about
-   (`about`), labels normalised (ADR 0089, 0198)."
+   (`about`, or an assignment of that property, ADR 0243), labels normalised
+   (ADR 0089, 0198)."
   [output]
   (let [los (description/resource-docs output)]
     {:classified-as (into #{} (comp (mapcat #(la-labels (get % "classified_as"))) (map norm)) los)
-     :about         (into #{} (comp (mapcat #(la-labels (get % "about"))) (map norm)) los)}))
+     :about         (into #{} (comp (mapcat (fn [d] (concat (get d "about")
+                                                            (mapcat #(get % "assigned") (filter #(= "about" (get % "assigned_property")) (get d "attributed_by"))))))
+                                    (keep #(get % "_label")) (map norm))
+                          los)}))
 
 (defn- record-text-roles
   "The headings of the subjects `record`'s text is linked to

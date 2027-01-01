@@ -197,10 +197,31 @@
                          (for [e (get d "used_for") l (remove activity-kinds (type-labels e)) n (actor-names e "carried_out_by")] [n l])
                          (for [a (get d "attributed_by") :when (not (relation? a)) n (actor-names a "assigned")] [n (get a "_label")]))}))
 
+(defn- displaced
+  "The agents and places an activity of document `d` puts together, of which
+   the record's publication area says that they are of two groups: `[name
+   place]`. `groups` are its groups, each the set of its names and places."
+  [groups d]
+  (let [known (reduce into #{} groups)]
+    (for [e (get d "used_for")
+          n (actor-names e "carried_out_by") p (keep #(get % "_label") (get e "took_place_at"))
+          :let [n* (plain n) p* (plain p)]
+          :when (and (known n*) (known p*) (not-any? #(and (% n*) (% p*)) groups))]
+      [n p])))
+
+(defn- publication-groups
+  "The names and the places of each group of `record`'s publication area
+   (`events/part-groups`), or of a whole statement that tells no groups apart."
+  [record]
+  (for [s (statements/of-area record :publication)
+        g (or (events/part-groups (:parts s)) [(:parts s)])]
+    (into #{} (mapcat (fn [{:keys [kind text]}] (cond-> [(plain text)] (= :agent kind) (conj (plain (events/agent-name text)))))) g)))
+
 (defn linked-art-errors
   "The errors (see the ns doc) of the Linked Art `output` of MARC-family
    `record`: those `check` finds; a class its contents do not fit
-   (`class-fits?`); a name that is an internal IRI."
+   (`class-fits?`); a name that is an internal IRI; a publisher at the place of
+   another (`displaced`)."
   [record output]
   (when-let [contents (content/types record)]
     (distinct
@@ -209,6 +230,8 @@
                                            (partial map (fn [[own? c]] [own? (or (some->> (get d "language") (some #(when (str/ends-with? (str (get % "id")) (str c)) (get % "_label")))) c)]))))
                      (when-not (class-fits? (get d "type") contents)
                        [(error :rdf/type (get d "type") :resource-class)])
+                     (for [[n p] (displaced (publication-groups record) d)]
+                       (error :crm/P7_took_place_at (str n ", " p) :place-of-another))
                      (when (re-find #"^urn:" (str (get d "_label")))
                        [(error :rdfs/label (get d "_label") :label)]))]
        e))))

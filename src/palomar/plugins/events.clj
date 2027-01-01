@@ -186,6 +186,14 @@
          (re-find #"(?iu)\sdistrib\.?\s*$" v)
          (and after (re-find distributes after) (not (re-find publishes after)))))))
 
+(defn- unwrapped
+  "`s` without the one pair of square brackets that encloses the whole of it,
+   other brackets within (`[Arrow films [distrib.]]`)."
+  [s]
+  (let [[_ in] (re-matches #"(?s)\s*\[(.*\[.*)\]\s*" s)
+        depths (reductions (fn [d c] (case c \[ (inc d) \] (dec d) d)) 0 in)]
+    (if (and in (not-any? neg? depths)) in s)))
+
 (defn agent-name
   "The name of the agent the transcribed publisher statement `s` names, clean
    (`clean`) and without the function it is given there (`distrib. Abeille
@@ -193,7 +201,7 @@
    function is what the agent did, and no part of its name. Nil when nothing
    is left."
   [s]
-  (-> (str s)
+  (-> (unwrapped (str s))
       (str/replace function-after "")
       (as-> v (let [[_ open body] (re-matches #"(?s)([\s\[(]*)(.*)" v)] (str open (str/replace body function-before ""))))
       clean))
@@ -258,15 +266,15 @@
 (defn part-groups
   "The `parts` of a publication area (`part-events`) in the groups that say who
    published where, `[[part ..] ..]`, when it tells several apart: each of two
-   groups or more names a place and an agent of its own (`Cambridge : A ; Mainz
-   : B, 1997`). Nil when it does not. A date that closes the area is the last
+   groups or more names a place and an agent of its own, and not all the same
+   place (`Cambridge : A ; Mainz : B, 1997`). Nil when it does not. A date that closes the area is the last
    group's as the source writes it, and dates them all."
   [parts]
   (let [parts (vec parts)
         gs    (mapv #(mapv parts %) (groups parts))
         says  (fn [g k] (keep #(when (= k (:kind %)) (not-empty (text/norm (or (clean (:text %)) "")))) g))]
     (when (and (< 1 (count gs)) (every? #(and (seq (says % :place)) (seq (says % :agent))) gs)
-               (apply distinct? (map #(set (says % :place)) gs)))
+               (not (apply = (map #(set (says % :place)) gs))))
       gs)))
 
 (defn- occurrences
