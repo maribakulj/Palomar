@@ -26,6 +26,7 @@
    no subject field)."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.view :as view]
@@ -500,15 +501,21 @@
   [record target written-as]
   (for [s (occurrences record)
         :let [w (written-as s)
-              h (:heading s)]
+              h (:heading s)
+              f (:fragment s)]
         [k p] coord-preds
-        v (cond (= :subdivisions k) (map :text (remove (set (:subdivisions w)) (:subdivisions s)))
-                (= (get s k) (get w k)) nil
-                (#{:kind :relation} k) [h]
-                :else (when (get s k) [(get s k)]))]
-    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
-              :value v :aspect :qualifier :cause :unimplemented
-              :message (str "the " (name p) " of subject " (pr-str h) " is not carried by the " target " export")})))
+        ;; each value lost, and the fact it is of (a kind or a relation: its
+        ;; heading's)
+        [v fact] (cond (= :subdivisions k) (for [d (remove (set (:subdivisions w)) (:subdivisions s))]
+                                             [(:text d) [f p {:value/kind :structured :value/fields d}]])
+                       (= (get s k) (get w k)) nil
+                       (#{:kind :relation} k) [[h [f :canon/subject h]]]
+                       :else (when-let [v (get s k)] [[v [f p v]]]))]
+    (ledger/about
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
+               :value v :aspect :qualifier :cause :unimplemented
+               :message (str "the " (name p) " of subject " (pr-str h) " is not carried by the " target " export")})
+     [fact])))
 
 (def first-only-natives
   "The native subfields of which the subject step lifts the first only: a

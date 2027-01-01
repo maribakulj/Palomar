@@ -36,6 +36,7 @@
   (:require [clojure.set :as set]
             [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.ledger :as ledger]
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agent-ids :as agent-ids]
@@ -61,13 +62,45 @@
    [:canon/note           "500" "a"]    ; per :canon/note-kind, see `note-fields`
    [:canon/rights         "540" "a"]])  ; a URI in $u, see `rights-fields`
 
-(defn- canon-literals
-  "Record floor literal values for canonical `pred` (record- or fragment-level
-   string assertions). The MARC mapping is flat, so these are record-level."
+(defn- literals
+  "The `:canon/*` string assertions of `record` on canonical `pred`, in
+   order, `[value facts]` for each: a value and the fact it is."
   [record pred]
-  (->> (:assertions record)
-       (filter #(and (= pred (:predicate %)) (string? (:value %))))
-       (map :value)))
+  (for [a (:assertions record) :when (and (= pred (:predicate a)) (string? (:value a)))]
+    [(:value a) [(ledger/fact a)]]))
+
+;; --- fields: what is written, and the facts it writes ------------------------
+;;
+;; A field is `{:tag :inds [ind1 ind2] :subfields [piece …]}`, a piece
+;; `{:code :value :facts}`: a subfield, and the facts of the record it writes
+;; (`palomar.ledger`). The document and the ledger are both read off them
+;; (ADR 0168). An indicator left nil is the tag's fixed one (`indicators`),
+;; else blank.
+
+(defn- piece
+  "A subfield `code` of `value` that writes `facts`."
+  [code value facts]
+  {:code code :value value :facts (vec facts)})
+
+(defn- field
+  "A field `tag` of `pieces`, with its indicators `inds`."
+  ([tag pieces] (field tag pieces nil))
+  ([tag pieces inds] {:tag tag :inds inds :subfields (vec pieces)}))
+
+(defn- merge-same
+  "`fields` without the ones that say what an earlier one says: the one
+   written writes the facts of both."
+  [fields]
+  (let [said (fn [f] (update f :subfields (partial mapv #(dissoc % :facts))))
+        same (group-by said fields)]
+    (for [k (distinct (map said fields)) :let [fs (same k)]]
+      (assoc (first fs) :subfields
+             (apply mapv (fn [& ps] (assoc (first ps) :facts (vec (distinct (mapcat :facts ps))))) (map :subfields fs))))))
+
+(defn- in-groups
+  "`[key xs]` of `xs` grouped by `f`, in the order the keys first come."
+  [f xs]
+  (let [g (group-by f xs)] (for [k (distinct (map f xs))] [k (g k)])))
 
 (defn- marc-relator?
   "True when relator `code` is a MARC21 relator code (three letters), not one
@@ -82,24 +115,35 @@
    (`:canon/relator`), then its authority records in `$0` and its URIs in
    `$1`, as its source writes them (ADR 0110)."
   [o]
-  (vec (concat (for [c (:relators o) :when (marc-relator? c)] ["4" c])
-               (for [v (:authorities o)] ["0" v])
-               (for [v (:ids o) :when (uri-string? v)] ["1" v]))))
+  (let [s (agents/subject o)]
+    (vec (concat (for [c (:relators o) :when (marc-relator? c)] (piece "4" c [[s :canon/relator c]]))
+                 (for [v (:authorities o)] (piece "0" v [[s :canon/agent-authority v]]))
+                 (for [v (:ids o) :when (uri-string? v)] (piece "1" v [[s :canon/agent-id v]]))))))
 
 (defn- repeat-relators
   "The subfields a 7XX that repeats the main entry's name `nm` carries after
    its `$a`, so the two fields say which is which: from a
-   MARC21 source, the `$e` of the occurrence it is (`palomar.mentions`,
-   the first agent occurrence of that name and `role` past the main entry);
+   MARC21 source, the `$e` of the occurrence it is (`palomar.mentions`, the
+   one read from the same field: a name may have several added entries, each
+   with its function);
    then the `$4` of each relator occurrence `o` attests. With neither, none:
    the tag says which is which, and a `$e` naming the floor's role would come
    back as a relator no source attests."
   [record nm role o]
-  (let [ms (filter #(and (= :agent (:type %)) (= nm (:name %)) (= role (:responsibility %))) (mentions/mentions record))
-        m  (first ms)
+  (let [own (into #{} (for [a (:assertions record)
+                            :when (and (= (agents/subject o) (:subject a)) (= :canon/agent (:predicate a)))
+                            e (model/evidence-of a) :when (:fragment e)]
+                        (:fragment e)))
+        m  (some #(when (and (= :agent (:type %)) (= nm (:name %)) (= role (:responsibility %))
+                             (some (comp own :fragment) (get-in % [:source :evidence])))
+                    %)
+                 (mentions/mentions record))
         sf (get-in m [:source :subfields])
         es (when (and m (= :marc21 (get-in m [:source :format])))
-             (for [[c v] sf :when (and (= "e" c) (not (str/blank? v)))] ["e" (str/trim v)]))
+             (for [[c v] sf :when (and (= "e" c) (not (str/blank? v)))]
+               ;; the term of a function whose code is the relator's
+               (piece "e" (str/trim v) (or (seq (map #(vector (agents/subject o) :canon/relator %) (:relators o)))
+                                           [[(agents/subject o) :canon/agent nm]]))))
         rs (relator-subfields o)]
     (vec (concat es rs))))
 
@@ -208,23 +252,23 @@
                                       {:tag (if main? "100" "700") :ind1 ind1 :a nm})
         {:tag "720" :ind1 " " :a nm}))))
 
-(defn- unformed-names
-  "The name of each of `record`'s agent occurrences written as a 720
-   because no source states the form of the name (`heading`, ADR 0159): a
-   name twice, when two of its occurrences are, since a loss of a role
-   accounts for one fact of it (ADR 0089)."
+(defn- unformed-agents
+  "Each of `record`'s agent occurrences written as a 720 because no source
+   states the form of the name (`heading`, ADR 0159): a name twice, when two
+   of its occurrences are, since a loss of a role accounts for one fact of
+   it (ADR 0089)."
   [record]
   (let [frags (into {} (map (juxt :id :locator)) (:fragments record))
         of    (mentions/mention-finder record)]
     (for [o (agents/occurrences record)
           :let [m (of o)]
           :when (and m (:unformed? (heading frags m (mentions/meeting? record m) false o)))]
-      (:name o))))
+      o)))
 
 (declare publication-field)
 
 (defn- agent-fields
-  "`[tag code value pre post inds]` for each of `record`'s agents, by role:
+  "A field for each of `record`'s agents, by role:
    the first creator (`agents/creators`; an agent of no stated role is
    none, ADR 0130) is the main entry; a publisher is 260 $b; every other agent is an added entry,
    each in the field of its kind (`heading`). A 1XX or 7XX carries the `$4`
@@ -236,53 +280,66 @@
    two fields say which is which."
   [record]
   (let [occs  (agents/occurrences record)
-        pub   (publication-field record)
+        [pub pub-inds] (publication-field record)
         main  (first (agents/creators record))
         main? (fn [{nm :name role :role}] (and (= nm main) (= :creator role)))
         frags (into {} (map (juxt :id :locator)) (:fragments record))
         of    (mentions/mention-finder record)
-        field (fn [main? o post]
+        names (fn [o] [[(agents/subject o) :canon/agent (:name o)]])
+        entry (fn [main? o post]
                 (let [m (of o) {:keys [tag ind1 a parts]} (heading frags m (and m (mentions/meeting? record m)) main? o)]
-                  [tag "a" a nil (into (vec parts) post) [ind1 nil]]))
+                  (field tag (into [(piece "a" a (names o))] cat [(for [[c v] parts] (piece c v (names o))) post]) [ind1 nil])))
         mo    (first (filter main? occs))
-        mainf (when main (field true mo (relator-subfields mo)))]
-    (distinct
+        mainf (when main (entry true mo (relator-subfields mo)))
+        ;; the same heading stated twice is one main entry, which writes both
+        ;; (one that says something else is not: its facts stay unwritten, and
+        ;; the audit flags them)
+        said  (fn [f] (update f :subfields (partial mapv #(dissoc % :facts))))
+        again (for [o occs :when (and main (main? o) (not (identical? o mo)))
+                    :let [f (entry true o (relator-subfields o))] :when (= (said f) (said mainf))]
+                f)]
+    (merge-same
      (concat
       ;; a main entry whose kind no source states is a 720, an added entry
       (when mainf [mainf])
+      again
       ;; a provider of a digital surrogate is not written
       ;; (`export-coverage/provider-losses`)
       (for [{nm :name role :role :as o} occs
             :when (and (not= :provider role) (or (= :publisher role) (not (main? o))))]
         (cond
-          (= :publisher role) (into [(first pub) "b" nm nil nil] (rest pub))
-          (= nm main)         (field false o (repeat-relators record nm role o))
-          :else               (field false o (relator-subfields o))))))))
+          (= :publisher role) (field pub [(piece "b" nm (names o))] pub-inds)
+          (= nm main)         (entry false o (repeat-relators record nm role o))
+          :else               (entry false o (relator-subfields o))))))))
 
 (defn- unwritten-relators
   "One `:dropped` loss per relator an agent occurrence attests that no `$4`
    writes: a code of another scheme (`unimarc:330`), or a publisher's (260
    `$b` has no relator)."
   [record]
-  (for [{nm :name role :role rs :relators} (agents/occurrences record)
+  (for [{nm :name role :role rs :relators :as o} (agents/occurrences record)
         c rs
         :when (and (not= :provider role) (or (= :publisher role) (not (marc-relator? c))))]
-    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/relator
-              :value c :aspect :qualifier :cause :unimplemented
-              :message (str "relator " c " of " nm " is not a MARC21 relator code: no $4 writes it")})))
+    (ledger/about
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/relator
+               :value c :aspect :qualifier :cause :unimplemented
+               :message (str "relator " c " of " nm " is not a MARC21 relator code: no $4 writes it")})
+     [[(agents/subject o) :canon/relator c]])))
 
 (defn- unwritten-ids
   "One `:dropped` loss per identifier of an agent occurrence no `$0` or `$1`
    writes: a publisher's (260 `$b` has none), a provider's (not written),
    an id that is no URI (`$1` holds a URI; ADR 0110)."
   [record]
-  (for [{nm :name role :role as :authorities is :ids} (agents/occurrences record)
+  (for [{nm :name role :role as :authorities is :ids :as o} (agents/occurrences record)
         :let [none (case role :publisher ": a 260 $b has no $0 or $1" :provider ": the provider is not written" nil)]
         [p v] (distinct (concat (for [v as :when none] [:canon/agent-authority v])
                                 (for [v is :when (or none (not (uri-string? v)))] [:canon/agent-id v])))]
-    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
-              :value v :aspect :qualifier :cause (if none :inexpressible :unimplemented)
-              :message (str "identifier " v " of " nm (or none " is no URI: no $1 writes it"))})))
+    (ledger/about
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
+               :value v :aspect :qualifier :cause (if none :inexpressible :unimplemented)
+               :message (str "identifier " v " of " nm (or none " is no URI: no $1 writes it"))})
+     [[(agents/subject o) p v]])))
 
 (def ^:private note-kind->tag
   "MARC field for a note of a known `:canon/note-kind`; a general note is 500."
@@ -294,12 +351,11 @@
   {"505" ["8" nil] "511" ["0" nil]})
 
 (defn- note-fields
-  "`[tag code value pre post inds]` for each of `record`'s notes, by
-   `:canon/note-kind`."
+  "A field for each of `record`'s notes, by `:canon/note-kind`."
   [record]
-  (for [{:keys [value coord]} (qualified/values record :canon/note :canon/note-kind)
+  (for [{:keys [value coord] :as o} (qualified/values record :canon/note :canon/note-kind)
         :let [tag (get note-kind->tag coord "500")]]
-    [tag "a" value nil nil (note-indicators tag)]))
+    (field tag [(piece "a" value [[(qualified/subject o) :canon/note value]])] (note-indicators tag))))
 
 (declare record-type)
 
@@ -324,7 +380,7 @@
   {:production "0" :distribution "2" :manufacture "3"})
 
 (defn- date-fields
-  "`[tag code value pre post inds]` for each of `record`'s dates: a date of
+  "A field for each of `record`'s dates: a date of
    a production, distribution or manufacture the `$c` of a 264 of that
    second indicator, a publication's (no `:canon/role`) the 260 `$c` of the
    imprint; the date of the creation of a resource the record types as
@@ -333,14 +389,15 @@
    0128), has no field: it is not written (`unwritten-dates`)."
   [record]
   (let [own? (creation-in-imprint? record)
-        pub  (publication-field record)]
-    (for [{:keys [value coord]} (qualified/values record :canon/date :canon/role)
-          :let [i2 (event->ind2 coord)]
+        [pub pub-inds] (publication-field record)]
+    (for [{:keys [value coord] :as o} (qualified/values record :canon/date :canon/role)
+          :let [i2 (event->ind2 coord)
+                c  (piece "c" value [[(qualified/subject o) :canon/date value]])]
           :when (or i2 (nil? coord) (and own? (= :creation coord)))]
       (cond
-        i2           ["264" "c" value nil nil [" " i2]]
-        (nil? coord) (into [(first pub) "c" value nil nil] (rest pub))
-        :else        ["260" "c" value]))))
+        i2           (field "264" [c] [" " i2])
+        (nil? coord) (field pub [c] pub-inds)
+        :else        (field "260" [c])))))
 
 (defn- unwritten-dates
   "One `:export :dropped` loss per date `date-fields` does not write: of no
@@ -349,23 +406,26 @@
    event of the resource, and no field holds such a date without saying
    which."
   [record]
-  (for [{:keys [value coord]} (distinct (qualified/values record :canon/date :canon/role))
+  (for [[{:keys [value coord]} os] (in-groups identity (qualified/values record :canon/date :canon/role))
         :when (and coord (not (event->ind2 coord))
                    (not (and (= :creation coord) (creation-in-imprint? record))))]
-    (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/date
-              :value value :cause :inexpressible
-              :message (str (pr-str value) (if (= :creation coord) " dates the creation of the content" " dates no stated event")
-                            ": MARC 21 has no field that holds it without making it a publication's, and it is not written")})))
+    (ledger/about
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/date
+               :value value :cause :inexpressible
+               :message (str (pr-str value) (if (= :creation coord) " dates the creation of the content" " dates no stated event")
+                             ": MARC 21 has no field that holds it without making it a publication's, and it is not written")})
+     (for [o os] [(qualified/subject o) :canon/date value]))))
 
 (defn- rights-fields
-  "`[tag code value pre]` for each of `record`'s rights statements: 540, the
-   terms governing use and reproduction, `$u` for a URI and `$a` for a text;
+  "A field for each of `record`'s rights statements: 540, the terms
+   governing use and reproduction, `$u` for a URI and `$a` for a text;
    rights of the digital surrogate only are preceded by `$3 digital
    reproduction` (materials specified)."
   [record]
-  (for [{v :value scope :canon/rights-scope} (qualified/occurrences record :canon/rights [:canon/rights-scope])]
-    (cond-> ["540" (if (re-matches #"(?i)https?://\S+" v) "u" "a") v]
-      scope (conj [["3" "digital reproduction"]]))))
+  (for [{v :value scope :canon/rights-scope :as o} (qualified/occurrences record :canon/rights [:canon/rights-scope])
+        :let [facts [[(qualified/subject o) :canon/rights v]]
+              text  (piece (if (re-matches #"(?i)https?://\S+" v) "u" "a") v facts)]]
+    (field "540" (if scope [(piece "3" "digital reproduction" [[(qualified/subject o) :canon/rights-scope scope]]) text] [text]))))
 
 (def ^:private subject-kind->tag
   "MARC21 subject field for a subject of a kind; one of relation `:form`
@@ -446,6 +506,26 @@
           source (conj ["5" source]))
         [(cond (= :family kind) "3" own own :else " ") ind2]]))))
 
+(defn- subject-pieces
+  "The field of subject `s` (`subject-field`), each subfield with the facts
+   of the subject it writes: its heading, a subdivision, its id (`$0`),
+   source (`$5`) or scheme (`$2`; the second indicator states a scheme of
+   its own, and the field's `$a` answers for it)."
+  [{:keys [fragment heading scheme id source subdivisions] :as s} src]
+  (let [[tag sfs inds] (subject-field s src)
+        whole  [fragment :canon/subject heading]
+        subs   (vec (for [d subdivisions] [fragment :canon/subject-subdivision {:value/kind :structured :value/fields d}]))
+        plain? (= "653" tag)
+        n-main (if plain? 1 (- (count sfs) (count subs) (count (filter some? [id source])) (if (= "7" (second inds)) 1 0)))
+        tail   (when-not plain?
+                 (concat (map vector subs)
+                         (when (= "7" (second inds)) [[[fragment :canon/subject-scheme scheme]]])
+                         (when id [[[fragment :canon/subject-id id]]])
+                         (when source [[[fragment :canon/subject-source source]]])))
+        main   (cond-> [whole] (and scheme (not plain?) (not= "7" (second inds))) (conj [fragment :canon/subject-scheme scheme]))
+        facts  (concat (repeat n-main main) (map-indexed (fn [i fs] (cond->> fs (< i (count subs)) (cons whole))) tail))]
+    (field tag (map (fn [[c v] fs] (piece c v fs)) sfs facts) inds)))
+
 (defn- source-format
   "The MARC family `record` was read from, by its native fields: `:marc21`,
    `:unimarc` or `:intermarc`; nil for any other source."
@@ -499,7 +579,7 @@
       (when (and (= "a" (ffirst sfs)) (= v (str/join " " (map second sfs)))) sfs))))
 
 (defn- title-fields
-  "`[tag code value pre post inds]`, a 245, for each of `record`'s titles.
+  "A 245 for each of `record`'s titles.
    A MARC21 source's 245 gives its own indicators. Else the first says
    whether a main entry is written (`main?`): 1, an added entry for the
    title, or 0; the second, the count of nonfiling characters, is written
@@ -508,12 +588,12 @@
   [record main?]
   (let [marc21? (= "marc21" (source-format record))
         locs    (native-locators record :canon/title :value)]
-    (for [v (canon-literals record :canon/title)
-          :let [loc (locs v)
-                [[_ a] & parts] (or (own-title v loc) [["a" v]])]]
-      ["245" "a" a nil (vec parts) (if (and marc21? (= "245" (:tag loc)))
-                                     [(:ind1 loc) (:ind2 loc)]
-                                     [(if main? "1" "0") (ind/nonfiling v)])])))
+    (for [[v facts] (literals record :canon/title)
+          :let [loc (locs v)]]
+      (field "245" (for [[c x] (or (own-title v loc) [["a" v]])] (piece c x facts))
+             (if (and marc21? (= "245" (:tag loc)))
+               [(:ind1 loc) (:ind2 loc)]
+               [(if main? "1" "0") (ind/nonfiling v)])))))
 
 (defn- own-uniform-title
   "A MARC 21 source's uniform title `v`, read from 240 `loc`, in the
@@ -529,18 +609,18 @@
       (when (and (= "a" (ffirst sfs)) (= v (str/join " " (map second sfs)))) sfs))))
 
 (defn- uniform-title-fields
-  "`[tag code value pre post inds]`, a 240, for each of `record`'s uniform
+  "A 240 for each of `record`'s uniform
    titles. A MARC21 source's 240 gives its own indicators. Else printed or
    displayed (1), and its nonfiling characters when certain (ADR 0132)."
   [record]
   (let [marc21? (= "marc21" (source-format record))
         locs    (native-locators record :canon/uniform-title :value)]
-    (for [v (canon-literals record :canon/uniform-title)
-          :let [loc (locs v)
-                [[_ a] & parts] (or (when marc21? (own-uniform-title v loc)) [["a" v]])]]
-      ["240" "a" a nil (vec parts) (if (and marc21? (= "240" (:tag loc)))
-                                     [(:ind1 loc) (:ind2 loc)]
-                                     ["1" (ind/nonfiling v)])])))
+    (for [[v facts] (literals record :canon/uniform-title)
+          :let [loc (locs v)]]
+      (field "240" (for [[c x] (or (when marc21? (own-uniform-title v loc)) [["a" v]])] (piece c x facts))
+             (if (and marc21? (= "240" (:tag loc)))
+               [(:ind1 loc) (:ind2 loc)]
+               ["1" (ind/nonfiling v)])))))
 
 (defn- subject-read-back
   "Subject `s` as a MARC21 re-import reads its field back (`subject-field`):
@@ -570,21 +650,21 @@
    Any other field: blank, undefined."
   {"024" ["8" " "]})
 
-(defn- datafield-line [tag subfields [ind1 ind2]]
+(defn- datafield-line [{:keys [tag subfields] [ind1 ind2] :inds}]
   (str "  <datafield tag=\"" tag "\" ind1=\"" (or ind1 (get-in indicators [tag 0] " "))
        "\" ind2=\"" (or ind2 (get-in indicators [tag 1] " ")) "\">"
-       (apply str (for [[code value] subfields]
+       (apply str (for [{:keys [code value]} subfields]
                     (str "<subfield code=\"" code "\">" (xml-escape value) "</subfield>")))
        "</datafield>"))
 
 (defn- datafields
-  "`[tag [[code value] …] inds]` for `record`, sorted by tag (MARC field
-   order). Each field is its own datafield except 260, whose publishers ($b)
+  "The fields (`field`) of `record`, sorted by tag (MARC field
+   order). Each is its own datafield except 260, whose publishers ($b)
    and dates ($c) make one imprint field, as MARC has them; a subject field
    states its indicators (`subject-field`)."
   [record]
   (let [agents (agent-fields record)
-        main?  (some #(contains? #{"100" "110" "111"} (first %)) agents)
+        main?  (some #(contains? #{"100" "110" "111"} (:tag %)) agents)
         fmt    (some-> (source-format record) keyword)
         slocs  (native-locators record :canon/subject :subject)
         fields (for [[p tag code] canon->marc
@@ -595,16 +675,15 @@
                          :canon/note  (note-fields record)
                          :canon/date  (date-fields record)
                          :canon/rights (rights-fields record)
-                         (for [v (canon-literals record p)] [tag code v]))]
+                         (for [[v facts] (literals record p)] (field tag [(piece code v facts)])))]
                  f)
-        imprint? (fn [[tag _ _ _ _ inds]] (or (= "260" tag) (and (= "264" tag) (= [" " "1"] inds))))
-        imprint (fn [tag] (->> fields (filter #(and (imprint? %) (= tag (first %)))) (sort-by second) (mapv (fn [[_ c v]] [c v]))))]
-    (sort-by first
-             (cond-> (vec (for [[tag code v pre post inds :as f] fields :when (not (imprint? f))]
-                            (cond-> [tag (into (conj (vec pre) [code v]) post)] inds (conj inds))))
-               (seq (imprint "260")) (conj ["260" (imprint "260")])
-               (seq (imprint "264")) (conj ["264" (imprint "264") [" " "1"]])
-               :always (into (map #(subject-field % {:fmt fmt :loc (slocs (:fragment %))}) (subjects/occurrences record)))))))
+        imprint? (fn [{:keys [tag inds]}] (or (= "260" tag) (and (= "264" tag) (= [" " "1"] inds))))
+        imprint (fn [tag] (->> fields (filter #(and (imprint? %) (= tag (:tag %)))) (mapcat :subfields) (sort-by :code)))]
+    (sort-by :tag
+             (cond-> (vec (remove imprint? fields))
+               (seq (imprint "260")) (conj (field "260" (imprint "260")))
+               (seq (imprint "264")) (conj (field "264" (imprint "264") [" " "1"]))
+               :always (into (map #(subject-pieces % {:fmt fmt :loc (slocs (:fragment %))}) (subjects/occurrences record)))))))
 
 (def ^:private marc21-types
   "MARC 21 Leader/06, type of record."
@@ -697,8 +776,7 @@
                                    (xml-escape ctrl) "</controlfield>"))
                 (and ctrl org) (conj (str "  <controlfield tag=\"003\">"
                                           (xml-escape org) "</controlfield>"))
-                :always (into (for [[tag subfields inds] (datafields record)]
-                                (datafield-line tag subfields inds))))]
+                :always (into (map datafield-line) (datafields record)))]
     (when (and rtype (seq lines))
       (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\">\n"
            "  <leader>" (leader rtype) "</leader>\n"
@@ -815,42 +893,49 @@
                   :cause        :unimplemented
                   :message      "field indicators are not carried by the floor; a datafield is written with blank indicators, but for an agent's first indicator, which a MARC21 source's field or the agent's kind gives"})])
      ;; a name whose form no source states is a 720 (ADR 0159)
-     (for [nm (unformed-names record)]
-       (dx/loss {:category     :under-specified
-                 :subject      (:id record)
-                 :edge         :export
-                 :source-field :canon/agent
-                 :aspect       :qualifier
-                 :cause        :inexpressible
-                 :value        nm
-                 :message      (str nm " is written as a 720 uncontrolled name: the source does not state the form of the name, which the first indicator of a 1XX or 7XX says and which is not guessed; a 720 is no main entry, and is read as a contributor")}))
+     (for [o (unformed-agents record) :let [nm (:name o)]]
+       (ledger/about
+        (dx/loss {:category     :under-specified
+                  :subject      (:id record)
+                  :edge         :export
+                  :source-field :canon/agent
+                  :aspect       :qualifier
+                  :cause        :inexpressible
+                  :value        nm
+                  :message      (str nm " is written as a 720 uncontrolled name: the source does not state the form of the name, which the first indicator of a 1XX or 7XX says and which is not guessed; a 720 is no main entry, and is read as a contributor")})
+        [[(agents/subject o) :canon/agent nm]]))
      (cov/provider-losses record "MARC21")
      (cov/occurrence-losses record "MARC21")
    ;; a creator after the first is a 700 added entry, which a MARC21 reader
    ;; takes for a contributor: the role is not carried
      (let [main     (first (agents/creators record))
-           unformed (set (unformed-names record))]
-       (for [nm (distinct (keep #(when (and (= :creator (:role %)) (not= main (:name %)) (not (unformed (:name %)))) (:name %))
-                                (agents/occurrences record)))]
-         (dx/loss {:category     :under-specified
-                   :subject      (:id record)
-                   :edge         :export
-                   :source-field :canon/agent
-                   :aspect       :qualifier
-                   :value        nm
+           unformed (into #{} (map :name) (unformed-agents record))]
+       (for [[_ os] (in-groups :name (filter #(and (= :creator (:role %)) (not= main (:name %)) (not (unformed (:name %))))
+                                             (agents/occurrences record)))
+             :let [nm (:name (first os))]]
+         (ledger/about
+          (dx/loss {:category     :under-specified
+                    :subject      (:id record)
+                    :edge         :export
+                    :source-field :canon/agent
+                    :aspect       :qualifier
+                    :value        nm
                  ;; its relator, when the source attests one, is written as
                  ;; its $4; the floor's creator role is not
-                   :cause        :unimplemented
-                   :message      (str "co-creator " nm " is written as a 700 added entry, read as a contributor: MARC21 keeps one main entry, so the creator role is not carried")})))
+                    :cause        :unimplemented
+                    :message      (str "co-creator " nm " is written as a 700 added entry, read as a contributor: MARC21 keeps one main entry, so the creator role is not carried")})
+          (for [o os] [(agents/subject o) :canon/agent nm]))))
      (for [f (pivot-dropped-fields record)]
-       (dx/loss {:category     :dropped
-                 :subject      (:id record)
-                 :edge         :import
-                 :source-field f
-                 :cause        :unimplemented
-                 :message      (str (name f) " not carried onto the canonical floor — dropped on a pivot round-trip")}))
+       (ledger/about
+        (dx/loss {:category     :dropped
+                  :subject      (:id record)
+                  :edge         :import
+                  :source-field f
+                  :cause        :unimplemented
+                  :message      (str (name f) " not carried onto the canonical floor — dropped on a pivot round-trip")})
+        (map ledger/fact (filter #(= f (:predicate %)) (:assertions record)))))
      (for [p (sort-by str collapsed-predicates)
-           :when (seq (canon-literals record p))]
+           :when (seq (literals record p))]
        (dx/loss {:category     :under-specified
                  :subject      (:id record)
                  :edge         :export
@@ -858,6 +943,35 @@
                  :aspect       :granularity
                  :cause        :unimplemented
                  :message      (str (name p) " collapsed several MARC fields at import; the original MARC tag is not recoverable")})))))
+
+(defn- control-pieces
+  "The control fields `->marcxml` writes from `record`'s source, as ledger
+   pieces: the 001 writes its source's 001, the 003 its 003."
+  [record]
+  (let [id  (record-id/source-identifier record)
+        own (fn [n v] (for [a (:assertions record)
+                            :when (and (= n (name (:predicate a))) (contains? #{"marc21" "unimarc" "intermarc"} (namespace (:predicate a)))
+                                       (= v (:value a)))]
+                        (ledger/fact a)))]
+    (when id
+      [[{:tag "001" :occurrence 0 :value id} (own "f001" id)]
+       (when-let [org (first (filter string? (map :value (filter #(= :marc21/f003 (:predicate %)) (:assertions record)))))]
+         [{:tag "003" :occurrence 0 :value org} (own "f003" org)])])))
+
+(defn export-ledger
+  "The ledger (`palomar.ledger`, ADR 0168) of `record`'s MARC 21 export: for
+   each fact it states, the places `->marcxml` writes it in, or the losses
+   of `export-losses` that name it. A place is `{:tag :occurrence :index
+   :code :value}`: the subfield, of that code and value, at that index of
+   the tag's n-th field."
+  [record]
+  (let [losses (export-losses record)
+        fields (when (record-type record) (datafields record))
+        places (for [[tag fs] (group-by :tag fields)
+                     [n f] (map-indexed vector fs)
+                     [i {:keys [code value facts]}] (map-indexed vector (:subfields f))]
+                 [{:tag tag :occurrence n :index i :code code :value value} facts])]
+    (cov/complete record (ledger/ledger (concat places (when (record-type record) (control-pieces record))) nil losses))))
 
 (defn exporter
   "ADR 0007 exporter: render the canonical view of `records` as MARC21slim XML and

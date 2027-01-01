@@ -36,6 +36,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 - **INTERMARC-NG** (ADR 0208). Described as the demonstration it is: it reports
   what it does not read, refuses several Manifestations, and no longer makes a
   translator the Work's creator or any id an ISNI.
+- **The MARC 21 export keeps a ledger, and the audit checks it** (ADR 0168).
+  For each fact of a record the exporter says where it wrote it or which loss
+  accounts for it, in the pass that writes; the audit reads the document at
+  that place, and no longer guesses which loss is about which value. The MARC
+  21 retention figures are lower than before: a native value whose characters
+  happen to be elsewhere in the output no longer counts as written.
 - **The V1 perimeter** (ADR 0079). The conversions the V1 guarantees are
   those the campaign measures on real corpora: seven source formats
   (MARC21, UNIMARC, INTERMARC, MODS, Dublin Core, LIDO, IIIF, and OAI-PMH
@@ -662,6 +668,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   voicing mark (ハハ and パパ) had one matching form, so one Work id. The marks
   are kept (ADR 0212): such a title's Work id changes, and an authority index
   built before is refused and must be built again.
+- **A numeral after a surname reads as part of the name** (ADR 0168). MARC 21
+  `700 $a Le Blond, Jean $c II` was read "Le Blond, Jean, II", not the "Le
+  Blond, Jean II" of INTERMARC and UNIMARC: 82 of 1 032 BnF UNIMARC records
+  did not come back with the same names.
+  Only in `$c`: a forename's initial ("Linck, I.") is no numeral.
+- A MARC 21 name with several added entries was written with the function term of the first in each (an artist's 700 said "Illustrator"): each keeps its own.
+- A native value on no canonical field was not declared lost when another field of the record held the same value (the authority number of an INTERMARC 600's subdivision, also a 607's) (ADR 0168).
 - Every input was decoded as UTF-8 whatever it declared: an ISO-8859-1
   document lost its accented letters to U+FFFD with no error, and one with a
   byte-order mark was refused. A document is read in the encoding it states,
