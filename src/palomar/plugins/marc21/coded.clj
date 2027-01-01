@@ -137,13 +137,16 @@
    bibliographic `level`, or nil. INTERMARC's are read as the BnF converts
    them to UNIMARC: its `c`, a resource still published, is a serial's
    continuing or a monograph's multiple dates, and its `p`, a date of
-   uncertain year, a questionable one."
+   uncertain year, a questionable one. The `d` of a resource that is no serial
+   (a map in sheets, issued from 1874 to 1968), is a monograph's multiple
+   dates too: MARC 21 keeps `d` for what has ceased publication."
   [fmt level code]
   (case fmt
     :marc21    (when (re-matches #"[bcdeikmnpqrstu]" code) code)
-    :unimarc   (unimarc-date-types code)
+    :unimarc   (let [t (unimarc-date-types code)] (if (and (= "d" t) (not= "s" level)) "m" t))
     :intermarc (case code
-                 ("s" "q" "m" "d") code
+                 ("s" "q" "m") code
+                 "d" (if (= "s" level) "d" "m")
                  "c" (if (= "s" level) "c" "m")
                  "p" "q"
                  "n" "u"

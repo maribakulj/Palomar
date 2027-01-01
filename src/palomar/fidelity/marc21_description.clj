@@ -90,9 +90,11 @@
 (def ^:private date-types
   "The MARC 21 008/06 codes that say what a type of date of each source format
    says. MARC 21's own are its own."
-  {:unimarc   {"a" "c" "b" "d" "c" "u" "d" "s" "e" "r" "f" "q" "g" "m" "h" "t" "i" "p" "j" "e" "u" "n"}
-   ;; its `c`, still published: a serial's; of any other, dates that go on
-   :intermarc {"s" "s" "q" "q" "m" "m" "d" "d" "c" "cm" "p" "q" "n" "u"}})
+  {:unimarc   {"a" "c" "b" "dm" "c" "u" "d" "s" "e" "r" "f" "q" "g" "m" "h" "t" "i" "p" "j" "e" "u" "n"}
+   ;; its `c`, still published: a serial's; of any other, dates that go on;
+   ;; and `d`, one that has ceased (`palomar.fidelity.wording` holds both to
+   ;; the level of the leader)
+   :intermarc {"s" "s" "q" "q" "m" "m" "d" "dm" "c" "cm" "p" "q" "n" "u"}})
 
 (defn- same-year?
   "Whether the four characters `v` say the coded date `text`: its digits, `u`
@@ -300,6 +302,25 @@
    subfields it may hold."
   {:unimarc {"b" #{"d"} "c" #{"c" "d"} "d" #{"f"}} :intermarc {"b" #{"h"} "c" #{"e" "h"} "d" #{"d"}}})
 
+(def ^:private uniform-codes
+  "Field of a uniform title -> the subfield of a 240 that takes each of its own,
+   by the Library of Congress's table of the UNIMARC 500 (an INTERMARC 144 and
+   145 as the BnF converts them to one)."
+  {"500" {"a" "a" "h" "n" "i" "p" "k" "f" "l" "k" "m" "l" "n" "g" "q" "s" "r" "m" "s" "n" "u" "r" "w" "k"}
+   "144" {"a" "a" "b" "m" "k" "n" "l" "k" "n" "n" "p" "n" "q" "s"}
+   "145" {"a" "a" "d" "f" "e" "g" "f" "g" "h" "n" "i" "p" "l" "k" "m" "l" "q" "s"}})
+
+(defn uniform-part-ok?
+  "Whether `value`, subfield `code` of a 240, holds elements that the uniform
+   title field of `locs` has under codes that subfield is for, and no other."
+  [locs code value]
+  (let [plain (fn [s] (str/replace (str s) #"[^\p{L}\p{N}]" ""))]
+    (boolean (some (fn [{:keys [tag subfields]}]
+                     (when-let [codes (uniform-codes tag)]
+                       (let [own (for [[c v] subfields :when (and (= code (codes c)) (seq (plain v)))] (plain v))]
+                         (and (seq own) (str/includes? (apply str own) (plain value))))))
+                   locs))))
+
 (def ^:private word-lists (delay (edn/read-string (slurp (io/resource "palomar/vocab/iso/name-forms.edn")))))
 
 (defn- folded [s]
@@ -327,7 +348,9 @@
       :body   (if (and (not im?) (not= (:code bnf) org))
                 [(#{"0" "1" "2"} (str ind2))]
                 (let [entry (str (first (has "a"))) said (concat (has "c") (when im? (has "q")))
-                      where (some state said) what (remove state said) units (has "b")]
+                      where (some state said) what (remove state said)
+                      ;; `ens instr` says what the body is
+                      units (remove #(re-find #"(?i)^ens\.? (instr|voc)" %) (has "b"))]
                   [(cond (or (str/blank? entry) (re-find #", " entry))                                  nil
                          (and where (or (not (re-find #" " entry)) (some #(not (re-find #"\d" %)) what)))  nil
                          (state entry)                                                                  "1"

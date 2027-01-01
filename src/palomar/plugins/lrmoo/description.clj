@@ -20,9 +20,7 @@
    `places` is the one table of where each part of a statement is written, in
    the RDF view and in Linked Art, or why it is not. The rule here, the losses
    of both exports and the audit of both read it."
-  (:require [clojure.edn :as edn]
-            [clojure.java.io :as io]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [palomar.model :as model]
             [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as cov]
@@ -113,10 +111,6 @@
   (let [iri (str aat "300137595")]
     {:id (model/mint-entity-id :crm/E55_Type iri) :kind :crm/E55_Type :key iri :iri iri :label "Distributing"}))
 
-(def ^:private language-codes
-  "The codes of ISO 639-2/B (`vocab/iso639-2b.edn`)."
-  (delay (edn/read-string (slurp (io/resource "palomar/vocab/iso639-2b.edn")))))
-
 (def no-language
   "The codes that name no one language: no linguistic content, several, not
    determined, not coded."
@@ -130,7 +124,7 @@
    identifies."
   [code]
   (when-not (no-language code)
-    (let [iri (when (@language-codes code) (str "http://id.loc.gov/vocabulary/iso639-2/" code))
+    (let [iri (when (statements/one-language? code) (str "http://id.loc.gov/vocabulary/iso639-2/" code))
           k   (or iri ["iso639-2" code])]
       {:id (model/mint-entity-id :crm/E56_Language k) :kind :crm/E56_Language :key k :iri iri :identifiers [code]})))
 

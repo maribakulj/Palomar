@@ -38,6 +38,7 @@
             [palomar.diagnostics :as dx]
             [palomar.ledger :as ledger]
             [palomar.mentions :as mentions]
+            [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.content :as content]
             [palomar.plugins.export-coverage :as cov]
@@ -255,11 +256,17 @@
                   [(some->> (se/compose :series (se/written s "note")) (el "note" " type=\"statement of responsibility\""))]
                   (for [{:keys [text]} (se/written s "identifier")] (issn-element text))))))
 
+(defn- other-list?
+  "Whether the language field at `locator` takes its codes of another list than
+   ISO 639-2, which it names (MARC 21 041 `$2`)."
+  [{:keys [ind2 subfields]}]
+  (boolean (and (= "7" ind2) (some #(= "2" (first %)) subfields))))
+
 (defn- language-element
   "The `language` of the code `text`, of the `objectPart` its kind says; the
    code's list is ISO 639-2/B unless the field names another (`$2`)."
   [{:keys [locator]} {:keys [kind text]}]
-  (let [other? (and (= "7" (:ind2 locator)) (some #(= "2" (first %)) (:subfields locator)))]
+  (let [other? (other-list? locator)]
     (wrap "language" (attr "objectPart" (object-parts kind))
           [(el "languageTerm" (str " type=\"code\"" (when-not other? " authority=\"iso639-2b\"")) text)])))
 
@@ -299,9 +306,28 @@
         day?  (some #(= :date (:kind %)) (mapcat :parts (statements/of-area record :performance)))]
     (sort-by #(.indexOf ^java.util.List area-order (:area %))
              (se/placed (cond-> statement-table show? (merge performance-table)) record
-                        (fn [{:keys [area]} _]
-                          (when (and show? day? (= :coded-date area))
-                            {:cause :unimplemented :why "the day of the performance, which the record gives, is written instead"}))))))
+                        (fn [{:keys [area locator]} {:keys [text]}]
+                          (cond
+                            (and show? day? (= :coded-date area))
+                            {:cause :unimplemented :why "the day of the performance, which the record gives, is written instead"}
+                            (and (= :language area) (not (other-list? locator)) (not (statements/iso-639-2? text)))
+                            {:cause :inexpressible :why "it is no code of ISO 639-2, which the languageTerm would say it is"}))))))
+
+(defn- uniform-title-elements
+  "`[open close value]` for each of `record`'s uniform titles: the number and the
+   name of a part in `partNumber` and `partName`, as the Library of Congress maps
+   a 240 `$n` and `$p`, and every other element of the access point in the
+   `title`; the access point whole when its source does not tell them apart."
+  [record open close]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
+    (distinct
+     (for [a (:assertions record) :when (and (= :canon/uniform-title (:predicate a)) (string? (:value a)))
+           :let [ps   (some marcxml/uniform-title-parts (keep frags (keep :fragment (model/evidence-of a))))
+                 part (fn [k tag] (apply str (for [[kind t] ps :when (= k kind)] (el tag t))))]]
+       (if (= :title (ffirst ps))
+         [open (str "</title>" (part :part-number "partNumber") (part :part-name "partName") "</titleInfo>")
+          (str/join ". " (map second (remove (comp #{:part-number :part-name} first) ps)))]
+         [open close (:value a)])))))
 
 (def ^:private note-kind->element
   "MODS element for a note of a known `:canon/note-kind`; a general note is `<note>`."
@@ -585,6 +611,7 @@
                                      :canon/agent (agent-elements record open close)
                                      :canon/date  (date-elements record open close)
                                      :canon/note  (note-elements record open close)
+                                     :canon/uniform-title (uniform-title-elements record open close)
                                      :canon/rights (rights-elements record open close)
                                      (for [v (canon-literals record p)] [open close v]))]
                 (element-line open close v))
@@ -681,7 +708,7 @@
    ;; MODS has a part's number and name (`partNumber`, `partName`), written
    ;; from a statement; a title of none joins them (ADR 0151)
    (marcxml/title-part-losses (se/uncovered record) "MODS" (constantly false))
-   (marcxml/uniform-title-losses record "MODS" (constantly false))
+   (marcxml/uniform-title-losses record "MODS" (fn [_ loc] (when-let [ps (marcxml/uniform-title-parts loc)] (= 1 (count (remove (comp #{:part-number :part-name} first) ps))))))
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")
    (cov/role-losses record "MODS")

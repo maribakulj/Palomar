@@ -22,7 +22,9 @@
    `:canon/title`, `:canon/date` and the publisher among the agents stay what
    they were: the values Palomar compares, keys and types. A target that
    writes a statement writes them by it."
-  (:require [clojure.string :as str]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
             [palomar.model :as model]
             [palomar.plugins.transforms :as tx]
             [palomar.rules :as rules]
@@ -178,6 +180,21 @@
     {:area area :event (event-of event ind2) :parts ps}))
 
 (def ^:private language-code #"[a-z]{3}")
+
+(def ^:private iso-639-2
+  "The codes of ISO 639-2/B for one language or one group (`vocab/iso639-2b.edn`)."
+  (delay (edn/read-string (slurp (io/resource "palomar/vocab/iso639-2b.edn")))))
+
+(defn one-language?
+  "Whether ISO 639-2/B has `code` for one language, or one group of them."
+  [code]
+  (contains? @iso-639-2 code))
+
+(defn iso-639-2?
+  "Whether `code` is one of ISO 639-2/B: a language's, one of the four of no one
+   language, one of the range left for local use, or one withdrawn since."
+  [code]
+  (boolean (or (one-language? code) (#{"mis" "mul" "und" "zxx" "scc" "scr" "mol"} code) (re-matches #"q[a-t][a-z]" code))))
 
 (defn- language-statement
   "The languages of the field at `locator`. MARC 21 once ran several codes

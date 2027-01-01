@@ -68,7 +68,7 @@
 (deftest an-intermarc-uniform-title-is-its-access-point
   (let [r (pivot :intermarc (mxc :intermarc ["145" "  " "3" "17153343" "w" ".0..b.eng." "a" "Turrican" "u" "02" "h" "II" "i" "The final fight" "m" "anglais"]))]
     (is (= ["Turrican. II. The final fight. anglais"] (keep #(when (= :canon/uniform-title (:predicate %)) (:value %)) (:assertions r))))
-    (is (re-find #"(?s)<titleInfo type=\"uniform\">\s*<title>Turrican. II" (out :mods r)))
+    (is (re-find #"(?s)<titleInfo type=\"uniform\">\s*<title>Turrican. anglais</title>" (out :mods r)))
     (doseq [to targets] (is (= :faithful (verdict to r)) to))))
 
 (deftest the-plus-before-an-accompanying-item-is-written-once

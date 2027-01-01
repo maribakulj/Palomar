@@ -33,6 +33,7 @@
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.content :as content]
+            [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.statements :as statements]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
@@ -70,17 +71,19 @@
    [:intermarc/f144_3 :intermarc/f144_a :intermarc/f144_l]])
 
 (defn- work-links
-  "The title authorities `record`'s 145, then 144, link to: `{:id $3 :title $a
-   :source-field}`, both of one field (`:title` nil when it has no `$a`), in
-   order. A 144 of a selection names a work of which the resource holds a part,
+  "The title authorities `record`'s 145, then 144, link to: `{:id $3 :title
+   :source-field}`, both of one field, the title that of the work, with its part
+   and, of music, its medium and number (`marcxml/work-title`; nil when it has
+   none), in order. A 144 of a selection names a work of which the resource holds a part,
    and links none."
   [record]
   (let [in-field #(set (keep :fragment (model/evidence-of %)))
+        locs     (into {} (map (juxt :id :locator)) (:fragments record))
         of       (fn [p] (when p (filter #(= p (:predicate %)) (:assertions record))))]
     (for [[p title part] link-fields, link (of p)
           :let [beside (fn [q] (some #(when (= (in-field link) (in-field %)) (:value %)) (of q)))]
           :when (not (and part (re-find #"(?iu)^(?:choix|extraits?)$" (str/trim (str (beside part))))))]
-      {:id (:value link) :title (beside title) :source-field p})))
+      {:id (:value link) :title (or (some #(marcxml/work-title (locs %)) (in-field link)) (beside title)) :source-field p})))
 
 (defn- work-link
   "The first title authority `record` links to (`work-links`), or nil."

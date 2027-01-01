@@ -111,6 +111,9 @@
             "606" {:kind :topic}
             "607" {:kind :place}
             "608" {:kind :genre :relation :form}
+            ;; a category of subject of the system `$2` names (the BnF's
+            ;; cartographic and audiovisual lists)
+            "615" {:kind :topic}
             ;; an uncontrolled term: the BnF's, its INTERMARC 619 converted,
             ;; state no type (ADR 0084); each `$a` is a term of its own
             ;; (ADR 0165)
@@ -211,12 +214,17 @@
    what the term names; blank, not stated: a `:term` (ADR 0084)."
   {"0" :person "1" :corporate "3" :work "4" :work "5" :work "6" :topic "7" :place})
 
+(def ^:private intermarc-615-kinds
+  "INTERMARC 615, a heading of another list of subjects than the BnF's (`$2
+   lcsh`): what its second indicator says the heading names."
+  {"0" :person "1" :corporate "3" :work "4" :work "5" :work "6" :topic "7" :place})
+
 (def intermarc-fields
   "INTERMARC (B) subject tag -> how to read the field, as the BnF documents
    it (ADR 0078): `:kind` (a keyword, or a function of the field's locator),
    `:relation`, `:scheme` (the vocabulary the field implies, the one the
    BnF's own UNIMARC of the record names: an INTERMARC subject field carries
-   no `$2`), `:parts`, the subfields that are a part of an element of the
+   no `$2`, but a 615, whose it is), `:parts`, the subfields that are a part of an element of the
    heading, and `:subdivisions`, the codes that start a subdivision, with its
    kind. Every other subfield is not part of the heading; a `$3` is an
    authority number (`authority-ids`). In 619, `$z` is a period when it is a date, and
@@ -236,11 +244,17 @@
      "607" (spec :place :about "rameau" "agos7")
      "608" (spec :genre :form "rameau" "abgos7")
      "610" (spec :corporate :about "rameau" "abcdgijklopqs7")
+     ;; a heading of another list, whole in `$a` ("Altars -- History.")
+     "615" (spec (fn [{:keys [ind2]}] (get intermarc-615-kinds ind2 :topic)) :about ::named "a" {})
      "616" (spec :topic :about nil "adgo" {})
      "617" (spec :place :about nil "abcdgos7")
      "619" (assoc (spec (fn [{:keys [ind2]}] (get intermarc-619-kinds ind2 :term)) :index-term nil "abcdeghlmoqrstu"
                         {"x" :topic "y" :place "i" :period "z" :period})
                   :dated-only #{"z"} :sources #{"2"})
+     ;; a term of no list, which the BnF converts to a UNIMARC 610; a 649 is
+     ;; one of the recorded sound's older catalogues
+     "620" (spec :term :index-term nil "a" {})
+     "649" (spec :term :index-term nil "a" {})
      "641" (spec :genre :form "frTICO" "a" {"z" :period})
      "646" (spec :genre :form "frTICO" "a" {})
      "647" (spec :genre :form "frTCP" "a" {})}))
@@ -307,7 +321,7 @@
       {:heading      (str/join " -- " (cons main (map :text subs)))
        :kind         (if (keyword? kind) kind (kind locator))
        :relation     relation
-       :scheme       scheme
+       :scheme       (if (= ::named scheme) (some (fn [[c v]] (when (= "2" c) v)) sfs) scheme)
        :id           (:id ids)
        :element-ids  (:element-ids ids)
        :source       (some (fn [[c v]] (when (contains? sources c) v)) sfs)

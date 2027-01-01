@@ -188,7 +188,8 @@
         own  (mapcat :subfields (filter #(same-field? (:tag %) tag) locs))
         here (into #{} (keep (fn [[c v]] (when (= (norm value) (norm v)) c))) own)
         free (entry-codes predicate)]
-    (cond (and person? (contains? #{:canon/agent :canon/subject} predicate)) (md/person-part-ok? fmt source-locs code value)
+    (cond (and (= :canon/uniform-title predicate) (contains? #{:unimarc :intermarc} fmt)) (md/uniform-part-ok? source-locs code value)
+          (and person? (contains? #{:canon/agent :canon/subject} predicate)) (md/person-part-ok? fmt source-locs code value)
           (not (contains? #{:canon/title :canon/uniform-title :canon/subject :canon/subject-subdivision :canon/agent} predicate)) true
           (seq here) (contains? here code)
           free       (or (contains? free code) (boolean (some #(= code (first %)) own)))

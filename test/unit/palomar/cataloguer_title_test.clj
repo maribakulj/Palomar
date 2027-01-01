@@ -58,3 +58,17 @@
     (is (str/includes? (mxc/out :dc r) "<dc:description>Première représentation : Rome (it), Teatro Costanzi, 1900-01-14</dc:description>"))
     (is (str/includes? (mxc/out :mods r) "<note>Première représentation : Rome (it), Teatro Costanzi, 1900-01-14</note>"))
     (is (= {} (mxc/faults r)))))
+
+(deftest a-monograph-of-several-years-has-not-ceased
+  (let [r (mxc/record-of :intermarc "00878c03m02200027   45e " ["008" "170412d 1874 1968            frfre1    b      "] ["245" "1 " "a" "Carte géologique"])
+        m (mxc/out :marc21 r)]
+    (is (str/includes? m "<controlfield tag=\"008\">170412m18741968fr "))
+    (is (= {} (mxc/faults r)))
+    (is (= :flagged (mxc/verdict :marc21 r #(str/replace % "170412m" "170412d"))))))
+
+(deftest a-code-of-no-list-is-not-written-as-one-of-it
+  (let [r (mxc/record :intermarc ["008" "890714s 1984        .... ....frfrd     b  001 "] ["245" "1 " "a" "Notre patois"])]
+    (is (not (str/includes? (mxc/out :mods r) "languageTerm")))
+    (is (contains? (mxc/lost :mods r) [:intermarc/f008 "frd"]))
+    (is (= {} (mxc/faults r)))
+    (is (= :flagged (mxc/verdict :mods r #(str/replace % "</mods>" "<language><languageTerm type=\"code\" authority=\"iso639-2b\">frd</languageTerm></language></mods>"))))))

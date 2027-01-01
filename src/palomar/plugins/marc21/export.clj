@@ -739,16 +739,39 @@
                        [c x]))]
       (when (and (= "a" (ffirst sfs)) (= v (str/join " " (map second sfs)))) sfs))))
 
+(def ^:private uniform-title-places
+  "Element of a uniform title (`marcxml/uniform-title-elements`) -> its subfield
+   in a 240, by the Library of Congress's specifications, field 500. `$a $f $g
+   $l $o $r` are not repeatable."
+  {:title "a" :part-number "n" :part-name "p" :date "f" :form "k" :language "l" :misc "g" :version "s" :medium "m" :designation "n" :key "r"})
+
+(defn- laid-uniform-title
+  "The uniform title of the BnF's field at `loc` in the subfields of a 240, each
+   ended by a full stop before the next; an element whose subfield is not
+   repeatable and already open goes on in it. Nil when it has no title, or comes
+   from another format."
+  [loc]
+  (let [ps (marcxml/uniform-title-parts loc)]
+    (when (and (= :title (ffirst ps)))
+      (let [dot (fn [t] (if (re-find #"[.…?!]$" t) t (str t ".")))]
+        (reduce (fn [sfs [kind t]]
+                  (let [c (uniform-title-places kind) i (when (contains? #{"a" "f" "g" "l" "r"} c) (first (keep-indexed (fn [i [d]] (when (= c d) i)) sfs)))]
+                    (cond (empty? sfs) [[c t]]
+                          i            (update-in sfs [i 1] #(str (dot %) " " t))
+                          :else        (conj (update-in sfs [(dec (count sfs)) 1] dot) [c t]))))
+                [] ps)))))
+
 (defn- uniform-title-fields
-  "A 240 for each of `record`'s uniform
-   titles. A MARC21 source's 240 gives its own indicators. Else printed or
-   displayed (1), and its nonfiling characters (`indicators/filing`)."
+  "A 240 for each of `record`'s uniform titles, each element of its access
+   point in its own subfield (`own-uniform-title`, `laid-uniform-title`). A
+   MARC21 source's 240 gives its own indicators. Else printed or displayed (1),
+   and its nonfiling characters (`indicators/filing`)."
   [record]
   (let [marc21? (= :marc21 (f/source-format record))
         locs    (native-locators record :canon/uniform-title :value)]
     (for [[v facts] (literals record :canon/uniform-title)
           :let [loc (locs v)]]
-      (field "240" (for [[c x] (or (when marc21? (own-uniform-title v loc)) [["a" v]])] (piece c x facts))
+      (field "240" (for [[c x] (or (if marc21? (own-uniform-title v loc) (laid-uniform-title loc)) [["a" v]])] (piece c x facts))
              (if (and marc21? (= "240" (:tag loc)))
                [(:ind1 loc) (:ind2 loc)]
                ["1" (:digit (ind/filing v))])))))
@@ -1051,8 +1074,7 @@
    (marcxml/title-part-losses record "MARC21"
                               (let [told (into #{} (for [a (:assertions record) :when (and (= :canon/title (:predicate a)) (written? (ledger/fact a)))] (:value a)))]
                                 (fn [v _] (told v))))
-     ;; a uniform title's elements, from another source, in one `$a` (ADR 0155)
-   (marcxml/uniform-title-losses record "MARC21" (fn [v loc] (and (= :marc21 (f/source-format record)) (own-uniform-title v loc))))
+   (marcxml/uniform-title-losses record "MARC21" (fn [v loc] (if (= :marc21 (f/source-format record)) (own-uniform-title v loc) (laid-uniform-title loc))))
    (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
                (:fragments record))
      [(dx/loss {:category     :dropped

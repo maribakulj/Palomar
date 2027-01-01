@@ -41,7 +41,7 @@
   "Native predicate -> the canonical coords this step lifts it to, for every
    heading field a mention reads as an agent's (`export-coverage`)."
   (into {} (for [[fmt tags] {:marc21    ["100" "110" "111" "700" "710" "711" "720"]
-                             :unimarc   ["700" "701" "702" "710" "711" "712"]
+                             :unimarc   ["700" "701" "702" "710" "711" "712" "720" "721" "722"]
                              :intermarc ["100" "101" "110" "111" "700" "701" "702" "710" "711" "712"
                                          "720" "721" "722" "725" "726" "727" "730" "731" "732" "735" "736" "737"]}
                  tag tags

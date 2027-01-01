@@ -230,6 +230,34 @@
         (when got (recur (rest leaves) (if free? from (long (:order (peek got)))) (into acc (map :order) got))))
       (seq acc))))
 
+(def ^:private part-codes
+  "Field of a uniform title -> the codes of the number and of the name of a part,
+   and of its other elements (UNIMARC 500; INTERMARC 144 and 145, as the BnF
+   converts them to it)."
+  {"500" ["h" "i" #{"a" "k" "l" "m" "n" "q" "r" "s" "u" "w"}] "144" [nil nil #{"a" "b" "k" "l" "n" "p" "q"}] "145" ["h" "i" #{"a" "d" "e" "f" "l" "m" "q"}]})
+
+(defn- uniform-titles
+  "`record`'s uniform titles of a BnF field: `{:number :name :rest}`, the texts of
+   each, with the facts they are (`:fact`, `:qualifies`)."
+  [record]
+  (let [locs (into {} (map (juxt :id :locator)) (:fragments record))]
+    (for [{:keys [subject predicate value] :as a} (:assertions record) :when (= :canon/uniform-title predicate)
+          :let [loc (some locs (keep :fragment (model/evidence-of a))) [n p others] (part-codes (:tag loc))
+                of  (fn [pred] (for [[c v] (:subfields loc) :when (pred c) :let [t (norm v)] :when (seq t)] t))]
+          :when others]
+      {:number (of #{n}) :name (of #{p}) :rest (of others) :fact [subject predicate value]
+       :qualifies (let [fr (set (keep :fragment (model/evidence-of a))) native (re-pattern (str "f" (:tag loc) "_."))]
+                    (for [b (:assertions record) :when (and (keyword? (:predicate b)) (re-matches native (name (:predicate b))) (some (comp fr :fragment) (model/evidence-of b)))]
+                      [(:subject b) (:predicate b) (:value b)]))})))
+
+(defn- uniform-said?
+  "Whether the `titleInfo` `e` is uniform title `u`: its number and its name in
+   their own elements, the rest in order in the title."
+  [e {:keys [number rest] nm :name}]
+  (let [of (fn [tag] (for [k (children e) :when (= tag (local k))] (norm (text k))))]
+    (and (= number (of "partNumber")) (= nm (of "partName"))
+         (= [(norm (str/join ". " rest))] (of "title")))))
+
 (defn- apart-numbers
   "`{:held :rest}` of the top-level MODS elements `es` of `record`: the facts
    of the identifiers, and of what qualifies them, that an `identifier` of `@invalid`, or the part of a
@@ -255,6 +283,7 @@
                                                       (= (some? (:misfit %)) (= "yes" (attribute id :invalid))))
                                              %)
                                           ids))))
+                "titleInfo" (when (= "uniform" (attribute e :type)) (some #(when (uniform-said? e %) %) (uniform-titles record)))
                 "note" (when (= "trade mark" (attribute e :type))
                          (some #(when (= (:text %) (norm (text e))) %) marks))
                 nil))
