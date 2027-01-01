@@ -97,7 +97,9 @@
 (defn import-response
   "Import every live record of OAI-PMH response `xml`, whose metadata is in
    format `prefix`, through its spoke's importer. Returns `{:records [...]
-   :diagnostics [...] :deleted [identifier…] :resumption-token t}`, each record
+   :diagnostics [...] :deleted [identifier…] :no-metadata [identifier…]
+   :resumption-token t}`, `:no-metadata` the live records the response gives no
+   metadata for, which cannot be read; each record
    carrying its OAI header at `[:provenance :source :oai]`. Throws on an OAI
    error other than `noRecordsMatch`, and on a prefix no spoke reads."
   ([prefix xml] (import-response prefix xml (digest-set/create)))
@@ -126,6 +128,7 @@
      (cond-> {:records     (mapv #(cond-> % (digest-set/seen! seen (:id %)) duplicate) (mapcat :records outs))
               :diagnostics (vec (mapcat :diagnostics outs))
               :deleted     (vec (keep #(when (get-in % [:header :deleted?]) (get-in % [:header :identifier])) records))}
+       (some (comp nil? :metadata) live) (assoc :no-metadata (vec (for [r live :when (nil? (:metadata r))] (get-in r [:header :identifier]))))
        resumption-token (assoc :resumption-token resumption-token)))))
 
 (defn import-harvest

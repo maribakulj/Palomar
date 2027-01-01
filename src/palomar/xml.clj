@@ -31,7 +31,8 @@
    Every importer MUST parse through `parse-str` / `parse` here and never call
    `clojure.data.xml/parse{,-str}` directly. SECURITY.md cites this namespace as
    the input-parsing posture; `palomar.xml-test` pins the behaviour."
-  (:require [clojure.data.xml :as data-xml]))
+  (:require [clojure.data.xml :as data-xml])
+  (:import [javax.xml.stream XMLInputFactory XMLStreamException]))
 
 ;; data.xml / StAX option semantics:
 ;;   :support-dtd false               -> ignore <!DOCTYPE …>, its entities
@@ -44,11 +45,32 @@
   [:support-dtd                  false
    :supporting-external-entities false])
 
+(defn- read-to-the-end!
+  "Read XML `s` to its end, keeping nothing: throws when it is not one
+   well-formed document. `clojure.data.xml`'s tree is lazy and stops at the
+   end of the root element, so a second document after it (two exports
+   concatenated) or a file cut short would otherwise pass unseen (ADR 0213)."
+  [^String s]
+  (let [r (.createXMLStreamReader (doto (XMLInputFactory/newInstance)
+                                    (.setProperty XMLInputFactory/SUPPORT_DTD false)
+                                    (.setProperty XMLInputFactory/IS_SUPPORTING_EXTERNAL_ENTITIES false))
+                                  (java.io.StringReader. s))]
+    (try
+      (while (.hasNext r) (.next r))
+      (catch XMLStreamException e
+        (throw (XMLStreamException. (str "the input is not one well-formed XML document"
+                                         " (several documents in one file must be converted one by one): "
+                                         (.getMessage e))
+                                    (.getLocation e) e)))
+      (finally (.close r)))))
+
 (defn parse-str
-  "Parse XML `s` (a String) like `clojure.data.xml/parse-str`, but refuse DTDs.
+  "Parse XML `s` (a String) like `clojure.data.xml/parse-str`, but refuse DTDs,
+   and refuse what is not one document to its end (`read-to-the-end!`).
    Throws on an entity a `<!DOCTYPE …>` would declare — see the namespace doc for why this is the whole
    input-hardening story (entity-expansion DoS + DTD-borne XXE)."
   [s]
+  (read-to-the-end! s)
   (apply data-xml/parse-str s safe-opts))
 
 (defn parse

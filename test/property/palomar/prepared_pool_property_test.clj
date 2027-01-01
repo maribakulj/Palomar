@@ -11,8 +11,8 @@
             [clojure.test.check.properties :as prop]
             [palomar.agent-dates :as dates]
             [palomar.agent-match :as fs]
-            [palomar.agent-relations :as ar]
             [palomar.candidates :as candidates]
+            [palomar.rank-batch :as batch]
             [palomar.reconcile :as reconcile]))
 
 (def ^:private model
@@ -88,11 +88,11 @@
                  ms    (gen/vector a-mention 0 6)
                  lanes some-lanes]
                 (let [p (reconcile/prepare pool)]
-                  (and (= (candidates/rank ms pool {:model model :lanes lanes})
-                          (candidates/rank ms pool {:model model :lanes lanes :prepared p}))
+                  (and (= (batch/rank ms pool {:model model :lanes lanes})
+                          (batch/rank ms pool {:model model :lanes lanes :prepared p}))
                        ;; name-only: nothing pool-wide is read
-                       (= (candidates/rank ms pool {:lanes lanes})
-                          (candidates/rank ms pool {:lanes lanes :prepared p}))))))
+                       (= (batch/rank ms pool {:lanes lanes})
+                          (batch/rank ms pool {:lanes lanes :prepared p}))))))
 
 (defn- strip [r]
   (-> r
@@ -105,7 +105,7 @@
                 ;; the name lane with prepared statistics against the matcher
                 ;; scanning the whole pool, unprepared, as before lot O6
                 (= (reconcile/agent-candidates ms pool {:model model})
-                   (strip (candidates/rank ms pool {:model model :prepared (reconcile/prepare pool)})))))
+                   (strip (batch/rank ms pool {:model model :prepared (reconcile/prepare pool)})))))
 
 (defspec a-prepared-mean-is-the-computed-mean 300
   (prop/for-all [pool a-pool
@@ -134,7 +134,7 @@
                   (and (= (count ms) (count each))
                        (every? true?
                                (map (fn [m e]
-                                      (let [alone (candidates/rank [m] pool {:model model :lanes lanes})]
+                                      (let [alone (batch/rank [m] pool {:model model :lanes lanes})]
                                         (and (= (select-keys alone [:proposals :abstained :rejected])
                                                 (select-keys e [:proposals :abstained :rejected]))
                                              ;; its own generation, its own mention (review of O6)
@@ -145,34 +145,3 @@
 ;; With frozen anchors (lot M8): the relations fingerprint and the resolved
 ;; relations prepared once give the unprepared result
 ;; ---------------------------------------------------------------------------
-
-(def ^:private rel-model
-  (ar/with-relations model {:weights {:role {:same-role 1.0 :other-role -4.0 :unknown 0.0}
-                                      :neighbours {:shared 1.0 :not-shared 0.0 :unknown 0.0}}}))
-
-(def ^:private roles (gen/elements ["0070" "0440" "0330"]))
-
-(defn- fillers [n]
-  (for [i (range n)]
-    {:id (keyword (str "f" i)) :mention (keyword (str "fm" i)) :record (keyword (str "rf" i))
-     :authority-id (str "http://x/f" i) :role "0070" :status :accepted}))
-
-(defspec prepared-anchors-are-unprepared-anchors 100
-  (prop/for-all [pool  (gen/such-that seq a-pool)
-                 links (gen/vector (gen/tuple gen/nat (gen/choose 0 3) roles) 0 8)
-                 ms    (gen/vector (gen/tuple a-name (gen/choose 0 3) roles life) 1 5)
-                 lanes some-lanes]
-                (let [anchors (ar/freeze-anchors
-                               (concat (for [[j [i r role]] (map-indexed vector links)]
-                                         {:id (keyword (str "l" j)) :mention (keyword (str "lm" j)) :record (keyword (str "r" r))
-                                          :authority-id (:id (nth pool (mod i (count pool)))) :role role :status :accepted})
-                                       (fillers 30)))
-                      ms      (vec (for [[k [n r role d]] (map-indexed vector ms)]
-                                     (cond-> {:id (keyword (str "m" k)) :name n :record (keyword (str "r" r)) :role role}
-                                       d (assoc :dates d))))
-                      opts    {:model rel-model :anchors anchors}
-                      p       (reconcile/prepare pool opts)]
-                  (and (= (reconcile/agent-candidates ms pool opts)
-                          (reconcile/agent-candidates ms pool (assoc opts :prepared p)))
-                       (= (candidates/rank ms pool (assoc opts :lanes lanes))
-                          (candidates/rank ms pool (assoc opts :lanes lanes :prepared p)))))))

@@ -51,12 +51,14 @@
     :eac/authorized-name :eac/name :eac/biog-hist})
 
 (defn- dates-046
-  "The `046` subfields of existence dates `d` of an entity of type `t` (the
-   first and second four-digit years), or nil when `d` names no year."
+  "The `046` subfields of existence dates `d` of an entity of type `t`: the
+   plain years of a range, a lone beginning (`1821-`) or a lone end
+   (`-1885`) as what it is. Nil when `d` is anything else, one year of no
+   stated nature included: it stays as written, in 678."
   [t d]
-  (let [[from to] (re-seq #"\b\d{4}\b" d)
-        [a b]     (if (= "person" t) ["f" "g"] ["s" "t"])]
-    (when from (cond-> [[a from]] to (conj [b to])))))
+  (let [[a b]       (if (= "person" t) ["f" "g"] ["s" "t"])
+        [_ from to] (re-matches #"\s*(\d{4})?\s*[-–/]\s*(\d{4})?\s*" (str d))]
+    (not-empty (cond-> [] from (conj [a from]) to (conj [b to])))))
 
 (defn ->marcxml
   "`record`, an EAC-CPF authority, as a MARC21slim authority `<record>`."
@@ -64,13 +66,13 @@
   (let [t      (first (strings record :eac/entity-type))
         ctrl   (or (first (strings record :eac/record-id)) (record-id/source-identifier record))
         agency (first (strings record :eac/agency-code))
-        eid    (first (filter #(nil? (nt/iri-problem %)) (strings record :eac/entity-id)))
+        eids   (remove nt/iri-problem (strings record :eac/entity-id))
         dates  (first (strings record :eac/exist-dates))
         ;; 046 codes plain years: a qualified date (\"vers 1800, après 1850\")
         ;; would lose what qualifies it, so it stays as written, in 678
-        d046   (when (and dates (re-matches #"\s*\d{4}([\s\-–/]+\d{4})?\s*" dates)) (dates-046 t dates))
+        d046   (dates-046 t dates)
         fields (concat
-                (when eid [(datafield "024" "7" " " [["a" eid] ["2" "uri"]])])
+                (for [eid eids] (datafield "024" "7" " " [["a" eid] ["2" "uri"]]))
                 (when d046 [(datafield "046" " " " " d046)])
                 (for [n (strings record :eac/authorized-name) :let [[tag i1] (heading t false)]] (datafield tag i1 " " [["a" n]]))
                 (for [n (strings record :eac/name) :let [[tag i1] (heading t true)]] (datafield tag i1 " " [["a" n]]))

@@ -203,11 +203,12 @@
 
 (defn reconcile
   "Reconcile the agents of `records` against `pool` (`read-authorities`, a
-   vector of entries, or nil). `opts`: `:engine` `:historical` (the
-   default: the canonical floor's distinct names, by token-set similarity,
-   as before) or `:probabilistic` (every mention of the batch, read from
-   the source by `palomar.mentions`, scored by a Fellegi-Sunter model and
-   decided at its thresholds); `:model`, a `reconciliation-model` result
+   vector of entries, or nil). `opts`: `:engine` `:probabilistic`
+   (the default: every mention of the batch, read from the source by
+   `palomar.mentions`, scored by a Fellegi-Sunter model and decided at its
+   thresholds) or `:historical` (the canonical floor's distinct names, by
+   token-set similarity); in both, the authority numbers the records state
+   decide first (ADR 0210); `:model`, a `reconciliation-model` result
    (default the shipped one); `:lanes`, the probabilistic
    engine's candidate lanes (`[:name]`, the default, `[:identifier]` or
    both; the historical engine refuses any but `[:name]`). Returns `{:engine :model :pool? :agents

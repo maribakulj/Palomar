@@ -8,7 +8,7 @@
             [palomar.identity :as identity]
             [palomar.identity-check :as ic]
             [palomar.model :as model]
-            [palomar.reconcile :as rec]))
+            [palomar.identity-claims :as idc]))
 
 ;; ---------------------------------------------------------------------------
 ;; The reference: every two claims of a group compared
@@ -95,7 +95,7 @@
                                       (:record (curate/decide-one r a :accept "a curator's decision" curator))
                                       r))
                           r (:assertions r)))
-          (rec/align-agents recs props))))
+          (idc/align recs props))))
 
 (defn- ms [f]
   (let [t0 (System/nanoTime)] (f) (/ (- (System/nanoTime) t0) 1e6)))

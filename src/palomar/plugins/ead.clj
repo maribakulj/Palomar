@@ -13,14 +13,16 @@
    | `did/unitdate`, `did/unitdatestructured`    | `:ead/unitdate`   | `:canon/date`        |
    | `did/unitid`                                | `:ead/unitid`     | `:canon/identifier`  |
    | `did/origination` (its names)               | `:ead/origination`| `:canon/agent`, role `:creator` |
+   | the same, said to be another's (a collector) | `:ead/contributor`| `:canon/agent`, role `:contributor` |
    | `did/abstract`, `scopecontent`              | `:ead/abstract`, `:ead/scopecontent` | `:canon/note`, kind `:abstract` |
    | `did/dao/@href`, `dao/@xlink:href`          | `:ead/dao`        | `:canon/digital-object` |
    | `@level`                                    | `:ead/level`      | —                    |
    | the enclosing unit                          | `:ead/parent`     | —                    |
 
-   Every other descriptive element of a unit (`controlaccess`, `bioghist`,
-   `physdesc`, `accessrestrict`, `container`, …) is reported as import loss,
-   never dropped silently. The namespaces of EAD 2002 and EAD3 are both read,
+   `bioghist`, `accessrestrict` and `physdesc` are natives of the archival
+   views. Every other value of the document, text or attribute
+   (`controlaccess`, `container`, `unitdate/@normal`, a `head`, the header of
+   the finding aid), is an import loss (`palomar.plugins.unread`, ADR 0205). The namespaces of EAD 2002 and EAD3 are both read,
    and so is a document with none.
 
    A unit's id comes from the source's own identifiers (ADR 0044): the
@@ -38,6 +40,7 @@
             [palomar.diagnostics :as dx]
             [palomar.input :as input]
             [palomar.model :as model]
+            [palomar.plugins.unread :as unread]
             [palomar.runtime :as runtime]
             [palomar.rules :as rules]
             [palomar.xml :as rx]))
@@ -51,12 +54,16 @@
 (defn- child [el nm] (first (children el nm)))
 
 (defn- text
-  "The text of `el` and its descendants, whitespace collapsed; `<part>`s and
-   `<lb/>`s are separated."
+  "The text of `el` and its descendants, whitespace collapsed, its blocks
+   separated, without the headings (`head`) of the document's layout: each is
+   reported."
   [el]
   (letfn [(walk [n] (cond (string? n) [n]
+                          (= "head" (local (:tag n))) []
                           (map? n)    (cond-> (vec (mapcat walk (:content n)))
-                                        (#{"part" "lb" "p"} (local (:tag n))) (conj " "))
+                                        (#{"part" "lb" "p" "item" "label" "defitem" "entry" "row" "date" "event" "chronitem"
+                                           "datesingle" "addressline"}
+                                         (local (:tag n))) (conj " "))
                           :else       []))]
     (some-> (str/join (walk el)) (str/replace #"\s+" " ") str/trim not-empty)))
 
@@ -82,10 +89,20 @@
               (map-indexed vector (children el "dsc")))
       (indexed el ""))))
 
-(def described
-  "The elements of a unit the importer reads (`did` children and the unit's own)."
-  #{"unittitle" "unitdate" "unitdatestructured" "unitid" "origination" "abstract" "dao" "daoset"
-    "scopecontent" "dsc" "did" "head" "bioghist" "accessrestrict" "physdesc" "physdescset" "physdescstructured"})
+(def ^:private ignored
+  "What this reader does not report, and why (`palomar.plugins.unread`)."
+  (merge {"@schemaLocation" "where the schema is, not the unit"
+          "@id"             "an anchor of the document itself"
+          "eadid"           "in every unit's id"
+          "recordid"        "the same, in EAD3"
+          "@mainagencycode" "in every unit's id"
+          "agencycode"      "the same, in EAD3"
+          "unitdate.type"   "whether the date is the bulk one, which is reported as such"
+          "unitdate.unitdatetype" "the same, in EAD3"
+          "unitdatestructured.unitdatetype" "the same, in EAD3"}
+         (zipmap ["@show" "@actuate"] (repeat "how a viewer opens a link"))
+         (zipmap ["@countryencoding" "@dateencoding" "@langencoding" "@repositoryencoding" "@scriptencoding" "@relatedencoding"]
+                 (repeat "the code list of the document's own codes, not a value of a unit"))))
 
 (defn- step [nm i] (str "/*[local-name()='" nm "'][" (inc i) "]"))
 
@@ -118,13 +135,16 @@
 (defn- unit-dates
   "`[text path type]` for each date the unit states: its `unitdate`s, each
    with its `type` (EAD 2002) or `unitdatetype` (EAD3), else its
-   `unitdatestructured`s. A unit that has both states its dates twice, in
-   words and in structure: the words are read (`date-losses`)."
+   `unitdatestructured`s, else the `unitdate`s EAD 2002 lets a `unittitle`
+   hold. A unit that has both of the first states its dates twice, in words
+   and in structure: the words are read (`date-losses`)."
   [did]
-  (or (seq (keep-indexed (fn [i el] (when-let [t (text el)]
-                                      [t (step "unitdate" i) (or (attr el "type") (attr el "unitdatetype"))]))
-                         (children did "unitdate")))
-      (structured-dates did)))
+  (let [in-words (fn [el prefix] (keep-indexed (fn [i d] (when-let [t (text d)]
+                                                           [t (str prefix (step "unitdate" i)) (or (attr d "type") (attr d "unitdatetype"))]))
+                                               (children el "unitdate")))]
+    (or (seq (in-words did ""))
+        (seq (structured-dates did))
+        (apply concat (map-indexed (fn [i t] (in-words t (step "unittitle" i))) (children did "unittitle"))))))
 
 (defn- date-losses
   "What the dates of unit `rid` lose at import: that one is a bulk date (the
@@ -165,29 +185,61 @@
                                                 (children set "physdescstructured")))
                                 (children did "physdescset"))))))
 
+(defn- origination-role
+  "What the name element `n` of the origination `o` is to the unit, `[role
+   attribute]`, by the name's `role` or `relator`, or else a label that says
+   a collector. An origination names who created, accumulated or collected
+   the unit: the role is nil when it is said a creator's, or not said, and
+   the name is then read as the creator's."
+  [o n]
+  (let [[at said] (some (fn [a] (when-let [v (some-> (attr n a) str/trim not-empty)] [a v])) ["role" "relator"])
+        label     (attr o "label")
+        collector #"(?iu)^(?:col|coll?ect\p{L}*|sammler\p{L}*)$"]
+    (cond
+      said  (let [w (str/replace said #"^.*/" "")]
+              (cond (re-find #"(?iu)^(?:cre|aut|creators?|créat\p{L}*|authors?|auteure?|produ\p{L}*|origin\p{L}*|urheber|provenienz\p{L}*)$" w) [nil at]
+                    (re-find collector w) ["collector" at]
+                    :else                 [w at]))
+      (some #(re-find collector %) (re-seq #"\p{L}+" (or label ""))) ["collector" nil])))
+
 (defn- unit-record
   "The record `rid` of unit `el`, at `xpath` in the document, under parent
-   record `parent`."
-  [rid el xpath parent]
+   record `parent`, `in-item?` when an item holds it, and what it read,
+   `:read`."
+  [rid el xpath parent in-item?]
   (let [did    (child el "did")
         ev     (fn [sub] [{:selector {:type :xpath :value (str xpath sub)}}])
         nat    (fn [p v sub] (when v (model/assertion {:subject rid :predicate p :value v
                                                        :provenance (model/provenance {:pass :ingest :evidence (ev sub)})})))
         did-x  "/*[local-name()='did'][1]"
-        ;; each creator name with its element and the path to it
+        ;; a name of an origination with its element, its role, the path to
+        ;; it, and the paths it is read at
+        named  (fn [o n x nx ox]
+                 (when-let [t (text n)]
+                   (let [[role at] (origination-role o n)
+                         path      (str did-x ox nx)]
+                     {:name t :element (local (:tag n)) :role role :path (str did-x ox x)
+                      :read (cond-> [path]
+                              at   (conj (str path "/@" at))
+                              ;; the label said the role
+                              (and role (nil? at)) (conj (str did-x ox "/@label")))})))
         typed  (apply concat
                       (map-indexed (fn [i o]
                                      (let [ns (children o)]
+                                       ;; a name is found by its rank among the children, and
+                                       ;; read, as the accounting sees it, by its name's
                                        (if (seq ns)
-                                         (keep-indexed (fn [k n] (when-let [t (text n)]
-                                                                   [t (local (:tag n)) (str did-x (step "origination" i) "/*[" (inc k) "]")]))
+                                         (keep-indexed (fn [k n]
+                                                         (let [tag (local (:tag n))]
+                                                           (named o n (str "/*[" (inc k) "]")
+                                                                  (step tag (count (filter #(= tag (local (:tag %))) (take k ns))))
+                                                                  (step "origination" i))))
                                                        ns)
-                                         (when-let [t (text o)] [[t "origination" (str did-x (step "origination" i))]]))))
+                                         (when-let [x (named o o "" "" (step "origination" i))] [x]))))
                                    (children did "origination")))
         ;; the first occurrence of each distinct value, in document order
         first-at (fn [k xs] (let [seen (volatile! #{})]
                               (filter #(let [v (k %)] (when-not (@seen v) (vswap! seen conj v))) xs)))
-        names  (first-at first typed)
         as     (remove nil?
                        (concat
                         ;; each occurrence: every one of these may be repeated
@@ -197,32 +249,55 @@
                         (for [[v sub] (texts did "abstract")] (nat :ead/abstract v (str did-x sub)))
                         [(nat :ead/level (attr el "level") "/@level")
                          (when parent (model/assertion {:subject rid :predicate :ead/parent :value parent
-                                                        :provenance (model/provenance {:pass :ingest})}))]
-                        (map (fn [[t _ x]] (nat :ead/origination t x)) names)
+                                                        :provenance (model/provenance {:pass :ingest})}))
+                         (when in-item? (model/assertion {:subject rid :predicate :ead/in-item :value true
+                                                          :provenance (model/provenance {:pass :ingest})}))]
+                        (for [{:keys [name role path]} (first-at (juxt :name :role) typed)]
+                          (nat (if role :ead/contributor :ead/origination) name path))
                         ;; the creator with the kind its element states (persname,
                         ;; corpname, famname), for the RiC-O view (ADR 0045)
-                        (map (fn [[t tag x]] (nat :ead/creator (model/structured {:name t :element tag}) x))
-                             (first-at (juxt first second) typed))
+                        (for [{:keys [name element role path]} (first-at (juxt :name :element :role) typed)]
+                          (nat :ead/creator (model/structured (cond-> {:name name :element element} role (assoc :role role))) path))
                         (keep-indexed (fn [i n] (when-let [t (text n)] (nat :ead/scopecontent t (step "scopecontent" i))))
                                       (children el "scopecontent"))
                         (map (fn [[h x]] (nat :ead/dao h (str did-x x))) (first-at first (dao-hrefs did)))
-                        ;; notes on the unit, without their heading
+                        ;; notes on the unit
                         (for [nm ["bioghist" "accessrestrict"]
                               [i n] (map-indexed vector (children el nm))
-                              :let [t (some->> (remove #(= "head" (local (:tag %))) (children n)) (keep text) seq (str/join " "))]
+                              :let [t (text n)]
                               :when t]
                           (nat (keyword "ead" nm) t (step nm i)))
                         (for [[v x] (physdesc did)] (nat :ead/physdesc v (str did-x x)))))
-        unread (distinct (remove (into described (map (comp local :tag) (filter component? (children el))))
-                                 (concat (map (comp local :tag) (children el))
-                                         (map (comp local :tag) (children did)))))]
+        ;; a structured extent is its quantity and its unit
+        parts  (fn [path] (if (re-find #"'physdescstructured'\]\[\d+\]$" path)
+                            [(str path (step "quantity" 0)) (str path (step "unittype" 0))]
+                            [path]))]
     {:record (model/record {:id rid :kind :archival-unit :source (name rid)
                             :assertions (vec as)})
-     :losses (concat
-              (date-losses rid did)
-              (for [u (sort unread)]
-                (dx/loss {:category :dropped :subject rid :edge :import :source-field (keyword "ead" u)
-                          :message (str u " is not read by the EAD importer (ADR 0039)")})))}))
+     :read   (concat (mapcat parts (keep #(get-in % [:provenance :evidence 0 :selector :value]) as))
+                     (map #(str xpath %) (mapcat :read typed))
+                     ;; reported whole, by `date-losses`
+                     (map #(str xpath did-x (second %)) (structured-dates did)))
+     :losses (date-losses rid did)}))
+
+(defn- unread-losses
+  "An import loss for each value of the document `root` no unit of `us`
+   (`{:record :read :xpath}`) read (ADR 0205), on the unit it is in, or on
+   the first for what describes the finding aid itself, and named by the
+   element of the unit it is in."
+  [root us]
+  (let [read   (into #{} (mapcat :read) us)
+        by-x   (into {} (map (juxt :xpath (comp :id :record))) us)
+        fonds  (:id (:record (first us)))
+        ;; the nearest enclosing unit: a path without its last steps
+        owner  (fn [path] (loop [p path]
+                            (cond (by-x p)      p
+                                  (str/blank? p) nil
+                                  :else         (recur (subs p 0 (or (str/last-index-of p "/") 0))))))]
+    (for [[x leaves] (group-by (comp owner :path) (unread/xml-leaves [root "/*[local-name()='ead'][1]"] read #{"head"}))
+          l          (unread/losses {:subject (get by-x x fonds) :format "ead" :label "EAD" :read read :ignored ignored}
+                                    (map #(unread/part-of % (or x "/*[local-name()='ead'][1]") #{"did" "dsc"}) leaves))]
+      l)))
 
 (defn- finding-aid-id
   "The finding aid's own identity, `[agency id]`: its maintenance agency code
@@ -292,9 +367,15 @@
                                      (conj out (assoc u :uid uid :rank rank :id (unit-id doc uid rank (:path u))))]))
                                 [{} []] units))
         ids     (into {} (map (juxt :path :id)) ranked)
-        us      (for [u units] (unit-record (ids (:path u)) (:el u) (:xpath u) (some-> (:parent u) ids)))]
+        ;; what an item holds is part of it, whatever its level (ADR 0207)
+        items   (reduce (fn [s {:keys [el path parent]}]
+                          (cond-> s (or (s parent) (= "item" (attr el "level"))) (conj path)))
+                        #{} units)
+        us      (mapv (fn [u] (assoc (unit-record (ids (:path u)) (:el u) (:xpath u) (some-> (:parent u) ids) (contains? items (:parent u)))
+                                     :xpath (:xpath u)))
+                      units)]
     {:records     (mapv :record us)
-     :diagnostics (cond-> (into (vec (mapcat :losses us)) (unit-id-losses ranked))
+     :diagnostics (cond-> (-> (vec (mapcat :losses us)) (into (unread-losses root us)) (into (unit-id-losses ranked)))
                     (nil? fa-id)
                     (conj (dx/loss {:category :under-specified :subject (ids [0]) :edge :import
                                     :source-field :ead/recordid
@@ -308,6 +389,8 @@
    {:mapping/id :map/ead-unitid :mapping/from :ead/unitid :mapping/to :canon/identifier}
    {:mapping/id :map/ead-origination :mapping/from :ead/origination :mapping/to :canon/agent
     :mapping/qualifier {:value :creator :as :canon/role}}
+   {:mapping/id :map/ead-contributor :mapping/from :ead/contributor :mapping/to :canon/agent
+    :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/ead-abstract :mapping/from :ead/abstract :mapping/to :canon/note
     :mapping/qualifier {:value :abstract :as :canon/note-kind}}
    {:mapping/id :map/ead-scopecontent :mapping/from :ead/scopecontent :mapping/to :canon/note
@@ -338,10 +421,10 @@
   {"persname" :rico/Person "corpname" :rico/CorporateBody "famname" :rico/Family})
 
 (defn- unit-of
-  "The RiC-O node of unit record `rid`, `[id kind key]`: a Record for an item,
-   else a RecordSet."
-  [rid level]
-  (let [kind (if (= "item" level) :rico/Record :rico/RecordSet)
+  "The RiC-O node of unit record `rid`, `[id kind key]`: a Record for an item
+   and for what an item holds, else a RecordSet."
+  [rid item?]
+  (let [kind (if item? :rico/Record :rico/RecordSet)
         key  [(str rid)]]
     [(model/mint-entity-id kind key) kind key]))
 
@@ -356,7 +439,8 @@
         as     (:assertions record)
         firsts (fn [p] (filter #(and (= p (:predicate %)) (not (model/out-of-force? %))) as))
         level  (some :value (firsts :ead/level))
-        [u k uk] (unit-of rid level)
+        in-item? (boolean (some :value (firsts :ead/in-item)))
+        [u k uk] (unit-of rid (or in-item? (= "item" level)))
         parent (some :value (firsts :ead/parent))
         prov   (fn [a] (cond-> {:pass :infer :rule :rule.ead/project :derivation [rid]}
                          (seq (model/evidence-of a)) (assoc :evidence (model/evidence-of a))))
@@ -382,18 +466,23 @@
          [(entity t :rico/RecordSetType [rst] (str rst-base rst))
           (claim u :rico/hasRecordSetType (model/reference t) nil)]))
      (when parent
-       (let [[pu pk pkey] (unit-of parent nil)]
+       (let [[pu pk pkey] (unit-of parent in-item?)]
          [(entity pu pk pkey)
-          (claim u :rico/isOrWasIncludedIn (model/reference pu) (first (firsts :ead/parent)))]))
+          ;; a RecordSet includes its Records; a Record has constituents
+          (claim u (if in-item? :rico/isOrWasConstituentOf :rico/isOrWasIncludedIn) (model/reference pu) (first (firsts :ead/parent)))]))
      ;; a creator is named, not identified: scoped to the unit (ADR 0041)
      (mapcat (fn [a]
-               (let [{:keys [name element]} (:value/fields (:value a))
+               (let [{:keys [name element role]} (:value/fields (:value a))
                      kind (get agent-kinds element :rico/Agent)
                      akey [(str rid) name]
                      ag   (model/mint-entity-id kind akey)]
                  [(entity ag kind akey)
                   (claim ag :rico/name name a)
-                  (claim u :rico/hasCreator (model/reference ag) a)]))
+                  (claim u (case role
+                             nil         :rico/hasCreator
+                             "collector" :rico/hasCollector
+                             :rico/hasOrganicOrFunctionalProvenance)
+                         (model/reference ag) a)]))
              (filter #(model/structured-value? (:value %)) (firsts :ead/creator)))
      (for [p (distinct (keep #(when (= "canon" (namespace (:predicate %))) (:predicate %)) as))
            :when (not (#{:canon/title :canon/date :canon/identifier :canon/agent :canon/note

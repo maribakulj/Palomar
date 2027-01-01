@@ -64,3 +64,18 @@
           doc (out xml)]
       (is (empty? (xp doc (sf "046" "s"))))
       (is (= ["vers 1800, après 1850"] (xp doc (sf "678" "a")))))))
+
+(deftest a-lone-date-is-coded-as-what-it-is
+  (let [with (fn [kind dates] (out (-> sample (str/replace "value=\"corporateBody\"" (str "value=\"" kind "\""))
+                                       (str/replace "<description>" (str "<description><existDates>" dates "</existDates>")))))]
+    (testing "a death with no birth is a 046 $g, never a $f (ADR 0207)"
+      (let [doc (with "person" "<dateRange><toDate>1885</toDate></dateRange>")]
+        (is (= ["1885"] (xp doc (sf "046" "g"))))
+        (is (empty? (xp doc (sf "046" "f"))))))
+    (testing "a beginning with no end is a person's $f, a body's $s"
+      (is (= ["1802"] (xp (with "person" "<dateRange><fromDate>1802</fromDate></dateRange>") (sf "046" "f"))))
+      (is (= ["1802"] (xp (with "corporateBody" "<dateRange><fromDate>1802</fromDate><toDate/></dateRange>") (sf "046" "s")))))
+    (testing "one date of no stated nature is neither: it stays as written, in 678"
+      (let [doc (with "person" "<date>1885</date>")]
+        (is (empty? (xp doc "//*[@tag='046']")))
+        (is (= ["1885"] (xp doc (sf "678" "a"))))))))

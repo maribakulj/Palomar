@@ -249,8 +249,17 @@
    acceptance threshold that decides `:failed?`. Throws on an unknown spoke, or on a
    missing required `:record-id`, via `convert/to-wemi`."
   [{:keys [from source opts profile policy] :or {opts {} policy :errors-only}}]
-  (let [{:keys [records]} (convert/to-wemi from opts source)
-        diags (into [] (mapcat #(check-record profile %)) records)]
+  (let [{:keys [records unidentified collisions no-metadata]} (convert/to-wemi from opts source)
+        ;; the records it could not check are no pass (ADR 0214)
+        unread (+ (count unidentified) (reduce + (map (comp count :at) collisions)) (count no-metadata))
+        diags (cond-> (into [] (mapcat #(check-record profile %)) records)
+                (or (pos? unread) (empty? records))
+                (conj (model/diagnostic
+                       {:severity :error :code :source/unchecked-records :subject :source/document
+                        :message  (if (pos? unread)
+                                    (str unread " record" (when (< 1 unread) "s") " of the source not checked: no identifier, or one"
+                                         " that different records share, or no metadata")
+                                    (str "the source holds no " (name from) " record"))})))]
     {:profile     (:id profile)
      :label       (:label profile)
      :records     (count records)

@@ -266,7 +266,7 @@ superseded as the plan by [`docs/roadmap-2026-2027.md`](./docs/roadmap-2026-2027
   and the full CLI (`convert · validate · report · audit · inspect · reconcile ·
   authorities index · apply-repairs · conformance · ids-map · carry-decisions ·
   formats · ir-schema`), and `palomar.api`, the stable library surface (ADR 0034).
-- **WP-4 spokes** — ten importers (the MARC family + INTERMARC-NG + DC/MODS/IIIF
+- **WP-4 spokes** — ten importers (the MARC family + INTERMARC-NG, a demonstration, + DC/MODS/IIIF
   + EAD/EAC-CPF, the archives in RiC-O, + LIDO, museum objects in CIDOC CRM),
   plus OAI-PMH responses, reach the pivot and project to eighteen targets (RDF ·
   CIDOC-CRM · Linked Art · the floor formats · MARC21 bibliographic, archival,
@@ -458,23 +458,25 @@ clojure -M:run ids-map old.edn new.edn --by-record > by-record.tsv
 # Carry a curator's decisions onto a re-import (ADR 0067); exit 1 if one is not applied.
 clojure -M:run carry-decisions curated.edn reimported.edn > carried.edn
 
-# Reconcile agents against an authority file or index. The default engine
-# (historical) matches the floor's names; --engine probabilistic decides every
-# mention (name, dates, roles, events) with a Fellegi-Sunter model (ADR 0058,
-# amendment N2). explain says why one mention was decided so; clusters groups
+# Reconcile agents against an authority file or index. Every mention is decided
+# on the authority numbers its record states, else on its name, dates and events
+# with a Fellegi-Sunter model (ADR 0058, 0210); --engine historical matches the
+# floor's names alone, as Palomar did by default before. explain says why one mention was decided so; clusters groups
 # the mentions into persons. --format edn writes what palomar.api returns.
-clojure -M:run reconcile records.xml --from intermarc --authorities auth.xml --engine probabilistic
+clojure -M:run reconcile records.xml --from intermarc --authorities auth.xml
 clojure -M:run reconcile explain records.xml --from intermarc --authorities auth.xml --mention '[:bnf/cb123 "700" 0]'
 clojure -M:run reconcile clusters records.xml --from intermarc --authorities auth.xml
 
-# The probabilistic engine finds candidates by lanes (ADR 0060). --lanes name
+# The default engine finds candidates by lanes (ADR 0060). --lanes name
 # is the default. --lanes name,identifier also reads the ids a mention states
 # (INTERMARC $1, MARC21 $0 and $1, UNIMARC $o, LIDO actorID, EAC-CPF entityId
-# and otherRecordId; never a $3) against the authorities' ids. A candidate no
-# name agrees with is for review at most. explain then says which lane found
+# and otherRecordId) against the authorities' ids: a VIAF or Wikidata id finds
+# a candidate, which the names and dates then weigh. Whatever the lanes, the BnF
+# ($3), ISNI, GND and LCNAF numbers a mention states decide first (ADR 0210):
+# the same number is proposed, another number never is. explain then says which lane found
 # each candidate, and what the identifier lane reports.
 # The historical engine reads the name lane alone.
-clojure -M:run reconcile records.xml --from intermarc --authorities auth.xml --engine probabilistic --lanes name,identifier
+clojure -M:run reconcile records.xml --from intermarc --authorities auth.xml --lanes name,identifier
 clojure -M:run reconcile explain records.xml --from intermarc --authorities auth.xml --mention '[:bnf/cb123 "700" 0]' --lanes name,identifier
 
 # List the supported source and target formats
@@ -623,7 +625,7 @@ never the core). Every conversion emits a measurable loss report.
 As of 2026-06 (a milestone; the current inventory is in *Current status* above
 and in [`docs/guarantees.md`](./docs/guarantees.md)), **eight source spokes
 reached the LRMoo pivot and projected to ten targets**: the full MARC family (MARC21 / INTERMARC / UNIMARC) plus the
-INTERMARC-NG **entity-relation** spoke (graph→graph, no inference — ADR 0019) and
+INTERMARC-NG **entity-relation** spoke (graph→graph, no inference, ADR 0019; a demonstration on one synthetic document, ADR 0208) and
 DC / MODS / IIIF; targets span RDF (N-Triples · Turtle · JSON-LD), CIDOC-CRM,
 Linked Art (validated against the official draft-2020-12 schema) and the floor
 formats. Directionality follows role — spokes are bidirectional, the hub is a

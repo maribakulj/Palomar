@@ -3,11 +3,9 @@
    writes together (ADR 0061 §3).
 
    The export rule writes `owl:sameAs` (or Linked Art's `equivalent`) only
-   for an identity claim in no conflict. The conflicts the last clustering
-   found are diagnostics on the records (`agent-cluster`); they still
-   count. But a record may be curated after it was clustered, or never
-   clustered. So the export checks the in-force `palomar:matchesAuthority`
-   claims of the records it writes, with no clustering:
+   for an identity claim in no conflict. A conflict
+   diagnostic a record already carries (an older IR's) still counts, and the export checks the in-force `palomar:matchesAuthority`
+   claims of the records it writes:
 
    - **one authority, two agents who cannot be one person**: two claims to
      one authority IRI whose local agents' life dates are incompatible
@@ -16,9 +14,8 @@
      with the agent's own dates): `:incompatible-dates`,
      `:incompatible-events`. The authority's dates, as the claim compared
      them, count as one more agent's;
-   - **two agents kept apart, one authority**: two local agents the
-     clustering is given as a cannot-link (a rejected `palomar:sameAgentAs`,
-     `agent-cluster/clustering-input`), each with an in-force claim to one
+   - **two agents kept apart, one authority**: two local agents a
+     curator kept apart (a rejected `palomar:sameAgentAs`), each with an in-force claim to one
      authority IRI (`:rejected-same-agent`);
    - **one agent, two authorities**: one local agent with in-force claims
      to two authority IRIs (`:two-authorities`). Whether two authority
@@ -31,8 +28,7 @@
    `:reconcile/export-identity-conflict` diagnostic on its record. A
    streamed conversion exports one record at a time, so it checks within
    each record only."
-  (:require [palomar.agent-cluster :as ac]
-            [palomar.agent-dates :as dates]
+  (:require [palomar.agent-dates :as dates]
             [palomar.agent-events :as events]
             [palomar.identity :as identity]
             [palomar.mentions :as mentions]
@@ -57,6 +53,18 @@
     {:id    (model/assertion-id a) :record (:id r) :agent (:subject a) :iri iri
      :dates (profile (get-in a [:provenance :bindings '?mention-dates]))
      :authority-dates (profile (get-in a [:provenance :bindings '?authority-dates]))}))
+
+(defn- kept-apart
+  "`#{#{a b} ..}`: the pairs of local agents a curator rejected as one (a
+   rejected `palomar:sameAgentAs`)."
+  [records]
+  (let [ids (into #{} (comp (mapcat :entities) (map :id)) records)]
+    (set (for [r records
+               a (:assertions r)
+               :when (and (= identity/same-agent (:predicate a)) (model/rejected? a) (model/reference-value? (:value a)))
+               :let [x (:subject a) y (:value/target (:value a))]
+               :when (and (not= x y) (ids x) (ids y))]
+           #{x y}))))
 
 (defn- events-of
   "`{local-agent [typed event ..]}` of `record`'s mentions."
@@ -169,14 +177,13 @@
                      :let [why (incompatible (life c) {:dates (:authority-dates c)})]
                      :when why]
                  [(:id c) {:reason why :with (:iri c)}])
-        ;; two local agents the clustering keeps apart (a rejected
+        ;; two local agents a curator keeps apart (a rejected
         ;; `sameAgentAs`), each with an in-force claim to
         ;; one authority: both claims are in conflict
-        apart  (into {} (for [{:keys [a b reason]} (:cannot-link (ac/clustering-input records)) :when (not= a b)]
-                          [#{a b} reason]))
+        apart  (kept-apart records)
         ;; each agent's partners kept apart from it; in a group, the first
         ;; claim of a partner is the first claim `x` is in conflict with
-        partner (reduce (fn [m [ab _]] (let [[a b] (seq ab)] (-> m (update a (fnil conj []) b) (update b (fnil conj []) a))))
+        partner (reduce (fn [m ab] (let [[a b] (seq ab)] (-> m (update a (fnil conj []) b) (update b (fnil conj []) a))))
                         {} apart)
         kept   (for [[_ xs] (group-by :iri cs)
                      :let [pos (reduce-kv (fn [m i c] (if (contains? m (:agent c)) m (assoc m (:agent c) i))) {} xs)]
@@ -184,7 +191,7 @@
                      :let [i (some->> (partner (:agent x)) (keep pos) seq (apply min))]
                      :when i
                      :let [y (xs i)]]
-                 [(:id x) {:reason (apart (hash-set (:agent x) (:agent y))) :with (:id y)}])
+                 [(:id x) {:reason :rejected-same-agent :with (:id y)}])
         two    (for [[_ xs] (group-by (juxt :record :agent) cs)
                      :when (< 1 (count (distinct (map :iri xs))))
                      x xs]

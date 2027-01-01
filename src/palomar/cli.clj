@@ -10,7 +10,7 @@
      palomar report        <input-file> --from <fmt> --to <fmt> [--record-id <id>]
      palomar audit         <input-file> --from <fmt> --to <fmt> [--with-proposals] [--base-iri <iri>] [--format text|edn|json] [--record-id <id>]
      palomar inspect       <input-file> --from <fmt> [--record-id <id>]
-     palomar reconcile     <input-file> --from <fmt> [--authorities <file|index>] [--engine historical|probabilistic] [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
+     palomar reconcile     <input-file> --from <fmt> [--authorities <file|index>] [--engine probabilistic|historical] [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar reconcile clusters <input-file> --from <fmt> --authorities <file|index> [--lanes name,identifier] [--model <file>] [--format text|edn] [--manifest <file>] [--record-id <id>]
      palomar authorities index <dump> --out <index> [--built YYYY-MM-DD]
@@ -88,7 +88,7 @@
     "  palomar ids-map       <ir-file> [<new-ir-file>] [--same-as [--base-iri <iri>] | --migrate | --by-record]"
     "  palomar carry-decisions <curated-ir-file> <reimported-ir-file>"
     "  palomar inspect       <input-file> --from <fmt> [--record-id <id>]"
-    "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine historical|probabilistic]"
+    "  palomar reconcile     <input-file> --from <fmt> [--authorities <file.rdf|file.nt|index>] [--engine probabilistic|historical]"
     "                        [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
     "  palomar reconcile explain  <input-file> --from <fmt> --authorities <file|index> --mention <id> [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
     "  palomar reconcile clusters <input-file> --from <fmt> --authorities <file|index> [--lanes name,identifier] [--model <file.edn>] [--format text|edn] [--manifest <file>] [--record-id <id>]"
@@ -107,16 +107,17 @@
     "  --record-id   record id for single-record spokes (Dublin Core; default: from the filename)"
     "  --authorities reconcile: a MADS or SKOS authority file (RDF/XML, or N-Triples as .nt), an EAC-CPF record, BnF INTERMARC authority records,"
     "                or an authority index (palomar authorities index) to match names against; a dump is never read here"
-    "  --engine      reconcile: historical (default; the canonical floor's names, by token-set similarity) or"
-    "                probabilistic (every mention, with its dates, roles and events, scored by a Fellegi-Sunter model;"
-    "                a confidence only where the model's calibration proves it). explain and clusters are probabilistic"
-    "  --model       reconcile --engine probabilistic, explain, clusters: a model parameter file (EDN, counts for every"
+    "  --engine      reconcile: probabilistic (default; every mention, with its dates, roles and events, scored by a"
+    "                Fellegi-Sunter model; a confidence only where the model's calibration proves it) or historical (the"
+    "                canonical floor's names, by token-set similarity). explain and clusters are probabilistic. In both, the"
+    "                authority numbers the records state (a BnF $3, ISNI, GND, LCNAF) decide first (ADR 0210)"
+    "  --model       reconcile, explain, clusters: a model parameter file (EDN, counts for every"
     "                feature, 0 < prior < 1, 0 < review <= propose < 1, no :calibration); default the shipped"
     "                palomar/models/agent-match.edn, fitted in-sample on the BnF M2 records and not calibrated;"
     "                palomar/models/agent-match-n3.edn names the one fitted on the hard benchmark's train split (N4)"
-    "  --lanes       reconcile --engine probabilistic, explain, clusters: the candidate lanes, comma-separated: name (default;"
+    "  --lanes       reconcile, explain, clusters: the candidate lanes, comma-separated: name (default;"
     "                the decisions as before) and identifier (the ids the mention states: INTERMARC $1, MARC21 $0 and $1,"
-    "                UNIMARC $o, LIDO actorID, EAC-CPF entityId and otherRecordId, against the authorities' ids; never a $3;"
+    "                UNIMARC $o, LIDO actorID, EAC-CPF entityId and otherRecordId, against the authorities' ids;"
     "                a candidate no name agrees with is for review at most). The historical engine reads the name lane alone"
     "  --mention     reconcile explain: the mention id, as EDN, e.g. '[:bnf/cb123 \"700\" 0]'"
     "  --built       authorities index: the build date the index records (default: today, UTC); same dump and date, same bytes"
@@ -129,9 +130,12 @@
     "                each other record is quarantined, not written, and the report names it with its reasons (ADR 0090)"
     "                convert writes no record that states no identifier, and names it by its place; it exits 3,"
     "                publishing nothing, when it writes no record at all (ADR 0122)"
-    "                nor any of the different records that share one identifier (an error naming their places,"
-    "                exit 4 when it writes the others);"
+    "                nor any of the different records that share one identifier (an error naming their places);"
     "                a record repeated identically is written once (ADR 0127)"
+    "                exit codes of convert: 0, every record of the document is in the output; 4, the output is"
+    "                published but some records were withheld (no identifier, a shared one, quarantined, refused by"
+    "                the target), counted by the report and the manifest; 3, none written; 2, error; 1, refused"
+    "                as invalid or unsourced (ADR 0214)"
     "  --require-provenance convert: refuse the conversion (exit 1, nothing written) when a stated fact carries no"
     "                provenance; without it, the loss report counts such facts"
     "  --fail-on-invalid convert: refuse the whole conversion (exit 1, nothing written) when a record is not valid"
@@ -254,6 +258,32 @@
        (apply str (for [{:keys [at of]} repeats]
                     (str "\n(record " at " of the document repeats record " of ": it is written once)")))))
 
+(defn- oai-note
+  "The report's lines on an OAI-PMH response that is not the whole of what
+   the repository has: live records it gives no metadata for, and a list that
+   continues in another page (ADR 0214)."
+  [{:keys [no-metadata resumption-token]}]
+  (str (when (seq no-metadata)
+         (str "\n(" (count no-metadata) " record" (when (next no-metadata) "s")
+              " with no metadata in the response, not converted: " (str/join " " no-metadata) ")"))
+       (when resumption-token
+         (str "\n(the list continues: this response is one page of it, resumption token " (pr-str resumption-token) ")"))))
+
+(defn- account-note
+  "The report's last line: what became of every record read, when some were
+   not written."
+  [account]
+  (when (pos? (convert/withheld account))
+    (str "\nincomplete: " (:written account) " of " (:read account) " records written; "
+         (str/join ", " (for [[k n] (sort-by key (dissoc account :read :written))] (str (name k) " " n))))))
+
+(defn- exit-of
+  "The exit of a conversion that wrote its output: 0 when every record of the
+   document is in it (or repeats one that is, or is deleted at the source), 4
+   when some were withheld (ADR 0214)."
+  [account]
+  (if (pos? (convert/withheld account)) 4 0))
+
 (defn- read-records
   "The records `inspect`, `reconcile` and `curate` read, from `to-wemi`'s
    result `res`, or an error when different records of one identifier
@@ -279,6 +309,7 @@ error: nothing is read")}}
                        :inputs      [{:path input :content (let [f (io/file input)] (when (.isFile f) f))}]
                        :outputs     [{:path (or out "-") :content (:output result)}]
                        :loss        (:loss result)
+                       :account     (:account result)
                        :started-at  started-at
                        :finished-at (java.util.Date.)})))
 
@@ -519,18 +550,18 @@ error: nothing is read")}}
                           (unidentified-note (:unidentified result))
                           (identity-note (:collisions result) (:repeats result))
                           (quarantine-note (get flags "guard") (:quarantine result))
+                          (oai-note result)
+                          (account-note (:account result))
                           (when-let [w (perimeter/warning (keyword from) (keyword to) opts)] (str "\n" w)))]
           (cond
             ;; nothing written, and nothing deleted at the source: the
             ;; conversion fails, and publishes nothing (ADR 0122)
             (and (zero? (:records result)) (empty? (:deleted result)))
-            {:exit 3 :out "" :err (str report (nothing-written-note (+ (count (:quarantine result)) (count (:unidentified result)) (:refused result 0)
-                                                                       (reduce + (map (comp count :at) (:collisions result))))
-                                                                    from input))}
+            {:exit 3 :out "" :err (str report (nothing-written-note (:read (:account result)) from input))}
             :else
             (if-let [err (publish! o out m mpath)]
               {:exit 2 :out "" :err err}
-              (let [x (if (seq (:collisions result)) 4 0)]
+              (let [x (exit-of (:account result))]
                 (if out
                   {:exit x :out "" :err (str "wrote " out "\n" report)}
                   {:exit x :out (:output result) :err report})))))
@@ -715,17 +746,16 @@ error: nothing is read")}}
                             (unidentified-note (:unidentified res))
                             (identity-note (:collisions res) (:repeats res))
                             (quarantine-note (get flags "guard") @held)
+                            (account-note (:account res))
                             (when-not sha "\nnote: the input is no regular file (a pipe): it is read once, so no record names its document by a digest\n")
                             (when-let [w (perimeter/warning fromk (keyword to) opts)] (str "\n" w)))]
             (if (zero? (:records res))
               ;; nothing written: the conversion fails, and the staged
               ;; output is not published (ADR 0122)
-              {:exit 3 :out "" :err (str report (nothing-written-note (+ (count @held) (count (:unidentified res)) (:refused res 0)
-                                                                         (reduce + (map (comp count :at) (:collisions res))))
-                                                                      from input))}
+              {:exit 3 :out "" :err (str report (nothing-written-note (:read (:account res)) from input))}
               (if-let [err (publish! @o out @m (get flags "manifest"))]
                 {:exit 2 :out "" :err err}
-                {:exit (if (seq (:collisions res)) 4 0) :out ""
+                {:exit (exit-of (:account res)) :out ""
                  :err  (str "wrote " out " — " (:records res) " record" (when (not= 1 (:records res)) "s")
                             " streamed (bounded memory)\n" report)}))))
         (catch clojure.lang.ExceptionInfo e
@@ -764,14 +794,15 @@ error: nothing is read")}}
       (not (#{"text" "edn" "json"} fmt))
       {:exit 2 :out "" :err (str "report --format must be 'text', 'edn' or 'json' (got " (pr-str fmt) ")")}
       :else
-      (guard #(let [{:keys [report records loss]} (convert/convert-report (assoc r :to (keyword to)))]
-                {:exit 0
+      (guard #(let [{:keys [report records loss account] :as result} (convert/convert-report (assoc r :to (keyword to)))]
+                {:exit (if (zero? (:read account)) 3 (exit-of account))
                  :out  (case fmt
                          "edn"  (with-out-str (pprint/pprint (assoc loss :records records)))
                          "json" (str (json/write-str (jsonable (assoc loss :records records))
                                                      :escape-slash false) "\n")
                          "text" (str report "\n(" records " record" (when (not= 1 records) "s") ")"))
-                 :err  ""})))))
+                 :err  (str/triml (str (unidentified-note (:unidentified result)) (identity-note (:collisions result) (:repeats result))
+                                       (refused-note (:refused result)) (oai-note result) (account-note account)))})))))
 
 (defn- do-audit
   "The fidelity audit of a conversion, both ways (ADR 0065): what the output
@@ -852,14 +883,13 @@ error: nothing is read")}}
   "A curated IR document's decisions carried onto its re-import (ADR 0067,
    `palomar.reimport`): the re-imported document, each decision on the claim
    its fingerprint finds once, to stdout; the counts to stderr. Exit 1 when
-   a decision is not applied (no claim, or several, answer it, or its record is
-   absent from the re-import), after the
+   a decision is not applied (`reimport/applied?`), after the
    output; 2 on a usage error."
   [_ [old new :as positional]]
   (if (or (nil? new) (< 2 (count positional)))
     {:exit 2 :out "" :err (str "carry-decisions needs the curated IR file and the re-imported one\n\n" usage)}
     (guard #(let [{:keys [records report]} (reimport/carry-records (ir/read-records (slurp old)) (ir/read-records (slurp new)))]
-              {:exit (if (some (comp #{:orphaned} :outcome) report) 1 0)
+              {:exit (if (every? reimport/applied? report) 0 1)
                :out  (ir/->edn records)
                :err  (str (reimport/summary report) "\n")}))))
 
@@ -929,7 +959,7 @@ error: nothing is read")}}
 (defn- reconcile-problem
   "Why the `reconcile` flags cannot run, or nil."
   [sub {:strs [engine model format mention authorities lanes]}]
-  (let [eng (some-> engine keyword)
+  (let [eng (or (some-> engine keyword) reconciliation/default-engine)
         ls  (when lanes (parse-lanes lanes))]
     (cond
       (and engine (not (reconciliation/engines eng)))
@@ -940,7 +970,7 @@ error: nothing is read")}}
 
       (and lanes (not sub) (not= :probabilistic eng) (not= #{:name} (set ls)))
       (str "--lanes " lanes " is the probabilistic engine's: the historical engine reads the name lane alone;"
-           " give --engine probabilistic")
+           " drop --engine historical")
 
       (and format (not (#{"text" "edn"} format)))
       (str "reconcile --format must be text or edn, got " (pr-str format))
@@ -949,7 +979,7 @@ error: nothing is read")}}
       (str "reconcile " sub " is the probabilistic engine's: the historical engine reads names, not mentions")
 
       (and model (not sub) (not= :probabilistic eng))
-      "--model is the probabilistic engine's: give --engine probabilistic"
+      "--model is the probabilistic engine's: drop --engine historical"
 
       (and model (not (.isFile (io/file model))))
       (str "model file not found: " model)
@@ -962,15 +992,15 @@ error: nothing is read")}}
 
       (and (= "explain" sub) (not (vector? (try (edn/read-string mention) (catch Exception _ nil)))))
       (str "reconcile explain needs --mention <id>, a mention id as EDN (e.g. '[:bnf/cb123 \"700\" 0]'),"
-           " as `reconcile --engine probabilistic` lists them"))))
+           " as `reconcile` lists them"))))
 
 (defn- do-reconcile
   "Cross-record agent reconciliation (ADR 0018) to stdout. By authority id
    (ISNI) always; with `--authorities`, the agents are matched against an
    authority file or index (an index is looked up by its blocking
-   keys, offline) by `--engine`: `historical` (the default, the canonical
-   floor's names by token-set similarity, its output unchanged) or
-   `probabilistic` (every mention, scored by a Fellegi-Sunter model).
+   keys, offline) by `--engine`: `probabilistic` (the default: every mention,
+   scored by a Fellegi-Sunter model) or `historical` (the canonical floor's
+   names by token-set similarity).
    `--lanes` names the probabilistic engine's candidate
    lanes (`palomar.candidates`); the historical engine refuses any but
    `name`. `reconcile explain --mention <id>` says why one mention was decided
@@ -1235,20 +1265,31 @@ error: nothing is read")}}
                  (catch Exception e
                    {:refusal {:exit 2 :out "" :err (str command ": its paths could not be compared: " (.getMessage e))}}))]
         (or refusal
-            (binding [*checked* checked] ((:run cmd) flags positional)))))))
+            (binding [*checked* checked]
+              (try ((:run cmd) flags positional)
+                   ;; an Error is no answer of the command: 2, never the 1 a
+                   ;; JVM gives it, which says "refused"
+                   (catch StackOverflowError _
+                     {:exit 2 :out "" :err (str command ": the input is nested too deeply to be read")})
+                   (catch OutOfMemoryError _
+                     {:exit 2 :out "" :err (str command ": out of memory; give the JVM more (-Xmx), or convert with --stream")}))))))))
 
 (defn emit!
   "Write a run's `out` to stdout and its `err` to stderr, both in UTF-8: the
    documents Palomar writes are UTF-8 by their formats, whatever the locale
    (under a POSIX locale the JVM's own stdout encoding is ASCII, and every
-   non-ASCII character would be written `?`)."
-  [{:keys [out err]}]
+   non-ASCII character would be written `?`). Returns the exit code: the
+   run's, or 2 when stdout did not take the whole output."
+  [{:keys [out err exit]}]
   (doseq [[^String s ^java.io.PrintStream stream] [[out System/out] [err System/err]]
           :when (seq s)]
     (.write stream (.getBytes s "UTF-8"))
-    (.flush stream)))
+    (.flush stream))
+  ;; a PrintStream keeps a write error to itself: asked, or a full disk is a
+  ;; success (ADR 0214)
+  (if (and (seq out) (.checkError System/out))
+    (do (.println System/err "error: the output could not be written whole to stdout") 2)
+    exit))
 
 (defn -main [& args]
-  (let [{:keys [exit] :as r} (run (vec args))]
-    (emit! r)
-    (System/exit exit)))
+  (System/exit (emit! (run (vec args)))))

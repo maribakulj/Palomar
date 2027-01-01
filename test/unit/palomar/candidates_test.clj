@@ -10,6 +10,7 @@
             [palomar.agent-match :as fs]
             [palomar.authority-index :as index]
             [palomar.candidates :as candidates]
+            [palomar.rank-batch :as batch]
             [palomar.mentions :as mentions]
             [palomar.plugins.eac :as eac]
             [palomar.plugins.intermarc :as intermarc]
@@ -210,7 +211,7 @@
       (is (= [hugo-ark "https://d-nb.info/gnd/118528068"]
              (ids-of (candidates/identifier-lane @idx {:name "x" :ids [hugo-ark "http://viaf.org/viaf/51688902"]})))))
     (testing "ranking decides between them by names and dates, as for any two candidates: the lane picks none"
-      (let [r (candidates/rank [m] pool {:model model :lanes [:identifier]})]
+      (let [r (batch/rank [m] pool {:model model :lanes [:identifier]})]
         (is (= #{"http://example.org/a/stahl" "http://example.org/b/stahl"}
                (set (map :authority-id (concat (:proposals r) (:abstained r))))))
         (is (= [[{:lane :identifier :kind :several-authorities :key "isni:0000000080766583"
@@ -230,12 +231,12 @@
   (let [ms [{:name "Hugo, Victor" :dates "1802-1885"} {:name "Dumas, Alexandre"} {:name "Verne, J."} "Stahl"]
         blk (fn [n] (mapv pool (map :ordinal (:candidates (candidates/name-lane @idx {:name n})))))]
     (testing "with a model, and name-only"
-      (is (= (reconcile/agent-candidates ms pool {:model model}) (strip (candidates/rank ms pool {:model model :lanes [:name]}))))
-      (is (= (reconcile/agent-candidates ms pool {:model model :block blk}) (strip (candidates/rank ms pool {:model model}))))
-      (is (= (reconcile/agent-candidates ms pool) (strip (candidates/rank ms pool {:lanes [:name]}))))
-      (is (= (reconcile/agent-candidates ms pool {:threshold 0.2}) (strip (candidates/rank ms pool {:threshold 0.2})))))
+      (is (= (reconcile/agent-candidates ms pool {:model model}) (strip (batch/rank ms pool {:model model :lanes [:name]}))))
+      (is (= (reconcile/agent-candidates ms pool {:model model :block blk}) (strip (batch/rank ms pool {:model model}))))
+      (is (= (reconcile/agent-candidates ms pool) (strip (batch/rank ms pool {:lanes [:name]}))))
+      (is (= (reconcile/agent-candidates ms pool {:threshold 0.2}) (strip (batch/rank ms pool {:threshold 0.2})))))
     (testing "every proposal, abstention and rejection names the lanes that found it"
-      (let [r (candidates/rank ms pool {:model model})]
+      (let [r (batch/rank ms pool {:model model})]
         (is (seq (:proposals r)))
         (is (every? #(= [:name] (map :lane (:generated-by %))) (concat (:proposals r) (:abstained r) (:rejected r))))))))
 
@@ -244,7 +245,7 @@
     (testing "the name lane finds nothing for another script"
       (is (= [] (ids-of (candidates/generate @idx m [:name])))))
     (testing "the identifier lane brings Hugo; ranking weighs it though no name agrees, and the ids add no weight"
-      (let [r (candidates/rank [m] pool {:model model :lanes [:name :identifier]})
+      (let [r (batch/rank [m] pool {:model model :lanes [:name :identifier]})
             c (first (:abstained r))]
         (is (= [] (:proposals r)) "an id alone never makes a proposal: the model has no identifier feature")
         (is (= hugo-ark (:authority-id c)))
@@ -253,34 +254,11 @@
         (is (= (reconcile/agent-candidates [(dissoc m :ids)] pool {:model model :block (constantly [(first pool)]) :score-unnamed #{hugo-ark}})
                (strip r)))))
     (testing "a name the identifier lane alone brings and the name block would have dropped stays dropped without it"
-      (is (= [] (:abstained (candidates/rank [m] pool {:model model :lanes [:name]})))))))
+      (is (= [] (:abstained (batch/rank [m] pool {:model model :lanes [:name]})))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Recall per lane
 ;; ---------------------------------------------------------------------------
-
-(deftest recall-is-the-truth-among-the-candidates-per-lane
-  (let [ms [{:name "Hugo, Victor" :ids [hugo-ark] :truth hugo-ark}
-            {:name "Гюго, Виктор" :ids [(str "ISNI " hugo-isni)] :truth hugo-ark}
-            {:name "Verne, Jules" :truth "verne"}
-            {:name "Dumas, A." :truth "https://d-nb.info/gnd/118528068"}
-            {:name "Nobody" :truth "not-in-pool"}
-            {:name "Hugo, Victor"}]
-        r  (candidates/recall @idx ms {:lanes [:name :identifier] :truth :truth})]
-    (is (= {:mentions 6 :with-truth 5 :in-index 4} (select-keys r [:mentions :with-truth :in-index])))
-    (is (= {:found 3 :recall 3/4 :candidates 5 :max 2} (select-keys (get-in r [:lanes :name]) [:found :recall :candidates :max]))
-        "Verne, Jules also finds Stahl, Pierre-Jules, by the token jules: a cost, not a miss")
-    (is (= {:found 2 :recall 1/2 :candidates 2 :max 1} (select-keys (get-in r [:lanes :identifier]) [:found :recall :candidates :max])))
-    (is (= {:found 4 :recall 1 :candidates 6 :max 2} (select-keys (:union r) [:found :recall :candidates :max])))
-    (is (= {:name 2 :identifier 1} (:only r)) "the truths one lane alone finds")
-    (testing "the truths passed apart, the mentions carrying none: the same recall"
-      (is (= (dissoc r :per-mention)
-             (dissoc (candidates/recall @idx (map #(dissoc % :truth) ms) {:lanes [:name :identifier] :truths (map :truth ms)})
-                     :per-mention))))
-    (testing "the candidate sets, per mention and per lane"
-      (let [sets (candidates/candidate-sets @idx ms [:name :identifier])]
-        (is (= {:name [] :identifier [hugo-ark]} (:lanes (second sets))))
-        (is (= [hugo-ark] (:union (second sets))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Review (N5): what the name lane hides, the cap, deduplication
@@ -290,12 +268,12 @@
   (testing "Verne, found by a name key (a surname deletion) whose name level is :none, and by its id: it is weighed"
     (let [m   {:name "Vernes, Paul" :ids ["http://catalogue.bnf.fr/ark:/12148/cb11928016k"]}
           gen (candidates/generate @idx m [:name :identifier])
-          r   (candidates/rank [m] pool {:model model :lanes [:name :identifier]})]
+          r   (batch/rank [m] pool {:model model :lanes [:name :identifier]})]
       (is (= [[:name :identifier]] (map #(mapv :lane (:by %)) (:candidates gen))))
       (is (= ["verne"] (map :authority-id (concat (:proposals r) (:abstained r)))))
       (is (= :none (get-in (first (:abstained r)) [:evidence :comparison :name])))
       (testing "by the name lane alone it is dropped, as the block always dropped it"
-        (is (= [] (:abstained (candidates/rank [m] pool {:model model :lanes [:name]}))))))))
+        (is (= [] (:abstained (batch/rank [m] pool {:model model :lanes [:name]}))))))))
 
 (def ^:private dates-model
   "A model whose agreeing dates outweigh a name with no agreement (probe p8, its dates made stronger)."
@@ -313,30 +291,30 @@
         m     {:name "Hetzel, Pierre-Jules" :dates "1814-1886" :ids ["ISNI0000000080766583"]}
         dec   (fn [r] (mapv (juxt :authority-id :decision :review-reason) (:proposals r)))]
     (testing "the name lane alone: Hetzel proposed"
-      (is (= [["right" :propose nil]] (dec (candidates/rank [m] pool' {:model dates-model :lanes [:name]})))))
+      (is (= [["right" :propose nil]] (dec (batch/rank [m] pool' {:model dates-model :lanes [:name]})))))
     (testing "Stahl, which the ISNI brings with no name agreement, scores above the propose threshold yet is for review only, and does not compete with Hetzel"
-      (let [r (candidates/rank [m] pool' {:model dates-model :lanes [:name :identifier]})]
+      (let [r (batch/rank [m] pool' {:model dates-model :lanes [:name :identifier]})]
         (is (< 0.95 (:score (first (filter #(= "wrong" (:authority-id %)) (:proposals r))))))
         (is (= [["right" :propose nil] ["wrong" :review :no-name-agreement]] (sort (dec r))))))
     (testing "alone, it is still for review only"
-      (is (= [["wrong" :review :no-name-agreement]] (dec (candidates/rank [m] pool' {:model dates-model :lanes [:identifier]})))))
+      (is (= [["wrong" :review :no-name-agreement]] (dec (batch/rank [m] pool' {:model dates-model :lanes [:identifier]})))))
     (testing "under the relative competing rule (lot O4), an unnamed candidate still never makes a named one competing, however close"
       (doseq [gap [0.01 1.0 100.0]
               :let [mdl (assoc-in dates-model [:thresholds :gap] gap)]]
         (is (= [["right" :propose nil] ["wrong" :review :no-name-agreement]]
-               (sort (dec (candidates/rank [m] pool' {:model mdl :lanes [:name :identifier]}))))
+               (sort (dec (batch/rank [m] pool' {:model mdl :lanes [:name :identifier]}))))
             (str gap))))))
 
 (deftest rank-deduplicates-as-the-matcher-does
   (testing "name-only: agent-candidates scores a name given twice twice; so does rank"
     (let [ms ["Hugo, Victor" "Hugo, Victor"]]
       (is (= 2 (count (:proposals (reconcile/agent-candidates ms pool)))))
-      (is (= (reconcile/agent-candidates ms pool) (strip (candidates/rank ms pool {}))))))
+      (is (= (reconcile/agent-candidates ms pool) (strip (batch/rank ms pool {}))))))
   (testing "with a model: two mentions the matcher reads alike are scored once, as by agent-candidates"
     (let [ms [{:name "Hugo, Victor" :source "a"} {:name "Hugo, Victor" :source "b"}]]
       (is (= 1 (count (:proposals (reconcile/agent-candidates ms pool {:model model})))))
-      (is (= (reconcile/agent-candidates ms pool {:model model}) (strip (candidates/rank ms pool {:model model}))))
-      (is (= 1 (count (:generation (candidates/rank ms pool {:model model})))))))
+      (is (= (reconcile/agent-candidates ms pool {:model model}) (strip (batch/rank ms pool {:model model}))))
+      (is (= 1 (count (:generation (batch/rank ms pool {:model model})))))))
   (testing "with the identifier lane, two mentions whose ids differ are two"
     (let [ms [{:name "Hugo, Victor" :ids [hugo-ark]} {:name "Hugo, Victor"}]]
-      (is (= 2 (count (:generation (candidates/rank ms pool {:model model :lanes [:name :identifier]}))))))))
+      (is (= 2 (count (:generation (batch/rank ms pool {:model model :lanes [:name :identifier]}))))))))

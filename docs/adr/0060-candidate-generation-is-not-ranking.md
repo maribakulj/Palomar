@@ -1,6 +1,7 @@
 # 0060 — Candidate generation is not ranking: lanes find, the matcher decides
 
-- Status: Accepted
+- Status: Accepted (the numbers a mention states, its `$3` among them, decide
+  after the lanes and the matcher: [ADR 0210](./0210-the-numbers-a-record-states-decide-first.md))
 - Date: 2026-11-11
 - Amends: [ADR 0038](./0038-authority-files.md) (its M6 amendment: the
   index's blocking keys are now the name lane), [ADR 0018](./0018-entity-resolution-at-scale.md)

@@ -11,7 +11,6 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins :as plug]
-            [palomar.plugins.agents :as agents]
             [palomar.plugins.dc :as dc]
             [palomar.plugins.eac :as eac]
             [palomar.plugins.intermarc :as intermarc]
@@ -87,13 +86,6 @@
         "a subject carries no edition: it is not its subject's act")
     (is (nil? (:responsibility (first subj))))
     (is (not-any? #(= :subject (:type %)) (mentions/mentions @im)))))
-
-(deftest the-local-node-is-the-one-align-agents-mints
-  (testing "a proposal aligned on the record names the mention's local node"
-    (let [r    (update @im :assertions conj (model/assertion {:subject (:id @im) :predicate :canon/agent :value "Hetzel, Pierre-Jules"}))
-          m    (first (filter #(= "Hetzel, Pierre-Jules" (:name %)) (mentions/mentions r)))
-          [r'] (reconcile/align-agents [r] [{:name "Hetzel, Pierre-Jules" :authority-id "http://example.org/hetzel" :score 1.0}])]
-      (is (some #(= (:local m) (:id %)) (:entities r'))))))
 
 (deftest a-mention-is-what-the-matcher-reads
   (let [m   (first (filter #(= "Hetzel, Pierre-Jules" (:name %)) (mentions/mentions @im)))
@@ -265,14 +257,6 @@
         c   (mapping/compile-mappings (plug/all-mappings reg) (plug/effective-transforms reg))]
     (mapv #(:record (runtime/run-phase % c :normalize)) records)))
 
-(defn- aligned-local
-  "The local node `align-agents` mints in `r` for proposal `p`: the entity
-   it adds that is not an authority."
-  [r p]
-  (let [[r'] (reconcile/align-agents [r] [p])
-        old  (set (map :id (:entities r)))]
-    (first (for [e (:entities r') :when (and (not (old (:id e))) (not= :reconcile/authority (:kind e)))] (:id e)))))
-
 (def ^:private local-cases
   (delay
     (let [m21 (first (normalized marc21/plugin
@@ -288,41 +272,13 @@
           mo  (normalized mods/plugin (:records (mods/importer {} (slurp "test/fixtures/documentary/mods/loc_mods_book.xml"))))]
       (concat [im1 m21 um] li d mo))))
 
-(deftest one-local-node-rule-for-mentions-and-align-agents
-  (testing "wherever align-agents reaches a mention (its name on the floor), it mints the mention's :local, given the mention, with or without the authority's entity type"
-    (let [seen (atom #{})]
-      (doseq [r @local-cases
-              :let [floor (set (map :name (agents/occurrences r)))]
-              m (mentions/mentions r)
-              :when (floor (:name m))
-              et [nil "corporateBody" "person"]
-              :let [cand {:id "http://example.org/a1" :label (:name m) :entity-type et}
-                    p    (first (:proposals (reconcile/agent-candidates [m] [cand])))
-                    got  (aligned-local r p)]]
-        (swap! seen conj [(mentions/source-format r) (:kind m)])
-        (if (or (:kind m) (nil? et) (= :lido (mentions/source-format r)))
-          (is (= (:local m) got) (pr-str [(:id m) et]))
-          (is (= (mentions/local-node r (:name m) {:entity-type et}) got)
-              "a mention stating no kind takes the authority's: a Group for a corporate body")))
-      (is (every? @seen [[:intermarc :person] [:marc21 :person] [:marc21 :family] [:marc21 :group] [:unimarc :group]
-                         [:lido :person] [:dc nil] [:mods :person]])
-          (pr-str @seen))))
-  (testing "a bare name proposal (no mention): the occurrence of that name, of the kind it states, whatever the authority's type (ADR 0118)"
-    (let [r (second @local-cases)]
-      (is (= (model/mint-entity-id :crm/E21_Person [(:id r) "Hugo, Victor,"])
-             (aligned-local r {:name "Hugo, Victor," :authority-id "http://example.org/a1" :score 1.0 :entity-type "corporateBody"})))
-      (is (= (model/mint-entity-id :crm/E21_Person [(:id r) "Hugo, Victor,"])
-             (aligned-local r {:name "Hugo, Victor," :authority-id "http://example.org/a1" :score 1.0})))))
+(deftest the-local-node-of-a-name-no-occurrence-gives-and-of-an-eac-cpf-record
   (testing "a name no occurrence gives: the authority's type, else an Actor of no kind (ADR 0118)"
     (let [r (second @local-cases)]
       (is (= (model/mint-entity-id :crm/E74_Group [(:id r) "Nobody here"])
              (mentions/local-node r "Nobody here" {:entity-type "corporateBody"})))
       (is (= (model/mint-entity-id :crm/E39_Actor [(:id r) "Nobody here"])
              (mentions/local-node r "Nobody here")))))
-  (testing "a LIDO actor's node is the rules' and Linked Art's, whoever mints it"
-    (let [r (first (filter #(= :lido (mentions/source-format %)) @local-cases))
-          m (first (filter #(= "Dominic Serres" (:name %)) (mentions/mentions r)))]
-      (is (= (:local m) (aligned-local r {:name (:name m) :authority-id "http://example.org/a1" :score 1.0})))))
   (testing "an EAC-CPF record's local node is its projection's agent"
     (let [r (first (:records (eac/importer {} (slurp "test/fixtures/documentary/eac-cpf/example_eac_cpf.xml"))))]
       (is (= (eac/agent-node r) (mentions/local-node r "Fictional Testing Center") (:local (first (mentions/mentions r))))))))

@@ -65,12 +65,12 @@
     (let [f (temp no-001)]
       (doseq [args [[] ["--guard"]]]
         (let [{:keys [exit out err]} (cli/run (into ["convert" f "--from" "marc21" "--to" "dc"] args))]
-          (is (= 0 exit))
+          (is (= 4 exit))
           (is (str/includes? out "With a number"))
           (is (str/includes? err "record 1 of the document states no identifier"))))
       (let [o (str (java.io.File/createTempFile "palomar-robust-out-" ".xml"))
             {:keys [exit err]} (cli/run ["convert" f "--from" "marc21" "--to" "dc" "--stream" "--out" o])]
-        (is (= 0 exit))
+        (is (= 4 exit))
         (is (str/includes? (slurp o) "With a number"))
         (is (str/includes? err "record 1 of the document states no identifier"))))))
 
