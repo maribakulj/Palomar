@@ -266,7 +266,7 @@
   [build]
   (let [all mentions/mentions]
     (with-redefs [mentions/mentions (fn [& args] (remove #(and (= :agent (:type %)) (#{"703" "713"} (get-in % [:source :field]))) (apply all args)))]
-      (doto (build) hash))))
+      (let [built (build)] (dorun (tree-seq coll? seq built)) built))))
 
 (deftest the-benchmark-is-rebuilt-identically-from-the-fixtures
   (let [built (without-participants hard/build)
