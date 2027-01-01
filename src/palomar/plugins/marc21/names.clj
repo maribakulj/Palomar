@@ -53,10 +53,15 @@
         (surname? fmt subfields)                                        "1"
         :else                                                           "0"))
 
+(def ^:private ensemble
+  "A unit that says what its body is, and is none of its parts: the BnF's `ens
+   instr`, an instrumental ensemble."
+  #"(?i)ens\.? (instr|voc)\.?")
+
 (defn- body-form [fmt {:keys [subfields]}]
   (let [{:keys [unit qualifiers]} (codes fmt)
         a    (or (first (all-of subfields "a")) "")
-        u?   (seq (all-of subfields unit))
+        u?   (seq (remove #(re-matches ensemble %) (all-of subfields unit)))
         [place other] ((juxt filter remove) country? (mapcat #(all-of subfields %) qualifiers))]
     (cond
       (or (str/blank? a) (str/includes? a ", "))                                                    nil

@@ -40,6 +40,7 @@
             [palomar.model :as model]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.credits :as credits]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.marc21 :as marc21]
@@ -52,6 +53,7 @@
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.statements :as statements]
+            [palomar.plugins.trade-marks :as trade-marks]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.transforms :as tx]))
 
@@ -103,6 +105,12 @@
 
 (defn- uri-string? [v] (boolean (re-matches #"(?i)https?://\S+" v)))
 
+(defn- unlisted-function
+  "The name of the function of code `c` of a UNIMARC or INTERMARC source that no
+   MARC relator is known for (`credits/function-label`), or nil."
+  [c]
+  (when (re-find #"^(unimarc|intermarc):" (str c)) (credits/function-label c)))
+
 (defn- relator-subfields
   "The `$4` of each MARC21 relator agent occurrence `o` attests
    (`:canon/relator`), then its authority records in `$0` and its URIs in
@@ -111,7 +119,8 @@
    (`source/authority-number`)."
   [record o]
   (let [s (agents/subject o)]
-    (vec (concat (for [c (:relators o) :when (marc-relator? c)] (piece "4" c [[s :canon/relator c]]))
+    (vec (concat (for [c (:relators o) :let [label (unlisted-function c)] :when label] (piece "e" label [[s :canon/relator c]]))
+                 (for [c (:relators o) :when (marc-relator? c)] (piece "4" c [[s :canon/relator c]]))
                  (for [v (:authorities o) :let [n (source/authority-number record v)] :when n] (piece "0" n [[s :canon/agent-authority v]]))
                  (for [v (:ids o) :when (uri-string? v)] (piece "1" v [[s :canon/agent-id v]]))))))
 
@@ -310,11 +319,11 @@
   [record]
   (for [{nm :name role :role rs :relators :as o} (agents/occurrences record)
         c rs
-        :when (and (not= :provider role) (or (= :publisher role) (not (marc-relator? c))))]
+        :when (and (not= :provider role) (or (= :publisher role) (not (or (marc-relator? c) (unlisted-function c)))))]
     (ledger/about
      (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/relator
                :value c :aspect :qualifier :cause :unimplemented
-               :message (str "relator " c " of " nm " is not a MARC21 relator code: no $4 writes it")})
+               :message (str "relator " c " of " nm " is not a MARC21 relator code, and its list gives it no name: no $4 or $e writes it")})
      [[(agents/subject o) :canon/relator c]])))
 
 (def ^:private no-organization
@@ -352,6 +361,16 @@
   (for [{:keys [value coord] :as o} (qualified/values record :canon/note :canon/note-kind)
         :let [tag (get note-kind->tag coord "500")]]
     (field tag [(piece "a" value [[(qualified/subject o) :canon/note value]])] (note-indicators tag))))
+
+(defn- mark-fields
+  "A 500 for each trade mark `record` names (`palomar.plugins.trade-marks`), in
+   words: MARC 21 has no heading for a mark."
+  [record]
+  (for [{:keys [text fragment]} (trade-marks/occurrences record)]
+    (field "500" [(piece "a" (trade-marks/note text)
+                         (for [a (:assertions record)
+                               :when (and (trade-marks/natives (:predicate a)) (some #(= fragment (:fragment %)) (model/evidence-of a)))]
+                           (ledger/fact a)))])))
 
 (defn- creation-in-imprint?
   "True when the record written is of a type MARC 21 says unpublished
@@ -739,16 +758,39 @@
                        [c x]))]
       (when (and (= "a" (ffirst sfs)) (= v (str/join " " (map second sfs)))) sfs))))
 
+(def ^:private uniform-title-places
+  "Element of a uniform title (`marcxml/uniform-title-elements`) -> its subfield
+   in a 240, by the Library of Congress's specifications, field 500. `$a $f $g
+   $l $o $r` are not repeatable."
+  {:title "a" :part-number "n" :part-name "p" :date "f" :form "k" :language "l" :misc "g" :version "s" :medium "m" :designation "n" :key "r"})
+
+(defn- laid-uniform-title
+  "The uniform title of the BnF's field at `loc` in the subfields of a 240, each
+   ended by a full stop before the next; an element whose subfield is not
+   repeatable and already open goes on in it. Nil when it has no title, or comes
+   from another format."
+  [loc]
+  (let [ps (marcxml/uniform-title-parts loc)]
+    (when (= :title (ffirst ps))
+      (let [dot (fn [t] (if (re-find #"[.…?!]$" t) t (str t ".")))]
+        (reduce (fn [sfs [kind t]]
+                  (let [c (uniform-title-places kind) i (when (contains? #{"a" "f" "g" "l" "r"} c) (first (keep-indexed (fn [i [d]] (when (= c d) i)) sfs)))]
+                    (cond (empty? sfs) [[c t]]
+                          i            (update-in sfs [i 1] #(str (dot %) " " t))
+                          :else        (conj (update-in sfs [(dec (count sfs)) 1] dot) [c t]))))
+                [] ps)))))
+
 (defn- uniform-title-fields
-  "A 240 for each of `record`'s uniform
-   titles. A MARC21 source's 240 gives its own indicators. Else printed or
-   displayed (1), and its nonfiling characters (`indicators/filing`)."
+  "A 240 for each of `record`'s uniform titles, each element of its access
+   point in its own subfield (`own-uniform-title`, `laid-uniform-title`). A
+   MARC21 source's 240 gives its own indicators. Else printed or displayed (1),
+   and its nonfiling characters (`indicators/filing`)."
   [record]
   (let [marc21? (= :marc21 (f/source-format record))
         locs    (native-locators record :canon/uniform-title :value)]
     (for [[v facts] (literals record :canon/uniform-title)
           :let [loc (locs v)]]
-      (field "240" (for [[c x] (or (when marc21? (own-uniform-title v loc)) [["a" v]])] (piece c x facts))
+      (field "240" (for [[c x] (or (if marc21? (own-uniform-title v loc) (laid-uniform-title loc)) [["a" v]])] (piece c x facts))
              (if (and marc21? (= "240" (:tag loc)))
                [(:ind1 loc) (:ind2 loc)]
                ["1" (:digit (ind/filing v))])))))
@@ -839,7 +881,7 @@
                          :canon/title (title-fields record written? (some #(= "245" (:tag %)) own) main?)
                          :canon/uniform-title (uniform-title-fields record)
                          :canon/agent (agent-fields record written?)
-                         :canon/note  (note-fields record)
+                         :canon/note  (concat (note-fields record) (mark-fields record))
                          :canon/date  (date-fields record written?)
                          :canon/rights (rights-fields record)
                          :canon/identifier (identifier-fields record)
@@ -1051,8 +1093,7 @@
    (marcxml/title-part-losses record "MARC21"
                               (let [told (into #{} (for [a (:assertions record) :when (and (= :canon/title (:predicate a)) (written? (ledger/fact a)))] (:value a)))]
                                 (fn [v _] (told v))))
-     ;; a uniform title's elements, from another source, in one `$a` (ADR 0155)
-   (marcxml/uniform-title-losses record "MARC21" (fn [v loc] (and (= :marc21 (f/source-format record)) (own-uniform-title v loc))))
+   (marcxml/uniform-title-losses record "MARC21" (fn [v loc] (if (= :marc21 (f/source-format record)) (own-uniform-title v loc) (laid-uniform-title loc))))
    (when (some #(some (fn [k] (not (str/blank? (get-in % [:locator k])))) [:ind1 :ind2])
                (:fragments record))
      [(dx/loss {:category     :dropped

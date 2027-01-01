@@ -236,3 +236,13 @@ decision from being read as shipped code (an audit honesty rule).
 | [0247](./0247-a-title-with-no-filing-mark-is-filed-from-its-first-character.md) | A title with no filing mark is filed from its first character | Accepted |
 | [0248](./0248-the-form-of-a-name-is-read-from-its-heading.md) | The form of a name is read from its heading | Accepted |
 | [0249](./0249-a-life-date-and-a-number-have-marc-21-s-form.md) | A life date, a number and a single date have MARC 21's form | Accepted |
+| [0255](./0255-what-the-cataloguer-made-is-not-transcribed.md) | What the cataloguer made is not given as transcribed | Accepted |
+| [0256](./0256-each-element-of-a-uniform-title-has-its-place.md) | Each element of a uniform title has its place | Accepted |
+| [0257](./0257-the-other-subject-lists-of-the-bnf-are-subjects.md) | The other subject lists of the BnF are subjects | Accepted |
+| [0258](./0258-another-title-and-a-related-resource-say-what-they-are.md) | Another title and a related resource say what they are | Accepted |
+| [0259](./0259-a-class-mark-has-its-scheme.md) | A class mark has its scheme | Accepted |
+| [0270](./0270-an-agent-has-its-dates-its-function-and-its-number.md) | An agent has its dates, its function and its number in every document format | Accepted |
+| [0271](./0271-a-made-thing-is-no-manifestation.md) | A made thing is no Manifestation | Accepted |
+| [0272](./0272-a-performance-is-an-activity.md) | A performance is an activity | Accepted |
+| [0273](./0273-a-trade-mark-is-a-note-where-nothing-is-made-for-it.md) | A trade mark is a note where a format has nothing for it | Accepted |
+| [0274](./0274-the-type-of-a-resource-is-said-by-its-codes.md) | The type of a resource is said by its codes too | Accepted |

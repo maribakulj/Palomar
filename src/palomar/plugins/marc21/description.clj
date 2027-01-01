@@ -1,6 +1,7 @@
 (ns palomar.plugins.marc21.description
   "The descriptive areas of a MARC 21 record (245, 250, 254 to 256, 260, 264,
-   300, 362, 490) from the statements of its source (`:canon/statement`, ADR
+   300, 362, 490), of its other titles (210, 222, 243, 246, 247), of its links
+   (765 to 787) and of its classifications (080 to 084), from the statements of its source (`:canon/statement`, ADR
    0190, 0197).
 
    A MARC 21 source's field is written as it is: its tag, its indicators and
@@ -23,6 +24,7 @@
             [palomar.plugins.marc21.coded :as coded]
             [palomar.plugins.marc21.fields :as f :refer [field piece]]
             [palomar.plugins.marc21.indicators :as ind]
+            [palomar.plugins.statement-export :as se]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.transforms :as tx]
             [palomar.text :as text]))
@@ -58,9 +60,9 @@
 
 (defn- mark-for
   "`mark`, or none when `text` begins with it already (a volume number given
-   as `; 12`)."
+   as `; 12`) or the part has none."
   [mark text]
-  (when-not (str/starts-with? text (str/trim mark)) mark))
+  (when-not (or (nil? mark) (str/starts-with? text (str/trim mark))) mark))
 
 ;; --- the facts of a statement ----------------------------------------------------
 
@@ -108,8 +110,6 @@
     (and after-resp? (contains? #{:proper :further} kind))             "."
     :else                                                              (title-marks kind)))
 
-(defn- bracketed [t] (if (re-matches #"\[.*\]" t) t (str "[" t "]")))
-
 (defn- title-subfields
   "`{:laid :lost}` of the parts `ps` of a title statement, `of` giving the
    facts of each, in a 245: the title proper is `$a`; the number and the name
@@ -126,7 +126,7 @@
          (fn [[laid prev] {:keys [kind text] :as p}]
            (let [codes (set (map :code laid))
                  c?    (codes "c")
-                 mark  (mark-for (title-mark kind prev c?) text)
+                 mark  (when-not (and (= :remainder kind) (re-find #"^[.,;:=/]" text)) (mark-for (title-mark kind prev c?) text))
                  facts (of p)
                  code  (case kind :part-number "n" :part-name "p" :responsibility "c" "b")]
              [(cond
@@ -140,7 +140,7 @@
              laid
              (let [end (when (pos? lead) (:end (laid (dec lead))))]
                (-> (cond-> laid (pos? lead) (update (dec lead) dissoc :end))
-                   (as-> l (into (subvec l 0 lead) (cons {:code "h" :value (bracketed (:text (first same))) :facts (vec (mapcat of same)) :end end}
+                   (as-> l (into (subvec l 0 lead) (cons {:code "h" :value (statements/bracketed (:text (first same))) :facts (vec (mapcat of same)) :end end}
                                                          (subvec l lead)))))))
      :lost other}))
 
@@ -154,6 +154,14 @@
 
 (defn- latin? [s] (boolean (re-find #"\p{IsLatin}" (str/join " " (map :text (remove #(= :medium (:kind %)) (:parts s)))))))
 
+(defn- shown
+  "`[parts of]`: the parts of title statement `s` as a 245 gives them, the title
+   proper in square brackets when the cataloguer made it, and the function of
+   each to its facts."
+  [s of]
+  [(for [p (:parts s)] (if (and (statements/supplied? s) (= :proper (:kind p))) (assoc p :text (statements/bracketed (:text p)) ::of p) p))
+   (fn [p] (of (or (::of p) p)))])
+
 (defn- title-fields
   "`{:fields :losses}` of the title statements `ss`. The first is the 245,
    the one field of its tag. A title field its source repeats for another
@@ -165,10 +173,13 @@
         others (remove #(identical? main %) ss)
         script? (fn [s] (and (= (:tag (:locator s)) (:tag (:locator main))) (not= (latin? s) (latin? main))))
         alts   (filter script? others)
-        lay    (fn [s] (title-subfields (:parts s) (of s)))
+        lay    (fn [s] (apply title-subfields (shown s (of s))))
         sfs    (pieces-of (:laid (lay main)))
         first-a (fn [sfs] (some #(when (= "a" (:code %)) (:value %)) sfs))
-        filing (fn [s] (get-in s [:locator :filing]))
+        filing (fn [s] (when-let [n (get-in s [:locator :filing])]
+                         ;; the bracket before an article does not file either
+                         (cond-> n (and (pos? n) (statements/supplied? s)
+                                        (not-any? #(and (= :proper (:kind %)) (str/starts-with? (:text %) "[")) (:parts s))) inc)))
         digit  (fn [s sfs] (:digit (ind/filing (or (first-a sfs) (:value (first sfs))) (filing s))))
         filed  (fn [s tag] (let [sfs (pieces-of (:laid (lay s)))] (ind/filing-loss (:id record) tag (or (first-a sfs) (:value (first sfs))) (filing s))))
         ind1   (if main? "1" "0")
@@ -334,6 +345,106 @@
   [(for [p ps] (if (= :coordinates (:kind p)) (assoc p :text (in-parentheses (:text p)) ::of p) p))
    (fn [p] (of (or (::of p) p)))])
 
+(def ^:private variant-fields
+  "The title of the resource a `:variant` is -> its field and indicators, by the
+   Library of Congress's table of the UNIMARC 5XX; one that no second indicator
+   of a 246 names is introduced by its `$i` (`statement-export/note-words`)."
+  {:parallel ["246" "3" "1"] :cover ["246" "1" "4"] :other ["246" "3" " "] :former ["247" "1" "0"] :key ["222" " " "0"]
+   :abbreviated ["210" "0" " "] :collective ["243" "1" "0"]})
+
+(defn- variant-field
+  "The field of variant title `s`. Its title is `$a`, what follows it `$b`, the
+   number and the name of a part `$n` and `$p`, its dates `$f`; of a key title,
+   its qualifier is `$b`. Words that come before the title are in its `$a`."
+  [s of]
+  (let [ev     (:event s)
+        [tag i1 i2] (variant-fields ev ["246" "1" " "])
+        source (some #(when (= :label (:kind %)) %) (:parts s))
+        words  (when (and (= "246" tag) (nil? source)) (se/note-words ev))
+        key?   (#{"222" "210"} tag)
+        ps     (remove #(#{:label :responsibility} (:kind %)) (:parts s))
+        laid   (first
+                (reduce (fn [[laid prev] {:keys [kind text] :as p}]
+                          (let [codes (set (map :code laid))
+                                code  (case kind :proper "a" :qualifier (if key? "b" "a") :part-number (if (= "243" tag) "a" "n") :part-name (if (= "243" tag) "a" "p")
+                                            :date (case tag "243" "f" ("222" "210") "b" "f")
+                                            ;; what follows its dates is its miscellaneous information
+                                            (cond (= "243" tag) "a" (codes "f") "g" :else "b"))
+                                mark  (mark-for (case kind :proper "." :other (if (= :collective ev) "." " :") :part-number "." :part-name (if (= :part-number prev) "," ".") :date "," nil) text)
+                                text  (if (= :qualifier kind) (if key? text (in-parentheses text)) text)]
+                            [(cond
+                               (empty? laid)                                 (open-new laid "a" nil text (of p))
+                               ;; a title after the words that say what it is
+                               (and (= :proper kind) (= #{"a"} codes))       (join-to laid mark text (of p))
+                               (= :qualifier kind)                           (if key? (open-new laid "b" nil text (of p)) (join-to laid nil text (of p)))
+                               (and (codes code) (not (#{"n" "p"} code)))    (join-to laid mark text (of p))
+                               :else                                         (open-new laid code mark text (of p)))
+                             kind]))
+                        [[] nil] ps))]
+    (field tag (concat (cond source [(piece "i" (str (:text source) " :") (of source))]
+                             words  [(piece "i" (str words " :") (take 1 (coded/area-facts s)))])
+                       (pieces-of laid))
+           [(if (and source (= "246" tag)) "1" i1) i2])))
+
+(def ^:private related-fields
+  "What a related resource is -> its field and its second indicator, by the
+   Library of Congress's table of the UNIMARC 4XX; any other relation is an
+   787, which its `$i` introduces (`statement-export/note-words`)."
+  {:supplement ["770" " "] :parent ["772" " "] :issued-with ["777" " "]
+   :continues ["780" "0"] :continues-in-part ["780" "1"] :supersedes ["780" "2"] :supersedes-in-part ["780" "3"] :merger-of ["780" "4"]
+   :absorbed ["780" "5"] :absorbed-in-part ["780" "6"] :separated-from ["780" "7"]
+   :continued-by ["785" "0"] :continued-in-part-by ["785" "1"] :superseded-by ["785" "2"] :superseded-in-part-by ["785" "3"]
+   :absorbed-by ["785" "4"] :absorbed-in-part-by ["785" "5"] :split-into ["785" "6"] :merged-to-form ["785" "7"] :changed-back-to ["785" "8"]
+   :other-edition ["775" " "] :other-medium ["776" " "] :translated-as ["767" " "] :translation-of ["765" " "]
+   :part ["774" " "] :contained-title ["774" " "] :other ["787" " "]})
+
+(def ^:private related-codes
+  {:title "t" :other "t" :imprint "n" :date "g" :number "g" :reference "o" :issn "x" :isbn "z" :holder "n"})
+
+(defn- related-field-of
+  "The fields of related resource `s`: its linking entry, and, for the address
+   of a reproduction, an 856 of a version of the resource. A show's place and
+   date are a note (`$n`) of its entry, its day being no date of publication."
+  [s of]
+  (let [ev       (:event s)
+        show?    (#{:show :same-show} ev)
+        [tag i2] (related-fields ev ["787" "8"])
+        {urls true ps false} (group-by #(= :url (:kind %)) (:parts s))
+        laid     (reduce (fn [laid {:keys [kind text] :as p}]
+                           (let [code (if (and show? (= :date kind)) "n" (related-codes kind))]
+                             (if (and (seq laid) (= code (:code (peek laid))) (or (= "t" code) show?))
+                               (join-to laid (mark-for (case kind :other " :" :date "," ".") text) text (of p))
+                               (open-new laid code nil text (of p)))))
+                         [] ps)
+        words    (when (= "8" i2) (se/note-words ev))]
+    (concat
+     (when (seq ps)
+       [(field tag (concat (when words [(piece "i" (str words " :") (take 1 (coded/area-facts s)))]) (pieces-of laid)) ["0" (if (or words (not= "8" i2)) i2 " ")])])
+     (for [p urls] (field "856" [(piece "u" (:text p) (of p))] [(if (re-find #"(?i)^https?:" (:text p)) "4" " ") "1"])))))
+
+(defn- class-field
+  "The field of class mark `s`: an 082, assigned by another agency than the
+   Library of Congress, a full edition's, with its edition; an 080, or an 084."
+  [s of]
+  (let [[tag inds ed] (case (:event s) :dewey ["082" ["0" "4"] "2"] :udc ["080" [" " " "] "2"] ["084" [" " " "] nil])]
+    (field tag (for [{:keys [kind text] :as p} (:parts s) :let [code (case kind :number "a" :edition ed nil)] :when code]
+                 (piece code text (of p)))
+           inds)))
+
+(defn- unplaced-losses
+  "The losses of the variant titles, the related resources and the class marks of
+   `record`: the parts MARC 21 has no subfield for, and a scheme no code names."
+  [record]
+  (for [s (statements/occurrences record) p (:parts s)
+        :let [why (case [(:area s) (:kind p)]
+                    [:variant :responsibility]  "is part of a title given beside the 245: the field it is written in has no place for it"
+                    [:classification :caption]  "is the caption of a class: a class number field has no place for it"
+                    [:classification :scheme]   "is the name of a scheme: the $2 of an 084 takes its code in the list of MARC, which has none for it"
+                    [:classification :edition]  (when-not (#{:dewey :udc} (:event s)) "is the edition of a scheme an 084 has no subfield for")
+                    nil)]
+        :when why]
+    (loss-of record s p why)))
+
 (defn- bnf-fields
   "`{:fields :losses}` of `record`'s statements, from a UNIMARC or INTERMARC
    source `fmt`."
@@ -346,7 +457,9 @@
                        :let [[ps of'] (wrapped run (of s))]]
                    (field tag (pieces-of (simple spec repeats ps of')))))
         math   (for [s (area :material) :let [ps (filter #(math-spec (:kind %)) (:parts s))] :when (seq ps)] (assoc s :parts ps))]
-    {:losses (concat losses (for [s (area :series-entry) :let [l (ind/filing-loss (:id record) "an 830" (or (first (statements/texts s :title)) ""))] :when l] l))
+    {:losses (concat losses (unplaced-losses record)
+                     (se/event-losses record (map (fn [s] (assoc s :parts (map #(assoc % :at true) (:parts s)))) (area :classification)) "MARC 21" #(= :bnf (:event %)))
+                     (for [s (area :series-entry) :let [l (ind/filing-loss (:id record) "an 830" (or (first (statements/texts s :title)) ""))] :when l] l))
      :fields
      (concat
       title-fs
@@ -360,6 +473,9 @@
       ;; the first indicator of a 490 says whether its series has an entry
       (let [all (area :series) entries (area :series-entry)]
         (for [s all] (field "490" (pieces-of (series-subfields (:parts s) (of s))) [(if (traced? s all entries) "1" "0") " "])))
+      (for [s (area :variant)] (variant-field s (of s)))
+      (mapcat #(related-field-of % (of %)) (area :related))
+      (for [s (area :classification) :when (some #(= :number (:kind %)) (:parts s))] (class-field s (of s)))
       (for [s (area :host)] (field "773" (pieces-of (simple host-spec #{"x" "g"} (:parts s) (of s))) ["0" " "]))
       (for [s (area :series-entry)] (field "830" (pieces-of (simple entry-spec #{"x" "n" "p"} (:parts s) (of s))) [" " (:digit (ind/filing (first (statements/texts s :title))))])))}))
 

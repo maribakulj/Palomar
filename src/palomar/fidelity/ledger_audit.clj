@@ -36,6 +36,7 @@
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.fidelity.marc21-description :as md]
+            [palomar.fidelity.wording :as wording]
             [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
@@ -188,11 +189,18 @@
         own  (mapcat :subfields (filter #(same-field? (:tag %) tag) locs))
         here (into #{} (keep (fn [[c v]] (when (= (norm value) (norm v)) c))) own)
         free (entry-codes predicate)]
-    (cond (and person? (contains? #{:canon/agent :canon/subject} predicate)) (md/person-part-ok? fmt source-locs code value)
+    (cond (and (= :canon/uniform-title predicate) (contains? #{:unimarc :intermarc} fmt)) (md/uniform-part-ok? source-locs code value)
+          (and person? (contains? #{:canon/agent :canon/subject} predicate)) (md/person-part-ok? fmt source-locs code value)
           (not (contains? #{:canon/title :canon/uniform-title :canon/subject :canon/subject-subdivision :canon/agent} predicate)) true
           (seq here) (contains? here code)
           free       (or (contains? free code) (boolean (some #(= code (first %)) own)))
           :else      true)))
+
+(def ^:private unread-tags
+  "The fields Palomar's own MARC 21 reader makes no statement of, or another one
+   than the area of their source: what they say is `marc21-description`'s alone to
+   judge."
+  #{"008" "044" "246" "880" "080" "082" "084" "210" "222" "243" "247" "765" "767" "770" "772" "774" "775" "776" "777" "780" "785" "787" "856"})
 
 (defn- expected-indicators
   "What the indicators of a field `tag` written for `facts` may be, `[set
@@ -214,7 +222,9 @@
       "024"                          [nil (or (of :ind2) blank)]
       "505"                          [#{"8"} blank]
       "511"                          [#{"0"} blank]
-      ("500" "520" "540" "856") [blank blank]
+      ("500" "520" "540") [blank blank]
+      ;; the address of a reproduction is that of a version of the resource
+      "856"                          (if (some #(= :canon/statement-part (second %)) facts) [#{" " "4"} #{"1"}] [blank blank])
       "240"                          [(or (of :ind1) #{"1"}) (of :ind2)]
       ("100" "110" "111" "700" "710" "711")
       [(or (of :ind1)
@@ -439,7 +449,7 @@
                (contains? parts f)
                (let [mine  (context f)
                      same? (fn [p] (some #(and (= predicate (first (:said %))) (= mine (:context %))) (read-at [(:tag p) (:occurrence p)])))]
-                 {:class (if (and (part? f) (every? same? (remove #(contains? #{"008" "044" "246" "880"} (:tag %)) at))) :present :misread)})
+                 {:class (if (and (part? f) (every? same? (remove #(contains? unread-tags (:tag %)) at))) :present :misread)})
                (= :canon/title predicate)
                {:class (if (title-said? at (nth f 2)) :present :misread)}
                (and (= :canon/identifier predicate) (seq (source f))
@@ -449,6 +459,10 @@
                ;; record's, and the 003 that says whose it is
                (and (= :canon/identifier predicate) (every? #(= "001" (:tag %)) at))
                {:class (if (= org (:value (fields ["003" 0]))) :present :misread)}
+               ;; a function of another list than MARC's, by the name that list
+               ;; gives it
+               (and (= :canon/relator predicate) (not marc21?) (every? #(= "e" (:code %)) at))
+               {:class (if (every? #(= (wording/function-name (nth f 2)) (norm (:value %))) at) :present :misread)}
                ;; one that has not the form of its kind, which the reader of
                ;; its \"invalid\" subfield takes for no identifier
                (and (= :canon/identifier predicate) (every? #(and (#{"z" "y"} (:code %)) (standard % nil predicate)) at))
@@ -538,10 +552,17 @@
               {:predicate (keyword "marc21" (str "f" tag "_" (name k))) :value v})
             (for [[place rs] (sort-by key read-at) {[p v :as s] :said c :context} rs
                   :when (not (or (some #(says? whose % s) (get stated place))
+                                 ;; a function by its name, which is judged as written
+                                 (and (= :canon/relator p)
+                                      (some #(and (= p (second %)) (some->> (wording/function-name (nth % 2)) (str "marc21:") (.equalsIgnoreCase (str v)))) (get stated place)))
+                                 ;; a note that says a trade mark, whose subfields claim it
+                                 (and (= :canon/note p) (some #(re-find #"/f7(?:23|16)_" (str (second %))) (get stated place)))
                                  ;; judged by the parts it is made of
                                  (= :canon/statement-part p)
                                  (and (= :canon/identifier p) (own? (fields place) "a" v))
                                  (and (= :canon/title p) (= (words v) (title-of place)))
+                                 ;; the address of a reproduction, judged as that part
+                                 (and (= :canon/digital-object p) (some #(and (= :url (:kind %)) (= v (:text %))) (keep parts (get stated place))))
                                  (and (contains? #{:canon/agent :canon/date} p) (named? place p v))))]
               (cond-> {:predicate p :value v} (:canon/role c) (assoc :role (:canon/role c))))
             (md/invented fmt fields by-place

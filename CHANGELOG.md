@@ -18,6 +18,23 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **The other titles, the links, the class marks and the agents of a BnF record
+  say what they are** (ADR 0255 to 0259, 0270). A title the cataloguer made is
+  bracketed, or `supplied` in MODS. `[sans réf.]` is no number. Each element of a
+  uniform title has its MARC 21 subfield. Parallel, variant and form titles,
+  related resources, Dewey and UDC marks are written with their type. Dublin Core
+  and MODS have the dates of a life; MODS has authority numbers, and the
+  functions no MARC relator says, by their names. The participants of an INTERMARC
+  703 or 713 are contributors.
+- **Props, costumes and medals are objects, and performances are activities** in
+  RDF and Linked Art (ADR 0271, 0272): an E22 and an E7, `HumanMadeObject` and
+  `Activity`. The 120 performances of the acceptance records are no longer
+  refused. **Breaking:** the IRI of such a resource is no longer an F3's.
+- **The type of a resource is said by its codes** (ADR 0274): MODS has a
+  `typeOfResource`, RDF and Linked Art the content, when no designation says it.
+  A trade mark is a description in Dublin Core and a note, `Marque : …`, in
+  MARC 21 (ADR 0273).
+
 - **A MARC 21 record of the BnF follows the conventions of the format** (ADR 0245
   to 0249). Its 001 is its own number, its 003 `FrPBN`, its ARK an 024 of `$2
   ark`; authority numbers are `(FrPBN)…`; a 040 says who catalogued it, a 005 is

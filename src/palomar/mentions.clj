@@ -293,8 +293,9 @@
    publisher, 721/731 distributor, 722/732 sound producer, 725/735 producer,
    726/736 audiovisual producer, 727/737 manufacturer; a person field's
    second indicator 5 a family, as the `$e` `famille` or `maison` after its
-   name. 703 is a provenance or possession relation
-   to a copy (the BnF's 2022 format notes); 713 is not read. Nor is 723, a
+   name. 703 and 713 are a provenance or possession relation
+   to a copy (the BnF's 2022 format notes), but of a participant
+   (`intermarc/of-copy?`), a contributor. Not read is 723, a
    trade mark, which the BnF converts to a UNIMARC 716: a mark is no agent
    (`palomar.plugins.trade-marks`, ADR 0241)."
   (let [im-person (fn [resp & kv] (apply spec :person-or-family resp :family-ind :ind2 :name ["a" "m"] :dates "d"
@@ -309,7 +310,7 @@
         um-family (fn [resp & kv] (apply spec :family resp :name ["a"] :dates "f" :role ["4"] :relator "4" :ids ["o"] :control "3" kv))]
     {:intermarc {"100" (im-person :creator) "101" (im-person :performer)
                  "700" (im-person :contributor) "701" (im-person :performer) "702" (im-person :collaborator)
-                 "703" (im-person nil :type :provenance)
+                 "703" (im-person :contributor) "713" (im-group :contributor)
                  "720" (im-person :publisher) "721" (im-person :distributor) "722" (im-person :producer)
                  "725" (im-person :producer) "726" (im-person :producer) "727" (im-person :manufacturer)
                  "110" (im-group :creator) "111" (im-group :performer)
@@ -457,7 +458,7 @@
         parts (into (sorted-map) (keep (fn [c] (when-let [v (first-of subfields c)] [c v]))) (:parts sp))
         ids   (field-ids subfields (:ids sp))
         arec  (authority-record record fmt subfields (:control sp))
-        typ   (if (and (= :intermarc fmt) (= :agent (:type sp)) (intermarc/copy-function? rel)) :provenance (:type sp))]
+        typ   (if (and (= :intermarc fmt) (= :agent (:type sp)) (intermarc/of-copy? tag rel)) :provenance (:type sp))]
     (when (and nm kind)
       (cond-> {:id     [rid tag occurrence]
                :record rid

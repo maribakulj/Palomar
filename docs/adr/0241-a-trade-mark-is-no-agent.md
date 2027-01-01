@@ -1,6 +1,6 @@
 # 0241 — A trade mark is no agent
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR 0273](./0273-a-trade-mark-is-a-note-where-nothing-is-made-for-it.md)
 - Date: 2027-01-01
 - Partially supersedes: [ADR 0058](./0058-a-mention-is-one-occurrence.md)
   (a 723 is the mention of a label),

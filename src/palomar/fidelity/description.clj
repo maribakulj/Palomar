@@ -42,31 +42,42 @@
 (def ^:private statement-areas
   "Label of a statement's type -> the area of the floor it states, and the
    event it names."
-  {"Edition Statement" [:edition] "Physical Statement" [:physical] "Statement of Responsibility" [:title]
-   "Material Specific Statement" [:material] "Numbering Statement" [:numbering] "Series Statement" [:series]
-   "Publication Statement" [:publication #{nil :publication}] "Production Statement" [:publication #{:production :creation}]
-   "Imprint Statement" [:publication #{:unspecified}]
-   "Distribution Statement" [:publication #{:distribution}] "Manufacture Statement" [:publication #{:manufacture}]
-   "Country of Publication or Production" [:country] "Date of Publication or Production" [:coded-date]
-   "Copyright Statement" [:publication #{:copyright}] "Series Entry" [:series-entry] "Host Publication Statement" [:host]})
+  (into
+   {"Edition Statement" [:edition] "Physical Statement" [:physical] "Statement of Responsibility" [:title]
+    "Material Specific Statement" [:material] "Numbering Statement" [:numbering] "Series Statement" [:series]
+    "Publication Statement" [:publication #{nil :publication}] "Production Statement" [:publication #{:production :creation}]
+    "Imprint Statement" [:publication #{:unspecified}]
+    "Distribution Statement" [:publication #{:distribution}] "Manufacture Statement" [:publication #{:manufacture}]
+    "Country of Publication or Production" [:country] "Date of Publication or Production" [:coded-date]
+    "Copyright Statement" [:publication #{:copyright}] "Series Entry" [:series-entry] "Host Publication Statement" [:host]
+    "Classification" [:classification #{nil}] "Performance Statement" [:performance] "Version Statement" [:edition]}
+   (for [[area names] {:variant statements/variant-titles :related statements/relations :classification statements/classifications}
+         [event label] names]
+     [label [area #{event}]])))
 
 (def ^:private term-labels
   "Label of the type of a term applied to a resource -> the relation its
    source gives the term."
-  {"Index Term" :index-term "Genre or Form Term" :form})
+  {"Index Term" :index-term "Genre or Form Term" :form "Subject Heading" :about})
+
+(defn- unlabelled
+  "Text `t` without the names of the numbers it gives: `ISSN 1240-831X`."
+  [t]
+  (str/replace (str t) #"\bIS[SB]N (?=\d)" ""))
 
 (defn- stated?
   "Whether a floor statement of `ss`, or a term of `terms`, `[relation
-   heading]`, or a trade mark of `marks`, says the text `t` of a statement of
+   heading]`, or a trade mark or an address of `marks`, says the text `t` of a statement of
    type `label`. A statement of responsibility is made of its own parts only."
   [ss terms marks label t]
   (if-let [relation (term-labels label)]
     (contains? terms [relation (text/norm t)])
-    (if (= "Trade Mark" label)
-      (contains? marks (text/norm t))
+    (case label
+      "Trade Mark"          (contains? marks (text/norm t))
+      "Electronic Location" (contains? marks t)
       (when-let [[area evs] (statement-areas label)]
         (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (statement-export/nature s)))
-                           (composed-of? t (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
+                           (composed-of? (if (= :related area) (unlabelled t) t) (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
               ss)))))
 
 (defn- text-languages
@@ -103,9 +114,13 @@
    (`own?`) or not the record's; a statement no area of the record says; an
    agent in a function its source does not give it; dates of another person."
   [record {:keys [languages dates] ss :statements fs :functions}]
-  (let [floor (statements/occurrences record)
+  (let [floor (cond->> (statements/occurrences record)
+                ;; the imprint of a made thing states that it was made
+                (content/object? record)
+                (map #(cond-> % (and (= :publication (:area %)) (contains? #{nil :publication} (statement-export/nature %))) (assoc :event :production))))
         terms (into #{} (map (juxt :relation (comp text/norm :heading))) (subjects/occurrences record))
         marks (into #{} (map (comp text/norm :text)) (trade-marks/occurrences record))
+        marks (into marks (keep #(when (= :canon/digital-object (:predicate %)) (:value %))) (:assertions record))
         langs (text-languages record)
         src   (functions record)]
     (distinct
@@ -129,7 +144,7 @@
         ids    (fn [n] (for [i (get* n "P1_is_identified_by") :when ((typed i) export/identifier-class) v (get* i "P190_has_symbolic_content")] v))
         names  (fn [n] (for [i (get* n "P1_is_identified_by") :when (not ((typed i) export/identifier-class)) v (get* i "P190_has_symbolic_content")] v))
         exprs  (into #{} (map iri) (mapcat #(view/expression-of record (:id %)) (view/manifestations record)))
-        manifs (into #{} (map (comp iri :id)) (view/manifestations record))
+        manifs (into #{} (map (comp iri :id)) (view/described record))
         subjects-of (fn [p] (distinct (for [[s q] (keys out) :when (= q (crm p))] s)))
         functions-of (fn [e p] (for [t (get* e p) :when (not (contains? #{"Distributing"} (first (names t))))] (or (first (ids t)) (first (names t)))))
         parts  (into #{} (mapcat #(get* % "P9_consists_of")) (subjects-of "P9_consists_of"))
@@ -152,19 +167,23 @@
 ;; --- Linked Art --------------------------------------------------------------
 
 (defn resource-docs
-  "The documents of Linked Art `output` that describe a resource, not a copy."
-  [output]
+  "The documents of Linked Art `output` that describe the resource of `record`, not
+   a copy of it: a HumanMadeObject is one unless the record is of a made thing."
+  [record output]
   (for [l (str/split-lines (str output)) :when (not (str/blank? l))
-        :let [d (json/read-str l)] :when (not= "HumanMadeObject" (get d "type"))]
+        :let [d (json/read-str l)] :when (or (content/object? record) (not= "HumanMadeObject" (get d "type")))]
     d))
 
 (defn- class-fits?
   "Whether Linked Art class `t` is true of a resource made of `contents`
    (`content/types`): a text is made of text or speech, an image of images and
-   maps, a digital object of programs or data; every resource is a
-   PropositionalObject."
-  [t contents]
-  (case t
+   maps, a digital object of programs or data. A performance is an Activity, a
+   made thing a HumanMadeObject, and every other resource is a
+   PropositionalObject (`content/described-class` of `record`)."
+  [record t contents]
+  (case (or (content/described-class record) t)
+    :crm/E7_Activity           (= "Activity" t)
+    :crm/E22_Human-Made_Object (= "HumanMadeObject" t)
     "LinguisticObject"    (boolean (some contents [:txt :spw]))
     "VisualItem"          (and (seq contents) (every? #{:sti :cri :tdi} contents))
     "DigitalObject"       (= #{:software} contents)
@@ -194,7 +213,7 @@
   (let [stmts (get d "referred_to_by")]
     {:languages  (concat (for [l (get d "language")] [(= "LinguisticObject" (get d "type")) (last (str/split (str (get l "id")) #"/|\\."))])
                          (for [s stmts :when (some #{"Language Statement"} (type-labels s))] [true (get s "content")]))
-     :statements (for [s stmts l (type-labels s) :when (or (statement-areas l) (term-labels l) (= "Trade Mark" l))] [l (get s "content")])
+     :statements (for [s stmts l (type-labels s) :when (or (statement-areas l) (term-labels l) (#{"Trade Mark" "Electronic Location"} l))] [l (get s "content")])
      :functions  (concat (for [p (get-in d ["created_by" "part"]) n (actor-names p "carried_out_by") l (or (seq (type-labels p)) [nil])] [n l])
                          (for [e (get d "used_for") l (remove activity-kinds (type-labels e)) n (actor-names e "carried_out_by")] [n l])
                          (for [a (get d "attributed_by") :when (not (relation? a)) n (actor-names a "assigned")] [n (get a "_label")]))}))
@@ -227,10 +246,10 @@
   [record output]
   (when-let [contents (content/types record)]
     (distinct
-     (for [d (resource-docs output)
+     (for [d (resource-docs record output)
            e (concat (check record (update (linked-art-claims d) :languages
                                            (partial map (fn [[own? c]] [own? (or (some->> (get d "language") (some #(when (str/ends-with? (str (get % "id")) (str c)) (get % "_label")))) c)]))))
-                     (when-not (class-fits? (get d "type") contents)
+                     (when-not (class-fits? record (get d "type") contents)
                        [(error :rdf/type (get d "type") :resource-class)])
                      (for [[n p] (displaced (publication-groups record) d)]
                        (error :crm/P7_took_place_at (str n ", " p) :place-of-another))
@@ -249,11 +268,11 @@
 
 (defn linked-art-published?
   "A predicate on a date or on the name of who published: true when a document
-   of the Linked Art `output` of a class that has no events states it in a
+   of the Linked Art `output` of `record`, of a class that has no events states it in a
    statement of publication, production, distribution or manufacture, or of the
    date of one."
-  [output]
-  (words-in (for [d (resource-docs output) :when (= "PropositionalObject" (get d "type"))
+  [record output]
+  (words-in (for [d (resource-docs record output) :when (#{"PropositionalObject" "HumanMadeObject" "Activity"} (get d "type"))
                   s (get d "referred_to_by")
                   :when (some #(contains? #{:publication :coded-date} (first (statement-areas %))) (type-labels s))]
               (get s "content"))))
@@ -264,7 +283,7 @@
    name or a label, as words of their own, or of an agent's function by the
    label of that function on an agent that has it."
   [record output]
-  (let [docs   (resource-docs output)
+  (let [docs   (resource-docs record output)
         strs   (into #{} (comp (mapcat #(tree-seq coll? seq %)) (filter map?) (mapcat #(vals (select-keys % ["content" "_label"])))
                                (filter string?)) docs)
         holds? (words-in strs)

@@ -165,22 +165,37 @@
       (is (= "[no title in its source]" (get d "_label")))
       (is (not-any? #(= "Name" (get % "type")) (get d "identified_by"))))))
 
-(deftest a-record-titled-by-243-only-has-that-title
+(deftest a-record-titled-by-243-only-has-that-title-in-brackets
   (let [r  (intermarc "a" [["051" "a" "txt"] ["243" "a" "Recueil. Affiches"]])
         ts (triples r)
         m  (export/entity-iri (:id (first (view/manifestations r))))]
-    (is (= ["Recueil. Affiches"] (remove #(str/starts-with? % "http") (strings-of ts m))))
-    (is (= "Recueil. Affiches" (get (first (linked-art/documents r)) "_label")))))
+    (is (= ["[Recueil. Affiches]"] (remove #(str/starts-with? % "http") (strings-of ts m))))
+    (is (= "[Recueil. Affiches]" (get (first (linked-art/documents r)) "_label")))))
 
 (deftest the-class-of-a-document-is-what-the-record-says
   (doseq [[type code cls] [["a" "txt" "LinguisticObject"] ["i" "sti" "VisualItem"] ["e" "cri" "VisualItem"] ["h" "tdi" "VisualItem"]
                            ["g" "prm" "PropositionalObject"] ["g" "spw" "LinguisticObject"] ["c" "ntm" "PropositionalObject"]
-                           ["o" "tdf" "PropositionalObject"] ["s" "cop" "DigitalObject"] ["r" nil "PropositionalObject"]]]
+                           ["o" "tdf" "HumanMadeObject"] ["s" "cop" "DigitalObject"] ["r" nil "PropositionalObject"]]]
     (testing (str type " " code)
       (is (= cls (get (first (linked-art/documents (intermarc type (cond-> [["245" "a" "T"]] code (conj ["051" "a" code]))))) "type")))))
   (testing "and by the leader when none is coded, in each format"
     (is (= "VisualItem" (get (first (linked-art/documents (unimarc "k" [["200" "a" "T"]]))) "type")))
     (is (= "PropositionalObject" (get (first (linked-art/documents (unimarc "j" [["200" "a" "T"]]))) "type")))))
+
+(deftest mods-says-the-type-of-the-resource
+  (let [mods (fn [r] (:output (convert/export-records :mods [r] {})))]
+    (doseq [[type code v] [["a" "txt" "text"] ["i" "sti" "still image"] ["g" "prm" "sound recording-musical"] ["o" "tdf" "three dimensional object"]]
+            :let [r (intermarc type [["051" "a" code] ["245" "a" "T"]])]]
+      (is (str/includes? (mods r) (str "<typeOfResource>" v "</typeOfResource>")))
+      (is (= :faithful (fidelity/verdict (fidelity/audit-record :mods r)))))
+    (is (not (str/includes? (str (mods (intermarc "v" [["245" "a" "T"]]))) "typeOfResource")) "MODS has none for a performance")))
+
+(deftest the-graph-has-the-type-of-a-resource-of-no-designation
+  (let [nt (fn [r] (:output (convert/export-records :ntriples [r] {})))
+        r  (intermarc "a" [["051" "a" "txt"] ["245" "a" "T"]])]
+    (is (str/includes? (nt r) "P190_has_symbolic_content> \"text\""))
+    (is (not (str/includes? (nt (intermarc "a" [["051" "a" "txt"] ["245" "a" "T" "d" "Texte"]])) "\"text\"")))
+    (doseq [to [:ntriples :linked-art]] (is (= :faithful (fidelity/verdict (fidelity/audit-record to r)))))))
 
 (deftest linked-art-says-what-the-record-describes
   (let [d    (first (linked-art/documents @own-record))

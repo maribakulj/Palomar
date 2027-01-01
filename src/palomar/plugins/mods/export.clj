@@ -36,13 +36,15 @@
    require cycle — wiring is the `palomar.convert` assembly step."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
-            [palomar.ledger :as ledger]
             [palomar.mentions :as mentions]
+            [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.content :as content]
+            [palomar.plugins.credits :as credits]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.marc21.fields :as marc-fields]
+            [palomar.plugins.marc21.source :as marc-source]
             [palomar.plugins.mods :as mods]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.record-id :as record-id]
@@ -110,6 +112,14 @@
                  :number "partNumber" :issn "identifier"}
    :series-entry {:title "title" :part-number "partNumber" :part-name "partName" :number "partNumber" :issn "identifier"}
    :host        {:title "title" :number "part" :issn "identifier"}
+   :variant     {:label "displayLabel" :proper "title" :qualifier "title" :other "subTitle" :part-number "partNumber" :part-name "partName" :date "title"
+                 :responsibility (se/none "a titleInfo has no element for it, and a note of responsibility would be read of the title proper")}
+   :related     {:title "title" :other "subTitle" :number "part" :date "part" :reference "identifier" :issn "identifier" :isbn "identifier"
+                 :imprint "venue" :url "url" :holder "physicalLocation"}
+   [:related :show]      {:date "venue"}
+   [:related :same-show] {:date "venue"}
+   :classification {:number "classification" :edition "edition" :scheme "scheme"
+                    :caption (se/none "MODS has no element for the caption of a class")}
    :language    {:text "language" :sung "language" :summary "language" :contents "language" :libretto "language" :accompanying "language"
                  :subtitles "language" :title-page "language" :title-proper "language"
                  :original (se/none no-original) :intermediate (se/none no-original)}
@@ -120,12 +130,13 @@
   "`statement-table`'s entries for the record of a performance, an event and no
    edition: an `originInfo` would say that it was issued or made. Where and when
    it was given is a `venue` note, the Library of Congress's own for a MARC 21
-   518 (date, time and place of an event), and what it was a performance of (a
+   518 (date, time and place of an event); the year it codes, in its machine
+   form, the date of a performance and of no issue; and what it was a performance of (a
    revival, a first night) a `version identification` note."
   (let [origin (se/none "the country of an originInfo is that of a publication, and the resource is a performance")]
     {:country     {:iso-3166 origin :marc origin}
      :edition     {:edition "version" :additional "version" :parallel "version" :responsibility "version"}
-     :coded-date  {:type (se/none "MODS has no element for a type of date") :first "venue" :second "venue"}}))
+     :coded-date  {:type (se/none "MODS has no element for a type of date") :first "performance date" :second "performance date"}}))
 
 (def ^:private object-parts
   "The `language/@objectPart` of a code that is not the text's, in the terms of
@@ -142,6 +153,12 @@
 (defn- wrap [tag attrs children]
   (when (seq (remove str/blank? children)) (str "<" tag attrs ">" (apply str children) "</" tag ">")))
 
+(defn- web-address?
+  "Whether `v` is an absolute URI, which a `location/url` is (`xs:anyURI`)."
+  [v]
+  (boolean (and (re-matches #"[A-Za-z][A-Za-z0-9+.\-]*:\S+" v)
+                (try (.isAbsolute (java.net.URI. v)) (catch java.net.URISyntaxException _ (re-matches #"(?i)(https?|ftp)://[^\s<>\"{}|\\^`]+" v))))))
+
 (defn- nonfiling
   "How many characters of the title proper `text` read from the field of
    `locator` do not file: what the BnF's mark says (`:filing`), or the second
@@ -152,9 +169,10 @@
 
 (defn- title-info
   "The `titleInfo` of the title parts `ps` of one title; `skip` characters of
-   the first do not file, and are its `nonSort`."
-  [ps skip]
-  (wrap "titleInfo" (if (= :parallel (:as (first ps))) " type=\"translated\"" "")
+   the first do not file, and are its `nonSort`. `supplied?` says that the
+   cataloguer made it, and not the resource."
+  [ps skip supplied?]
+  (wrap "titleInfo" (str (when (= :parallel (:as (first ps))) " type=\"translated\"") (when supplied? " supplied=\"yes\""))
         (for [[i {:keys [at text]}] (map-indexed vector ps)
               :let [t (se/unmarked text) n (if (and (zero? i) (= "title" at)) skip 0)]]
           (str (when (pos? n) (el "nonSort" (subs t 0 n))) (el at (subs t n))))))
@@ -168,7 +186,7 @@
     (concat
      (mapcat (fn [g]
                (let [ps (filter #(#{"title" "subTitle" "partNumber" "partName"} (:at %)) g)]
-                 [(title-info ps (skip ps))
+                 [(title-info ps (skip ps) (or (statements/supplied? s) (boolean (re-matches #"\[[^\[\]]*\]" (str (:text (first ps)))))))
                   (some->> (se/compose :title (filter #(= "note" (:at %)) g)) (el "note" " type=\"statement of responsibility\""))]))
              (se/title-groups s))
      (for [p (se/written s "form")]
@@ -200,13 +218,14 @@
               "date"      (el date-tag date-attrs text))))))
 
 (defn- coded-origin
-  "The `originInfo` of a coded date: a date of no stated event, in its machine
-   form, its two years the ends of a period."
+  "The `originInfo` of a coded date: a date of no stated event, or that of the
+   performance the record describes, by its `type`, in its machine form, its two
+   years the ends of a period."
   [s]
-  (let [ps (se/written s "date")]
+  (let [ps (se/written s "date" "performance date")]
     (wrap "originInfo" ""
           (for [[p point] (map vector ps ["start" "end"])]
-            (el "dateOther" (str " encoding=\"w3cdtf\"" (when (next ps) (attr "point" point))) (:text p))))))
+            (el "dateOther" (str (when (= "performance date" (:at p)) " type=\"performance\"") " encoding=\"w3cdtf\"" (when (next ps) (attr "point" point))) (:text p))))))
 
 (defn- cartographics
   "The `subject/cartographics` of a material statement: one per scale, each
@@ -248,15 +267,77 @@
   (let [ps     (se/written s "title" "subTitle" "partNumber" "partName")
         groups (reduce (fn [acc p] (if (or (empty? acc) (= "title" (:at p))) (conj acc [p]) (conj (pop acc) (conj (peek acc) p)))) [] ps)]
     (wrap "relatedItem" " type=\"series\""
-          (concat (for [g groups] (title-info (map #(assoc % :as (:kind %)) g) 0))
+          (concat (for [g groups] (title-info (map #(assoc % :as (:kind %)) g) 0 false))
                   [(some->> (se/compose :series (se/written s "note")) (el "note" " type=\"statement of responsibility\""))]
                   (for [{:keys [text]} (se/written s "identifier")] (issn-element text))))))
+
+(def ^:private headings
+  "The variant titles that are headings of the catalogue, whole in their `title`."
+  #{:form :collective :cartographic-series})
+
+(defn- variant-element
+  "The `titleInfo` of a variant title: of the type MODS has for it, a parallel
+   title being `translated` as the Library of Congress maps a 246 of second
+   indicator 1, and of the `@otherType` that says which title it is; the words
+   its source introduces it with are its `@displayLabel`. A heading the
+   catalogue groups publications under is whole in its `title`."
+  [{:keys [event] :as s}]
+  (let [whole? (headings event)
+        ps     (remove #(= :label (:kind %)) (se/written s))
+        title? (fn [p] (or whole? (= "title" (:at p))))]
+    (wrap "titleInfo"
+          (str (attr "type" (case event :abbreviated "abbreviated" :parallel "translated" "alternative"))
+               (when-not (#{:parallel} event) (attr "otherType" (statements/event-label :variant event)))
+               (attr "displayLabel" (some :text (se/written s "displayLabel"))))
+          (cons (some->> (se/compose :variant (filter title? ps)) (el "title"))
+                (for [{:keys [at text]} (remove title? ps)] (el at (se/unmarked text)))))))
+
+(def ^:private related-types
+  "The relation of a related resource -> the `relatedItem/@type` MODS has for
+   it; any other is an `@otherType`."
+  (merge (zipmap [:continues :continues-in-part :supersedes :supersedes-in-part :absorbed :absorbed-in-part :merger-of :separated-from] (repeat "preceding"))
+         (zipmap [:continued-by :continued-in-part-by :superseded-by :superseded-in-part-by :absorbed-by :absorbed-in-part-by :split-into
+                  :merged-to-form :changed-back-to] (repeat "succeeding"))
+         {:other-edition "otherVersion" :translated-as "otherVersion" :other-medium "otherFormat" :reproduced-as "otherFormat"
+          :translation-of "original" :reproduction-of "original" :reviewed "reviewOf" :part "constituent" :contained-title "constituent"}))
+
+(defn- related-element
+  "The `relatedItem` of a related resource, its relation in its `@type` or
+   `@otherType`, and named in its `@displayLabel`."
+  [{:keys [event] :as s}]
+  (let [label (statements/event-label :related event)
+        type  (related-types event)
+        of    (fn [at] (se/written s at))]
+    (wrap "relatedItem" (str (if type (attr "type" type) (attr "otherType" label)) (attr "displayLabel" label))
+          (concat [(wrap "titleInfo" "" (concat (for [p (of "title")] (el "title" (se/unmarked (:text p)))) (for [p (of "subTitle")] (el "subTitle" (:text p)))))]
+                  [(some->> (se/compose :related (of "venue")) (el "note" " type=\"venue\""))]
+                  (for [{:keys [kind text]} (of "identifier")]
+                    (case kind :issn (issn-element text) :isbn (el "identifier" " type=\"isbn\"" text) (el "identifier" text)))
+                  [(wrap "location" "" (concat (for [p (of "physicalLocation")] (el "physicalLocation" (:text p)))
+                                               (for [p (of "url")] (el "url" (:text p)))))]
+                  (for [p (of "part")] (wrap "part" "" [(el "text" (:text p))]))))))
+
+(defn- classification-element
+  "The `classification` of a class mark, by its scheme: a MARC code of it as its
+   `@authority`, or its name as its `@displayLabel`."
+  [{:keys [event] :as s}]
+  (let [of (fn [at] (some :text (se/written s at)))]
+    (for [p (se/written s "classification")]
+      (el "classification" (str (attr "authority" (case event :dewey "ddc" :udc "udc" nil)) (attr "edition" (of "edition"))
+                                (when-not (#{:dewey :udc} event) (attr "displayLabel" (or (of "scheme") (statements/event-label :classification event)))))
+          (:text p)))))
+
+(defn- other-list?
+  "Whether the language field at `locator` takes its codes of another list than
+   ISO 639-2, which it names (MARC 21 041 `$2`)."
+  [{:keys [ind2 subfields]}]
+  (boolean (and (= "7" ind2) (some #(= "2" (first %)) subfields))))
 
 (defn- language-element
   "The `language` of the code `text`, of the `objectPart` its kind says; the
    code's list is ISO 639-2/B unless the field names another (`$2`)."
   [{:keys [locator]} {:keys [kind text]}]
-  (let [other? (and (= "7" (:ind2 locator)) (some #(= "2" (first %)) (:subfields locator)))]
+  (let [other? (other-list? locator)]
     (wrap "language" (attr "objectPart" (object-parts kind))
           [(el "languageTerm" (str " type=\"code\"" (when-not other? " authority=\"iso639-2b\"")) text)])))
 
@@ -268,9 +349,7 @@
             :title       (title-elements s)
             :publication (for [ps (se/publisher-groups s)] (origin-info (se/nature s (first ps)) ps))
             :performance [(some->> (se/performance-text s) (el "note" " type=\"venue\""))]
-            :coded-date  [(if-let [ps (seq (se/written s "venue"))]
-                            (el "note" " type=\"venue\"" (str "Représentation : " (str/join "-" (map :text ps))))
-                            (coded-origin s))]
+            :coded-date  [(coded-origin s)]
             :edition     (if (seq (se/written s "version"))
                            [(some->> (se/compose area (se/written s)) (el "note" " type=\"version identification\""))]
                            [(some->> (se/compose area (se/written s)) (el "edition") vector (wrap "originInfo" ""))])
@@ -285,10 +364,13 @@
             :physical    [(some->> (se/compose area (se/written s)) (el "extent") vector (wrap "physicalDescription" ""))]
             (:series :series-entry) [(series-element s)]
             :host        [(host-element s)]
+            :variant     [(variant-element s)]
+            :related     [(related-element s)]
+            :classification (classification-element s)
             :language    (for [p (se/written s)] (language-element s p))
             nil)))
 
-(def ^:private area-order [:title :publication :performance :edition :country :coded-date :language :physical :material :numbering :series :series-entry :host])
+(def ^:private area-order [:title :variant :publication :performance :edition :country :coded-date :language :physical :material :numbering :series :series-entry :host :related :classification])
 
 (defn- placed
   "The statements of `record`, each part where MODS has it
@@ -298,9 +380,30 @@
         day?  (some #(= :date (:kind %)) (mapcat :parts (statements/of-area record :performance)))]
     (sort-by #(.indexOf ^java.util.List area-order (:area %))
              (se/placed (cond-> statement-table show? (merge performance-table)) record
-                        (fn [{:keys [area]} _]
-                          (when (and show? day? (= :coded-date area))
-                            {:cause :unimplemented :why "the day of the performance, which the record gives, is written instead"}))))))
+                        (fn [{:keys [area locator]} {:keys [kind text]}]
+                          (cond
+                            (and show? day? (= :coded-date area))
+                            {:cause :unimplemented :why "the day of the performance, which the record gives, is written instead"}
+                            (and (= :related area) (= :url kind) (not (web-address? text)))
+                            {:cause :inexpressible :why "it is no URI, which a MODS url is"}
+                            (and (= :language area) (not (other-list? locator)) (not (statements/iso-639-2? text)))
+                            {:cause :inexpressible :why "it is no code of ISO 639-2, which the languageTerm would say it is"}))))))
+
+(defn- uniform-title-elements
+  "`[open close value]` for each of `record`'s uniform titles: the number and the
+   name of a part in `partNumber` and `partName`, as the Library of Congress maps
+   a 240 `$n` and `$p`, and every other element of the access point in the
+   `title`; the access point whole when its source does not tell them apart."
+  [record open close]
+  (let [frags (into {} (map (juxt :id :locator)) (:fragments record))]
+    (distinct
+     (for [a (:assertions record) :when (and (= :canon/uniform-title (:predicate a)) (string? (:value a)))
+           :let [ps   (some marcxml/uniform-title-parts (keep frags (keep :fragment (model/evidence-of a))))
+                 part (fn [k tag] (apply str (for [[kind t] ps :when (= k kind)] (el tag t))))]]
+       (if (= :title (ffirst ps))
+         [open (str "</title>" (part :part-number "partNumber") (part :part-name "partName") "</titleInfo>")
+          (str/join ". " (map second (remove (comp #{:part-number :part-name} first) ps)))]
+         [open close (:value a)])))))
 
 (def ^:private note-kind->element
   "MODS element for a note of a known `:canon/note-kind`; a general note is `<note>`."
@@ -332,10 +435,14 @@
   (boolean (and (string? c) (re-matches #"[a-z]{3}" c))))
 
 (defn- relator-roles
-  "The role terms of an agent's MARC relator codes (ADR 0109)."
+  "The role terms of an agent's functions: a MARC relator code (ADR 0109), or the
+   name its source's own list gives a function no MARC relator is known for
+   (`credits/function-label`)."
   [relators]
-  (apply str (for [c (distinct relators) :when (marc-relator? c)]
-               (str "<role><roleTerm type=\"code\" authority=\"marcrelator\">" (xml-escape c) "</roleTerm></role>"))))
+  (apply str (for [c (distinct relators) :let [label (when-not (marc-relator? c) (credits/function-label c))] :when (or label (marc-relator? c))]
+               (if label
+                 (str "<role><roleTerm type=\"text\">" (xml-escape label) "</roleTerm></role>")
+                 (str "<role><roleTerm type=\"code\" authority=\"marcrelator\">" (xml-escape c) "</roleTerm></role>")))))
 
 (defn- uri-string? [v] (boolean (re-matches #"(?i)https?://\S+" v)))
 
@@ -345,10 +452,20 @@
   [authorities]
   (first (filter uri-string? authorities)))
 
+(defn- authority-number
+  "The number `v` of an authority record of `record`, after the code of the
+   organization whose record it is, `(FrPBN)11907966`; nil for a URI, or when
+   the record does not say whose it is."
+  [record v]
+  (let [n (marc-source/authority-number record v)] (when (and n (str/starts-with? n "(") (not (uri-string? v))) n)))
+
 (defn- name-identifiers
-  "The `nameIdentifier` of each id of an agent (ADR 0110)."
-  [ids]
-  (apply str (for [v (distinct ids)] (str "<nameIdentifier>" (xml-escape v) "</nameIdentifier>"))))
+  "The `nameIdentifier` of each id of an agent (ADR 0110), and, of type `local`,
+   of each authority record of it that only a number names."
+  [record ids authorities]
+  (str (apply str (for [v (distinct ids)] (str "<nameIdentifier>" (xml-escape v) "</nameIdentifier>")))
+       (apply str (for [v (distinct authorities) :let [n (authority-number record v)] :when n]
+                    (str "<nameIdentifier type=\"local\">" (xml-escape n) "</nameIdentifier>")))))
 
 (defn- name-type
   "The `@type` of the `name` of an agent read from mention `m` of `record`:
@@ -395,13 +512,15 @@
    bare one. A `name` states the kind its source states (`name-type`). A provider of a digital surrogate is not written
    (`export-coverage/provider-losses`)."
   [record open close]
-  (let [of (mentions/mention-finder record)]
+  (let [of (mentions/mention-finder record) dates (credits/life-dates record)]
     (distinct
      (for [{nm :name role :role rels :relators as :authorities is :ids :as o} (agents/occurrences record)
            :when (and (not= :provider role) (agents/written? o))
            :let [m    (of o)
                  type (name-type record m)
-                 tail (str (relator-roles rels) (name-identifiers is) "</name>")
+                 life (when-let [t (:text (dates o))] (str "<namePart type=\"date\">" (xml-escape t) "</namePart>"))
+                 tail (str (relator-roles rels) (name-identifiers record is as) "</name>")
+                 close (str/replace close "</name>" (str life "</name>"))
                  open (str/replace open "<name>" (str "<name" (attr "type" type) (attr "valueURI" (value-uri as)) ">"))]]
        (case (agents/written-role o)
          :publisher ["<originInfo><publisher>" "</publisher></originInfo>" nm]
@@ -420,10 +539,10 @@
                       (case role :publisher "a MODS publisher has none" :provider "the provider is not written" nil)
                       "its agent is a copy's, and is not written")]
          [p v why] (concat (for [v (distinct as)
-                                 :when (or none (not= v (value-uri as)))]
+                                 :when (or none (not (or (= v (value-uri as)) (authority-number record v))))]
                              [:canon/agent-authority v (cond none none
                                                              (uri-string? v) "a name has one @valueURI"
-                                                             :else "it is no URI, which a @valueURI is")])
+                                                             :else "it is the number of a record of no stated organization, and no URI")])
                            (for [v (distinct is) :when none]
                              [:canon/agent-id v none]))]
      (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
@@ -438,13 +557,14 @@
   (distinct
    (for [{nm :name role :role rels :relators :as o} (agents/occurrences record)
          c (distinct rels)
-         :when (or (= :publisher role) (= :provider role) (not (marc-relator? c)) (not (agents/written? o)))]
+         :let [said? (or (marc-relator? c) (credits/function-label c))]
+         :when (or (= :publisher role) (= :provider role) (not said?) (not (agents/written? o)))]
      (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/relator
                :cause (if (marc-relator? c) :inexpressible :unimplemented) :value c :aspect :qualifier
                :message (str "relator " (pr-str c) " of " (pr-str nm) " is not written: "
                              (cond (not (agents/written? o)) "its agent is a copy's, and is not written"
-                                   (marc-relator? c)         "a MODS publisher has no role"
-                                   :else                     "it is no MARC relator code"))}))))
+                                   said?                     "a MODS publisher has no role"
+                                   :else                     "it is no MARC relator code, and its list gives it no name"))}))))
 
 (def digital-reproduction
   "The `displayLabel` of an `accessCondition` whose rights hold for the digital
@@ -530,7 +650,7 @@
    resource's own."
   [record open close]
   (let [fmt (marc-fields/source-format record)]
-    (for [{:keys [value kind misfit qualifier qualifies part? locator] :as i} (identifiers/occurrences record)
+    (for [{:keys [value kind misfit qualifier qualifies part? locator] :as i} (remove :none? (identifiers/occurrences record))
           :let [type  (when (marc-source? i)
                         (case (or kind misfit)
                           (:isbn :issn :ismn :ean :lccn) (name (or kind misfit))
@@ -543,23 +663,18 @@
         [(str "<relatedItem type=\"constituent\">" (wrap "part" "" [(el "text" qualifier)]) "<identifier" attrs ">") "</identifier></relatedItem>" value]
         [(str/replace open "<identifier>" (str "<identifier" attrs ">")) close value]))))
 
+(defn- written-dates
+  "The facts of the life dates `agent-elements` writes."
+  [record]
+  (let [dates (credits/life-dates record)]
+    (mapcat (comp :facts dates) (remove #(or (#{:publisher :provider} (agents/written-role %)) (not (agents/written? %))) (agents/occurrences record)))))
+
 (defn- qualifier-written
   "`losses` of `record` without those of the qualifiers its identifiers are
-   written with (`identifier-elements`)."
+   written with (`identifier-elements`) and of the dates of its agents."
   [record losses]
-  (let [told (into #{} (mapcat :qualifies) (identifiers/occurrences record))]
-    (keep (fn [l]
-            (let [fs (ledger/facts-of l)]
-              (if (some told fs)
-                (when-let [left (seq (remove told fs))] (vary-meta l assoc ::ledger/facts (set left)))
-                l)))
-          losses)))
-
-(defn- web-address?
-  "Whether `v` is an absolute URI, which a `location/url` is (`xs:anyURI`)."
-  [v]
-  (boolean (and (re-matches #"[A-Za-z][A-Za-z0-9+.\-]*:\S+" v)
-                (try (.isAbsolute (java.net.URI. v)) (catch java.net.URISyntaxException _ (re-matches #"(?i)(https?|ftp)://[^\s<>\"{}|\\^`]+" v))))))
+  (credits/without-told losses (into (into #{} (comp (remove :none?) (mapcat :qualifies)) (identifiers/occurrences record))
+                                     (written-dates record))))
 
 (defn- url-losses
   "One `:dropped` loss per digital object of `record` that is no URI."
@@ -568,6 +683,11 @@
     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/digital-object :cause :inexpressible :value v
               :message (str (pr-str v) " is no URI, which a MODS url is: not written")})))
 
+(defn- resource-type-elements
+  "A `typeOfResource` for each content the record codes."
+  [record]
+  (for [v (content/type-names record)] (str "  " (el "typeOfResource" "" v))))
+
 (defn ->mods-xml
   "Render `record`'s canonical content as a MODS v3 `<mods>` document, or `nil` if
    it carries nothing exportable. `recordInfo/recordIdentifier` comes from `:source`
@@ -575,7 +695,7 @@
   [record]
   (let [rid   (record-id/source-identifier record)
         ;; what a statement says is written from it, in its own elements
-        said  (mapcat statement-elements (placed record))
+        said  (mapcat statement-elements (sort-by #(not= :title (:area %)) (placed record)))
         record (se/uncovered record)
         body  (for [[p open close] canon->mods
                     [open close v] (case p
@@ -584,11 +704,12 @@
                                      :canon/agent (agent-elements record open close)
                                      :canon/date  (date-elements record open close)
                                      :canon/note  (note-elements record open close)
+                                     :canon/uniform-title (uniform-title-elements record open close)
                                      :canon/rights (rights-elements record open close)
                                      (for [v (canon-literals record p)] [open close v]))]
                 (element-line open close v))
         marks (for [{:keys [text]} (trade-marks/occurrences record)] (str "  " (el "note" " type=\"trade mark\"" text)))
-        lines (cond-> (-> (mapv #(str "  " %) said) (into body) (into marks) (into (map subject-element) (subjects/occurrences record)))
+        lines (cond-> (-> (mapv #(str "  " %) said) (into body) (into (resource-type-elements record)) (into marks) (into (map subject-element) (subjects/occurrences record)))
                 rid (conj (element-line "<recordInfo><recordIdentifier>"
                                         "</recordIdentifier></recordInfo>" rid)))]
     (when (seq lines)
@@ -667,6 +788,7 @@
            (qualifier-written record (cov/unexpressed record written-canon "mods" "MODS")))
    (se/losses record (placed record) "MODS")
    (url-losses record)
+   (identifiers/unnumbered-losses record "MODS")
    (unplaced-note-kinds record)
    (relator-losses record)
    (id-losses record)
@@ -679,7 +801,7 @@
    ;; MODS has a part's number and name (`partNumber`, `partName`), written
    ;; from a statement; a title of none joins them (ADR 0151)
    (marcxml/title-part-losses (se/uncovered record) "MODS" (constantly false))
-   (marcxml/uniform-title-losses record "MODS" (constantly false))
+   (marcxml/uniform-title-losses record "MODS" (fn [_ loc] (when-let [ps (marcxml/uniform-title-parts loc)] (= 1 (count (remove (comp #{:part-number :part-name} first) ps))))))
    (cov/provider-losses record "MODS")
    (cov/occurrence-losses record "MODS")
    (cov/role-losses record "MODS")

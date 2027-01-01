@@ -22,6 +22,10 @@
      a presumed or alleged author, the author of the work adapted, a dedicatee,
      the director of a play whose photographs these are, a name with no code.
 
+   Who performed in the performance a record describes has a part in that activity
+   (E7 —P9→ E7 —P14→ the agent); any other agent of it, and of a made thing, is
+   related to it by its function.
+
    F28 has other agents than its main authors only through such parts: what an
    editor, a preface writer, the composer of a film or an author named in an
    added entry did is not the creation of the whole. The author of a text that
@@ -193,6 +197,7 @@
         published (description/event-of record)
         publication? (= :publication (get (events/kinds record) published))
         translation? (authorship/translated? record)
+        cls      (:kind (first (view/described record)))
         known    (authorship/source-nodes record)
         local    (mentions/local-agents record)]
     (for [m (mentions/mentions record)
@@ -209,7 +214,13 @@
        :uses (for [[code relator] (or (seq fs) [[nil nil]])
                    :let [at (placement fmt code contents)
                          ;; the original's author has no part in its translation
-                         at (when-not (and translation? (= :creation at) (agents/author-relators relator)) at)]]
+                         at (when-not (and translation? (= :creation at) (agents/author-relators relator)) at)
+                         ;; who performs carries out a performance; nothing else
+                         ;; is made, nor produced in copies, of one or of a thing
+                         at (case cls
+                              :crm/E7_Activity (cond (performer? fmt (str code)) :performance (= :copy at) at)
+                              :crm/E22_Human-Made_Object (#{:copy :distribution} at)
+                              at)]]
                (merge {:code code :relator relator :type (when code (function-type fmt code)) :status :asserted}
                       (cond
                         (and event (= :asserted status) (or (nil? code) (authored? m relator))) {:in :author :event event :status status}
@@ -233,6 +244,7 @@
       :author       (when code (part event status))
       :creation     (when f28 (concat (:claims f28) (part (:id f28) (:status f28))))
       :publication  (part published :asserted)
+      :performance  (part manif :asserted)
       :distribution (done :crm/E7_Activity [manif "distribution" code actor]
                           (fn [id] (cons (claim id :crm/P16_used_specific_object (model/reference manif) ev)
                                          (typed id (description/distributing) ev))) :asserted)
@@ -247,9 +259,10 @@
                                      (:label type) (conj (claim (:id type) :crm/P190_has_symbolic_content (:label type) nil)))))))))
 
 (defn- runner
-  "The claims of `record`'s agents, when it has exactly one Manifestation."
+  "The claims of `record`'s agents, when it describes exactly one resource
+   (`view/described`)."
   [record]
-  (let [ms (view/manifestations record)]
+  (let [ms (view/described record)]
     (if (= 1 (count ms))
       (let [manif     (:id (first ms))
             mk        (description/makers record :rule.contributions/contribute)
@@ -291,7 +304,7 @@
    the subfields it was read from."
   ([record] (written? record {}))
   ([record {:keys [dates?] :or {dates? true}}]
-   (let [os   (into {} (map (juxt :fragment identity)) (when (= 1 (count (view/manifestations record))) (occurrences record)))
+   (let [os   (into {} (map (juxt :fragment identity)) (when (= 1 (count (view/described record))) (occurrences record)))
          same (fn [x y] (= (text/norm x) (text/norm y)))]
      (fn [{:keys [predicate value] :as a}]
        (boolean

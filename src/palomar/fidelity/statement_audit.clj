@@ -50,7 +50,13 @@
                    (for [k kids :when (not= "nonSort" (local k))]
                      [(conj base (local k) t) (if (and ns (= "title" (local k))) (str ns (text k)) (text k))])))]
     (case n
-      "titleInfo"           (titles [:mods] e)
+      "titleInfo"           (if (or (attribute e :otherType) (= "abbreviated" type))
+                              (concat (when-let [l (attribute e :displayLabel)] [[[:mods "variant" "displayLabel"] l]])
+                                      (for [k (children e)] [[:mods "variant" (local k)] (text k)]))
+                              (concat (when-let [l (attribute e :displayLabel)] [[[:mods "variant" "displayLabel"] l]]) (titles [:mods] e)))
+      "classification"      (concat [[[:mods "classification" (attribute e :authority)] (text e)]]
+                                    (when-let [v (attribute e :edition)] [[[:mods "classification" "edition"] v]])
+                                    (when-let [v (attribute e :displayLabel)] [[[:mods "classification" "scheme"] v]]))
       "note"                [[[:mods "note" type] (cond-> (text e) (= "venue" type) (str/replace #"^Représentation : " ""))]]
       "physicalDescription" (for [k (children e)] [[:mods "physicalDescription" (local k)] (text k)])
       "language"            (for [k (children e)] [[:mods "language" (attribute e :objectPart)] (text k)])
@@ -61,24 +67,38 @@
                                (text l)])
       "subject"             (when (= ["cartographics"] (map local (children e)))
                               (for [c (children e) k (children c)] [[:mods "cartographics" (local k)] (text k)]))
-      "relatedItem"         (if (= "host" type)
+      "relatedItem"         (cond
+                              (and (attribute e :displayLabel) (not= "host" type))
+                              (for [k (children e) l (if (#{"titleInfo" "part" "location"} (local k)) (children k) [k])]
+                                [[:mods "related" (local l) (attribute l :type)] (text l)])
+                              (= "host" type)
                               (for [k (children e) l (if (#{"titleInfo" "part"} (local k)) (children k) [k])]
                                 [[:mods "host" (local l) (attribute l :type)] (text l)])
-                              (when (= "series" type)
-                                (mapcat (fn [k] (if (= "titleInfo" (local k)) (titles [:mods "series"] k) [[[:mods "series" (local k) (attribute k :type)] (text k)]]))
-                                        (children e))))
+                              (= "series" type)
+                              (mapcat (fn [k] (if (= "titleInfo" (local k)) (titles [:mods "series"] k) [[[:mods "series" (local k) (attribute k :type)] (text k)]]))
+                                      (children e)))
       nil)))
+
+(def ^:private words
+  "The words a Dublin Core description starts with -> what the statement it holds
+   is: the BnF's own of its UNIMARC notes, or what the UNIMARC manual calls the
+   field."
+  {"Document relatif au spectacle" :show "Autre représentation du même spectacle" :same-show "Titre de forme" :form
+   "Titre de regroupement" :collective "Vedette de série" :cartographic-series})
 
 (defn- dc-leaves
   "The leaf of Dublin Core element `e`, the description of a series or of a
    performance without its label."
   [e]
   (when-let [n (#{"title" "publisher" "date" "language" "format" "description" "type" "relation"} (local e))]
-    (let [[_ label said] (when (= "description" n) (re-matches #"(?s)(Collection : |Series: |Représentation : )(.*)" (text e)))]
-      [(case label
-         nil                 [[:dc n] (text e)]
-         "Représentation : " [[:dc "performance"] said]
-         [[:dc "series"] said])])))
+    (let [[_ label said] (when (= "description" n) (re-matches #"(?s)(Collection : |Series: |Représentation : )(.*)" (text e)))
+          [_ w what] (when (= "description" n) (re-matches #"(?s)([^:]+?) : (.*)" (text e)))]
+      [(if-let [event (words w)]
+         [[:dc "described" event] what]
+         (case label
+           nil                 [[:dc n] (text e)]
+           "Représentation : " [[:dc "performance"] said]
+           [[:dc "series"] said]))])))
 
 ;; --- what each place is for ------------------------------------------------------
 
@@ -91,18 +111,38 @@
                   "accompanying material" #{:accompanying} "subtitle or caption" #{:subtitles} "title page" #{:title-page} "title proper" #{:title-proper}}]
     (merge
      {[:dc "performance"] [:performance shown]
-      [:mods "note" "venue"] [#{:performance :coded-date} (into shown [:first :second])]
+      [:mods "note" "venue"] [:performance shown]
+      [:mods "originInfo" "dateOther" "performance"] [:coded-date #{:first :second}]
       [:mods "note" "version identification"] [:edition #{:edition :additional :parallel :responsibility}]
-      [:dc "title"]       [:title (into title [:parallel :other :part-number :part-name])]
+      [:dc "title"]       [#{:title :variant} (into title [:parallel :other :part-number :part-name :qualifier :date])]
       [:dc "type"]        [:title #{:medium}]
       [:dc "publisher"]   [:publication #{:agent}]
       [:dc "date"]        [#{:publication :coded-date} #{:date :first :second}]
       [:dc "language"]    [:language #{:text :sung}]
       [:dc "format"]      [:physical physical]
-      [:dc "relation"]    [:host #{:title}]
+      [:dc "relation"]    [#{:host :related} #{:title :other :url}]
       [:dc "series"]      [#{:series :series-entry} #{:title :parallel :other :responsibility :part-number :part-name :number}]
       [:mods "title" nil]            [:title title]
-      [:mods "title" "translated"]   [:title #{:parallel :remainder}]
+      [:mods "title" "translated"]   [#{:title :variant} #{:parallel :remainder :proper :qualifier}]
+      [:mods "variant" "displayLabel"] [:variant #{:label}]
+      [:mods "variant" "title"]      [:variant #{:proper :qualifier :other :date :part-number :part-name}]
+      [:mods "variant" "subTitle"]   [:variant #{:other}]
+      [:mods "variant" "partNumber"] [:variant #{:part-number}]
+      [:mods "variant" "partName"]   [:variant #{:part-name}]
+      [:mods "related" "title" nil]  [:related #{:title}]
+      [:mods "related" "subTitle" nil] [:related #{:other}]
+      [:mods "related" "note" "venue"] [:related #{:imprint :date}]
+      [:mods "related" "identifier" "issn"] [:related #{:issn}]
+      [:mods "related" "identifier" "isbn"] [:related #{:isbn}]
+      [:mods "related" "identifier" nil] [:related #{:reference :issn}]
+      [:mods "related" "text" nil]   [:related #{:number :date}]
+      [:mods "related" "url" nil]    [:related #{:url}]
+      [:mods "related" "physicalLocation" nil] [:related #{:holder}]
+      [:mods "classification" "ddc"] [:classification #{:number}]
+      [:mods "classification" "udc"] [:classification #{:number}]
+      [:mods "classification" nil]   [:classification #{:number}]
+      [:mods "classification" "edition"] [:classification #{:edition}]
+      [:mods "classification" "scheme"]  [:classification #{:scheme}]
       [:mods "note" "statement of responsibility"] [:title #{:responsibility}]
       [:mods "note" "date/sequential designation"] [:numbering #{:numbering :first :last}]
       [:mods "physicalDescription" "extent"] [:physical physical]
@@ -132,10 +172,12 @@
       [:mods "series" "note" "statement of responsibility"] [:series #{:responsibility}]
       [:mods "series" "identifier" "issn"]   [#{:series :series-entry} #{:issn}]
       [:mods "series" "identifier" nil]      [#{:series :series-entry} #{:issn}]}
+     (into {} (for [event [:form :collective :cartographic-series]] [[:dc "described" event] [:variant #{:proper :qualifier :other :date :part-number :part-name}]]))
+     (into {} (for [event [:show :same-show]] [[:dc "described" event] [:related #{:title :other :imprint :date}]]))
      (into {} (for [[part kinds] objects] [[:mods "language" part] [:language kinds]]))
      (into {} (for [t [nil "translated"]
                     [n kinds] {"subTitle" #{:other :remainder} "partNumber" #{:part-number} "partName" #{:part-name}}]
-                [[:mods n t] [:title kinds]]))
+                [[:mods n t] [(if t #{:title :variant} :title) kinds]]))
      (into {} (for [t [nil "translated"]
                     [n kinds] {"subTitle" #{:other} "partNumber" #{:part-number :number} "partName" #{:part-name}}]
                 [[:mods "series" n t] [#{:series :series-entry} kinds]])))))
@@ -143,7 +185,33 @@
 (def ^:private one-part
   "The places that hold one part each: a name, a place, a code."
   #{"publisher" "place" "language" "type" "dateIssued" "dateCreated" "copyrightDate" "dateOther" "scale" "projection"
-    "coordinates" "partNumber" "partName" "form" "identifier" "text"})
+    "coordinates" "partNumber" "partName" "form" "identifier" "text" "url" "physicalLocation" "classification" "displayLabel"})
+
+(def ^:private item-types
+  "`relatedItem/@type` -> what MODS defines it to say of the related resource."
+  {"preceding" #{:continues :continues-in-part :supersedes :supersedes-in-part :absorbed :absorbed-in-part :merger-of :separated-from}
+   "succeeding" #{:continued-by :continued-in-part-by :superseded-by :superseded-in-part-by :absorbed-by :absorbed-in-part-by :split-into :merged-to-form
+                  :changed-back-to}
+   "otherVersion" #{:other-edition :translated-as} "otherFormat" #{:other-medium :reproduced-as} "original" #{:translation-of :reproduction-of}
+   "reviewOf" #{:reviewed} "constituent" #{:part :contained-title}})
+
+(defn- named-event?
+  "Whether element `e` says that statement `s`, a variant title, a related
+   resource or a class mark, is what it is: nothing there denies it, and what
+   MODS has a place for is said."
+  [e place {:keys [area event]}]
+  (let [label (statements/event-label area event) type (attribute e :type)]
+    (case [(first place) area]
+      [:dc :variant]          (if (= "described" (second place)) (= event (get place 2)) (not (#{:form :collective :cartographic-series} event)))
+      [:dc :related]          (if (= "described" (second place)) (= event (get place 2)) (not (#{:show :same-show} event)))
+      [:mods :variant]        (if (= "translated" type) (= :parallel event)
+                                  (and (= label (attribute e :otherType)) (= (= "abbreviated" type) (= :abbreviated event))))
+      [:mods :related]        (and (= label (attribute e :displayLabel))
+                                   (if type (contains? (item-types type) event)
+                                       (and (= label (attribute e :otherType)) (not-any? #(contains? % event) (vals item-types)))))
+      [:mods :classification] (= event ({"ddc" :dewey "udc" :udc} (attribute e :authority)
+                                                                  (when (= "Cadre de classement de la Bibliographie nationale française" (attribute e :displayLabel)) :bnf)))
+      true)))
 
 (def ^:private origin-events
   "What a MODS `originInfo` states, by its `eventType` and the element of its
@@ -158,7 +226,7 @@
    publishes or distributes."
   [e place s p]
   (if (not= :publication (:area s))
-    (or (not= "originInfo" (local e)) (nil? (attribute e :eventType)))
+    (and (or (not= "originInfo" (local e)) (nil? (attribute e :eventType))) (named-event? e place s))
     (let [ev (se/nature s p) el (get place 2)]
       (cond
         (= [:dc "publisher"] place) (contains? #{nil :publication :distribution} ev)
@@ -218,14 +286,50 @@
                                   (fits-event? e place s %)) (:parts s)))
             ;; a cartographics has its elements in the schema's order, and a
             ;; series its responsibility and number after its title
-            free? (or (= "subject" (local e)) (and (= "relatedItem" (local e)) (#{"note" "identifier"} (get place 2))))
+            free? (or (= "subject" (local e)) (and (= "relatedItem" (local e)) (or (= "related" (second place)) (#{"note" "identifier"} (get place 2)))))
             ps    (if free? ps (filter #(< from (:order %)) ps))
-            got   (take-parts t ps (boolean (some one-part place)))]
+            ;; a title the cataloguer made is in the brackets ISBD has for it
+            made? (and (= [:dc "title"] place) (= "243" (get-in s [:locator :tag])))
+            bare  (fn [v] (cond-> v made? (-> norm (str/replace #"[\[\]]" ""))))
+            t     (bare t)
+            ps    (map #(update % :text bare) ps)
+            got   (if (and (= [:mods "classification" "scheme"] place) (not-any? #(= :scheme (:kind %)) (:parts s)))
+                    ;; a scheme its field implies
+                    (when (= t (statements/event-label :classification (:event s))) [{:order from}])
+                    (take-parts t ps (boolean (some one-part place))))]
         (when got (recur (rest leaves) (if free? from (long (:order (peek got)))) (into acc (map :order) got))))
       (seq acc))))
 
+(def ^:private part-codes
+  "Field of a uniform title -> the codes of the number and of the name of a part,
+   and of its other elements (UNIMARC 500; INTERMARC 144 and 145, as the BnF
+   converts them to it)."
+  {"500" ["h" "i" #{"a" "k" "l" "m" "n" "q" "r" "s" "u" "w"}] "144" [nil nil #{"a" "b" "k" "l" "n" "p" "q"}] "145" ["h" "i" #{"a" "d" "e" "f" "l" "m" "q"}]})
+
+(defn- uniform-titles
+  "`record`'s uniform titles of a BnF field: `{:number :name :rest}`, the texts of
+   each, with the facts they are (`:fact`, `:qualifies`)."
+  [record]
+  (let [locs (into {} (map (juxt :id :locator)) (:fragments record))]
+    (for [{:keys [subject predicate value] :as a} (:assertions record) :when (= :canon/uniform-title predicate)
+          :let [loc (some locs (keep :fragment (model/evidence-of a))) [n p others] (part-codes (:tag loc))
+                of  (fn [pred] (for [[c v] (:subfields loc) :when (pred c) :let [t (norm v)] :when (seq t)] t))]
+          :when others]
+      {:number (of #{n}) :name (of #{p}) :rest (of others) :fact [subject predicate value]
+       :qualifies (let [fr (set (keep :fragment (model/evidence-of a))) native (re-pattern (str "f" (:tag loc) "_."))]
+                    (for [b (:assertions record) :when (and (keyword? (:predicate b)) (re-matches native (name (:predicate b))) (some (comp fr :fragment) (model/evidence-of b)))]
+                      [(:subject b) (:predicate b) (:value b)]))})))
+
+(defn- uniform-said?
+  "Whether the `titleInfo` `e` is uniform title `u`: its number and its name in
+   their own elements, the rest in order in the title."
+  [e {:keys [number rest] nm :name}]
+  (let [of (fn [tag] (for [k (children e) :when (= tag (local k))] (norm (text k))))]
+    (and (= number (of "partNumber")) (= nm (of "partName"))
+         (= [(norm (str/join ". " rest))] (of "title")))))
+
 (defn- apart-numbers
-  "`{:held :rest}` of the top-level MODS elements `es` of `record`: the facts
+  "`{:held :rest}` of the top-level elements `es` of `record`: the facts
    of the identifiers, and of what qualifies them, that an `identifier` of `@invalid`, or the part of a
    `relatedItem` of type `constituent`, holds as the source gives them (one
    without the form of its kind, a part's under that part's name); those of the
@@ -240,6 +344,8 @@
                               [subject predicate value])})
         hit (fn [e]
               (case (local e)
+                ;; Dublin Core says in words that it is a mark
+                "description" (some #(when (= (norm (str "Marque : " (:text %))) (norm (text e))) %) marks)
                 "identifier" (when (= "yes" (attribute e :invalid))
                                (some #(when (and (:misfit %) (not (:part? %)) (= (norm (:value %)) (norm (text e)))) %) ids))
                 "relatedItem" (when (= "constituent" (attribute e :type))
@@ -249,6 +355,7 @@
                                                       (= (some? (:misfit %)) (= "yes" (attribute id :invalid))))
                                              %)
                                           ids))))
+                "titleInfo" (when (= "uniform" (attribute e :type)) (some #(when (uniform-said? e %) %) (uniform-titles record)))
                 "note" (when (= "trade mark" (attribute e :type))
                          (some #(when (= (:text %) (norm (text e))) %) marks))
                 nil))
@@ -279,8 +386,10 @@
           lost   (reduce (fn [m l] (reduce #(assoc %1 %2 l) m (ledger/facts-of l))) {} losses)
           ;; two statements may say the same (a coded year and a transcribed
           ;; one): the one the export does not say it left out comes first
+          ;; a title is the title proper before it is another one of the same words
+          ss     (sort-by #(not= :title (:area %)) ss)
           unlost (map (fn [s] (update s :parts (fn [ps] (remove #(lost (se/part-fact s %)) ps)))) ss)
-          {:keys [held] es :rest} (if (= :mods to) (apart-numbers record (:content root)) {:held #{} :rest (:content root)})
+          {:keys [held] es :rest} (apart-numbers record (:content root))
           apart? (fn [{:keys [subject predicate value]}] (or (contains? held [subject predicate value])
                        ;; the native subfield the identifier was read from
                                                              (and (contains? (cov/native-targets predicate) :canon/identifier) (contains? held [subject :canon/identifier value]))))

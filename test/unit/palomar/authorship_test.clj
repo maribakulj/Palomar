@@ -196,10 +196,8 @@
 (deftest a-performance-is-no-publication
   (let [r (im "v" ["245" "a" "Aubade"] ["265" "a" "Anvers" "d" "19460221"] ["700" "a" "Poulenc" "m" "Francis" "1" "ISNI0000000122762442" "4" "0220"])]
     (is (empty? (filter #(= "lrmoo" (namespace (:kind %))) (filter :kind (:entities r)))))
-    (doseq [to [:ntriples :linked-art] :let [{:keys [output loss]} (convert/export-records to [r] {})]]
-      (is (str/blank? output) (name to))
-      (is (some #(str/includes? (str (:message %)) "describes a performance") (concat loss (:diagnostics r))) (name to)))
-    (is (str/includes? (:output (convert/export-records :dc [r] {})) "Aubade") "the targets that describe any resource still do")))
+    (doseq [to [:ntriples :linked-art :dc]]
+      (is (str/includes? (:output (convert/export-records to [r] {})) "Aubade") (name to)))))
 
 ;; --- what Dublin Core and MODS write ----------------------------------------------
 

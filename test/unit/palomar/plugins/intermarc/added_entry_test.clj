@@ -3,8 +3,9 @@
    sheets define them: 100/101 and 110/111 the creators, 700-702 and
    710-712 the contributors, a person's name its `$a, $m`, a group's its
    `$a` and `$b` units. A heading whose function is a copy's (4010-4990: a
-   former owner, a binder) names no agent of the resource; nor does 703,
-   a provenance (ADR 0104)."
+   former owner, a binder) names no agent of the resource; nor does a
+   703 or a 713, a provenance (ADR 0104), unless its function is a
+   participant's, 0920 (ADR 0270)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
@@ -29,6 +30,8 @@
        (field "700" "a" "Vallotti" "m" "Francesco Antonio" "4" "4010")
        (field "710" "a" "Bibliothèque de la Sorbonne" "c" "Paris" "4" "4010")
        (field "703" "a" "Colbert" "m" "Jean-Baptiste" "4" "4010")
+       (field "703" "3" "12028053" "a" "West" "m" "Cornel" "d" "1953-...." "4" "0920")
+       (field "713" "a" "The Beatles" "4" "0920")
        "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
 
 (def ^:private record (record-of "0070"))
@@ -44,7 +47,8 @@
 (deftest added-entries-are-agents
   (is (= #{["Lancillotti, Carlo" :creator] ["Leeuw, Jacob" :contributor]
            ["Berthauldt, François" :contributor] ["Méon, Jean-François" :contributor]
-           ["France. Dépôt de la guerre" :contributor]}
+           ["France. Dépôt de la guerre" :contributor]
+           ["West, Cornel" :contributor] ["The Beatles" :contributor]}
          (agents record))))
 
 (deftest a-copy-s-function-names-no-agent
@@ -56,6 +60,8 @@
     (testing (str "intermarc → " (name to))
       (let [out (:output (convert/convert {:from :intermarc :to to :source record}))]
         (is (str/includes? out "Leeuw"))
+        (is (str/includes? out "West"))
+        (is (not (str/includes? out "Colbert")))
         (is (str/includes? out "Dépôt de la guerre"))
         (is (not (str/includes? out "Vallotti"))))))
   (doseq [to [:dc :mods :marc21 :ntriples :linked-art]]

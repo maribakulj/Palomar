@@ -74,6 +74,11 @@
                       (for [t (objs e "P4_has_time-span") d (lits t "P82_at_some_time_within")] [:published-on d]))] s)
       (for [e (kinds "E7_Activity") :when (seq (objs e "P16_used_specific_object"))
             s (concat (does (fn [n] [[:distributed n]]) e) (where :distributed-at e))] s)
+      (for [n (kinds "E22_Human-Made_Object") t (objs n "P67i_is_referred_to_by") k (objs t "P2_has_type") l (names k)
+            :when (= "Production Statement" l) v (lits t "P190_has_symbolic_content")] [:transcribed v])
+      (for [e (kinds "E7_Activity") :when (empty? (objs e "P16_used_specific_object"))
+            s (concat (for [p (objs e "P7_took_place_at") n (names p)] [:performed-at n])
+                      (for [t (objs e "P4_has_time-span") d (lits t "P82_at_some_time_within")] [:performed-on d]))] s)
       (for [s (distinct (map first ts)) :when (str/starts-with? s "https://isni.org/") n (names s)] [:identified n s])
       (for [e (kinds "F2_Expression") l (objs e "P72_has_language")] [:language (local l)])))))
 
@@ -110,7 +115,10 @@
             (for [l (as-seq (get d "language"))] [:language (label l)])
             ;; the class of a recording or a score has no events: what its record
             ;; transcribes of its publication is a text, in the source's words
-            (when (= "PropositionalObject" (get d "type"))
+            ;; and so does that of a thing
+            (for [p (as-seq (get d "took_place_at"))] [:performed-at (label p)])
+            (for [t (as-seq (get d "timespan")) i (as-seq (get t "identified_by"))] [:performed-on (get i "content")])
+            (when (#{"PropositionalObject" "HumanMadeObject"} (get d "type"))
               (for [r (as-seq (get d "referred_to_by")) k (kind r)
                     :when (#{"Publication Statement" "Production Statement" "Distribution Statement"} k)]
                 [:transcribed (get r "content")])))]
@@ -144,19 +152,16 @@
        (some (fn [[t text]] (and (= :transcribed t) (str/includes? (unbracketed text) (unbracketed v)))) says)))
 
 (deftest every-view-says-what-the-record-says-and-nothing-false
-  (doseq [{:keys [record type in says never empty]} cases
+  (doseq [{:keys [record type in says never]} cases
           format in
           [to read*] [[:ntriples rdf-statements] [:linked-art art-statements]]]
     (testing (str record ", " type ", " (name format) " to " (name to))
       (let [out   (output format record to)
             stated (when-not (str/blank? out) (read* out))]
-        (if empty
-          (is (str/blank? out))
-          (do
-            (doseq [g says :when (about? to g says)]
-              (is (or (transcribed? g stated) (some #(fits? unbracketed g %) stated)) (str "not said: " (pr-str g) " in " (pr-str (filter #(= (first g) (first %)) stated)))))
-            (doseq [g never]
-              (is (not-any? #(fits? identity g %) stated) (str "false: " (pr-str (filter #(fits? identity g %) stated)))))))))))
+        (doseq [g says :when (about? to g says)]
+          (is (or (transcribed? g stated) (some #(fits? unbracketed g %) stated)) (str "not said: " (pr-str g) " in " (pr-str (filter #(= (first g) (first %)) stated)))))
+        (doseq [g never]
+          (is (not-any? #(fits? identity g %) stated) (str "false: " (pr-str (filter #(fits? identity g %) stated)))))))))
 
 (defn- without-labels
   "What `stated` says of who and when, the labels of the functions left out: the

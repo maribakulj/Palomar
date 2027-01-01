@@ -99,11 +99,11 @@
   (testing "Palomar and the LoC oracle share the documentary spine, the subjects (ADR 0077), the language and the type (ADR 0192)"
     (is (= #{"title" "date" "description" "identifier" "publisher" "subject" "language" "type"}
            (set/intersection (types @oracle) (types @palomar)))))
-  (testing "the only element Palomar emits that the oracle does not are contributor — the oracle's creators — and format, the physical description"
-    (is (= #{"contributor" "format"} (set/difference (types @palomar) (types @oracle))))
-    (is (every? (fn [c] (some #(str/starts-with? % c) (values @oracle "creator")))
+  (testing "the only element Palomar emits that the oracle does not are contributor — the oracle's creators — format, the physical description, and relation, the address of an 856, its identifier"
+    (is (= #{"contributor" "format" "relation"} (set/difference (types @palomar) (types @oracle))))
+    (is (every? (fn [c] (some #(str/starts-with? % (str/replace c #",? \(.*" "")) (values @oracle "creator")))
                 (values @palomar "contributor"))
-        "each Palomar contributor is one of the oracle's creators (oracle keeps $d/$4 on top)"))
+        "each Palomar contributor is one of the oracle's creators (oracle keeps $d/$4 on top; Palomar has the dates in parentheses)"))
   (testing "each Palomar publisher (260 $b) is in an oracle publisher (which adds the place, $a)"
     (is (every? (fn [p] (some #(str/includes? % p) (values @oracle "publisher")))
                 (values @palomar "publisher"))

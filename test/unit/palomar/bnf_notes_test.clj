@@ -49,7 +49,7 @@
            ;; a part of blanks says nothing, and a field of them is no note
            ["314" "2 " "a" "Paris" "d" "        "]                                                 [["Enregistrement : Paris" nil]]
            ["314" "2 " "d" "        "]                                                             []
-           ["315" "1 " "a" "Paris" "p" "fr" "c" "Opéra-Bastille" "d" "2025-11-11"]                 [["Représentation : Paris (fr), Opéra-Bastille, 2025-11-11" nil]]
+           ["315" "1 " "a" "Paris" "p" "fr" "c" "Opéra-Bastille" "d" "2025-11-11"]                 [["Première représentation : Paris (fr), Opéra-Bastille, 2025-11-11" nil]]
            ["316" "  " "p" "fr" "d" "19920214"]                                                    [["Première diffusion : (fr), 19920214" nil]]
            ["309" "  " "a" "Le Peintre graveur / Bartsch" "v" "150-152"]                           [["Le Peintre graveur / Bartsch, 150-152" nil]]
            ["325" "  " "a" "Dans Fables" "m" "Paris" "n" "BnF" "u" "Impr. 4"]                      [["Source : Dans Fables. Paris. BnF. Impr. 4" nil]]

@@ -48,6 +48,7 @@
             [palomar.fidelity.ledger-audit :as ledger-audit]
             [palomar.fidelity.rdf-standard :as rdf-standard]
             [palomar.fidelity.statement-audit :as statement-audit]
+            [palomar.fidelity.wording :as wording]
             [palomar.identity :as identity]
             [palomar.inferences :as inferences]
             [palomar.ledger :as ledger]
@@ -56,8 +57,10 @@
             [palomar.retention :as retention]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.content :as content]
             [palomar.plugins.authorship :as authorship]
             [palomar.plugins.events :as events]
+            [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.lido :as lido]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.export :as export]
@@ -427,10 +430,10 @@
    Manifestation: F3 —P1→ E42 —P190→ \"v\" (ADR 0093)."
   [record iri as]
   (when-let [m (rdf-standard/manifestation record)]
-    (let [mi (iri (:id m))]
+    (let [mi (iri (:id m)) own? (identifiers/of-resource? record)]
       (for [a as
             :when (and (= :canon/identifier (:predicate a)) (= (:id record) (:subject a))
-                       (string? (:value a)) (not (str/blank? (:value a))))
+                       (string? (:value a)) (not (str/blank? (:value a))) (not (wording/no-number? (:value a))) (own? (:value a)))
             :let [n (rdf-standard/identifier-iri export/*base-iri* mi (:value a))]
             t [[mi rdf-standard/identified-by [:iri n]]
                [n rdf-standard/rdf-type [:iri rdf-standard/identifier-class]]
@@ -861,9 +864,11 @@
                   [predicate nil v])
         ;; a reader that drops a whole element names it without its value; one
         ;; that carried it less precisely (a IIIF Choice's images, ADR 0173)
-        ;; dropped no element
+        ;; dropped no element. The type of resource is judged against the source
+        ;; by `wording/resource-type-errors`, not by its reading back
         dropped (keep (fn [l] (let [v (get-in l [:detail :loss/value])]
-                                (cond (string? v) [(dx/loss-source-field l) nil (norm v)]
+                                (cond (= :mods/typeOfResource (dx/loss-source-field l)) nil
+                                      (string? v) [(dx/loss-source-field l) nil (norm v)]
                                       (not= :under-specified (dx/loss-category l)) [(dx/loss-source-field l) nil :unread])))
                       (:ingest back))]
     (into #{} (concat native dropped))))
@@ -1221,8 +1226,8 @@
    describes: its forms and its medium (`classified_as`) and what it is about
    (`about`, or an assignment of that property, ADR 0243), labels normalised
    (ADR 0089, 0198)."
-  [output]
-  (let [los (description/resource-docs output)]
+  [record output]
+  (let [los (description/resource-docs record output)]
     {:classified-as (into #{} (comp (mapcat #(la-labels (get % "classified_as"))) (map norm)) los)
      :about         (into #{} (comp (mapcat (fn [d] (concat (get d "about")
                                                             (mapcat #(get % "assigned") (filter #(= "about" (get % "assigned_property")) (get d "attributed_by"))))))
@@ -1232,12 +1237,12 @@
 (defn- record-text-roles
   "The headings of the subjects `record`'s text is linked to
    (`subjects/linked-fragments`): its forms, with the designations of its
-   medium, and what it is about."
+   medium and the names of its contents, and what it is about."
   [record]
   (let [linked (subjects/linked-fragments record)
         ss     (filter #(contains? linked (:fragment %)) (subjects/occurrences record))
         hs     (fn [form?] (into #{} (comp (filter #(= form? (= :form (:relation %)))) (map (comp norm :heading))) ss))]
-    {:classified-as (into (hs true) (comp (mapcat #(statements/texts % :medium)) (map norm)) (statements/of-area record :title))
+    {:classified-as (into (into (hs true) (map norm) (wording/content-names record)) (comp (mapcat #(statements/texts % :medium)) (map norm)) (statements/of-area record :title))
      :about (into #{} (comp (filter #(= :about (:relation %))) (map (comp norm :heading))) ss)}))
 
 (def ^:private la-role-paths
@@ -1331,9 +1336,9 @@
    record never states (`:invented`). Labels the output does not write at
    all are the string audit's."
   [record output seen losses]
-  (let [object?  (seq (linked-art-roles output))
+  (let [object?  (and (not (content/object? record)) (seq (linked-art-roles output)))
         ;; a text: its subjects in their roles (ADR 0089)
-        got      (if object? (linked-art-roles output) (linked-art-text-roles output))
+        got      (if object? (linked-art-roles output) (linked-art-text-roles record output))
         want     (if object? (record-roles record) (record-text-roles record))
         stated   (into #{} (keep #(when (string? (:value %)) (norm (:value %)))) (:assertions record))
         subjects (into #{(:id record)} (map :subject) (:assertions record))
@@ -1446,8 +1451,8 @@
   "The labels (`bare`) of the actors a Linked Art `output` says created a
    resource (its `created_by`, not a part of it): `{:expression #{…}}`, the
    resource being the Expression the profile folds into it."
-  [output]
-  (let [docs (description/resource-docs output)]
+  [record output]
+  (let [docs (description/resource-docs record output)]
     {:expression (into #{} (comp (mapcat #(la-labels (get-in % ["created_by" "carried_out_by"])))
                                  (map bare))
                        docs)}))
@@ -1817,13 +1822,18 @@
    export declared (`loss`) and those given."
   [to record output loss losses decode]
   (let [rdf?    (contains? relation-parsers to)
+        ;; what an agent's element says beside its name is held against the
+        ;; agent's own field (`palomar.fidelity.wording`), and the rest read as
+        ;; names
+        {:keys [output held]} (wording/agent-details to (model/filter-assertions record *stated?*) output)
         ;; what the record's statements say is looked for in the elements that
         ;; are for it, part by part, and anything else in the rest of the
         ;; output (`palomar.fidelity.statement-audit`, ADR 0192)
         stated  (when (#{:dc :mods} to)
                   (statement-audit/audit to (model/filter-assertions record *stated?*) output
                                          (concat loss losses (carried-import-losses record))))
-        judged  (or (:judge stated) (constantly nil))
+        judged  (let [judge (or (:judge stated) (constantly nil))]
+                  (fn [{:keys [subject predicate value] :as c}] (if (contains? held [subject predicate value]) {:class :present} (judge c))))
         seen    (if (str/blank? output) #{} (into #{} (map norm) (decode (if stated (:rest stated) output))))
            ;; an RDF output is checked node by node: a value counts as present
            ;; only on its own subject (the right text on the wrong
@@ -1849,7 +1859,7 @@
         on-kind (fn [kinds] (into #{} (comp (filter #(kinds (:kind %)))
                                             (mapcat #(get on (view-iri (:id %)))))
                                   (:entities record)))
-        titles  (when on (on-kind #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation}))
+        titles  (when on (on-kind #{:lrmoo/F1_Work :lrmoo/F2_Expression :lrmoo/F3_Manifestation :crm/E7_Activity :crm/E22_Human-Made_Object}))
            ;; a subject's heading is written on the node the view links to
            ;; the Expression, and its IRI id is that node (ADR 0075)
         subj-node (subjects/linked-nodes record)
@@ -1860,23 +1870,31 @@
         tags    (when on (languages-by-subject to output))
         dates   (when on (on-kind #{:crm/E52_Time-Span}))
            ;; an identifier is written on the Manifestation (ADR 0093)
-        idents  (when on (on-kind #{:lrmoo/F3_Manifestation}))
+        idents  (when on (on-kind #{:lrmoo/F3_Manifestation :crm/E7_Activity :crm/E22_Human-Made_Object}))
            ;; a note is written on the Manifestation (ADR 0095)
         manif-iri (some->> (rdf-standard/manifestation record) :id view-iri)
         note?   (when (and facts manif-iri) (rdf-standard/note? record (:assertions record)))
         ;; a note or an identifier of a record of one Manifestation has its
         ;; place there: no loss accounts for it (ADR 0176)
+        own-number? (identifiers/of-resource? record)
         placed? (fn [{:keys [subject predicate value] :as a}]
                   (and facts manif-iri (string? value) (not (str/blank? value))
-                       (or (note? a) (and (= :canon/identifier predicate) (= (:id record) subject)))))
+                       (or (note? a) (and (= :canon/identifier predicate) (= (:id record) subject) (not (wording/no-number? value))
+                                     ;; the number of a part, which its loss says
+                                          (own-number? value)))))
+        addresses (when (and facts manif-iri)
+                    (let [about (into #{} (for [[s p [k o]] facts :when (and (= manif-iri s) (= (str rdf-standard/crm-base "P67i_is_referred_to_by") p) (= :iri k))] o))]
+                      (into #{} (for [[s p [k v]] facts :when (and (about s) (= rdf-standard/symbolic-content p) (= :lit k))] v))))
         here?   (fn [{:keys [subject predicate value] :as a}]
                   (if-let [alts (seq (forms to view-iri langs texts a))]
                     (boolean (some (fn [alt] (every? #(contains? facts %) alt)) alts))
                     (or (contains? (get on (or (get idx subject) (rdf-standard/node-iri export/*base-iri* subject)) #{}) (norm value))
                         (and (= :canon/agent predicate) (string? value) (heads? makers (bare value)))
-                        (and (= :canon/title predicate) (string? value) (some #(contains? titles %) [(norm value) (bare value)]))
+                        (and (= :canon/title predicate) (string? value) (some #(contains? titles %) [(norm value) (bare value) (norm (str "[" value "]"))]))
                         (and (= :canon/date predicate) (string? value) (contains? dates (norm value)))
                         (and (= :canon/identifier predicate) (string? value) (contains? idents (norm value)))
+                        ;; an address is a text about the resource
+                        (and (= :canon/digital-object predicate) (string? value) manif-iri (contains? addresses (norm value)))
                         (and note? (note? a) (contains? facts [manif-iri rdf-standard/has-note [:lit (norm value) nil nil]]))
                         (and (#{:canon/agent-authority :canon/agent-id} predicate) (string? value)
                              (some (fn [n] (let [ni (view-iri n) e (rdf-standard/identifier-iri export/*base-iri* ni value)]
@@ -1960,7 +1978,7 @@
                             (if (str/ends-with? (name predicate) "041_a") (re-seq #"[a-z]{3}" value) [value]))))
         ;; the same in Linked Art's documents, read by their structure
         la-said? (if-let [f (when (= :linked-art to) (description/linked-art-holds? record output))]
-                   (let [published? (description/linked-art-published? output)
+                   (let [published? (description/linked-art-published? record output)
                          publisher? (into #{} (keep #(when (and (= :canon/role (:predicate %)) (= :publisher (:value %))) (:subject %))) (:assertions record))]
                      (fn [{:keys [subject predicate value] :as a}]
                        (and (string? value)
@@ -2012,6 +2030,8 @@
                                                                                           ;; a name or place an event writes as the events
                                                                                           ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
                                                                                                                           (cleaned-seen? seen %)
+                                                                                                                          ;; a title the cataloguer made, in brackets
+                                                                                                                          (and (#{:canon/title :intermarc/f243_a} (:predicate %)) (contains? seen (norm (str "[" (:value %) "]"))))
                                                                                                                           (la-said? %))))) :present
                                  (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                  (placed? %)                                                  :unaccounted
@@ -2030,7 +2050,7 @@
                                                       (into (actor-errors record))
                                                       (into (identity-errors record))
                                                       (into (description/rdf-errors record facts view-iri))))
-      (= :linked-art to)    (assoc :misattributed (-> (misattributed record (linked-art-text-creators output))
+      (= :linked-art to)    (assoc :misattributed (-> (misattributed record (linked-art-text-creators record output))
                                                       (into (actor-errors record))
                                                       (into (identity-errors record))
                                                       (into (linked-art-kind-errors record output))
@@ -2043,11 +2063,13 @@
 (defn- audit-record*
   [to record losses export-opts]
   (if-let [decode (decoders to)]
-    (let [{:keys [output loss]} (convert/export-records to [record] export-opts)]
-      (if-let [ledger (convert/ledger-of to)]
-        (let [stated (model/filter-assertions record *stated?*)]
-          (audit-by-ledger to stated output (ledger stated) (concat loss losses (dx/losses (:diagnostics record)))))
-        (audit-by-loss to record output loss losses decode)))
+    (let [{:keys [output loss]} (convert/export-records to [record] export-opts)
+          misread (wording/errors to record output)]
+      (cond-> (if-let [ledger (convert/ledger-of to)]
+                (let [stated (model/filter-assertions record *stated?*)]
+                  (audit-by-ledger to stated output (ledger stated) (concat loss losses (dx/losses (:diagnostics record)))))
+                (audit-by-loss to record output loss losses decode))
+        (seq misread) (update :misattributed (fnil into []) misread)))
     {:target to :unchecked true}))
 
 (defn audit

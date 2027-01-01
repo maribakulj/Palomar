@@ -74,9 +74,8 @@
       (is (not (re-find #"E13_Attribute_Assignment|E74_Group" nt)) "it did nothing, and is no body")
       (is (some #(and (= "Rice records" (get % "content")) (= "Trade Mark" (get-in % ["classified_as" 0 "_label"]))) (get (document r) "referred_to_by")))
       (is (str/includes? (out :mods r) "<note type=\"trade mark\">Rice records</note>"))
-      (testing "the BnF writes none in its Dublin Core, which has no element for one"
-        (is (not (str/includes? (out :dc r) "Rice records")))
-        (is (some #{:intermarc/f723_a :unimarc/f716_a} (lost-fields :dc r))))
+      (testing "Dublin Core has no element for one, and a description says what it is"
+        (is (str/includes? (out :dc r) "<dc:description>Marque : Rice records</dc:description>")))
       (faithful? r)
       (testing "the audit sees a mark made a body, or another text called a mark"
         (let [la (out :linked-art r)]
@@ -118,8 +117,7 @@
 
 (deftest a-performance-of-no-stated-day-has-its-coded-year
   (let [r (record :intermarc im-show ["008" "960101s 1995                 frfre     b  001 "] ["245" "1 " "a" "Un spectacle"]) m (out :mods r)]
-    (is (not (str/includes? m "originInfo")) m)
-    (is (str/includes? m "<note type=\"venue\">Représentation : 1995</note>") m)
+    (is (= ["<originInfo><dateOther type=\"performance\" encoding=\"w3cdtf\">1995</dateOther></originInfo>"] (re-seq #"<originInfo.*?</originInfo>" m)) m)
     (faithful? r :dc :mods)))
 
 ;; --- who published, where -------------------------------------------------------
@@ -249,10 +247,9 @@
     (is (str/includes? (out :ntriples r) "\"La Gazette de Compiègne\""))
     (is (= "La Gazette de Compiègne" (get (document r) "_label")))
     (faithful? r))
-  (testing "a record that has a title proper keeps it, and its key title is declared"
+  (testing "a record that has a title proper keeps it first, and has its key title too"
     (let [r (record :intermarc im-text ["222" " 0" "a" "Gazette"] ["245" "1 " "a" "La Gazette de Compiègne"])]
-      (is (= 1 (count (re-seq #"<dc:title>" (out :dc r)))))
-      (is (contains? (lost-fields :dc r) :intermarc/f222_a))
+      (is (= ["La Gazette de Compiègne" "Gazette"] (map second (re-seq #"<dc:title>([^<]*)" (out :dc r)))))
       (faithful? r))))
 
 (deftest a-loss-names-the-field-of-the-source
@@ -293,8 +290,8 @@
         u (record :unimarc um-text ["200" "1 " "a" "T"] ["210" "  " "a" "Paris" "c" "A" "d" "1763"]
                   ["702" " |" "3" "15366429" "a" "Aubert" "f" "17..?-17.." "c" "imprimeur" "4" "610"]
                   ["712" "02" "3" "15334801" "a" "France" "b" "Dépôt de la guerre" "4" "650"])
-        names (fn [x] (re-seq #"<name type=\"[a-z]+\"><namePart>[^<]*</namePart><role><roleTerm[^>]*>[^<]*" (out :mods x)))]
-    (is (= ["Aubert, imprimeur" "France. Dépôt de la guerre"] (map second (re-seq #"<dc:contributor>([^<]*)<" (out :dc r)))))
+        names (fn [x] (re-seq #"<name type=\"[a-z]+\"><namePart>[^<]*</namePart>(?:<namePart type=\"date\">[^<]*</namePart>)?<role><roleTerm[^>]*>[^<]*" (out :mods x)))]
+    (is (= ["Aubert, imprimeur (17..?-17..)" "France. Dépôt de la guerre"] (map second (re-seq #"<dc:contributor>([^<]*)<" (out :dc r)))))
     (is (= 2 (count (names r))))
     (is (= (names u) (names r)) "as in the UNIMARC of the same record: a printer, a publisher")
     (is (not (str/includes? (str (out :dc r) (out :mods r)) "Propriétaire")) "who owned a copy")

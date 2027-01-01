@@ -20,10 +20,10 @@
        "<mxc:datafield tag=\"608\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"a\">Portraits</mxc:subfield><mxc:subfield code=\"2\">frTICO</mxc:subfield></mxc:datafield>"
        "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
 
-(defn- drop-first-type [doc]
+(defn- drop-type [label doc]
   (str/join "\n" (for [l (str/split-lines doc)]
                    (let [d (json/read-str l)]
-                     (if-let [t (first (get d "classified_as"))]
+                     (if-let [t (first (filter #(= label (get % "_label")) (get d "classified_as")))]
                        (json/write-str (update d "classified_as" #(vec (remove #{t} %))))
                        l)))))
 
@@ -37,6 +37,6 @@
     (is (some? loss))))
 
 (deftest the-shared-node-dropped-is-flagged
-  (let [real (var-get #'convert/exporters)]
-    (with-redefs [convert/exporters (update-in real [:linked-art :render] (fn [render] (comp drop-first-type render)))]
+  (doseq [label ["Portraits" "text"] :let [real (var-get #'convert/exporters)]]
+    (with-redefs [convert/exporters (update-in real [:linked-art :render] (fn [render] (comp (partial drop-type label) render)))]
       (is (= :flagged (fid/verdict (fid/audit {:from :unimarc :to :linked-art :source source})))))))

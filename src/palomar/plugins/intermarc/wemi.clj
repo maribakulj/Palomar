@@ -17,8 +17,8 @@
    link is to the authority of the title, whose record is the work's, and an
    original and its translations carry the same one (ADR 0171). A record
    without `f145` realises a Work keyed by the author and the transcribed
-   title, proposed. A record of a performance (type `v`) has no such view: an
-   event is no Manifestation (ADR 0223).
+   title, proposed. A record of a performance (type `v`) or of a made thing has
+   no such view: neither is a Manifestation (`palomar.plugins.lrmoo.described`).
    Commit policy (ADR 0014/0016): claims resting on a determinate identifier
    (the ARK, the `145 $3` link) are `:asserted` (certified); the Work of the
    author and the title stays `:proposed`. The string-key floor projection
@@ -32,7 +32,9 @@
             [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
-            [palomar.plugins.content :as content]
+            [palomar.plugins.lrmoo.described :as described]
+            [palomar.plugins.marcxml :as marcxml]
+            [palomar.plugins.statements :as statements]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
             [palomar.text :as text]))
@@ -69,17 +71,19 @@
    [:intermarc/f144_3 :intermarc/f144_a :intermarc/f144_l]])
 
 (defn- work-links
-  "The title authorities `record`'s 145, then 144, link to: `{:id $3 :title $a
-   :source-field}`, both of one field (`:title` nil when it has no `$a`), in
-   order. A 144 of a selection names a work of which the resource holds a part,
+  "The title authorities `record`'s 145, then 144, link to: `{:id $3 :title
+   :source-field}`, both of one field, the title that of the work, with its part
+   and, of music, its medium and number (`marcxml/work-title`; nil when it has
+   none), in order. A 144 of a selection names a work of which the resource holds a part,
    and links none."
   [record]
   (let [in-field #(set (keep :fragment (model/evidence-of %)))
+        locs     (into {} (map (juxt :id :locator)) (:fragments record))
         of       (fn [p] (when p (filter #(= p (:predicate %)) (:assertions record))))]
     (for [[p title part] link-fields, link (of p)
           :let [beside (fn [q] (some #(when (= (in-field link) (in-field %)) (:value %)) (of q)))]
           :when (not (and part (re-find #"(?iu)^(?:choix|extraits?)$" (str/trim (str (beside part))))))]
-      {:id (:value link) :title (beside title) :source-field p})))
+      {:id (:value link) :title (or (some #(marcxml/work-title (locs %)) (in-field link)) (beside title)) :source-field p})))
 
 (defn- work-link
   "The first title authority `record` links to (`work-links`), or nil."
@@ -103,6 +107,9 @@
         link  (work-link record)
         ;; the title as the floor reads it: a part's title is the part's
         ;; (ADR 0151)
+        ;; the title the resource has in the view: in brackets when the
+        ;; cataloguer made it
+        shown (fn [t] (cond-> t (some statements/supplied? (statements/of-area record :title)) statements/bracketed))
         m245  (or (field record :canon/title) (field record :intermarc/f245_a))
         title (or m245 (:title link))
         auth  (or (field record :intermarc/f100_3) (agents/work-key record) (field record :intermarc/f100_a))
@@ -114,7 +121,7 @@
     ;; would give names the BnF's description of it, a `skos:Concept`
     ;; (ADR 0158); the record's 003 states the ARK, an identifier of it
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov)]
-      m245 (conj (assert-prod manif :lrmoo/R33_has_string m245 prov :asserted))
+      m245 (conj (assert-prod manif :lrmoo/R33_has_string (shown m245) prov :asserted))
       ;; the Manifestation embodies an Expression, its own (ADR 0070), keyed
       ;; as the floor projection keys it, a record with no title too
       :always
@@ -188,25 +195,15 @@
         t  (count fs)]
     {:mapped m :total t :pct (if (pos? t) (quot (* 100 m) t) 0)}))
 
-(defn- performance-loss
-  "Why a performance has no WEMI view: the record describes an event. It is no
-   Manifestation, and LRMoo's own class of it, the F31 Performance, performs
-   one identified Work, which a `Spectacle` record seldom names (a programme
-   has several)."
-  [record]
-  {:kind  :diagnostic
-   :value (dx/loss {:category :dropped :subject (:id record) :edge :projection :source-field :intermarc/leader :aspect :class
-                    :severity :warning :cause :unimplemented
-                    :message  "the record describes a performance, an event, not a publication: no Work, Expression or Manifestation is made of it, and the RDF views and Linked Art do not write it"})})
-
 (defn runner
   "WEMI-derivation productions for one record: the WEMI projection plus a loss
-   diagnostic per dropped source field (ADR 0015 / 0016). A performance has no
-   projection (ADR 0223), and is declared whole."
+   diagnostic per dropped source field (ADR 0015 / 0016). A performance and a
+   made thing are no Manifestation: each is the one node it is
+   (`palomar.plugins.lrmoo.described`)."
   [record]
-  (if (content/performance? record)
-    [(performance-loss record)]
-    (-> (wemi-productions record) (into (loss-productions record)) (into (further-link-losses record)))))
+  (-> (vec (or (described/productions record :rule.intermarc/derive-wemi) (wemi-productions record)))
+      (into (loss-productions record))
+      (into (further-link-losses record))))
 
 (def rule
   "Compiled `:infer` WEMI-derivation rule (ADR 0016)."
@@ -226,7 +223,7 @@
    reported (`isni/unread`). A family has no ISNI of a person, and the 100 of a
    copy's former owner names no agent of the resource: neither makes one."
   [record]
-  (let [mains (for [m (when-not (content/performance? record) (mentions/mentions record))
+  (let [mains (for [m (mentions/mentions record)
                     :when (and (= "100" (get-in m [:source :field])) (= :agent (:type m)) (= :person (:kind m)))
                     :let [v (some (fn [[c v]] (when (= "1" c) (not-empty (str/trim (str v))))) (get-in m [:source :subfields]))]
                     :when v]

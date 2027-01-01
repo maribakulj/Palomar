@@ -62,7 +62,7 @@
    percent-encoded in UTF-8 (RFC 3986)."
   [s]
   (str/replace (str s) #"[^A-Za-z0-9._~!$&'()*+,;=@-]+"
-               (fn [run] (str/join (map #(format "%%%02X" %) (.getBytes ^String run "UTF-8"))))))
+               (fn [run] (str/join (map #(String/format java.util.Locale/ROOT "%%%02X" (object-array [%])) (.getBytes ^String run "UTF-8"))))))
 
 (defn node-iri
   "The IRI of the node of entity id `id`, of no authority IRI, under `base`
@@ -87,9 +87,12 @@
   (minted base "identifier" node v))
 
 (defn manifestation
-  "`record`'s one Manifestation, or nil when it has none or several."
+  "The one resource `record` describes, or nil when it has none or several: its
+   Manifestation, or, where it has none, the activity or the made thing keyed by
+   the record alone."
   [record]
-  (let [[m & more] (filter #(= :lrmoo/F3_Manifestation (:kind %)) (:entities record))]
+  (let [[m & more] (or (seq (filter #(= :lrmoo/F3_Manifestation (:kind %)) (:entities record)))
+                       (filter #(and (#{:crm/E7_Activity :crm/E22_Human-Made_Object} (:kind %)) (= [(:kind %) [(str (:id record))]] (:key %))) (:entities record)))]
     (when-not more m)))
 
 (defn note?

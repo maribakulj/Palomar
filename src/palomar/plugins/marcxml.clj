@@ -204,6 +204,22 @@
    "unimarc" {"500" #{"a" "h" "i" "k" "l" "m" "n" "q" "r" "s" "u" "w"}}
    "intermarc" {"144" #{"a" "b" "k" "l" "n" "p" "q"} "145" #{"a" "d" "e" "f" "h" "i" "l" "m" "q"}}})
 
+(def uniform-title-elements
+  "Per uniform-title field of the BnF's formats, what each subfield of its
+   access point is: a UNIMARC 500's as the format defines them, an INTERMARC
+   144's and 145's as the BnF converts them to it."
+  {"500" {"a" :title "h" :part-number "i" :part-name "k" :date "l" :form "m" :language "n" :misc "q" :version "r" :medium
+          "s" :designation "u" :key "w" :form}
+   "144" {"a" :title "b" :medium "k" :designation "l" :form "n" :designation "p" :designation "q" :version}
+   "145" {"a" :title "d" :date "e" :misc "f" :misc "h" :part-number "i" :part-name "l" :form "m" :language "q" :version}})
+
+(defn uniform-title-parts
+  "The elements `[kind text]` of the access point of the uniform-title field at
+   `loc`, in order; nil for a field of no BnF format."
+  [{:keys [tag subfields]}]
+  (when-let [kinds (uniform-title-elements tag)]
+    (not-empty (vec (for [[c v] subfields :let [k (kinds c) t (some-> v str str/trim not-empty)] :when (and k t)] [k t])))))
+
 (def ^:private work-codes
   "Per uniform-title field, the codes of the elements that name the work,
    and the separator the mapping joins them by: its title, the number and
@@ -212,7 +228,17 @@
    an arrangement, a date) name what of the work an expression is
    (ADR 0155)."
   {"240" [#{"a" "d" "m" "n" "p" "r"} " "]
-   "500" [#{"a" "h" "i" "r" "s" "u"} ". "]})
+   "500" [#{"a" "h" "i" "r" "s" "u"} ". "]
+   "144" [#{"a" "b" "k" "n" "p"} ". "]
+   "145" [#{"a" "h" "i"} ". "]})
+
+(defn work-title
+  "The title of the work the uniform-title field at `loc` names (`work-codes`), or
+   nil."
+  [loc]
+  (let [[codes sep] (get work-codes (:tag loc))
+        vs          (when codes (keep (fn [[c v]] (when (codes c) (some-> v str/trim not-empty))) (:subfields loc)))]
+    (when (seq vs) (str/join sep vs))))
 
 (defn uniform-work-title
   "The title of the work `record`'s first uniform title names, read from
@@ -223,11 +249,9 @@
     (first
      (for [a (:assertions record)
            :when (and (= :canon/uniform-title (:predicate a)) (string? (:value a)))
-           :let [loc          (some frags (keep :fragment (model/evidence-of a)))
-                 [codes sep]  (get work-codes (:tag loc))
-                 vs           (when codes (keep (fn [[c v]] (when (codes c) (some-> v str/trim not-empty))) (:subfields loc)))]
-           :when (seq vs)]
-       (str/join sep vs)))))
+           :let [t (work-title (some frags (keep :fragment (model/evidence-of a))))]
+           :when t]
+       t))))
 
 (defn- composed-uniform-titles
   "`[[uniform-title locator] …]`: each `:canon/uniform-title` of `record`

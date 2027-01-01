@@ -111,6 +111,9 @@
             "606" {:kind :topic}
             "607" {:kind :place}
             "608" {:kind :genre :relation :form}
+            ;; a category of subject of the system `$2` names (the BnF's
+            ;; cartographic and audiovisual lists)
+            "615" {:kind :topic}
             ;; an uncontrolled term: the BnF's, its INTERMARC 619 converted,
             ;; state no type (ADR 0084); each `$a` is a term of its own
             ;; (ADR 0165)
@@ -211,12 +214,17 @@
    what the term names; blank, not stated: a `:term` (ADR 0084)."
   {"0" :person "1" :corporate "3" :work "4" :work "5" :work "6" :topic "7" :place})
 
+(def ^:private intermarc-615-kinds
+  "INTERMARC 615, a heading of another list of subjects than the BnF's (`$2
+   lcsh`): what its second indicator says the heading names."
+  {"0" :person "1" :corporate "3" :work "4" :work "5" :work "6" :topic "7" :place})
+
 (def intermarc-fields
   "INTERMARC (B) subject tag -> how to read the field, as the BnF documents
    it (ADR 0078): `:kind` (a keyword, or a function of the field's locator),
    `:relation`, `:scheme` (the vocabulary the field implies, the one the
    BnF's own UNIMARC of the record names: an INTERMARC subject field carries
-   no `$2`), `:parts`, the subfields that are a part of an element of the
+   no `$2`, but a 615, whose it is), `:parts`, the subfields that are a part of an element of the
    heading, and `:subdivisions`, the codes that start a subdivision, with its
    kind. Every other subfield is not part of the heading; a `$3` is an
    authority number (`authority-ids`). In 619, `$z` is a period when it is a date, and
@@ -236,11 +244,17 @@
      "607" (spec :place :about "rameau" "agos7")
      "608" (spec :genre :form "rameau" "abgos7")
      "610" (spec :corporate :about "rameau" "abcdgijklopqs7")
+     ;; a heading of another list, whole in `$a` ("Altars -- History.")
+     "615" (spec (fn [{:keys [ind2]}] (get intermarc-615-kinds ind2 :topic)) :about ::named "a" {})
      "616" (spec :topic :about nil "adgo" {})
      "617" (spec :place :about nil "abcdgos7")
      "619" (assoc (spec (fn [{:keys [ind2]}] (get intermarc-619-kinds ind2 :term)) :index-term nil "abcdeghlmoqrstu"
                         {"x" :topic "y" :place "i" :period "z" :period})
                   :dated-only #{"z"} :sources #{"2"})
+     ;; a term of no list, which the BnF converts to a UNIMARC 610; a 649 is
+     ;; one of the recorded sound's older catalogues
+     "620" (spec :term :index-term nil "a" {})
+     "649" (spec :term :index-term nil "a" {})
      "641" (spec :genre :form "frTICO" "a" {"z" :period})
      "646" (spec :genre :form "frTICO" "a" {})
      "647" (spec :genre :form "frTCP" "a" {})}))
@@ -307,7 +321,7 @@
       {:heading      (str/join " -- " (cons main (map :text subs)))
        :kind         (if (keyword? kind) kind (kind locator))
        :relation     relation
-       :scheme       scheme
+       :scheme       (if (= ::named scheme) (some (fn [[c v]] (when (= "2" c) v)) sfs) scheme)
        :id           (:id ids)
        :element-ids  (:element-ids ids)
        :source       (some (fn [[c v]] (when (contains? sources c) v)) sfs)
@@ -743,12 +757,13 @@
     f))
 
 (defn- term-type
-  "The E55 Type of the text of a term: `:index-term`, or `:form-term` for a
-   form or genre term of no stated level."
+  "The E55 Type of the text of a term: `:index-term`, `:form-term` for a form or
+   genre term of no stated level, or `:subject-heading` for what a performance or
+   a made thing is indexed under."
   [k]
   (let [key ["statement" (name k)]]
     {:id (model/mint-entity-id :crm/E55_Type key) :key key
-     :label (case k :index-term "Index Term" :form-term "Genre or Form Term")}))
+     :label (case k :index-term "Index Term" :form-term "Genre or Form Term" :subject-heading "Subject Heading")}))
 
 (defn listed?
   "Whether the vocabulary subject `s` is of lists its heading: one with no
@@ -788,6 +803,12 @@
      F3 —P67i_is_referred_to_by→ E33 —P67_refers_to→ node   a form of no stated level
      F3 —P67i_is_referred_to_by→ E33                 an index term
 
+   A record of a performance or of a made thing (`view/described`) has no
+   Expression. Its E7 or E22 has the forms as its types, and a subject is a text
+   applied to it: neither class is one that CIDOC CRM says is about something.
+
+     E7 or E22 —P67i_is_referred_to_by→ E33 —P67_refers_to→ node   what it is indexed under
+
    An E33 is the term as it is applied to the resource, a text with its type;
    P67 says that it refers to the resource, and no more. The elements of a
    heading that have their own authority number are nodes too, and the heading
@@ -795,15 +816,18 @@
    —P15_was_influenced_by→ element, the pattern of Linked Art for a compound
    concept."
   [record]
-  (let [ms (view/manifestations record)]
+  (let [ms (view/described record)]
     (if (not= 1 (count ms))
       []
-      (let [rid  (:id record)
+      (let [other? (not= :lrmoo/F3_Manifestation (:kind (first ms)))
+            rid  (:id record)
             manif (:id (first ms))
             [expr status] (own-expression record)
             expr (or expr (first (view/expression-of record manif)))
             subj (fn [{:keys [relation] :as s}]
                    (cond (= :index-term relation)           [:index manif :asserted]
+                         (and other? (not= :form relation)) [:subject manif :asserted]
+                         (and other? (not= :either (form-level s))) [:type manif :asserted]
                          (not= :form relation)              (when expr [:about expr (or status :proposed)])
                          (= :either (form-level s))         [:text manif :asserted]
                          (= :manifestation (form-level s))  [:type manif :asserted]
@@ -846,8 +870,9 @@
                         (case how
                           :about [(claim pr on :crm/P129_is_about (refer node) st)]
                           :type  [(claim pr on :crm/P2_has_type (refer node) st)]
-                          :text  (let [[id ps] (text-of px s :form-term nil)]
-                                   (conj ps (claim px on :crm/P67i_is_referred_to_by (refer id)) (claim pr id :crm/P67_refers_to (refer node)))))
+                          (:text :subject)
+                          (let [[id ps] (text-of px s (if (= :text how) :form-term :subject-heading) nil)]
+                            (conj ps (claim px on :crm/P67i_is_referred_to_by (refer id)) (claim pr id :crm/P67_refers_to (refer node)))))
                        ;; listed by its scheme's authority document (ADR 0107)
                         (when (listed? s) (lists pr s node))))))
                 ;; after the subjects: an element that is one of them too has
