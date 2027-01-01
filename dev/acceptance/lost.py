@@ -139,15 +139,21 @@ def listed(rec, said, tag, n, kind, vals, ids, voc, out, target):
     if voc and (target != "marc21" or fold(voc) in MARC_LIST): out.append((LIST, voc, "f%s_2" % tag, "kept" if any(fold(MARC_CODE.get(x, x)) == fold(voc) for c in own for x in [c.a.get("scheme") or ""] + (c.a.get("vocs") or [])) else "missing"))
 MEASURED = {"im": "1234wu", "um": "234567o"}        # function, numbers and lists have elements of their own, above; $w, $5, $6, $7 control the field
 NOTHING = re.compile(r"\W*(und|zxx|mul|xxx?|s\.? ?[nl]\.?|sans marque|marque (indéterminée|non identifiée))\W*", re.I)
-def silent(rec, doc, fields, target):
+ADMIN = re.compile(r"9..|80.|0[01][1-9]|05[0-9]|[17]..0|1[0-8].u|69.")        # of the copy, of the record, coded data of UNIMARC: what a loss there means is not that of a description
+def silent(rec, doc, fields, target, tally=None):
     """{(other value, native field): number} of the subfields whose words stand nowhere in the output and whose field the converter's loss report
-    of this record does not name. It knows nothing of the meaning of a field, so it sees what no element above names."""
+    of this record does not name. It knows nothing of the meaning of a field, so it sees what no element above names. tally(field, lost): every
+    such subfield, declared or not."""
     pre = {"im": "intermarc/f", "um": "unimarc/f"}[rec.fmt]; out = Counter(); every = None
     for tag, _, subs, n in rec.fields:
         for c, v in subs:
-            if c in MEASURED[rec.fmt] or len(fold(v)) < 3 or pre + tag + "_" + c in fields or pre + tag in fields or NOTHING.fullmatch(v) or NONE.fullmatch(v) or c == "u" and not ADDRESS.match(v): continue
+            if c in MEASURED[rec.fmt] or len(fold(v)) < 3 or NOTHING.fullmatch(v) or NONE.fullmatch(v) or c == "u" and not ADDRESS.match(v): continue
+            named = pre + tag + "_" + c in fields or pre + tag in fields
+            if named and tally is None: continue
             if every is None: every = fold(" ".join([c.value for c in doc.claims] + [str(x) for c in doc.claims for x in c.a.values()]))
-            if not any(fold(x) in every for x in {v, period(v), re.sub(r"^ISBN", "", v)}) and not any(len(p) and all(fold(y) in every for y in p) for p in [re.findall(r"\w{3,}", period(v))] if "+*" in v): out[("other value: %s $%s" % (tag, c), "f%s_%s" % (tag, c))] += 1
+            gone = not any(fold(x) in every for x in {v, period(v), re.sub(r"^ISBN", "", v)}) and not any(len(p) and all(fold(y) in every for y in p) for p in [re.findall(r"\w{3,}", period(v))] if "+*" in v)
+            if tally and not ADMIN.match(tag + ("u" if rec.fmt == "um" else "")): tally("%s $%s" % (tag, c), gone)
+            if gone and not named: out[("other value: %s $%s" % (tag, c), "f%s_%s" % (tag, c))] += 1
     return out
 
 # the loss report names a field natively, or by its own canonical name

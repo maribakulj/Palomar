@@ -66,6 +66,13 @@ def undeclared_table(run):
     out = ["## Losses the converter does not declare", "", how, "", "| element | from | to | values lost and not declared | example |", "|---|---|---|---|---|"]
     for (t, fmt, n), k in sorted(run.undeclared.items(), key=lambda x: -x[1]): out.append("| %s | %s | %s | %d | %s: %s |" % (n, FMT[fmt], HEAD.get(t, t), k, *map(esc, example(run, (t, fmt, n)))))
     return out + [""]
+def other_table(run):
+    """Subfields whose words stand nowhere in an output, field by field: declared or not, whatever they mean."""
+    out = ["## Words of the source that stand nowhere in the output, by subfield", "", "Lost / in the source. Function codes, authority numbers, lists, copies and coded data are left out. A word that is given in another form (a date, a country) counts as lost here; the tables of retention judge by the meaning.", "",
+           "| from | subfield | " + " | ".join(HEAD[t] for t in TS) + " | a record |", "|---" * (len(TS) + 3) + "|"]
+    for (fmt, k), by in sorted(run.other.items(), key=lambda x: -max([v[0] for t, v in x[1].items() if t != "dc"] or [0])):
+        if any(v[0] for t, v in by.items()): out.append("| %s | %s | %s | %s |" % (FMT[fmt], k, " | ".join("%d/%d" % tuple(by[t][:2]) if t in by and by[t][0] else "" for t in TS), next(v[2] for v in by.values() if v[2])))
+    return out + [""]
 def write(run, out, dt):
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "findings.jsonl"), "w", encoding="utf-8") as f:
@@ -75,7 +82,7 @@ def write(run, out, dt):
         for (n, a, t), c in sorted(rows(run).items()): f.write("\t".join(map(str, (n, a, t, *(c[s] for s in STATES), run.undeclared[(t, a, n)]))) + "\n")
     fams = families(run); L = ["# Acceptance report", "", "%.0f s. Records in: %s" % (dt, ", ".join("%s→%s %d" % (a, b, n) for (a, b, _), n in sorted(run.n.items()))), ""]
     for lv in ("false", "breach"): L += ["## " + TITLE[lv], "", "Number of records, in all and per output.", ""] + summary_table(fams.get(lv, []))
-    L += undeclared_table(run) + below_table(run) + retention(run)
+    L += undeclared_table(run) + below_table(run) + retention(run) + other_table(run)
     for lv in ("read", "source", "measure"): L += ["## " + TITLE[lv], ""] + summary_table(fams.get(lv, []))
     for lv in TITLE: L += ["## " + TITLE[lv] + ", with examples", ""] + [x for f, xs in fams.get(lv, []) for x in examples(f, xs)]
     open(os.path.join(out, "report.md"), "w", encoding="utf-8").write("\n".join(L) + "\n")

@@ -34,6 +34,7 @@ class Run:
         tsv = os.path.join(vocab, "crm_vocab.tsv") if vocab else None
         self.vocab = rdf.Vocab(tsv if tsv and os.path.exists(tsv) else None); self.xsd = schemas.XSD(vocab); self.la = schemas.LinkedArt(vocab); self.ref = bnf_dublin_core(bnfdc)
         self.find, self.miss, self.docs, self.recs, self.n = [], Counter(), {}, {}, Counter()
+        self.other = {}        # (source format, tag $subfield) -> {target: [lost, in all, a record]}
         self.undeclared, self.example, self.where, self.by_record = Counter(), {}, {}, True      # by_record: every loss report so far names the records
     def put(self, f, ark, fmt, target): f["ark"], f["from"], f["target"] = ark, fmt, target; self.find.append(f)
     def check_file(self, recs, fmt, target, path, loss=None):
@@ -82,7 +83,8 @@ class Run:
         each = by_record(loss) or {}
         for a, d in good.items():
             if a not in each: continue
-            for (name, k), n in lost.silent(recs[a], d, each[a], target).items(): self.undeclared[(target, fmt, name)] += n; self.example.setdefault((target, fmt, name), {}).setdefault(a, recs[a].raw(k[1:4])[:80]); self.where.setdefault((target, fmt, name), a)
+            def tally(k, gone, a=a): x = self.other.setdefault((fmt, k), {}).setdefault(target, [0, 0, None]); x[0] += gone; x[1] += 1; x[2] = x[2] or (gone and a) or None
+            for (name, k), n in lost.silent(recs[a], d, each[a], target, tally).items(): self.undeclared[(target, fmt, name)] += n; self.example.setdefault((target, fmt, name), {}).setdefault(a, recs[a].raw(k[1:4])[:80]); self.where.setdefault((target, fmt, name), a)
         for name, n in self.unsaid(gone, loss, fmt, target).items(): self.undeclared[(target, fmt, name)] += n
     def unsaid(self, gone, loss, fmt, target):
         """The losses that the converter does not report: record by record where its report of each is there, else on the totals of the file."""
