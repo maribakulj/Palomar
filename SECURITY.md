@@ -30,7 +30,7 @@ parser's defaults:
   bound, and the JDK's `jdk.xml.entityExpansionLimit` does *not* fire
   through its StAX path — verified: a small nested-entity payload
   expands unbounded in memory. Refusing DTDs removes the vehicle
-  entirely; a `<!DOCTYPE …>` now throws before any entity is declared.
+  entirely: a `<!DOCTYPE …>` is ignored, and an entity it would declare throws.
 - **XML external entity (XXE) injection.** `clojure.data.xml` does not
   resolve external `SYSTEM`/`PUBLIC` identifiers, so there is no
   file-disclosure or SSRF surface even without this change. Refusing

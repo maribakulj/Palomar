@@ -1,6 +1,7 @@
 # 0058 — A mention is one occurrence, read from itself alone, whatever the format
 
-- Status: Accepted
+- Status: Accepted (the default engine is the probabilistic one: amendment of
+  2027-01-01, at the end)
 - Date: 2026-11-11
 - Amends: [ADR 0018](./0018-entity-resolution-at-scale.md) (amendments M3–M8:
   what a mention is, and where it comes from)
@@ -408,3 +409,23 @@ agent occurrences, whose name a subject shares); on the N3 design corpora,
 70 of 1 278 (64 of 1 260). No eval number moves: every asserted number of
 M2–M8, M6, N3 dev, N4, N5 and O4 is unchanged, and the evals' printed rows
 are identical.
+
+## Amendment (2027-01-01): the probabilistic engine is the default
+
+`reconcile` without `--engine` ran the historical engine. In the project's
+one pre-registered external test (O5, 566 mentions,
+`docs/eval/person-reconciliation-external.md`) that engine made 63 false
+merges; the probabilistic engine made none, with either shipped model. The
+default is the engine that makes the fewest: `:probabilistic`. Its recall in
+that test is lower with the default model (0.669, against 0.840 for the
+historical engine and 0.830 for the N3 model): a link not made is a question
+left open, a false one is a false statement. A name in direct order, as Dublin Core
+writes it ("Alan Kelsey" for "Kelsey, Alan"), is one the default abstains on
+and the historical engine proposed.
+
+The default model stays M2. N3 makes no more false merges and finds more, but
+no open-world run nor review has passed it
+(`docs/eval/model-promotion.md`); it is one `--model` away.
+
+`--engine historical` keeps the former one, whose output is what it was less
+the proposals that ADR 0210 and ADR 0211 reject.

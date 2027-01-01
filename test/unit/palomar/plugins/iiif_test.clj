@@ -52,8 +52,8 @@
     (let [{:keys [canon ingest]} (ingest+normalize "manifest_book_simple")]
       (is (= #{"Simple Manifest - Book"} (literals canon :canon/title)))
       (is (= 5 (count (literals canon :canon/digital-object))))         ; five canvases
-      (testing "the unmodelled top-level key and the per-canvas labels are reported, not silently dropped"
-        (is (= #{:iiif/behavior :iiif/canvas-label}
+      (testing "every value not read is reported: the key, the Canvas labels, the images' format, size and service (ADR 0205)"
+        (is (= #{:iiif/behavior :iiif/canvas-label :iiif/body-format :iiif/body-width :iiif/body-height :iiif/body-service}
                (set (map #(get-in % [:detail :loss/source-field]) (dx/losses ingest)))))))))
 
 (deftest only-painted-images-are-digital-objects-and-the-rest-is-reported
@@ -250,3 +250,64 @@
                                        (dx/losses diagnostics))))]
       (is (= #{"Arrangement in Grey and Black No. 1" "La Mère de Whistler"} (named :iiif/metadata)))
       (is (= #{"https://ex/v/sound.mp4" "https://ex/v/clip.mp4"} (named :iiif/painting-body))))))
+
+(defn- lost
+  "`[source-field value]` of each import loss of manifest `m`."
+  [m]
+  (set (map (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))
+            (dx/losses (:diagnostics (iiif/importer {} (json/write-str m)))))))
+
+(defn- painted
+  "A manifest of one Canvas, painted by an Image annotation with `anno`'s keys."
+  [anno]
+  {"id" "https://ex/w/manifest.json" "type" "Manifest" "label" {"en" ["W"]}
+   "items" [{"id" "https://ex/w/c1" "type" "Canvas" "height" 20 "width" 10
+             "items" [{"id" "https://ex/w/p1" "type" "AnnotationPage"
+                       "items" [(merge {"id" "https://ex/w/a1" "type" "Annotation" "motivation" "painting"
+                                        "body" {"id" "https://ex/w/1.jpg" "type" "Image"}} anno)]}]}]})
+
+(defn- region [m]
+  (some #(get-in % [:provenance :evidence 0 :selector :value])
+        (:assertions (first (:records (iiif/importer {} (json/write-str m)))))))
+
+(deftest an-image-painted-on-a-region-is-read-on-it
+  (testing "a FragmentSelector and a fragment of several dimensions say the region as a plain fragment does (ADR 0206)"
+    (let [selected {"type" "SpecificResource" "source" "https://ex/w/c1"
+                    "selector" {"type" "FragmentSelector" "value" "xywh=1,2,3,4"}}]
+      (doseq [t ["https://ex/w/c1#xywh=1,2,3,4" selected (assoc selected "source" {"id" "https://ex/w/c1" "type" "Canvas"})]]
+        (is (= "xywh=1,2,3,4" (region (painted {"target" t}))))
+        (is (empty? (lost (painted {"target" t})))))
+      (is (nil? (region (painted {"target" "https://ex/w/c1"}))))))
+  (testing "what the target says besides is reported: a time, another selector, another Canvas"
+    (let [timed "https://ex/w/c1#t=0,3&xywh=1,2,3,4"]
+      (is (= "xywh=1,2,3,4" (region (painted {"target" timed}))))
+      (is (contains? (lost (painted {"target" timed})) [:iiif/annotation-target timed])))
+    (is (contains? (lost (painted {"target" {"type" "SpecificResource" "source" "https://ex/w/c1"
+                                             "selector" {"type" "SvgSelector" "value" "<svg/>"}}}))
+                   [:iiif/annotation-target "<svg/>"]))
+    (is (contains? (lost (painted {"target" "https://ex/w/c9"})) [:iiif/annotation-target "https://ex/w/c9"]))))
+
+(deftest only-a-presentation-3-manifest-is-read
+  (testing "a Collection, a Presentation 2 manifest, a JSON of no type are refused, by name (ADR 0206)"
+    (doseq [[s re] [[(json/write-str {"id" "https://ex/c" "type" "Collection" "label" {"en" ["C"]} "items" []}) #"a Collection"]
+                    [(json/write-str {"@id" "https://ex/m" "@type" "sc:Manifest" "label" "M"}) #"Presentation 2"]
+                    [(json/write-str {"id" "https://ex/m"}) #"no stated type"]
+                    ["[1]" #"no stated type"]
+                    [(str (json/write-str (painted {})) " {}") #"not one JSON value"]]]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo re (iiif/importer {:record-id :iiif/x} s)) s))))
+
+(deftest every-value-of-a-manifest-is-read-or-reported
+  (testing "a service, a format, an alternative's label, a pair with no label, an empty Canvas, a language (ADR 0205)"
+    (let [m (-> (painted {"label" {"en" ["recto"]}
+                          "body" {"type" "Choice"
+                                  "items" [{"id" "https://ex/w/1.jpg" "type" "Image" "format" "image/jpeg" "label" {"en" ["Visible"]}
+                                            "service" [{"id" "https://ex/iiif/1" "type" "ImageService3" "profile" "level2"}]}]}})
+                (assoc "metadata" [{"label" {} "value" {"none" ["No label"]}} {"label" {"en" ["Author"]} "value" {"fr" ["Dupont"]}}])
+                (update "items" conj {"id" "https://ex/w/c2" "type" "Canvas" "height" 1 "width" 1 "items" []}))]
+      (is (every? (lost m)
+                  [[:iiif/annotation-label "recto"] [:iiif/body-format "image/jpeg"] [:iiif/body-label "Visible"]
+                   [:iiif/body-service "https://ex/iiif/1"] [:iiif/body-service "level2"] [:iiif/metadata "No label"]
+                   [:iiif/metadata-lang "fr"] [:iiif/canvas-id "https://ex/w/c2"]]))))
+  (testing "a key no reader foresaw, wherever it is"
+    (is (contains? (lost (painted {"body" {"id" "https://ex/w/1.jpg" "type" "Image" "unforeseen" {"deep" [true]}}}))
+                   [:iiif/body-unforeseen "true"]))))

@@ -28,17 +28,26 @@
   [pattern & args]
   (String/format java.util.Locale/ROOT pattern (to-array args)))
 
+(def ^:private marks-dropped
+  "The combining marks `norm` drops: those that qualify a letter of the
+   Latin, Greek or Cyrillic script, and the vowel points Arabic, Hebrew and
+   Syriac leave out of ordinary writing. Any other mark is a letter of its
+   word (an Indic, Thai or Khmer vowel sign, a nukta, a virama), and so are
+   the Japanese voicing marks, which Unicode gives to no one script."
+  #"[\p{M}&&[\p{IsInherited}\p{IsCommon}\p{IsLatin}\p{IsGreek}\p{IsCyrillic}\p{IsArabic}\p{IsHebrew}\p{IsSyriac}]&&[^\u3099\u309A]]+")
+
 (defn norm
   "Normalise `s` for diacritic-, case- and punctuation-insensitive matching:
    lower-case in the root locale (never the JVM's default: a Turkish locale
-   would fold `I` to a dotless `ı`), NFKD-decompose, drop combining marks
-   (so a dotted capital `İ`, lower-cased to `i` and a combining dot, is a
-   plain `i`), drop non-letter/-digit characters (Unicode-aware, so
-   non-Latin scripts survive), collapse internal whitespace, trim. Used for Work/Expression keys (`intermarc.wemi`, `lrmoo.project`)
-   and the ER evals, so they stay byte-identical."
+   would fold `I` to a dotless `ı`), NFKD-decompose, drop the diacritics
+   (`marks-dropped`; so a dotted capital `İ`, lower-cased to `i` and a
+   combining dot, is a plain `i`), drop what is no letter, mark of a word or
+   digit (Unicode-aware, so non-Latin scripts survive), collapse internal
+   whitespace, trim. Used for Work/Expression keys (`intermarc.wemi`,
+   `lrmoo.project`) and the ER evals, so they stay byte-identical."
   [s]
   (-> (java.text.Normalizer/normalize (lower s) java.text.Normalizer$Form/NFKD)
-      (str/replace #"\p{M}+" "")
-      (str/replace #"[^\p{L}\p{N} ]" " ")
+      (str/replace marks-dropped "")
+      (str/replace #"[^\p{L}\p{M}\p{N} ]" " ")
       (str/replace #"\s+" " ")
       str/trim))

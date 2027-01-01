@@ -62,6 +62,24 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   (ADR 0199): a part in the creation, the publication or the manufacture, or
   an attribute assignment where the function claims no more. A person's dates
   are in the RDF view, a birth or a death only for a year given for certain.
+- **Every value of a document is read or reported** (ADR 0205). One shared
+  step, `palomar.plugins.unread`, makes each text and attribute a LIDO, EAD,
+  EAC-CPF, IIIF or INTERMARC-NG reader did not read a named import loss.
+- **IIIF input** (ADR 0206). FragmentSelectors and fragments of several
+  dimensions are read as the region they are; a Collection, a Presentation 2
+  manifest and any other JSON are refused; a JSON document is one value
+  (`input/json-value`). Writing IIIF is guaranteed from IIIF only.
+- **LIDO preferences and dates** (ADR 0206). `lido:pref` decides which name
+  and title comes first; dates of activity are no birth and no death.
+- **EAC-CPF** (ADR 0207). A lone death is a `046 $g`, never a birth; every
+  `entityId` and `biogHist` is read; a record that marks no name authorized is
+  reported.
+- **EAD** (ADR 0207). A collector is no creator; what an item holds is a
+  constituent of its Record; headings are not glued to notes; a date inside the
+  title is read.
+- **INTERMARC-NG** (ADR 0208). Described as the demonstration it is: it reports
+  what it does not read, refuses several Manifestations, and no longer makes a
+  translator the Work's creator or any id an ISNI.
 - **The MARC 21 export keeps a ledger, and the audit checks it** (ADR 0168).
   For each fact of a record the exporter says where it wrote it or which loss
   accounts for it, in the pass that writes; the audit reads the document at
@@ -686,10 +704,56 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   `$a France $b Dépôt de la guerre` was read "France".
 - **The IIIF export declares the statements of the description it does not
   write.**
+- A conversion that withheld records exited 0. It exits 4 when any record of the
+  document is missing from the output, 3 when all are; the report and the
+  manifest count every record by its fate (ADR 0214). **A guarded run that
+  quarantines a record now exits 4.**
+- A document that is not what `--from` says was converted to empty or wrong
+  records, found faithful: HTML or several descriptions as Dublin Core, one MARC
+  family as another, the first of several concatenated documents. It is refused
+  (ADR 0213).
+- `--stream` dropped MARCXChange records with no `id` attribute, in silence.
+- A write error on stdout, and an input nested too deeply, exit 2.
+- `report`, `validate` and `conformance` no longer pass a file `convert`
+  withholds records of; an OAI-PMH page names its records without metadata and
+  its resumption token; the library refuses an unknown request key.
+- A superseded or rejected title, agent, subject or date was still stated as a fact by
+  RDF and Linked Art, which copied it. A supersession corrects the copies, what
+  else rests on a withdrawn claim goes to review, and both are named
+  (ADR 0201).
+- A withdrawn agent, note or subject was still written by every exporter,
+  beside its replacement: its fragment goes with its link (ADR 0202).
+- Of two copies of one record a curator decided otherwise, the first was
+  converted and the second said to repeat it. They are a collision (ADR 0203).
+- The IR wrote lines it could not read back (a decision dated by a
+  `java.time.Instant`, a Java object). Each line is read again; what does not
+  come back equal is refused, and instants are `#inst` (ADR 0203).
+- `carry-decisions` undid every supersession and said "kept", exit 0. It is done
+  again on the re-import; a decision that does not hold there is "not applied",
+  exit 1 (ADR 0204).
+- `supersede` dropped the provenance given for the replacement, which
+  `--require-provenance` then refused.
+- A rule whose guard stands before the clause that binds its variable compiled,
+  and threw on some records. It is refused at compile time.
+- The merge kept the first of two confidences, entity kinds, types or
+  identifiers, or fragment contents in silence. It reports a `:merge-clash`.
+
+- `reconcile` compared truncated names: Louis XIV could be proposed as another
+  Louis, King Sr. as Jr., a ministry as the State. Both engines and the INTERMARC
+  pool now read the whole heading (ADR 0211).
+- `reconcile` ignored the authority numbers the records state (`$3`, ISNI, GND,
+  LCNAF) and could link a mention to a namesake they contradict. They now decide
+  first, in both engines and in the clusters (ADR 0210): different numbers of
+  one source are never one person, the same number is proposed (`:basis :stated`).
+- Two words that differ by an Indic, Thai or Khmer vowel sign or a Japanese
+  voicing mark (ハハ and パパ) had one matching form, so one Work id. The marks
+  are kept (ADR 0212): such a title's Work id changes, and an authority index
+  built before is refused and must be built again.
 - **A numeral after a surname reads as part of the name** (ADR 0168). MARC 21
   `700 $a Le Blond, Jean $c II` was read "Le Blond, Jean, II", not the "Le
   Blond, Jean II" of INTERMARC and UNIMARC: 82 of 1 032 BnF UNIMARC records
   did not come back with the same names.
+  Only in `$c`: a forename's initial ("Linck, I.") is no numeral.
 - A MARC 21 name with several added entries was written with the function term of the first in each (an artist's 700 said "Illustrator"): each keeps its own.
 - A native value on no canonical field was not declared lost when another field of the record held the same value (the authority number of an INTERMARC 600's subdivision, also a 607's) (ADR 0168).
 - Every input was decoded as UTF-8 whatever it declared: an ISO-8859-1
@@ -1765,6 +1829,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   volume no longer identifies the set: it is an 020 with its `$q`, a MODS
   constituent, and is declared lost elsewhere. A malformed number is an 020
   `$z`, an 022 `$y`, an 024 `$z`, or a MODS identifier with `invalid="yes"`.
+- `reconcile` runs the probabilistic engine by default: 0 false merges in the
+  external test, against 63 for the former default, which `--engine historical`
+  keeps (ADR 0058, amendment). Without `--authorities` the output is the same.
 - **Docstrings and comments describe the code, not its history**
   (remediation 2026-12, D3). `CONTRIBUTING.md` states the convention: a
   docstring in the present tense, with no reference to an audit, a
@@ -1943,6 +2010,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   `docs/cleanup/remediation-pass.md`.
 
 ### Removed
+
+- **Reconciliation code no command reached** (ADR 0209): the writing of
+  proposals, links and memberships into records, the relational evidence
+  (`palomar.agent-relations`), the EM estimate and the lane recall, with their
+  tests and guarantees. `reconcile`, the identity claims an IR document holds
+  and every export are unchanged.
 
 - **The `:project` pipeline phase and multi-cycle execution (`:cycles`)** —
   both dormant (ADR 0020). `:project` appeared in every phase enum but was

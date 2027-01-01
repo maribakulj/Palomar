@@ -86,7 +86,10 @@ def lido(path, picks):
                         for ri, air in enumerate(kids(ea, 'actorInRole'), 1):
                             a = next(iter(kids(air, 'actor')), None)
                             if a is None: continue
-                            names = [txt(v) for ns in kids(a, 'nameActorSet') for v in kids(ns, 'appellationValue') if txt(v)]
+                            # the name the record prefers, an alternate one last (lido:pref, ADR 0206)
+                            rank = lambda v: {'preferred': 0, 'alternate': 2, 'alternative': 2}.get(
+                                next((x for k, x in v.attrib.items() if ln(k) == 'pref'), ''), 1)
+                            names = [txt(v) for v in sorted((v for ns in kids(a, 'nameActorSet') for v in kids(ns, 'appellationValue') if txt(v)), key=rank)]
                             if not names: continue
                             t = next((v for k, v in a.attrib.items() if ln(k) == 'type'), '') or ''
                             t = t.strip()

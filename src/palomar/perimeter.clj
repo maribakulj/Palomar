@@ -15,7 +15,8 @@
 
 (def targets
   "The target formats the V1 guarantees: the thirteen the campaign exports
-   and audits for every corpus."
+   and audits for every corpus. IIIF is one from a IIIF source only
+   (`status`)."
   #{:marc21 :mods :dc :iiif :ntriples :turtle :jsonld :nquads :trig :prov
     :crm :crm-only :linked-art})
 
@@ -30,10 +31,13 @@
 
 (defn status
   "`:guaranteed` when the V1 guarantees converting `from` (with its `opts`)
-   to `to`, else `:experimental`."
+   to `to`, else `:experimental`. Writing IIIF is guaranteed from IIIF only
+   (ADR 0206): no other source states an image with the extent of its
+   Canvas, so the others' records get no manifest."
   ([from to] (status from to {}))
   ([from to opts]
-   (if (and (contains? sources (source-format from opts)) (contains? targets to))
+   (if (and (contains? sources (source-format from opts)) (contains? targets to)
+            (or (not= :iiif to) (= :iiif from)))
      :guaranteed
      :experimental)))
 

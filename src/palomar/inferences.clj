@@ -35,10 +35,11 @@
      "a repository set not typed as a former one names the current keeper"}}
 
    :rule.ead/project
-   {:transcribes #{:rico/hasRecordSetType :rico/isOrWasIncludedIn}
+   {:transcribes #{:rico/hasRecordSetType :rico/isOrWasIncludedIn :rico/isOrWasConstituentOf :rico/hasCollector
+                   :rico/hasOrganicOrFunctionalProvenance}
     :infers
     {:rico/hasCreator
-     "every name of an origination is read as a creator, whatever its label or relator: RiC-O tells a creator from an accumulator or a collector, EAD's origination need not"}}
+     "a name of an origination of which neither its relator nor the label says otherwise is read as a creator: RiC-O tells a creator from an accumulator, EAD's origination need not"}}
 
    :rule.eac/project
    {:transcribes #{}}

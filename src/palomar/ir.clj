@@ -12,9 +12,11 @@
    Writing is deterministic: maps and sets are printed in a stable order (by
    the printed form of their keys), so the same records always give the same
    bytes, and a document can be diffed and fingerprinted (ADR 0030). Writing
-   refuses a record the reader could not give back equal — one that fails the
-   `model/Record` schema, or holds a keyword or symbol EDN cannot read (a name
-   with a space). Reading validates every record against the schema.
+   refuses a record that fails the `model/Record` schema, and one the reader
+   would not give back equal: each line is read again before it is given out
+   (a keyword with a space, a Java object, a lone surrogate). An instant is
+   written to the millisecond, as EDN's `#inst`, whatever Java class held it.
+   Reading validates every record against the schema.
 
    `schema-form` is the published shape of a record: the malli form of
    `model/Record` with its predicates named, as `docs/ir/record-schema.edn`
@@ -45,23 +47,16 @@
 (defn- by-print [a b] (compare (print-key a) (print-key b)))
 
 (defn- stable
-  "`x` with every map and set ordered by the printed form of its keys."
+  "`x` with every map and set ordered by the printed form of its keys, and
+   every instant a `java.util.Date`."
   [x]
   (walk/postwalk (fn [v]
                    (cond
                      (and (map? v) (not (record? v))) (into (sorted-map-by by-print) v)
                      (set? v)                         (into (sorted-set-by by-print) v)
+                     (inst? v)                        (java.util.Date. (long (inst-ms v)))
                      :else                            v))
                  x))
-
-(defn- unreadable
-  "The first keyword or symbol in `x` that EDN would not read back as itself."
-  [x]
-  (let [bad (fn [k] (let [s (str k)]
-                      (when-not (= k (try (edn/read-string s) (catch Exception _ ::unreadable)))
-                        k)))]
-    (some #(when (or (keyword? %) (symbol? %)) (bad %))
-          (tree-seq coll? seq x))))
 
 (defn- check!
   [record]
@@ -70,16 +65,30 @@
   (when-let [bad (model/explain-consistency record)]
     (throw (ex-info "ir: record not consistent: a claim or a diagnostic names no node of it"
                     (assoc bad :id (:id record)))))
-  (when-let [k (unreadable record)]
-    (throw (ex-info (str "ir: " (pr-str k) " cannot be written as EDN and read back")
-                    {:id (:id record) :value k})))
   record)
+
+(defn- read-back
+  "`line` read as a reader of the UTF-8 file will, or why it cannot be."
+  [^String line]
+  (try (edn/read-string (String. (.getBytes line "UTF-8") "UTF-8"))
+       (catch Exception e [::unreadable (ex-message e)])))
+
+(defn- read-back!
+  "`line`, printed from `env`, once it is known to read back equal; else
+   throws, naming the value that does not."
+  [line env]
+  (when-not (= env (read-back line))
+    (let [bad (first (remove #(= % (read-back (pr-str %))) (remove coll? (tree-seq coll? seq env))))]
+      (throw (ex-info (str "ir: " (pr-str bad) " cannot be written as EDN and read back")
+                      {:id (get-in env [:record :id]) :value bad}))))
+  line)
 
 (defn ->edn-line
   "One record as an IR envelope on one line (no trailing newline)."
   [record]
   (binding [*print-namespace-maps* false *print-length* nil *print-level* nil]
-    (pr-str (stable {:palomar/ir version :record (check! record)}))))
+    (let [env (stable {:palomar/ir version :record (check! record)})]
+      (read-back! (pr-str env) env))))
 
 (defn ->edn
   "`records` as an IR document: one envelope per line, newline-terminated (\"\"

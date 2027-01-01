@@ -99,7 +99,9 @@
    predicate it names the separator between two of its values in a row (a
    configuration's `$k : $a ; $a. $k : $a`). `:mapping/label` is a text set
    before the value, for a field whose tag or indicators say what its
-   subfields do not (\"Enregistrement : \", ADR 0233).
+   subfields do not (\"Enregistrement : \", ADR 0233). `:mapping/numerals`
+   names the predicates that hold no forename, where a Roman numeral is a
+   numeration and never an initial (MARC 21 `$c`): no comma opens one there.
 
    `:mapping/where` (ADR 0036) restricts the rule to source values read in a
    fragment whose locator has, at each key, one of the listed strings — e.g.
@@ -120,6 +122,7 @@
     [:mapping/combine-anchor {:optional true} [:enum :first :any]]
     [:mapping/label      {:optional true} :string]
     [:mapping/combine-order {:optional true} [:enum :source]]
+    [:mapping/numerals {:optional true} [:set :keyword]]
     [:mapping/transform  {:optional true} [:vector :keyword]]
     [:mapping/qualifier  {:optional true} Qualifier]
     [:mapping/on-empty   {:optional true} [:enum :skip :diagnostic :default]]
@@ -309,10 +312,12 @@
    it) is followed by the rest of `sep` alone (ADR 0101). `parts` are
    strings, or `[sep part]` pairs where a part brings its own separator
    (ADR 0147). A comma does not open a part in parentheses: it follows a
-   space (\"Caretaker (Musician)\"). Nor does it open a numeral: MARC 21
-   writes in `$c` the numeration of a name entered under a surname, and the
-   name is \"Le Blond, Jean II\" as it is where the numeral has its own
-   subfield (ADR 0159). A part's closing comma gives way to a
+   space (\"Caretaker (Musician)\"). Nor does it open a numeral in a part
+   whose subfield may hold one and no forename (`[sep part true]`,
+   `:mapping/numerals`): MARC 21 writes in `$c` the numeration of a name
+   entered under a surname, and the name is \"Le Blond, Jean II\" as it is
+   where the numeral has its own subfield (ADR 0159). Anywhere else \"I.\",
+   \"V.\" or \"X.\" is an initial (\"Linck, I.\"). A part's closing comma gives way to a
    full stop (\"Peace Conference,\" before its subordinate unit, the date
    between them not part of the name, ADR 0164)."
   [sep parts]
@@ -320,8 +325,8 @@
                                   (subs s 0 1)))
         pair    (fn [p] (if (vector? p) p [sep p]))]
     (reduce (fn [acc p]
-              (let [[s v] (pair p)
-                    s     (if (and (= "," (mark-of s)) (or (str/starts-with? v "(") (re-matches numeral v))) " " s)
+              (let [[s v numeral?] (pair p)
+                    s     (if (and (= "," (mark-of s)) (or (str/starts-with? v "(") (and numeral? (re-matches numeral v)))) " " s)
                     mark  (mark-of s)]
                 (str (if (and (= "." mark) (str/ends-with? acc ",")) (subs acc 0 (dec (count acc))) acc)
                      (if (and mark (str/ends-with? acc mark)) (subs s 1) s) v)))
@@ -359,6 +364,7 @@
         from-set   (set from-preds)
         sep        (:mapping/combine mapping-rule)
         per-field? (= :field (:mapping/combine-within mapping-rule))
+        numerals   (:mapping/numerals mapping-rule #{})
         in-source-order? (= :source (:mapping/combine-order mapping-rule))
         ;; the predicates whose repetition within one field joins: every
         ;; one (`:join`) or those named
@@ -531,7 +537,8 @@
                             (let [[open close] (let [x (or (when (= p (second prev)) (get again p)) (sep-of p))] (if (vector? x) x [x ""]))]
                               [open (str (when (zero? i) (when (seq close) (str/triml open)))
                                          (cond-> (str v) (vector? sep) str/trim)
-                                         close)]))
+                                         close)
+                               (contains? numerals p)]))
                           (map vector (cons nil found) found))
                   ev     (mapcat evidence-of found)
                   joined (when (seq parts) (str label (join-parts sep parts)))]

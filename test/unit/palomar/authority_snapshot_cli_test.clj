@@ -11,10 +11,12 @@
             [palomar.convert :as convert]
             [palomar.manifest :as manifest]
             [palomar.plugins.agents :as agents]
-            [palomar.reconcile :as reconcile]))
+            [palomar.reconcile :as reconcile]
+            [palomar.unnumbered :as unnumbered]))
 
 (def extract "test/fixtures/er-gold/gnd-persons/gnd-extract.jsonl")
-(def bib "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-alexandre-dumas-50.xml")
+;; without the numbers the records state, which decide before any scan (ADR 0210)
+(def bib (unnumbered/copy "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-alexandre-dumas-50.xml"))
 
 (defn- tmp [suffix] (doto (java.io.File/createTempFile "palomar-snap-" suffix) (.deleteOnExit)))
 
@@ -42,7 +44,7 @@
 
 (deftest reconcile-reads-an-index-and-proposes-as-a-full-scan-would
   (let [out   (index! "2026-11-09")
-        {:keys [exit] :as res} (cli/run ["reconcile" bib "--from" "intermarc" "--authorities" (str out)])
+        {:keys [exit] :as res} (cli/run ["reconcile" bib "--from" "intermarc" "--authorities" (str out) "--engine" "historical"])
         recs  (:records (convert/to-wemi :intermarc {} (slurp bib)))
         names (distinct (map :name (mapcat agents/occurrences recs)))
         full  (reconcile/propose-agent-links names (:entries (index/read-index out)))]

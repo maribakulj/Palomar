@@ -33,11 +33,9 @@
    vital dates are no life), nor has a LIDO actor whose dates read as none.
    A mention is a plain map: it can be passed as is to
    `reconcile/agent-candidates`, which reads its `:name`, `:dates`,
-   `:record`, `:events` and `:kind` (and, with anchors, its `:id` and
-   `:role`).
+   `:record`, `:events` and `:kind`.
 
-   **The local node** is `local-agent`'s, the one rule
-   `reconcile/align-agents` uses too: one local agent per occurrence (ADR 0063);
+   **The local node** is `local-agent`'s: one local agent per occurrence (ADR 0063);
    for a MARC field, DC or MODS, the first occurrence of a
    name keeps the record and the name (ADR 0041), a later one its
    occurrence id (`local-key`), of the class the mention's kind states,
@@ -45,13 +43,7 @@
    `node-class`); for a LIDO actor, the
    rules' and Linked Art's node (`lido-rules/agent-node`); for EAC-CPF, the
    projection's agent (`eac/agent-node`). A mention's `:local` is computed
-   with no authority: where it states no kind (DC, MODS, a LIDO actor of no
-   type), an authority typed a corporate body makes `align-agents` mint the
-   Group node instead. `align-agents` reaches a record's agents only through
-   the canonical floor's names: an INTERMARC 7XX, 110 or 710 heading, a
-   UNIMARC `$a, $b` heading, none of which the floor carries, gets no
-   alignment. The probabilistic engine (`palomar.reconciliation`)
-   reads the mentions, so it reaches them; `align-agents` does not yet.
+   with no authority.
 
    **Per occurrence, never mixed.** A MARC-family mention reads the field
    fragment the importer keeps (`:locator {:tag :occurrence :subfields}`,
@@ -131,7 +123,7 @@
   #{:agent :subject :provenance :described})
 
 ;; ---------------------------------------------------------------------------
-;; The local node: one rule, shared with `reconcile/align-agents`
+;; The local node
 ;; ---------------------------------------------------------------------------
 
 (declare source-format lido-actors local-agent resolve-local)
@@ -162,8 +154,8 @@
       (fn [nm opts] (:local (resolve-in record os nm opts))))))
 
 (defn local-agent
-  "The local agent node of the name `nm` on `record`, as `{:id :kind}`: the
-   one rule `palomar.mentions` (`:local`) and `reconcile/align-agents` share.
+  "The local agent node of the name `nm` on `record`, as `{:id :kind}`
+   (a mention's `:local`).
    A local agent is a hypothetical person or group, one per occurrence
    (ADR 0063): two occurrences of one name are two local agents,
    never one on the strength of the name.
@@ -451,7 +443,8 @@
    INTERMARC `$3`, and UNIMARC `$3` in a BnF record (`bnf-record?`), the
    BnF record number, as that record's ARK (`agent-equivalence/bnf-ark`).
    It is the link the cataloguer already made, not an id to reconcile:
-   never an `:ids`, never read by a lane. Nil when the field has none, or
+   never an `:ids`, never read by a lane; `reconciliation` lets it decide
+   (ADR 0210). Nil when the field has none, or
    when the record does not say whose number it is."
   [record fmt sfs code]
   (when-let [v (and code (first-of sfs code))]
@@ -775,8 +768,7 @@
 (defn kind-nodes
   "`{local-agent-id #{node ..}}`: for each occurrence of `record` that
    states no kind, the other nodes its local agent is minted as when an
-   authority's stated type gives it a class (`node-class`, as
-   `reconcile/align-agents` mints it): a Person's and a Group's."
+   authority's stated type gives it a class (`node-class`): a Person's and a Group's."
   [record]
   (into {} (keep (fn [o] (when (and (nil? (:kind o)) (::key o))
                            [(:local o) #{(model/mint-entity-id :crm/E21_Person (::key o))

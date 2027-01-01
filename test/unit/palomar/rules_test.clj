@@ -156,6 +156,20 @@
                   (matches? ?unbound "^Le")]
          :produce {:diagnostic {:severity :info :code :x :subject '?r}}}))))
 
+(deftest compile-rejects-a-guard-before-its-binding
+  ;; it compiled, and threw on the first record that had the clause before it
+  (let [rule (fn [match] {:id :rule/g :phase :validate :match match
+                          :produce {:diagnostic {:severity :info :code :x :subject '?r}}})]
+    (doseq [match '[[[?r :meta/kind :book] (string? ?t) [?r :canon/title ?t]]
+                    [[?r :meta/kind :book] (field ?t :text ?x) [?r :canon/title ?t]]
+                    [[?r :meta/kind :book] (not (= ?t "x") [?r :canon/title ?t])]
+                    [[?r :meta/kind :book] (optional (string? ?t) [?r :canon/title ?t])]
+                    [[?r :meta/kind :book] (any [[?r :canon/title ?t]] [(string? ?t)])]]]
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"unbound variables in a guard" (rules/compile-rule (rule match)))
+          (pr-str match)))
+    (is (rules/compile-rule (rule '[[?r :canon/title ?t] (not [?r :canon/date ?d] (not= ?d ?t))]))
+        "a guard inside a clause reads what the clauses before it, inside and out, bind")))
+
 (deftest compile-rejects-guard-only-binding-leaking-to-produce
   ;; Even more subtle: a variable that appears *only* in a guard should
   ;; not be considered bound for the purpose of :produce either.

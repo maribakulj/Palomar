@@ -31,7 +31,12 @@
    addition. It is an explicit step instead, `supersede`, which marks the old
    assertion `:superseded`, adds its replacement and logs both with a reason.
    A decision function may likewise return `[verdict reason]` so the log keeps
-   why each claim was accepted, rejected or flagged."
+   why each claim was accepted, rejected or flagged.
+
+   A claim taken out of force takes with it what was derived from it (ADR
+   0201): `dependants` finds the derived claims, a decision restates or
+   withholds them and names them, and an export withholds any left
+   (`withhold-dependants`)."
   (:require [clojure.string :as str]
             [palomar.model :as model]))
 
@@ -44,6 +49,149 @@
 (def verdicts
   "The decision values a curator may return."
   (set (keys verdict->status)))
+
+;; ---------------------------------------------------------------------------
+;; What a claim taken out of force leaves without support (ADR 0201)
+;;
+;; The IR does not record which assertion a derived one was read from. Both
+;; cite the same place in the source, though, or, where a projection cites
+;; none, state the same text. That is enough to find what may rest on a
+;; withdrawn claim; where it finds too much, a claim is held for review, never
+;; published.
+;; ---------------------------------------------------------------------------
+
+(defn- same-place?
+  "Whether evidence `e` and `f` cite one place: one selector of one source or
+   fragment, or one fragment when either names no selector in it."
+  [e f]
+  (and (= (:fragment e) (:fragment f))
+       (if (and (:selector e) (:selector f))
+         (= (select-keys e [:selector :source]) (select-keys f [:selector :source]))
+         (some? (:fragment e)))))
+
+(defn- nested?
+  "Whether the XPath of one of the evidence `e` and `f` leads through the
+   other's: a projection cites the field, or the event, whose subfield or
+   element the floor cites."
+  [e f]
+  (let [[p q] (map #(get-in % [:selector :value]) [e f])]
+    (boolean (and (= :xpath (get-in e [:selector :type]) (get-in f [:selector :type]))
+                  (= (:fragment e) (:fragment f)) (= (:source e) (:source f))
+                  (or (str/starts-with? p (str q "/")) (str/starts-with? q (str p "/")))))))
+
+(defn- cites?
+  "Whether `d` and `a` cite one place (`place?`, of two evidence), or `d`
+   cites the fragment `a` is a claim about."
+  [place? d a]
+  (boolean (some (fn [e] (or (and (:fragment e) (= (:fragment e) (:subject a)))
+                             (some #(place? e %) (model/evidence-of a))))
+                 (model/evidence-of d))))
+
+(defn- share-evidence? [d a] (cites? same-place? d a))
+
+(defn- near? [d a] (cites? #(or (same-place? %1 %2) (nested? %1 %2)) d a))
+
+(defn- restates?
+  "Whether `d` states the very text of `a`, read in the same place or in one
+   around or inside it, or in none it names."
+  [d a]
+  (and (string? (:value a)) (= (:value a) (:value d))
+       (or (empty? (model/evidence-of d)) (near? d a))))
+
+(defn- states-text?
+  "Whether the value of `d` is the text `s`, or a structured value with a
+   field of it (LIDO's `:lido/actor`, its name one field)."
+  [d s]
+  (let [v (:value d)]
+    (and (string? s)
+         (or (= s v)
+             ;; the floor trims what a source indents
+             (and (string? v) (= s (str/trim v)))
+             (boolean (and (model/structured-value? v) (some #{s} (tree-seq coll? seq (:value/fields v)))))))))
+
+(defn- rests?
+  "Whether `d` was derived from `a`, as far as the record tells: it restates
+   it, cites its place, or, from a place around it, states part of its text (a
+   date's bound, citing the event) or a text that holds its (a title with its
+   parts)."
+  [d a]
+  (or (restates? d a) (share-evidence? d a)
+      (and (string? (:value d)) (string? (:value a)) (near? d a)
+           (or (str/includes? (:value a) (:value d)) (str/includes? (:value d) (:value a))))))
+
+(defn- part-of?
+  "Whether `d` is a part of a statement of the description (ADR 0190) that
+   says what `a`, a claim of the floor read from the same field, says or a
+   part of it: both are readings of that field, and a title taken out of
+   force is not its statement's either."
+  [d a]
+  (let [t (when (= :canon/statement-part (:predicate d)) (get-in d [:value :value/fields :text]))]
+    (boolean (and (string? t) (string? (:value a)) (str/includes? (:value a) t) (near? d a)))))
+
+(defn- premises [as] (remove #(= 2 (model/stage %)) as))
+
+(defn- withdrawn
+  "The premises of `record` (its claims no projection derived) that are out of
+   force, or that only a withdrawn link reached (`model/filter-assertions`)."
+  [record]
+  (if (some model/out-of-force? (premises (:assertions record)))
+    (let [kept (set (:assertions (model/without-out-of-force record)))]
+      (vec (premises (remove kept (:assertions record)))))
+    []))
+
+(defn- dependants
+  "The assertions of `record` that `live?` accepts and that rest on one of the
+   premises `gone`: of a later stage (`model/stage`) and derived from it
+   (`rests?`), or the native value one of them is the reading of, or a part of
+   a statement that says it (`part-of?`). One stands
+   when a claim in force it can be read from supports it: one of its very
+   text, a native value for the floor, a claim of the floor for the rest (a
+   native value does not support a projection's claim: it is what the
+   curator, who took its reading out of force, had read); for a link to a
+   node, another value in place of the withdrawn one on the same fragment."
+  [record gone live?]
+  (when (seq gone)
+    (let [out       (into #{} gone)
+          record-id (:id record)
+          held      (group-by model/stage (filter #(and (model/in-force? %) (not (out %))) (:assertions record)))
+          values    (into #{} (map (juxt :subject :predicate)) (held 1))
+          replaced? #(and (not= record-id (:subject %)) (values [(:subject %) (:predicate %)]))
+          rests     (filterv (fn [d]
+                               (let [s (model/stage d)]
+                                 (and (live? d) (not (out d))
+                                      (some #(if (zero? s)
+                                               (and (= 1 (model/stage %)) (states-text? d (:value %)) (near? d %))
+                                               (or (and (= 1 (model/stage %)) (part-of? d %))
+                                                   (and (< (model/stage %) s) (rests? d %)
+                                                        (not (and (model/reference-value? (:value d)) (replaced? %))))))
+                                            gone)
+                                      (not-any? #(restates? d %) (held (if (= 1 s) 0 1))))))
+                             (:assertions record))
+          ;; a native fact the source states twice was read once: both go
+          natives   (into #{} (comp (filter #(zero? (model/stage %))) (map model/assertion-id)) rests)]
+      (if (empty? natives)
+        rests
+        (let [rest? (set rests)]
+          (filterv #(or (rest? %) (and (zero? (model/stage %)) (live? %) (natives (model/assertion-id %)))) (:assertions record)))))))
+
+(defn- hold
+  "`record` with its assertions `ds` sent to review."
+  [record ds]
+  (let [d? (set ds)]
+    (cond-> record
+      (seq ds) (update :assertions (partial mapv #(if (d? %) (assoc % :status :needs-review) %))))))
+
+(defn withhold-dependants
+  "`{:record :withheld}`: `record` with every claim that rests only on
+   withdrawn ones (`dependants`) sent to review, and those claims as they
+   were. One a curator accepted stands: that decision is its support. With
+   `natives?`, so is the native value a withdrawn claim is the reading of,
+   which some exporters state (LIDO's titles): for a target of facts, not
+   for a record of what the source says."
+  [record natives?]
+  (let [ds (dependants record (withdrawn record) #(and (or (nil? (:status %)) (model/asserted? %))
+                                                       (or natives? (pos? (model/stage %)))))]
+    {:record (hold record ds) :withheld (vec ds)}))
 
 ;; ---------------------------------------------------------------------------
 ;; Engine
@@ -98,6 +246,20 @@
 
 (declare curate-record*)
 
+(defn- follow
+  "`result`, of decisions taken on record `before`, with the claims that
+   rested on what they took out of force sent to review too, each logged and
+   annotated as a decision (`:withhold`)."
+  [before {:keys [record transitions]} context]
+  (let [was (into #{} (map model/assertion-id) (withdrawn before))
+        ds  (dependants record (remove (comp was model/assertion-id) (withdrawn record))
+                        #(and (model/in-force? %) (pos? (model/stage %))))
+        ts  (for [d ds] {:subject (:subject d) :predicate (:predicate d) :from (:status d) :to :needs-review
+                         :verdict :withhold :reason "it rests on a claim taken out of force"})]
+    {:record      (cond-> (hold record ds)
+                    (seq ds) (update :annotations (fnil into []) (map #(decision-annotation %1 %2 context) ds ts)))
+     :transitions (into (vec transitions) ts)}))
+
 (defn curate-record
   "Apply curation `decide` to every *pending* assertion of `record` (ADR 0005).
    Returns `{:record record' :transitions [..]}` — `record'` with pending statuses
@@ -113,7 +275,7 @@
    `:retracted`, `:superseded`) pass through unchanged; a record with no
    assertions is returned untouched."
   ([record decide] (curate-record record decide {}))
-  ([record decide context] (curate-record* record decide context false)))
+  ([record decide context] (follow record (curate-record* record decide context false) context)))
 
 (defn- curate-record*
   "`curate-record`, its acceptances marked `:curated` when `curated?` (one
@@ -147,52 +309,84 @@
      :superseded   (get by-to :superseded 0)
      :total        (count transitions)}))
 
+(defn replace-claim
+  "`record` with its claim of the fact `old`, unless out of force already,
+   `:superseded`, and `new` stated in its place, once: a claim of that fact
+   the record already holds is not copied, it takes `new`'s status when that
+   is an acceptance, else the join of the two (`model/status-join`)."
+  [record old new]
+  (let [old-id (model/assertion-id old)
+        new-id (model/assertion-id new)
+        as     (mapv #(if (and (= old-id (model/assertion-id %)) (not (model/out-of-force? %))) (assoc % :status :superseded) %)
+                     (:assertions record))]
+    (assoc record :assertions
+           (if (some #(= new-id (model/assertion-id %)) as)
+             (mapv #(if (= new-id (model/assertion-id %))
+                      (assoc % :status (if (model/accepted? new) :accepted (model/status-join (:status %) (:status new))))
+                      %)
+                   as)
+             (conj as new)))))
+
 (defn supersede
   "Replace, in `record`, the in-force assertion `old` by `new` (ADR 0005's
    supersession, an explicit step since the core models no cardinality and so
    cannot tell a correction from an addition). The record's matching assertion
-   becomes `:superseded`; `new` is added `:accepted`, built through
-   `model/assertion` with provenance naming this step — or, when the record
-   already holds that fact out of force (a claim rejected or superseded
+   becomes `:superseded`; `new` is added `:accepted`, with the provenance it
+   gives (its evidence), this step as its `:rule` and, when it names none,
+   `:repair` as its `:pass` — or, when the
+   record already holds that fact (rejected or superseded
    earlier), that claim is put back `:accepted`, never copied: a record holds
-   one claim per fact (`model/duplicate-assertion-ids`). Returns
-   `{:record record' :transitions [..]}`, the log naming the replacement and the
-   `reason` (ADR 0023); the decision is also kept as an annotation about `old`
-   (ADR 0028), with the optional `context` (`:by`, `:at`). Throws when `old` is
-   not an in-force assertion of `record`, or when `new` is the same fact."
+   one claim per fact (`model/duplicate-assertion-ids`).
+
+   What was derived from `old` follows it (ADR 0201): a derived claim that
+   states its very text (the Manifestation's title, copied from the
+   canonical one) is superseded by the same claim of the new text; any other
+   that rests on it alone goes to review. Returns `{:record record'
+   :transitions [..]}`, the log naming each, and `:still-stated`, the in-force
+   claims, if any, that state the old text and do not derive from `old` (the
+   native value `old` is the reading of, another field of the same text): they are the curator's to correct. Superseding the native
+   value itself corrects every reading of it. The decisions are also kept as annotations (ADR 0028), with the
+   `reason` (ADR 0023) and the optional `context` (`:by`, `:at`). Throws
+   when `old` is not an in-force assertion of `record`, or when `new` is the
+   same fact."
   ([record old new reason] (supersede record old new reason {}))
   ([record old new reason context]
-   (let [same? #(and (= (:subject %) (:subject old)) (= (:predicate %) (:predicate old))
-                     (= (:value %) (:value old)) (model/in-force? %))
-         found (first (filter same? (:assertions record)))
-         new-id (model/assertion-id new)
-         again (first (filter #(= new-id (model/assertion-id %)) (:assertions record)))]
+   (let [old-id (model/assertion-id old)
+         found  (first (filter #(and (= old-id (model/assertion-id %)) (model/in-force? %)) (:assertions record)))
+         new    (model/assertion (assoc (select-keys new [:subject :predicate :value :confidence])
+                                        :status     :accepted
+                                        :provenance (merge {:pass :repair} (:provenance new) {:rule :curate/supersede})))]
      (when-not found
        (throw (ex-info "supersede: no such in-force assertion" {:assertion old})))
-     (when (= (model/assertion-id old) new-id)
+     (when (= old-id (model/assertion-id new))
        (throw (ex-info "supersede: the replacement is the same fact (same subject, predicate and value)"
                        {:assertion old})))
-     {:record      (-> record
-                       (update :assertions (partial mapv #(if (same? %) (assoc % :status :superseded) %)))
-                       (update :assertions
-                               (fn [as]
-                                 (if again
-                                   (mapv #(if (= new-id (model/assertion-id %)) (assoc % :status :accepted) %) as)
-                                   (conj as (model/assertion
-                                             (assoc (select-keys new [:subject :predicate :value :confidence])
-                                                    :status     :accepted
-                                                    :provenance (model/provenance {:rule :curate/supersede})))))))
-                       (update :annotations (fnil conj [])
-                               (decision-annotation found {:verdict :supersede :from (:status found)
-                                                           :to :superseded :reason reason :replaced-by new}
-                                                    context true)))
-      :transitions [{:subject     (:subject found)
-                     :predicate   (:predicate found)
-                     :from        (:status found)
-                     :to          :superseded
-                     :verdict     :supersede
-                     :replaced-by (select-keys new [:subject :predicate :value])
-                     :reason      reason}]})))
+     (let [step   (fn [{r :record ts :transitions} [a b why curated?]]
+                    (let [t {:subject (:subject a) :predicate (:predicate a) :from (:status a) :to :superseded
+                             :verdict :supersede :reason why}]
+                      {:record      (-> (replace-claim r a b)
+                                        (update :annotations (fnil conj []) (decision-annotation a (assoc t :replaced-by b) context curated?)))
+                       :transitions (conj ts (assoc t :replaced-by (select-keys b [:subject :predicate :value])))}))
+           copies (fn [record a]
+                    (when (string? (:value new))
+                      (filter #(restates? % a)
+                              (dependants record [(assoc a :status :superseded)]
+                                          #(and (pos? (model/stage %)) (not (model/out-of-force? %)))))))
+           copy   (fn [d] (model/assertion (-> (select-keys d [:subject :predicate :confidence :status])
+                                               (update :status #(or % :asserted))
+                                               (assoc :value (:value new)
+                                                      :provenance (cond-> {:rule :curate/supersede :pass (get-in d [:provenance :pass])
+                                                                           :derivation [(:id record) (model/assertion-id new)]}
+                                                                    (seq (model/evidence-of new)) (assoc :evidence (vec (model/evidence-of new))))))))
+           ;; the copies of a claim, then theirs: the reading of a native
+           ;; value, then what a projection copied from that reading
+           spread (fn spread [res [a :as item]]
+                    (let [res (step res item)]
+                      (reduce spread res (for [d (copies (:record res) a)] [d (copy d) "it restates the superseded claim" false]))))
+           done   (follow record (spread {:record record :transitions []} [found new reason true]) context)
+           still  (filterv #(and (states-text? % (:value found)) (model/in-force? %))
+                           (:assertions (:record done)))]
+       (cond-> done (seq still) (assoc :still-stated still))))))
 
 (defn decide-one
   "Apply `verdict` (`:accept`, `:reject` or `:review`), with `reason`, to the
@@ -208,10 +402,12 @@
        {:record record :transitions []}
        (let [{cur :record ts :transitions}
              (curate-record* (assoc record :assertions [target] :annotations []) (constantly [verdict reason]) context true)]
-         {:record      (-> record
-                           (update :assertions (partial mapv #(if (= id (model/assertion-id %)) (first (:assertions cur)) %)))
-                           (update :annotations (fnil into []) (:annotations cur)))
-          :transitions ts})))))
+         (follow record
+                 {:record      (-> record
+                                   (update :assertions (partial mapv #(if (= id (model/assertion-id %)) (first (:assertions cur)) %)))
+                                   (update :annotations (fnil into []) (:annotations cur)))
+                  :transitions ts}
+                 context))))))
 
 (defn reopen
   "Put the out-of-force assertion of `record` that is the fact `a` (rejected,

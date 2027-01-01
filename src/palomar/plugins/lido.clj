@@ -20,9 +20,12 @@
    - each title in its language (`:lido/title-name`).
    What the LIDO schema requires and a record lacks is a warning on the
    record (`missing-required`); LIDO-MC's own rules are not checked.
-   Whatever it does not read is reported, occurrence by occurrence: every
-   element holding text whose value no native was read from (related works,
-   for one), not a list of names it knows.
+   Whatever it does not read is reported, value by value
+   (`palomar.plugins.unread`, ADR 0205): every text no native was read from
+   (related works, for one) and every attribute, but those `ignored` names.
+   Of several names, titles or terms the one `lido:pref` says is preferred
+   comes first, an alternative last. A life date typed one of activity is no
+   birth and no death (ADR 0206).
 
    Terms come in several languages; each is a native string, and each concept
    is also kept whole (`{:uri :label}`, the English label else the first) for
@@ -45,6 +48,7 @@
             [palomar.plugins.lido-rules :as lido-rules]
             [palomar.plugins.lido-schema :as lido-schema]
             [palomar.plugins.lrmoo.ntriples :as nt]
+            [palomar.plugins.unread :as unread]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
             [palomar.text :as text]
@@ -72,6 +76,36 @@
           (str/replace #"\s+" " ") str/trim not-empty))
 
 (defn- attr [[el] nm] (some (fn [[k v]] (when (= nm (name k)) v)) (:attrs el)))
+
+(def ^:private activity-re
+  "What the type or label of a date says when it is one of activity."
+  #"(?iu)activ|aktiv|attiv|floruit|wirk|tätig|schaffen")
+
+(defn- active-date?
+  "True when the life date `n` is typed or labelled one of activity: LIDO
+   gives a person's earliest and latest dates for the life or the activity,
+   and only the first are a birth and a death."
+  [n]
+  (boolean (some #(some->> (attr n %) (re-find activity-re)) ["type" "label"])))
+
+(defn- vital
+  "The nodes of an actor's `earliestDate` or `latestDate` (`nm`), a date of
+   activity left out: no native says one, so it is reported (`unread`)."
+  [actor nm]
+  (remove active-date? (when actor (descend actor "vitalDatesActor" nm))))
+
+(defn- pref-rank
+  "0 for a node `lido:pref` says is preferred, 2 for an alternative, 1 for
+   one it says neither of."
+  [n]
+  (let [p (or (attr n "pref") "")]
+    (cond (re-find #"(?i)(?:^|/)preferred$" p) 0 (re-find #"(?i)(?:^|/)alternat\w*$" p) 2 :else 1)))
+
+(defn- preferred-first
+  "`nodes`, the names or terms of one thing, the preferred first and the
+   alternatives last (`lido:pref`), in the record's order otherwise."
+  [nodes]
+  (sort-by pref-rank nodes))
 
 (defn- lang [[el]] (some (fn [[k v]] (when (= "lang" (name k)) v)) (:attrs el)))
 
@@ -192,7 +226,7 @@
   (let [ids   (descend node "conceptID")
         uri   (or (some #(when (= "preferred" (attr % "pref")) (id-iri %)) ids)
                   (some id-iri ids))
-        terms (descend node "term")
+        terms (preferred-first (descend node "term"))
         label (or (some #(when (= "en" (lang %)) (text %)) terms) (some text terms))]
     (when (or uri label) (cond-> {} uri (assoc :uri uri) label (assoc :label label)))))
 
@@ -344,26 +378,58 @@
   [k]
   (mapv parse-long (str/split (str k) #"\.")))
 
-(defn- text-leaves
-  "`[[local-name path] …]` for every element under `node` that holds text of
-   its own, with its absolute path (the same ranks `kids` gives)."
-  [[el path]]
-  (let [own (some->> (filter string? (:content el)) (map str/trim) (remove str/blank?) seq)]
-    ;; an element with text of its own is one value, its markup included
-    ;; (mixed content: `text` reads it whole), so its children are not leaves
-    (if own
-      [[(local (:tag el)) path]]
-      (mapcat (fn [nm] (mapcat text-leaves (kids [el path] nm)))
-              (distinct (keep (comp local :tag) (filter map? (:content el))))))))
+(def ^:private ignored
+  "The attributes this reader does not report, and why
+   (`palomar.plugins.unread`)."
+  (merge
+   {"@schemaLocation"             "where the schema is, not the object"
+    "descriptiveMetadata.lang"    "the language of a title that states none of its own"
+    "administrativeMetadata.lang" "the language of the cataloguing"
+    "actor.type"                  "the actor's class"
+    "subject.type"                "how the object stands to its subject"
+    "repositorySet.type"          "whether the keeper is a former one"
+    "termMaterialsTech.type"      "whether the term is a material or a technique"
+    "resourceRepresentation.type" "kept with the resource"
+    "linkResource.formatResource" "kept with the resource"}
+   (zipmap ["conceptID.type" "actorID.type" "placeID.type" "legalBodyID.type"]
+           (repeat "whether the identifier is an IRI or a local one, which its text shows"))))
 
-(defn- unread
-  "`{local-name count}` of the text elements under `node` whose value no
-   native was read from: the check is on the occurrences
-   the importer consumed, by their path, not on a list of element names it
-   knows, so a known element it skips (a `rightsHolder`) is reported too."
-  [node natives]
-  (let [read (set (map #(nth % 2) natives))]
-    (frequencies (keep (fn [[nm path]] (when-not (read path) nm)) (text-leaves node)))))
+(defn- consulted?
+  "True when the attribute `leaf` decided how another value is read: a
+   preference this reader knows, the authority that makes a code an IRI, a
+   date said to be the birth's or the death's, the type of an inventory
+   number."
+  [{:keys [field name value]}]
+  (case name
+    "@pref"   (boolean (re-find #"(?i)(?:^|/)(?:preferred|alternat\w*)$" value))
+    "@source" (contains? @id-schemes (-> value str/trim text/lower (str/replace #"/+$" "")))
+    "@type"   (boolean (case field
+                         ("earliestDate.type" "latestDate.type") (re-find #"(?i)(?:birth|death)Date$" value)
+                         "workID.type"                           (re-find #"(?i)invent|accession" value)
+                         false))
+    false))
+
+(defn- within-structures
+  "The paths of what only a structured native of `node` holds: the language
+   of each title and the attribution qualifier of each actor."
+  [node]
+  (concat
+   (for [ts (descend node "descriptiveMetadata" "objectIdentificationWrap" "titleWrap" "titleSet")
+         n  (cons ts (kids ts "appellationValue"))]
+     (str (second n) "/@lang"))
+   (for [air (descend node "descriptiveMetadata" "eventWrap" "eventSet" "event" "eventActor" "actorInRole")]
+     (second (first (filter text (kids air "attributionQualifierActor")))))))
+
+(defn- unread-losses
+  "An import loss for every value of `node` that no native of `natives` was
+   read from (ADR 0205): a `lido:type`, a second `descriptiveMetadata`, a
+   related work."
+  [rid node natives]
+  (let [read (into (set (within-structures node))
+                   (keep (fn [[_ v path]] (when (string? v) (str/replace path #"/@\*\[local-name\(\)='([^']+)'\]$" "/@$1"))))
+                   natives)]
+    (unread/losses {:subject rid :format "lido" :label "LIDO" :read read :ignored ignored}
+                   (remove consulted? (unread/xml-leaves node read)))))
 
 (def ^:private placeholder-extents
   "Extents that name no part of the object, only the measurements: \"Dimensions\"
@@ -427,7 +493,7 @@
      ;; identification
      (when ident
        (concat
-        (strings :lido/title (descend ident "titleWrap" "titleSet" "appellationValue"))
+        (strings :lido/title (preferred-first (descend ident "titleWrap" "titleSet" "appellationValue")))
         ;; each title in its language: its own, else its set's, else the
         ;; descriptive metadata's
         (for [ts (descend ident "titleWrap" "titleSet")
@@ -443,7 +509,7 @@
            (strings :lido/repository-weblink (mapcat #(descend % "repositoryName" "legalBodyWeblink") repos))
            ;; each keeper with its own id, set by set
            (for [r repos
-                 :let [nm (some-> (first (descend r "repositoryName" "legalBodyName" "appellationValue")) text)
+                 :let [nm (some text (preferred-first (descend r "repositoryName" "legalBodyName" "appellationValue")))
                        id (some id-iri (descend r "repositoryName" "legalBodyID"))]
                  :when nm]
              ;; a repository set may be a former one (`lido:type`, LIDO's
@@ -528,13 +594,13 @@
                       (strings :lido/actor-display (kids ea "displayActorInRole"))
                       (for [[ai air] (map-indexed vector (kids ea "actorInRole"))
                             :let [a     (kid air "actor")
-                                  names (when a (descend a "nameActorSet" "appellationValue"))
+                                  names (when a (preferred-first (descend a "nameActorSet" "appellationValue")))
                                   id    (some id-iri (when a (kids a "actorID")))
                                   ;; every role it has, not only the first
                                   roles  (keep concept (kids air "roleActor"))
                                   rterms (keep text (descend air "roleActor" "term"))
                                   ruris  (keep :uri roles)
-                                  vd    (fn [nm] (some-> a (kid "vitalDatesActor") (kid nm) text))
+                                  vd    (fn [nm] (some-> (first (vital a nm)) text))
                                   nm    (some text names)
                                   ;; what its attribution says of who made it (K2)
                                   q     (some text (kids air "attributionQualifierActor"))
@@ -560,15 +626,14 @@
                                 (let [a (kid air "actor")]
                                   (concat (strings :lido/actor-name (when a (descend a "nameActorSet" "appellationValue")))
                                           (strings :lido/actor-id (when a (kids a "actorID")))
-                                          (strings :lido/actor-dates (when a (concat (descend a "vitalDatesActor" "earliestDate")
-                                                                                     (descend a "vitalDatesActor" "latestDate"))))
+                                          (strings :lido/actor-dates (concat (vital a "earliestDate") (vital a "latestDate")))
                                           (mapcat #(terms :lido/actor-role %) (kids air "roleActor"))
                                           ;; a production's actor in a creator's role (or in none
                                           ;; stated) is the object's creator; any other took part
                                           (when (and (#{:production :design} kind) (maker? (keep text (descend air "roleActor" "term"))
                                                                                            (keep #(:uri (concept %)) (kids air "roleActor"))
                                                                                            (some text (kids air "attributionQualifierActor"))))
-                                            (strings :lido/creator (take 1 (when a (descend a "nameActorSet" "appellationValue"))))))))
+                                            (strings :lido/creator (take 1 (filter text (when a (preferred-first (descend a "nameActorSet" "appellationValue"))))))))))
                               (kids ea "actorInRole"))))
                    (kids ev "eventActor")))
            (when (= :production kind)
@@ -599,16 +664,15 @@
                   (mapcat (fn [sa]
                             (let [a  (kid sa "actor")
                                   ;; its name, else as displayed: a node of the record (N7 review)
-                                  nm (or (some-> a (descend "nameActorSet" "appellationValue") first text)
+                                  nm (or (some text (when a (preferred-first (descend a "nameActorSet" "appellationValue"))))
                                          (some-> (kid sa "displayActor") text))
                                   [id others] (entity-iris (keep id-iri (when a (kids a "actorID"))))
                                   it (marked-ids (when a (kids a "actorID")))
-                                  vd (fn [k] (some-> a (kid "vitalDatesActor") (kid k) text))]
+                                  vd (fn [k] (some-> (first (vital a k)) text))]
                               (concat (strings :lido/subject-actor-display (kids sa "displayActor"))
                                       (strings :lido/subject-actor (when a (descend a "nameActorSet" "appellationValue")))
                                       (strings :lido/subject-actor-id (when a (kids a "actorID")))
-                                      (strings :lido/subject-actor-dates (when a (concat (descend a "vitalDatesActor" "earliestDate")
-                                                                                         (descend a "vitalDatesActor" "latestDate"))))
+                                      (strings :lido/subject-actor-dates (concat (vital a "earliestDate") (vital a "latestDate")))
                                       (when nm [[:lido/subject-person (model/structured (cond-> {:name nm :type (or (term-name (attr a "type")) "")}
                                                                                           id (assoc :uri id)
                                                                                           (seq others) (assoc :other-ids (str/join "; " others))
@@ -620,7 +684,7 @@
                           (kids s "subjectActor"))
                   (mapcat (fn [sp]
                             (let [pl (kid sp "place")
-                                  nm (or (some-> pl (descend "namePlaceSet" "appellationValue") first text)
+                                  nm (or (some text (when pl (preferred-first (descend pl "namePlaceSet" "appellationValue"))))
                                          (some-> (kid sp "displayPlace") text))
                                   [id others] (entity-iris (keep id-iri (when pl (kids pl "placeID"))))
                                   it (marked-ids (when pl (kids pl "placeID")))
@@ -752,9 +816,7 @@
               (when-not rec-id
                 [(dx/loss {:category :under-specified :subject rid :edge :import :source-field :lido/lidoRecID
                            :message "the record states no lidoRecID: it is named by its content's digest, and changes whenever it does"})])
-              (for [[u n] (sort (unread node natives))]
-                (dx/loss {:category :dropped :subject rid :edge :import :source-field (keyword "lido" u)
-                          :message (str n " " u " value(s) not read by the LIDO importer (ADR 0052)")})))}))
+              (unread-losses rid node natives))}))
 
 (defn- duplicate
   "`record` flagged as one whose id another record of the same document

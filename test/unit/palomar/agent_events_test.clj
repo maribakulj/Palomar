@@ -10,7 +10,6 @@
             [palomar.agent-events :as ae]
             [palomar.agent-match :as fs]
             [palomar.mentions :as mentions]
-            [palomar.model :as model]
             [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.lido :as lido]
             [palomar.plugins.marc21 :as marc21]
@@ -52,8 +51,8 @@
     (is (= :activity (:kind (one-event "Robert Blair"))))
     (is (= :activity (:kind (one-event "Robert Hartley Cromek")))))
   (testing "\"Formerly\" John Constable, \"follower of\" Varley: an attribution to another hand"
-    (is (= :attribution (:kind (one-event "Constable, John, 1776-1837"))))
-    (is (= :attribution (:kind (one-event "John Varley I")))))
+    (is (= :attribution (:kind (one-event "John Constable"))))
+    (is (= :attribution (:kind (one-event "John Varley")))))
   (testing "acquisitions, exhibitions and publications about the object are typed so"
     (let [kinds (set (map :kind (mapcat :events @ycba-mentions)))]
       (is (= #{:creation :influence :activity :attribution :acquisition :exhibition :publication} kinds))))
@@ -259,15 +258,6 @@
       (is (= (:match-weight (first (filter #(= "http://ex.org/hugo" (:authority-id %)) (:proposals plain))))
              (:match-weight (first proposals)))))))
 
-(deftest events-reach-the-ir-as-the-proposal-s-evidence
-  (let [r  (model/record {:id :doc/a :kind :book
-                          :assertions [(model/assertion {:subject :doc/a :predicate :canon/agent :value "Hugo, Victor"})]})
-        ps (rec/propose-agent-links [{:name "Hugo, Victor" :record :doc/a :events [(ev :creation 1930 1930)]}] pool)
-        [out] (rec/align-agents [r] ps)
-        a  (first (filter #(#{:palomar/matchesAuthority :palomar/resemblesAuthority} (:predicate %)) (:assertions out)))]
-    (is (= "http://ex.org/hugo" (:iri (first (filter #(= :reconcile/authority (:kind %)) (:entities out))))))
-    (is (= :compatible (get-in a [:provenance :bindings '?events])))))
-
 (deftest a-mention-s-creation-is-a-cannot-link-in-the-clustering
   (let [items {:m1 {:events [(ev :creation 1930 1930)]}
                :m2 {:dates (dates/parse-life-dates "1950-2010")}
@@ -280,16 +270,7 @@
       (is (nil? (ac/cannot-link-reason items {} :m1 :m3))))
     (testing "a link that would join them is refused, with the reason"
       (let [res (ac/cluster {:items items :links [{:a :m1 :b :m2 :basis :propose :weight 5.0}]})]
-        (is (= [:incompatible-events] (map (comp :reason :violation) (:refused res))))
-        (is (empty? (ac/violations {:items items} res)))))
-    (testing "and from the IR: a local agent's events, given beside the batch, are its item's"
-      (let [r     (model/record {:id :doc/a :kind :book
-                                 :assertions [(model/assertion {:subject :doc/a :predicate :canon/agent :value "Hugo, Victor"})]})
-            [out] (rec/align-agents [r] (rec/propose-agent-links ["Hugo, Victor"] pool))
-            local (:subject (first (filter #(= :palomar/resemblesAuthority (:predicate %)) (:assertions out))))
-            input (ac/clustering-input [out] {:events {local [(ev :creation 1930 1930)] :elsewhere [(ev :creation 1 1)]}})]
-        (is (= [(ev :creation 1930 1930)] (get-in input [:items local :events])))
-        (is (not (contains? (:items input) :elsewhere)) "only for an agent the batch holds")))))
+        (is (= [:incompatible-events] (map (comp :reason :violation) (:refused res))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; The contradictor's cases (review of M7): posthumous making, self-
@@ -388,29 +369,13 @@
       (let [res (ac/cluster {:items items :links [{:a :m1 :b :ulan :basis :accepted}]})]
         (is (= ((:cluster-of res) :m1) ((:cluster-of res) :ulan)))
         (is (empty? (:conflicts res)))
-        (is (= [{:a :m1 :b :ulan :reason :incompatible-events}] (mapcat :violations (:event-conflicts res))))
-        (is (empty? (ac/violations {:items items} res)) "an accepted events conflict is reported, not a violation")))
+        (is (= [{:a :m1 :b :ulan :reason :incompatible-events}] (mapcat :violations (:event-conflicts res))))))
     (testing "a proposal is still refused"
       (let [res (ac/cluster {:items items :links [{:a :m1 :b :ulan :basis :propose :weight 10.0}]})]
         (is (= [:incompatible-events] (map (comp :reason :violation) (:refused res))))))
     (testing "an accepted link with a dates conflict is still a conflict (M5)"
       (let [res (ac/cluster {:items {:m2 {:dates life} :x {:authority? true :dates hugo}} :links [{:a :m2 :b :x :basis :accepted}]})]
-        (is (seq (:conflicts res)))))
-    (testing "in the IR: an accepted alignment kept, the events conflict a diagnostic on its record"
-      (let [r     (model/record {:id :doc/a :kind :book
-                                 :assertions [(model/assertion {:subject :doc/a :predicate :canon/agent :value "Hugo, Victor"})]})
-            [out] (rec/align-agents [r] (rec/propose-agent-links ["Hugo, Victor"] [{:id "http://ex.org/x" :label "Hugo, Victor"}]))
-            a     (first (filter #(= :palomar/resemblesAuthority (:predicate %)) (:assertions out)))
-            acc   (:record (rec/confirm-identity out a "curator"))
-            local (:subject a)
-            auth  (:value/target (:value a))
-            {:keys [records clustering]} (ac/cluster-records [acc] {:events {local cr} :dates {auth "1950-2010"}})
-            diags (filter #(= ac/events-conflict-code (:code %)) (:diagnostics (first records)))]
-        (is (empty? (:conflicts clustering)))
-        (is (= 1 (count diags)))
-        (is (= :incompatible-events (get-in (first diags) [:detail :reason])))
-        (is (some #(and (= :palomar/matchesAuthority (:predicate %)) (= :accepted (:status %))) (:assertions (first records)))
-            "the curator's claim stays in force")))))
+        (is (seq (:conflicts res)))))))
 
 (deftest a-group-has-no-life-to-constrain
   (testing "a corporation, an institution, a family, a manufacturer: their creations constrain nothing"

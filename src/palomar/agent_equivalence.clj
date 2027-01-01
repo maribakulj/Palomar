@@ -151,6 +151,35 @@
   (let [it {:iri (or (:iri e) (:id e)) :isni (:isni e) :same-as (:same-as e)}]
     (vec (sort (distinct (concat (own-keys it) (map :states (:stated (statements nil it)))))))))
 
+(defn- number-of
+  "`[source number]` of id key `k`, for a source that gives each of its
+   authorities one number: the BnF (an ARK `cb…` or a data.bnf.fr page, the 8
+   digits of the record), ISNI, the GND, LCNAF. Nil for another id: a VIAF
+   cluster is remade as its members change, and two Wikidata items may be one
+   person not yet merged."
+  [k]
+  (when k
+    (if-let [[_ ark page] (re-matches #"ark:/12148/cb(\d{8})[0-9a-z]*|bnf-record:(\d{8})" k)]
+      ["bnf" (or ark page)]
+      (when-let [[_ source n] (re-matches #"(isni|gnd|lcnaf):(.+)" k)] [source n]))))
+
+(defn numbers
+  "The authority numbers among id keys `ks` (`identifier-key`), by the source
+   that gives them (`number-of`): `{\"bnf\" #{\"11896834\"} \"isni\" #{..}}`."
+  [ks]
+  (reduce (fn [m [source n]] (update m source (fnil conj #{}) n)) {} (keep number-of ks)))
+
+(defn compare-numbers
+  "What the `numbers` of two agents say of them: `{:same #{source ..}
+   :different #{source ..}}`. Same where a source gives both one number,
+   different where it gives both a number and never one in common; a source
+   that numbers one alone says nothing. Numbers of two sources are never
+   compared (ADR 0210)."
+  [a b]
+  (let [both (filter #(contains? b %) (keys a))
+        by   (group-by #(boolean (some (a %) (b %))) both)]
+    {:same (set (by true)) :different (set (by false))}))
+
 (def ^:private noid-digits "0123456789bcdfghjkmnpqrstvwxz")
 
 (defn bnf-ark

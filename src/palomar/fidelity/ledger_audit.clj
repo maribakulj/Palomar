@@ -22,6 +22,11 @@
    a subfield that may hold others: `palomar.fidelity.marc21-description`
    judges it, its order, its indicators and the 008.
 
+   It also checks that a coord is in the field of the value it qualifies
+   (an agent's function in that agent's field), that a part of a title, name
+   or subject keeps the code its MARC 21 source gives it (`own-code?`), and
+   the indicators (`expected-indicators`).
+
    A fact with no place is reported when a loss names it, and a silent loss
    otherwise. The other way round, a subfield no fact claims, or a fact read
    at a place that no fact claimed there states, is invented.
@@ -34,6 +39,7 @@
             [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
+            [palomar.plugins.record-id :as record-id]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.transforms :as tx]))
@@ -149,6 +155,68 @@
       :canon/subject-source (when (and (heading-kinds tag) (in? #{"5"})) {})
       nil)))
 
+;; --- what the record's own MARC 21 field says ----------------------------------
+
+(defn- same-field?
+  "True when a source field `from` and a field written `to` (tags) hold the
+   same subfields by the format: one tag, or a name's main and added entry."
+  [from to]
+  (or (= from to)
+      (and (re-matches #"[17](00|10|11)" (str from)) (re-matches #"[17](00|10|11)" (str to)) (= (subs from 1) (subs to 1)))))
+
+(def ^:private entry-codes
+  "The subfields that hold a title or a subject whose source does not say
+   otherwise: its entry element, and a subject's subdivisions."
+  {:canon/title #{"a"} :canon/uniform-title #{"a"} :canon/subject #{"a" "v" "x" "y" "z"}})
+
+(defn- own-code?
+  "False when fact `f`, written at `place`, is under another code than the one
+   that says it: where its MARC 21 source field (of `locs`) has that very
+   value, the code it has there; else one of the source field's codes, or an
+   entry element (`entry-codes`): a part number (`$n`) is no part's name
+   (`$p`), nor a language (`$l`) a form (`$k`)."
+  [[_ predicate _] {:keys [tag code value]} locs]
+  (let [own  (mapcat :subfields (filter #(same-field? (:tag %) tag) locs))
+        here (into #{} (keep (fn [[c v]] (when (= (norm value) (norm v)) c))) own)
+        free (entry-codes predicate)]
+    (cond (not (contains? #{:canon/title :canon/uniform-title :canon/subject :canon/subject-subdivision :canon/agent} predicate)) true
+          (seq here) (contains? here code)
+          free       (or (contains? free code) (boolean (some #(= code (first %)) own)))
+          :else      true)))
+
+(defn- expected-indicators
+  "What the indicators of a field `tag` written for `facts` may be, `[set
+   set]`, nil for one not checked: those MARC 21 fixes for what the field
+   says, or those of the source field the facts were read from (`locs`), a
+   MARC 21 one (`marc21?`). Those of the fields of the description are
+   `palomar.fidelity.marc21-description`'s to judge."
+  [tag facts locs marc21?]
+  (let [blank  #{" "}
+        digit  #(if (re-matches #"[0-9]" (str %)) (str %) " ")
+        own    (when marc21? (filter #(same-field? (:tag %) tag) locs))
+        of     (fn [k] (not-empty (into #{} (map (comp digit k)) own)))
+        scheme (some (fn [[_ p v]] (when (= :canon/subject-scheme p) v)) facts)]
+    (case tag
+      ;; its type is judged by the number's own kind (`md/number-ok?`)
+      "024"                          [nil (or (of :ind2) blank)]
+      "505"                          [#{"8"} blank]
+      "511"                          [#{"0"} blank]
+      ("500" "520" "540" "856") [blank blank]
+      "240"                          [(or (of :ind1) #{"1"}) (or (of :ind2) #{" " "0"})]
+      ("100" "110" "111" "700" "710" "711")
+      [(or (of :ind1)
+           ;; UNIMARC's form of name, its second indicator, in the same codes
+           (when-not marc21?
+             (not-empty (into #{} (keep (fn [{t :tag i :ind2}] (when (and (re-matches #"70[0-2]|71[0-2]" (str t)) (re-matches #"[01]" (str i))) (str i)))) locs))))
+       blank]
+      "720"                          [nil blank]
+      ;; what its second indicator says of the term is judged as its kind
+      "653"                          [(or (of :ind1) blank) nil]
+      (cond (heading-kinds tag) [(of :ind1) (if scheme nil #{"4"})]
+            ;; a field of the description, as its MARC 21 source has it
+            marc21?             [(of :ind1) (of :ind2)]
+            :else               [nil nil]))))
+
 ;; --- what the document says, field by field ----------------------------------
 
 (defn- fields-of
@@ -220,10 +288,23 @@
   {:contributor 1 :creator 2})
 
 (defn- overstates?
-  "True when coord `c`, `stated` by the record, is `read` as one that says
-   more: a contributor as a creator."
-  [c stated read]
-  (and (= :canon/role c) (role-rank read) (< (get role-rank stated 0) (role-rank read))))
+  "True when coord `c`, `stated` by the record, is `read`, in the context
+   `r`, as one that says another thing or more, which the loss of what the
+   record states does not account for: a contributor as a creator; a subject of
+   a kind the format does not have as one of another kind it has. Such a
+   subject is a topic or a term, which say no more than that it is a subject,
+   or a genre where it is a form."
+  [c stated read r]
+  (case c
+    ;; any role read that ranks with none (a publisher's) is another one
+    :canon/role         (boolean (and read (if-let [n (role-rank read)]
+                                             (< (get role-rank stated 0) n)
+                                             ;; a 260 of an unpublished resource says no
+                                             ;; more than that it has a date
+                                             (not= [:unspecified :creation] [stated read]))))
+    :canon/subject-kind (not (or (contains? #{nil :topic :term} read)
+                                 (and (= :genre read) (= :form (:canon/subject-relation r)))))
+    false))
 
 (defn- context-loss
   "The loss among `losses` that says coord `c` of a fact of `predicate` is
@@ -308,10 +389,21 @@
         {:keys [fmt source] stmts :statements :as d} (described record)
         parts   (into {} (for [s stmts p (:parts s)] [(:fact p) p]))
         part?   (md/statement-verdicts (map #(assoc % :fmt fmt) stmts) (comp :at entries) fields)
+        marc21? (boolean (some #(= "marc21" (namespace (:predicate %))) (:assertions record)))
+        ;; the fields each value is written in, by its subject: a coord is
+        ;; written in the field of the value it qualifies, or it qualifies another
+        homes   (reduce (fn [m [[s p _] {:keys [at]}]] (update m [s p] (fnil into #{}) (map (juxt :tag :occurrence)) at)) {} entries)
+        at-home? (fn [[s p _] at]
+                   (if-let [bases (when-not (= :canon/statement-part p) (cov/coord-bases p))]
+                     (let [hs (into #{} (mapcat #(homes [s %])) bases)] (every? #(contains? hs [(:tag %) (:occurrence %)]) at))
+                     true))
         written
         (memoize
          (fn [[_ predicate _ :as f] {:keys [at losses]}]
-           (if-not (every? #(holds? fields %) at)
+           (if-not (and (every? #(holds? fields %) at) (at-home? f at)
+                        ;; a title of another format is judged by its parts (`title-said?`)
+                        (or (and (not marc21?) (= :canon/title predicate))
+                            (every? #(own-code? f % (when marc21? (source f))) at)))
              {:class :misplaced}
              (cond
                (not= "canon" (namespace predicate)) {:class :present}
@@ -351,7 +443,7 @@
                    (let [ds (diff r) ls (map #(context-loss losses predicate %) ds)]
                      (cond (empty? ds)                                                   {:class :present}
                            (and (every? some? ls)
-                                (not-any? #(overstates? % (mine %) (r %)) ds))           {:class :weakened :loss (first ls)}
+                                (not-any? #(overstates? % (mine %) (r %) r) ds))           {:class :weakened :loss (first ls)}
                            :else                                                         {:class :misread :read r}))))))))
         of
         (fn of [[_ predicate value :as f]]
@@ -369,6 +461,9 @@
                       ;; a part says its text, judged where it is
                   (some (fn [[o j]] (and (= :present (:class j)) (= (norm (:text (parts o))) (norm value)))) (map vector through (map second js))) {:class :present}
                   (some (fn [[{:keys [at]} _]] (word-in? (text-at fields at) v)) on) {:class :present}
+                      ;; a thesaurus named in `$2` may be one the second indicator names
+                  (and (some #(= :canon/subject-scheme (second %)) through)
+                       (some (fn [[{:keys [at]} _]] (some #(= v (thesauri (str (:ind2 (fields [(:tag %) (:occurrence %)]))))) at)) on)) {:class :present}
                   (some #(= :reported (:class (second %))) js) (some #(when (= :reported (:class %)) %) (map second js))
                   :else {:class :misplaced}))
               :else        (if-let [l (absence-loss losses predicate)] {:class :reported :loss l} {:class :silent}))))
@@ -382,7 +477,8 @@
                          (keep parts (get stated place))))
         ;; the title a reader makes of the subfields its parts claim
         title-of (fn [place] (words (str/join " " (for [[i [c v]] (map-indexed vector (:subfields (fields place)))
-                                                        :when (and (contains? #{"a" "n" "p"} c) (by-place (conj place i)))] v))))]
+                                                        :when (and (contains? #{"a" "n" "p"} c) (by-place (conj place i)))] v))))
+        id      (record-id/source-identifier record)]
     {:of of
      :invented
      (vec (distinct
@@ -391,6 +487,18 @@
                   [i [c v]] (map-indexed vector (:subfields l))
                   :when (and (not (contains? claimed [tag n i])) (not (str/blank? v)))]
               {:predicate (keyword "marc21" (str "f" tag "_" c)) :value (norm v)})
+            ;; a control field the ledger does not claim, but the 001 that
+            ;; gives the source's own identifier
+            (for [[[tag n] l] (sort-by key fields)
+                  :when (and (re-matches #"00\d" (str tag)) (not= "008" tag) (not (contains? claimed [tag n nil]))
+                             (not (and (= ["001" 0] [tag n]) (= id (:value l)))))]
+              {:predicate (keyword "marc21" (str "f" tag)) :value (norm (:value l))})
+            (for [[[tag n] l] (sort-by key fields)
+                  :let [fs (stated [tag n])] :when (and fs (:subfields l))
+                  [k ok] (map vector [:ind1 :ind2] (expected-indicators tag fs (mapcat source fs) marc21?))
+                  :let [v (if (str/blank? (str (k l))) " " (str (k l)))]
+                  :when (and ok (not (contains? ok v)))]
+              {:predicate (keyword "marc21" (str "f" tag "_" (name k))) :value v})
             (for [[place rs] (sort-by key read-at) {[p v :as s] :said c :context} rs
                   :when (not (or (some #(says? % s) (get stated place))
                                  ;; judged by the parts it is made of

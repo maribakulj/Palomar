@@ -73,9 +73,10 @@
 
 (defn diagnostic-identity
   "Identity key for diagnostic deduplication: subject + code + severity
-   + message. Repairs and provenance are excluded (ADR 0008)."
+   + message + detail (two values lost for one reason are two losses).
+   Repairs and provenance are excluded (ADR 0008)."
   [d]
-  [(:subject d) (:code d) (:severity d) (:message d)])
+  [(:subject d) (:code d) (:severity d) (:message d) (:detail d)])
 
 (defn entity-identity
   "Identity key for entity deduplication: the entity id alone. Identity is
@@ -84,12 +85,6 @@
   [e]
   (:id e))
 
-(defn fragment-identity
-  "Identity key for fragment deduplication: the fragment id alone. Fragment ids
-   are minted from record id + locator (ADR 0012), so a re-mint is a no-op."
-  [f]
-  (:id f))
-
 (defn- dedup-append [record k item identity-fn]
   (let [existing      (get record k [])
         existing-keys (into #{} (map identity-fn) existing)]
@@ -97,12 +92,35 @@
       record
       (update record k (fnil conj []) item))))
 
+(defn- clash
+  "`record` with a `:merge-clash` warning: `prev` and `item`, two `what`s the
+   merge holds for one, state field `k` otherwise, and `prev`'s is kept."
+  [record what id k prev item]
+  (dedup-append record :diagnostics
+                (model/diagnostic {:severity :warning :code :merge-clash :subject (:id record)
+                                   :message  (str what " " id " is given two " (name k) "s, " (pr-str (k prev)) " and "
+                                                  (pr-str (k item)) ": the first is kept")})
+                diagnostic-identity))
+
+(defn- clashes
+  "Those of fields `ks` both `prev` and `item` state, otherwise."
+  [ks prev item]
+  (filter #(and (some? (% prev)) (some? (% item)) (not= (% prev) (% item))) ks))
+
+(defn- merge-fragment
+  "Append fragment `f` unless its id is there already; one of other content is
+   a clash."
+  [record f]
+  (if-let [prev (some #(when (= (:id f) (:id %)) %) (:fragments record))]
+    (reduce #(clash %1 "fragment" (:id f) %2 prev f) record (clashes [:source :locator :raw] prev f))
+    (update record :fragments (fnil conj []) f)))
+
 (defn- merge-assertion
   "Append assertion `a`, unless the same fact (`assertion-identity`, ADR 0008/0027)
    is already there: then the first stays the fact, with the status
    `merge-status` picks, and `a`'s provenance, when it is a justification not yet
    recorded, joins the first's `[:provenance :also]`; `a`'s confidence, when the
-   first has none, becomes its. Two rules deriving one fact
+   first has none, becomes its (two that differ are a clash). Two rules deriving one fact
    give one assertion with both paths of proof."
   ([record a] (merge-assertion record a nil))
   ([record a index]
@@ -120,7 +138,8 @@
              also   (vec (:also prev))
              p      (some-> (:provenance a) (dissoc :also))
              known  (into #{(dissoc prev :also)} also)
-             status (merge-status (:status (nth as idx)) (:status a))]
+             status (merge-status (:status (nth as idx)) (:status a))
+             record (reduce #(clash %1 "claim" (model/assertion-id a) %2 (nth as idx) a) record (clashes [:confidence] (nth as idx) a))]
          (assoc record :assertions
                 (cond-> as
                   (not= status (:status (nth as idx)))
@@ -139,14 +158,18 @@
    the two carry different `:iri`s, or were minted from different `:key`s, the
    same id names two things — a hash collision or a modelling defect — so the
    first is kept and an `:entity-id-collision` error is recorded instead of
-   merging silently (ADR 0066). A re-mint carrying an `:iri` or a
-   `:key` the first lacked adds it."
+   merging silently (ADR 0066); another `:entity-type` or `:identifiers` is a
+   clash, and so is another `:kind`, unless one `:key` minted both: a
+   projection refined the kind. A re-mint carrying a field the first lacked
+   adds it."
   [record e]
   (if-let [prev (some #(when (= (:id e) (:id %)) %) (:entities record))]
-    (let [clash (fn [k] (and (k prev) (k e) (not= (k prev) (k e))))]
+    (let [same-key? (and (:key e) (= (:key prev) (:key e)))
+          fields    (cond->> [:kind :entity-type :identifiers] same-key? (remove #{:kind}))
+          record    (reduce #(clash %1 "entity" (:id e) %2 prev e) record (clashes fields prev e))]
       (cond
-        (or (clash :iri) (clash :key))
-        (let [k (if (clash :iri) :iri :key)
+        (seq (clashes [:iri :key] prev e))
+        (let [k (first (clashes [:iri :key] prev e))
               show (if (= k :iri) str pr-str)]
           (dedup-append record :diagnostics
                         (model/diagnostic {:severity :error
@@ -158,9 +181,9 @@
 
         ;; a re-mint that brings the authority iri, or the key, the first one
         ;; lacked keeps it
-        (some #(and (% e) (not (% prev))) [:iri :key :identifiers])
+        (some #(and (% e) (not (% prev))) [:iri :key :identifiers :entity-type])
         (update record :entities (partial mapv #(if (= (:id e) (:id %))
-                                                  (merge % (select-keys e (filter (fn [k] (and (k e) (not (k %)))) [:iri :key :identifiers])))
+                                                  (merge % (select-keys e (filter (fn [k] (and (k e) (not (k %)))) [:iri :key :identifiers :entity-type])))
                                                   %)))
 
         :else record))
@@ -171,7 +194,7 @@
     :assertion  (merge-assertion record (:value production))
     :diagnostic (dedup-append record :diagnostics (:value production) diagnostic-identity)
     :entity     (merge-entity record (:value production))
-    :fragment   (dedup-append record :fragments   (:value production) fragment-identity)
+    :fragment   (merge-fragment record (:value production))
     :repair     record  ;; standalone repairs not merged in V1
     record))
 

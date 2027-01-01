@@ -5,7 +5,10 @@ a flat documentary record but a **graph of entity-records** (Œuvre / Expression
 Manifestation / Item / agents…), linked by the fundamental `7xx` relations whose
 `$3` carries the identifier of the entity in relation. `palomar.plugins.intermarc-ng`
 imports it **graph → graph** straight onto the LRMoo view (no string floor, no
-WEMI-derivation inference — the WEMI distinctions are given).
+WEMI-derivation inference — the WEMI distinctions are given). It is a
+demonstration on this one document (ADR 0208): it reads the entities of one
+Manifestation, reports every subfield it does not read, and refuses a document
+of several Manifestations.
 
 ## `fleurs-du-mal-oemi.xml` — SYNTHETIC, spec-faithful
 

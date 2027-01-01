@@ -80,9 +80,11 @@
               :birth "1757" :death "1827"}
              p) "an id by source and code is its authority's IRI (K1)")
       (is (= {:name "Dorset" :uri "http://vocab.getty.edu/tgn/7011961" :subject-type "description" :coordinates "50.7830, -2.3160"} l))
-      (testing "and nothing of them is left unread"
-        (is (empty? (filter #(re-find #"(?i)place|gml|coordinates|actor" (str (get-in % [:detail :loss/source-field])))
-                            (filter #(= :import (get-in % [:detail :loss/edge])) (:ingest (wemi (subject-record "description" [(place "Dorset" "50.7830, -2.3160" ["TGN" "7011961"])])))))))))))
+      (testing "and of them only what kind of place it is is left unread, and reported (ADR 0205)"
+        (is (= [:lido/place.geographicalEntity]
+               (filter #(re-find #"(?i)place|gml|coordinates|actor" (str %))
+                       (map #(get-in % [:detail :loss/source-field])
+                            (:ingest (wemi (subject-record "description" [(place "Dorset" "50.7830, -2.3160" ["TGN" "7011961"])])))))))))))
 
 (deftest a-represented-person-is-decided-by-the-rules
   (testing "described or identified (LIDO's Identification): depicted (P62); interpreted: what the visual item is about (P129)"

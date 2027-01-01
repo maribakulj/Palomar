@@ -283,11 +283,19 @@
                 (let [m (of o) {:keys [tag ind1 a parts]} (heading frags m (and m (mentions/meeting? record m)) main? o)]
                   (field tag (into [(piece "a" a (names o))] cat [(for [[c v] parts] (piece c v (names o))) post]) [ind1 nil])))
         mo    (first (filter main? occs))
-        mainf (when main (entry true mo (relator-subfields mo)))]
+        mainf (when main (entry true mo (relator-subfields mo)))
+        ;; the same heading stated twice is one main entry, which writes both
+        ;; (one that says something else is not: its facts stay unwritten, and
+        ;; the audit flags them)
+        said  (fn [f] (update f :subfields (partial mapv #(dissoc % :facts))))
+        again (for [o occs :when (and main (main? o) (not (identical? o mo)))
+                    :let [f (entry true o (relator-subfields o))] :when (= (said f) (said mainf))]
+                f)]
     (merge-same
      (concat
       ;; a main entry whose kind no source states is a 720, an added entry
       (when mainf [mainf])
+      again
       ;; a provider of a digital surrogate is not written
       ;; (`export-coverage/provider-losses`)
       (for [{nm :name role :role :as o} occs

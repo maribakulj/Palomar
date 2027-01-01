@@ -176,3 +176,66 @@
     (testing "and every target that takes an archival unit writes or reports each"
       (doseq [to (sort (fidelity/decodable-targets)) :when (convert/accepts? to :archival-unit)]
         (is (empty? (:unaccounted (fidelity/audit {:from :ead :to to :source src}))) to)))))
+
+(defn- lost
+  "`[source-field value]` of each import loss of the finding aid `xml`."
+  [xml]
+  (set (map (juxt dx/loss-source-field #(get-in % [:detail :loss/value])) (:diagnostics (ead/importer {} xml)))))
+
+(deftest a-collector-is-not-a-creator
+  (testing "a name its relator, or the origination's label, says is a collector's is one on every target (ADR 0207)"
+    (doseq [x ["<origination><persname relator=\"collector\"><part>Durand, Paul</part></persname></origination>"
+               "<origination label=\"Collectionneur\"><persname><part>Durand, Paul</part></persname></origination>"
+               "<origination><persname relator=\"http://id.loc.gov/vocabulary/relators/col\"><part>Durand, Paul</part></persname></origination>"]
+            :let [src (did-of (str "<unitid>A</unitid><unittitle>T</unittitle>" x))
+                  out #(:output (convert/convert {:from :ead :to % :source src}))]]
+      (is (str/includes? (out :dc) "<dc:contributor>Durand, Paul") x)
+      (is (not (str/includes? (out :dc) "<dc:creator>")) x)
+      (is (str/includes? (out :ntriples) "RiC/ontology#hasCollector") x)
+      (is (not (str/includes? (out :ntriples) "RiC/ontology#hasCreator")) x)
+      (is (re-find #"<subfield code=\"a\">Durand, Paul</subfield><subfield code=\"e\">collector<" (out :marc21-archival)) x)
+      (doseq [to (sort (fidelity/decodable-targets)) :when (convert/accepts? to :archival-unit)]
+        (is (empty? (:unaccounted (fidelity/audit {:from :ead :to to :source src}))) to))))
+  (testing "a name said a creator's, or of no stated role, is the creator"
+    (doseq [x ["<origination label=\"Origine :\"><persname>X</persname></origination>"
+               "<origination><persname role=\"auteur\">X</persname></origination>"
+               "<origination>X</origination>"]]
+      (is (str/includes? (:output (convert/convert {:from :ead :to :dc :source (did-of (str "<unittitle>T</unittitle>" x))})) "<dc:creator>X") x))))
+
+(deftest what-an-item-holds-is-part-of-a-record
+  (testing "a child of an item is a constituent of its Record, which is no RecordSet (ADR 0207)"
+    (let [xml (str "<ead><eadheader><eadid>F</eadid></eadheader><archdesc level=\"fonds\"><did><unitid>F</unitid></did><dsc>"
+                   "<c level=\"item\"><did><unitid>I</unitid></did><c level=\"otherlevel\" otherlevel=\"piece\"><did><unitid>P</unitid></did></c></c></dsc></archdesc></ead>")
+          [_ item piece] (:records (convert/to-wemi :ead {} xml))
+          up  (fn [p r] (some #(when (= p (:predicate %)) (get-in % [:value :value/target])) (:assertions r)))]
+      (is (= #{:rico/Record} (set (map :kind (:entities piece)))) "the piece and the item it is in")
+      (is (contains? (set (map :id (of-kind item :rico/Record))) (up :rico/isOrWasConstituentOf piece)) "the item's own node")
+      (is (some? (up :rico/isOrWasIncludedIn item)))
+      (is (contains? (lost xml) [:ead/c.otherlevel "piece"])))))
+
+(deftest a-heading-is-not-glued-to-its-note
+  (testing "a head is no part of the note, and is reported; the items of a list stay apart (ADR 0207)"
+    (let [xml (str/replace (did-of "<unittitle>T</unittitle>") "</did>"
+                           "</did><scopecontent><head>Contenu</head><p>Des lettres.</p><list><item>un</item><item>deux</item></list></scopecontent>")]
+      (is (= ["Des lettres. un deux"] (canon (first (:records (convert/to-wemi :ead {} xml))) :canon/note)))
+      (is (contains? (lost xml) [:ead/scopecontent "Contenu"])))))
+
+(deftest a-date-within-the-title-is-the-unit-s
+  (testing "EAD 2002 lets a unittitle hold the unitdate: it is the unit's date when the did has no other (ADR 0207)"
+    (let [dates #(canon (first (:records (convert/to-wemi :ead {} (did-of %)))) :canon/date)]
+      (is (= ["1900-1950"] (dates "<unittitle>Fonds X, <unitdate>1900-1950</unitdate></unittitle>")))
+      (is (= ["1900"] (dates "<unittitle>X <unitdate>1900-1950</unitdate></unittitle><unitdate>1900</unitdate>"))))))
+
+(deftest every-value-of-a-finding-aid-is-read-or-reported
+  (testing "normalized dates, a name's identifier, a dao outside the did, the header, each by value (ADR 0205)"
+    (let [xml (-> (did-of (str "<unittitle>T</unittitle><unitdate normal=\"1912\" certainty=\"incertain\">vers 1912</unitdate>"
+                               "<origination><persname identifier=\"http://viaf.org/viaf/1\">X</persname></origination>"))
+                  (str/replace "</did>" "</did><dao href=\"http://example.org/d\"/>")
+                  (str/replace "<control>" "<control><filedesc><titlestmt><titleproper>Inventaire</titleproper></titlestmt></filedesc>"))]
+      (is (every? (lost xml) [[:ead/unitdate.normal "1912"] [:ead/unitdate.certainty "incertain"]
+                              [:ead/origination.identifier "http://viaf.org/viaf/1"] [:ead/dao.href "http://example.org/d"]
+                              [:ead/control "Inventaire"]]))
+      (is (not-any? #{"T" "vers 1912" "X" "FA2"} (map second (lost xml))))))
+  (testing "a real finding aid: each normalized date, on its own unit"
+    (let [dated (filter #(= :ead/unitdate.normal (dx/loss-source-field %)) (:diagnostics (ead/importer {} (slurp ead2002))))]
+      (is (< 20 (count (distinct (map :subject dated))))))))

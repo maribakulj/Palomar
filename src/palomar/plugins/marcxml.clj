@@ -330,6 +330,24 @@
                        :value      l
                        :provenance (model/provenance {:pass :ingest})})]))
 
+(def ^:private declared-families
+  "The MARC family a record's `format` attribute names (MARCXChange), its
+   letters alone, in lower case."
+  {"marc21" "marc21" "unimarc" "unimarc" "intermarc" "intermarc"})
+
+(defn- check-family!
+  "Throws when record element `elem` declares another MARC family than `ns`:
+   its fields would be read with another format's meaning (a UNIMARC 101,
+   the language, as the INTERMARC author), and no later check could tell
+   (ADR 0213). A record that declares none, or one not known, is read as asked."
+  [ns n elem]
+  (let [declared (attr elem "format")
+        family   (some-> declared (str/replace #"[^A-Za-z0-9]" "") (.toLowerCase java.util.Locale/ROOT) declared-families)]
+    (when (and family (not= family ns))
+      (throw (ex-info (str "record " n " of the document declares the format " (pr-str declared) ", not " ns
+                           ": read it with --from " family)
+                      {:at n :format declared :from (keyword ns)})))))
+
 (defn- build-record
   "Construct one IR Record from a record `elem`, the `n`th of its document,
    per the family `policies` (`:ns :record-id :kind :source :no-id`, and
@@ -339,6 +357,7 @@
    fragment per field occurrence. A record whose `:record-id` is nil is
    `unidentified`, `:no-id` saying what it lacks."
   [{:keys [ns record-id kind source locate record-locate no-id]} n elem]
+  (check-family! ns n elem)
   (let [own        (record-id elem)
         [rid none] (if own [own nil] (record-id/unidentified ns n (or no-id "no identifier")))
         rl         (when record-locate (not-empty (record-locate elem)))
@@ -397,9 +416,24 @@
   ;; (measured: an OOM in 128 MB on a 100 MB page). Events are taken one record
   ;; at a time and only that record is built as a tree.
   (letfn [(start? [e] (instance? StartElementEvent e))
-          (record-start? [e]
+          ;; A `record` may be told from its wrapper by its children only (a
+          ;; MARCXChange record with no id): they are looked at, one by one,
+          ;; as the batch reader sees them, each without its content
+          (child-tags [evs]
+            (loop [depth 0 evs evs acc []]
+              (let [e (first evs)]
+                (cond
+                  (nil? e)                         acc
+                  (start? e)                       (recur (inc depth) (rest evs) (cond-> acc (zero? depth) (conj e)))
+                  (instance? EmptyElementEvent e)  (recur depth (rest evs) (cond-> acc (zero? depth) (conj e)))
+                  (instance? EndElementEvent e)    (if (zero? depth) acc (recur (dec depth) (rest evs) acc))
+                  :else                            (recur depth (rest evs) acc)))))
+          (record-start? [e more]
             (and (or (start? e) (instance? EmptyElementEvent e))
-                 (record? (xml/element (:tag e) (:attrs e)))))
+                 (or (record? (xml/element (:tag e) (:attrs e)))
+                     (and (start? e) (= "record" (local-name e))
+                          (record? (apply xml/element (:tag e) (:attrs e)
+                                          (map #(xml/element (:tag %) (:attrs %)) (child-tags more))))))))
           (take-element [evs]
             (if (instance? EmptyElementEvent (first evs))
               [[(first evs)] (rest evs)]
@@ -416,7 +450,7 @@
           (records [evs]
             (lazy-seq
              (when-let [s (seq evs)]
-               (if (record-start? (first s))
+               (if (record-start? (first s) (rest s))
                  (let [[own more] (take-element s)]
                    (cons (xml-tree/event-tree own) (records more)))
                  (records (rest s))))))]

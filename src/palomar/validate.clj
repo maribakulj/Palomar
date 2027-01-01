@@ -22,6 +22,17 @@
 
 (def ^:private pipeline [{:phase :normalize} {:phase :validate}])
 
+(defn- shared-identifiers
+  "An error for each identifier that records of `records` stating otherwise
+   share: a conversion writes none of them (ADR 0127), so a source that holds
+   them is not valid."
+  [records]
+  (for [[id rs] (group-by :id records)
+        :when (< 1 (count (distinct (map (fn [r] (into #{} (map (juxt :subject :predicate :value)) (:assertions r))) rs))))]
+    (model/diagnostic {:severity :error :code :source/shared-identifier :subject id
+                       :message  (str (count rs) " records of the source have the identifier " (pr-str id)
+                                      " and do not state the same")})))
+
 (defn validate
   "Validate `source` (source spoke `from`) against the canonical rule set. Returns:
 
@@ -43,7 +54,7 @@
         {:keys [records]} ((:importer plugin) opts source)
         validated (mapv #(:record (runtime/run-pipeline % compiled pipeline)) records)
         ;; a source that holds no record validates nothing: an error, not a pass
-        diags     (cond-> (dx/collect-many validated)
+        diags     (cond-> (into (vec (dx/collect-many validated)) (shared-identifiers records))
                     (empty? validated)
                     (conj (model/diagnostic {:severity :error :code :source/no-record :subject :source/document
                                              :message  (str "the source holds no " (name from) " record")})))]

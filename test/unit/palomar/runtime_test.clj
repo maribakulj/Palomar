@@ -361,3 +361,28 @@
           one (fn [xs] (:assertions (rt/merge-productions r (map #(hash-map :kind :assertion :value %) xs))))]
       (is (= [0.95] (map :confidence (one [u s]))))
       (is (= [0.95] (map :confidence (one [s u])))))))
+
+(deftest every-merge-clash-is-reported
+  (let [clashes (fn [& ps] (let [out (rt/merge-productions (book :r/e) ps)]
+                             (is (model/record-consistent? out))
+                             (map (juxt :code :message) (:diagnostics out))))
+        ent     (fn [m] {:kind :entity :value (model/entity (merge {:id :ent/x.1 :kind :crm/E21_Person} m))})
+        frag    (fn [m] {:kind :fragment :value (model/fragment (merge {:id :frag/a :source :s} m))})
+        claim   (fn [c] {:kind :assertion :value (model/assertion {:subject :r/e :predicate :x/p :value "v" :confidence c})})]
+    (doseq [[field a b] [["kind" (ent {}) (ent {:kind :crm/E74_Group})]
+                         ["entity-type" (ent {:entity-type "person"}) (ent {:entity-type "family"})]
+                         ["identifiers" (ent {:identifiers ["1"]}) (ent {:identifiers ["2"]})]
+                         ["raw" (frag {:raw "a"}) (frag {:raw "b"})]
+                         ["confidence" (claim 0.9) (claim 0.2)]]
+            :let [[[code message] & more] (clashes a b)]]
+      (testing field
+        (is (= :merge-clash code))
+        (is (re-find (re-pattern (str "two " field "s")) message))
+        (is (empty? more))
+        (is (empty? (clashes a a)) "the same said twice is none")))
+    (testing "a kind refined under the same key is none"
+      (is (empty? (clashes (ent {:key ["k"]}) (assoc-in (ent {:key ["k"]}) [:value :kind] :crm/E39_Actor)))))
+    (testing "two losses that differ by what they lost are two"
+      (let [d (fn [v] {:kind :diagnostic :value (model/diagnostic {:severity :info :code :x :subject :r/e :message "m" :detail {:value v}})})]
+        (is (= 2 (count (clashes (d "a") (d "b")))))
+        (is (= 1 (count (clashes (d "a") (d "a")))))))))

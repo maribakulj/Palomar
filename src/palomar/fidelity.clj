@@ -928,7 +928,10 @@
    `{:roles {…} :invented […]}`, or `{:roles {:unchecked reason}}` when the output cannot be read
    back."
   [to record output seen losses]
-  (let [back (when-not (str/blank? output)
+  (let [back (when-not (or (str/blank? output)
+                           ;; a Dublin Core document of no element states nothing,
+                           ;; and the reader takes it for no Dublin Core (ADR 0213)
+                           (and (= :dc to) (not (str/includes? output "<dc:"))))
                (try (convert/to-wemi to (reimport-opts to) output)
                     (catch clojure.lang.ExceptionInfo e {:unchecked (ex-message e)})))]
     (if (:unchecked back)
@@ -1665,15 +1668,34 @@
                       (:reported klass))
    :unaccounted (mapv #(dissoc % :part? :whole) (:unaccounted klass))})
 
+(defn- leader-faults
+  "The leaders of the records `back` reads that say more than the export of
+   `record` knows, or are missing: beside its status, type and level (05 to
+   07, `written-leader?`), a MARC 21 leader is written with its computed
+   lengths left at zero, Unicode, its encoding level unknown (`u`), and its
+   form of cataloguing that of the MARC 21 source (unknown where the source's
+   is no code of MARC 21), or ISBD (`i`) for a UNIMARC or an INTERMARC record,
+   whose description is written with ISBD's punctuation."
+  [record back]
+  (let [own  (some #(when (= :marc21/leader (:predicate %)) (:value %)) (:assertions record))
+        form (if own (let [c (when (< 18 (count own)) (subs own 18 19))] (if (contains? #{" " "a" "c" "i" "n" "u"} c) c "u")) "i")]
+    (for [r (:records back)
+          :let [l (some #(when (= :marc21/leader (:predicate %)) (:value %)) (:assertions r))]
+          :when (not (re-matches (re-pattern (str "0{5}[a-z]{3} a220{5}u" form " 4500")) (str l)))]
+      {:predicate :marc21/leader :value (str l)})))
+
 (defn- audit-by-ledger
   "Audit `record` exported to `to`, whose exporter keeps a ledger, by what
    the ledger says of each fact, checked against the `output`
-   (`palomar.fidelity.ledger-audit`, ADR 0168). A value the document does
+   (`palomar.fidelity.ledger-audit`, ADR 0168). A loss the ledger names
+   counts only when it is among `declared`, those the user is given. A value the document does
    not hold is `:unaccounted`; one it holds elsewhere than where the ledger
    says, or in another role than the record's and undeclared, is
    unaccounted in `:roles`."
-  [to record output entries]
-  (let [back (when-not (str/blank? output)
+  [to record output entries declared]
+  (let [entries (let [told (set declared)]
+                  (update-vals entries (fn [e] (cond-> e (:losses e) (update :losses (partial filterv told))))))
+        back (when-not (str/blank? output)
                (try (convert/to-wemi to (reimport-opts to) output)
                     (catch clojure.lang.ExceptionInfo e {:unchecked (ex-message e)})))
         seen (if (or (str/blank? output) (:unchecked back)) #{} (into #{} (map norm) ((decoders to) output)))
@@ -1681,12 +1703,13 @@
         judged  (for [{:keys [subject predicate value whole] :as c} (checked-facts to false record)]
                   (assoc c ::j (of [subject predicate (if whole (model/structured whole) value)])))
         written #{:present :weakened :misread :misplaced}
-        ;; a misplaced value the document holds nowhere is lost
-        class-of (fn [{j ::j v :value}]
+        ;; a misplaced value the document holds nowhere is lost, and a native
+        ;; one: its characters elsewhere are another field's
+        class-of (fn [{j ::j v :value p :predicate}]
                    (case (:class j)
                      (:present :weakened :misread) :present
                      :reported                     :reported
-                     :misplaced                    (if (contains? seen (norm v)) :present :unaccounted)
+                     :misplaced                    (if (and (= "canon" (namespace p)) (contains? seen (norm v))) :present :unaccounted)
                      :silent                       :unaccounted))
         clean   #(dissoc % ::j)
         klass   (group-by class-of judged)
@@ -1707,7 +1730,11 @@
              :invented (-> (vec (concat invented
                                         (for [r (:records back) a (:assertions r)
                                               :when (and (= :marc21/leader (:predicate a)) (not (written-leader? record (:predicate a) (:value a))))]
-                                          {:predicate (:predicate a) :value (:value a)})))
+                                          {:predicate (:predicate a) :value (:value a)})
+                                        (leader-faults record back)
+                                        ;; one record is exported: another one is nobody's,
+                                        ;; also of the same identifier, which a reader merges
+                                        (for [_ (rest (re-seq #"<(?:\w+:)?record\b" (str output)))] {:predicate :marc21/record :value "another record"})))
                            (into (kind-errors to record back)))))))
 
 (defn audit-record
@@ -1966,7 +1993,7 @@
     (let [{:keys [output loss]} (convert/export-records to [record] export-opts)]
       (if-let [ledger (convert/ledger-of to)]
         (let [stated (model/filter-assertions record *stated?*)]
-          (audit-by-ledger to stated output (ledger stated)))
+          (audit-by-ledger to stated output (ledger stated) (concat loss losses (dx/losses (:diagnostics record)))))
         (audit-by-loss to record output loss losses decode)))
     {:target to :unchecked true}))
 

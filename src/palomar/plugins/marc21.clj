@@ -107,7 +107,7 @@
     :mapping/transform [:trim]
     :mapping/doc "A uniform title is its whole access point, in the field's order (`$a $k $l`: \"Poems. Selections. English\"); its `$a` alone names the whole work (ADR 0155)."}
    {:mapping/id :map/marc21-author-100 :mapping/from [:marc21/f100_a :marc21/f100_b :marc21/f100_c] :mapping/to :canon/agent
-    :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f100_c}
+    :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f100_c} :mapping/numerals #{:marc21/f100_c}
     :mapping/transform [:trim]
     :mapping/doc "A person's heading: its name, numeration and titles (`$a $b $c`), as the source punctuates them; its dates and fuller form are not part of the name (ADR 0147)."
     :mapping/qualifier {:value :creator :as :canon/role}}
@@ -121,12 +121,12 @@
     :mapping/doc "A meeting's name is its entry element, the meeting named after a jurisdiction (`$q`) and its subordinate units (`$e`), in the field's order: \"Paris.\" alone names the city; its number, date and place stay native (ADR 0101, 0164)."
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-added-700 :mapping/from [:marc21/f700_a :marc21/f700_b :marc21/f700_c] :mapping/to :canon/agent
-    :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f700_c}
+    :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f700_c} :mapping/numerals #{:marc21/f700_c}
     :mapping/transform [:trim]
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/marc21-analytic-700 :mapping/from [:marc21/f700_a :marc21/f700_b :marc21/f700_c] :mapping/to :canon/agent
-    :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f700_c}
+    :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f700_c} :mapping/numerals #{:marc21/f700_c}
     :mapping/transform [:trim]
     :mapping/where {:titled #{"t"} :ind2 #{"2"}}
     :mapping/qualifier {:value :contributor :as :canon/role}
