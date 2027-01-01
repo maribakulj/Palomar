@@ -16,6 +16,7 @@
             [palomar.plugins.events :as events]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.view :as view]
+            [palomar.plugins.statement-export :as statement-export]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.trade-marks :as trade-marks]
@@ -43,7 +44,8 @@
    event it names."
   {"Edition Statement" [:edition] "Physical Statement" [:physical] "Statement of Responsibility" [:title]
    "Material Specific Statement" [:material] "Numbering Statement" [:numbering] "Series Statement" [:series]
-   "Publication Statement" [:publication #{nil :publication}] "Production Statement" [:publication #{:production}]
+   "Publication Statement" [:publication #{nil :publication}] "Production Statement" [:publication #{:production :creation}]
+   "Imprint Statement" [:publication #{:unspecified}]
    "Distribution Statement" [:publication #{:distribution}] "Manufacture Statement" [:publication #{:manufacture}]
    "Country of Publication or Production" [:country] "Date of Publication or Production" [:coded-date]
    "Copyright Statement" [:publication #{:copyright}] "Series Entry" [:series-entry] "Host Publication Statement" [:host]})
@@ -63,7 +65,7 @@
     (if (= "Trade Mark" label)
       (contains? marks (text/norm t))
       (when-let [[area evs] (statement-areas label)]
-        (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (:event s)))
+        (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (statement-export/nature s)))
                            (composed-of? t (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
               ss)))))
 

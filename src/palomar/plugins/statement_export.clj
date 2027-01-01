@@ -268,10 +268,14 @@
   "The written parts of publication statement `s`, in the runs a target writes
    apart: those of one event (`nature`), and, when the field tells several
    publishers apart (`events/part-groups`), those of one publisher; a date that
-   closes the field dates each of them."
+   closes the field dates each of them. A place that is not written, a formula
+   for none (`[S.l.]`), still tells its publisher from the next."
   [s]
   (mapcat (fn [ps]
-            (let [gs    (events/part-groups (filter :order ps))
+            (let [n     (nature s (first ps))
+                  here  (into #{} (keep :order) ps)
+                  gs    (when-let [gs (events/part-groups (filter #(and (:order %) (= n (nature s %))) (:parts s)))]
+                          (seq (keep #(not-empty (filterv (comp here :order) %)) gs)))
                   close (when gs (let [d (last (last gs))] (when (and (= :date (:kind d)) (not-any? #(= :date (:kind %)) (mapcat identity (butlast gs)))) d)))]
               (if gs (map #(if (and close (not (identical? % (last gs)))) (conj (vec %) close) %) gs) [ps])))
           (partition-by #(nature s %) (written s))))

@@ -27,6 +27,7 @@
             [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lrmoo.view :as view]
+            [palomar.plugins.statement-export :as statement-export]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.trade-marks :as trade-marks]
             [palomar.plugins.transforms :as tx]
@@ -85,6 +86,8 @@
    :material       {:label "Material Specific Statement"}
    :numbering      {:label "Numbering Statement"}
    :publication    {:label "Publication Statement"}
+   ;; the imprint of a resource whose record does not say that it was published
+   :imprint        {:label "Imprint Statement"}
    :distribution   {:label "Distribution Statement"}
    :manufacture    {:label "Manufacture Statement"}
    :copyright      {:label "Copyright Statement"}
@@ -136,18 +139,29 @@
   [t]
   (some-> t (str/replace #"\s+[/:;=,+]\s*$" "")))
 
+(defn- stated-event
+  "The key of `statement-types` a publication statement `s` has: the event it
+   states (`statement-export/nature`), which is a production for the imprint of
+   an unpublished resource, and `:imprint` for one that may be of several."
+  [s]
+  (case (statement-export/nature s)
+    nil          :publication
+    :creation    :production
+    :unspecified :imprint
+    (:event s)))
+
 (defn statements-of
   "The statements floor statement `s` makes, by the table: `[{:place :part
    :text} ..]`, `:place` a key of `statement-types`, `:part` the places of the
    table its text composes. A title area makes the statement of
    responsibility only."
-  [{:keys [area event] :as s}]
+  [{:keys [area] :as s}]
   (for [place (distinct (keep :rdf (vals (places area))))
         :when (contains? statement-types place)
         :let [kinds (into #{} (keep (fn [[k p]] (when (= place (:rdf p)) k))) (places area))
               t     (unmarked (statements/compose s kinds))]
         :when t]
-    {:place (if (= :publication place) (or event :publication) place) :part place :text t}))
+    {:place (if (= :publication place) (stated-event s) place) :part place :text t}))
 
 (defn full-title
   "The title of title statement `s` with all that follows it (another title

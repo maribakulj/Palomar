@@ -168,6 +168,13 @@
         (let [la (out :linked-art r)]
           (is (not= :faithful (verdict :linked-art r (-> la (str/replace "\"_label\":\"Cambridge\"" "\"_label\":\"@\"") (str/replace "\"_label\":\"Mainz\"" "\"_label\":\"Cambridge\"") (str/replace "\"_label\":\"@\"" "\"_label\":\"Mainz\"")))) "Linked Art"))))))
 
+(deftest a-place-not-known-is-not-the-next-one-s
+  (let [r (record :intermarc im-text ["051" "  " "a" "txt"] ["245" "1 " "a" "T"]
+                  ["260" "  " "a" "[S.l.]" "c" "S.S.C." "a" "[France]" "c" "Ediciel" "a" "[S.l.]" "c" "Fisher-Price" "d" "1985"])]
+    (is (= ["S.S.C." "Fisher-Price"] (map second (re-seq #"<originInfo><publisher>([^<]*)</publisher><dateIssued>1985</dateIssued></originInfo>" (out :mods r)))))
+    (is (str/includes? (out :mods r) "[France]</placeTerm></place><publisher>Ediciel</publisher><dateIssued>1985<"))
+    (faithful? r)))
+
 (deftest publishers-of-one-place-are-one-group
   (is (nil? (events/part-groups [{:kind :place :text "Paris"} {:kind :agent :text "A"} {:kind :agent :text "B"} {:kind :date :text "1998"}])))
   (is (nil? (events/part-groups [{:kind :place :text "Paris"} {:kind :agent :text "A"} {:kind :place :text "[Paris]"} {:kind :agent :text "B"}])))

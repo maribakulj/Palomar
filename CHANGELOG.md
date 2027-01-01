@@ -26,6 +26,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   publishers keeps its own place. A serial of no title proper has its key
   title. INTERMARC's publisher headings (72X, 73X) reach Dublin Core, MODS and
   MARC 21, with a MARC relator where the BnF's conversion establishes it.
+- **An imprint is called what its record says it is** in RDF and Linked Art: a
+  manuscript's is a "Production Statement", one of several possible events an
+  "Imprint Statement", no longer a "Publication Statement" (ADR 0243).
 - **Every Linked Art document validates** against the published JSON Schema of
   its class (ADR 0243). The publication of a recording or a score is a
   statement; the work is `conceptually_part_of` or an `AttributeAssignment`,

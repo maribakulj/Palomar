@@ -10,7 +10,7 @@
 ADR 0200 admitted documents the official JSON schemas refuse: `used_for` and
 `part_of` on a `PropositionalObject`, `about` and `part_of` on a
 `DigitalObject`, a `part_of` whose object has another class than the schema
-gives it (452 breaches in the acceptance sample). A consumer that validates
+gives it (454 records of the acceptance sample, counted by breach). A consumer that validates
 rejects the record.
 
 ## Decision
@@ -31,6 +31,13 @@ histories makes recorded speech a `LinguisticObject`, which Palomar does. A
 | the subjects | `about` | an `AttributeAssignment` of `about` (digital) |
 | the publication | `used_for`, an Activity | its statement, which `referred_to_by` already has; an agent of a stated function by an `AttributeAssignment` of it; the country and the coded date as statements "Country…" and "Date of Publication or Production" (abstract) |
 | the rights | `subject_to` | a rights statement (digital) |
+
+**The type of an imprint's statement is the event the record states**, in RDF
+and in Linked Art alike, as MODS says it (`statement-export/nature`): a
+"Production Statement" for the 260 of an unpublished MARC 21 resource, an
+"Imprint Statement" for a field that may be of several events (a 264 or 214 of
+no known indicator, the UNIMARC 210 of an unpublished resource), and a
+"Publication Statement" for a publication alone.
 
 The `AttributeAssignment` with `assigned_property` is the pattern the model
 documents for a relation it has no other property for, and its `assigned` may
