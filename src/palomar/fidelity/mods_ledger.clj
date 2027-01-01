@@ -22,6 +22,7 @@
    that say how an element is to be taken are checked too (`attribute-faults`).
    What the document says that no fact claims is invented."
   (:require [clojure.string :as str]
+            [palomar.diagnostics :as dx]
             [palomar.fidelity.ledger-audit :as la]
             [palomar.fidelity.statement-audit :as sa]
             [palomar.ledger :as ledger]
@@ -186,6 +187,39 @@
         (= (case mark "=" ["title" "translated"] ";" ["title" nil] ["subTitle" nil])
            (let [el (:tag (peek (:chain l)))] [el (when (= "title" el) (get-in info [:attrs "type"]))])))))
 
+(defn- whole-in?
+  "Whether the leaf at `i` of `leaves` holds `t`, the text of a part, with
+   every sign of it but the mark that introduces its neighbour: `C++` is not
+   `C`. A title may have its first characters in the `nonSort` before it."
+  [leaves i t]
+  (let [{:keys [value chain]} (nth leaves i)
+        text (if (= "nonSort" (:tag (peek chain)))
+               (str value (:value (get leaves (inc i))))
+               (str (when (and (pos? i) (= "nonSort" (:tag (peek (:chain (nth leaves (dec i))))))) (:value (nth leaves (dec i)))) value))
+        bare (fn [s] (-> (la/norm (str s)) (str/replace #"^[\s/:;=,+.\-–—|]+" "") (str/replace #"(\s*[/:;=,]|\s+\+)\s*$" "") str/trim))]
+    (str/includes? (la/norm text) (bare t))))
+
+(defn- one-title-each?
+  "Whether the title parts of each element (`told`, `[leaf part]`, parts of
+   statement `s`) are of one title: its first and those that follow it up to
+   the next. In a series, each `titleInfo` has one."
+  [{:keys [area parts]} told]
+  (let [starts (case area
+                 :title  (into #{} (keep (fn [{:keys [kind order] :as p}]
+                                           (when (or (#{:proper :further :other-author :parallel} kind)
+                                                     (and (= :remainder kind)
+                                                          (not (title-told? {:chain [{:tag "titleInfo" :attrs {}} {:tag "subTitle" :attrs {}}]} {:parts parts} p))))
+                                             order)))
+                               parts)
+                 (:series :series-entry) (into #{} (keep #(when (#{:title :parallel} (:kind %)) (:order %))) parts)
+                 nil)
+        title  (fn [p] (max 1 (count (filter #(<= % (:order p)) starts))))]
+    (or (nil? starts)
+        (every? (fn [ps] (>= 1 (count (distinct (map title ps)))))
+                (vals (update-vals (group-by (fn [[l _]] (let [t (second (:chain l))] (when (and (not= :title area) (= "titleInfo" (:tag t))) (:n t))))
+                                             (filter (fn [[l _]] (or (= :title area) (= "titleInfo" (:tag (second (:chain l)))))) told))
+                                   (partial map second)))))))
+
 (defn- numbered-right?
   "Whether the fact `[_ predicate value]`, one of an element of a heading,
    is at the child of its `subject` that is that element: the entry element
@@ -204,6 +238,27 @@
      [:unimarc "010"] "isbn" [:unimarc "011"] "issn" [:unimarc "013"] "ismn" [:unimarc "071"] by-ind1 [:unimarc "073"] "ean"
      [:intermarc "020"] "isbn" [:intermarc "022"] "issn" [:intermarc "024"] "ismn" [:intermarc "038"] "ean"
      [:intermarc "027"] "matrix number" [:intermarc "023"] {"1" "music publisher" "2" "music plate"}}))
+
+(def ^:private name-types
+  "Source format and field of a name -> the MODS `name/@type`s it may have; a
+   field not here, or one of no stated kind, is not checked. A UNIMARC 71X
+   tells no meeting from a body in the BnF's records, and is a body."
+  {[:marc21 "100"] #{"personal" "family"} [:marc21 "700"] #{"personal" "family"}
+   [:marc21 "110"] #{"corporate"} [:marc21 "710"] #{"corporate"} [:marc21 "111"] #{"conference"} [:marc21 "711"] #{"conference"}
+   [:unimarc "700"] #{"personal"} [:unimarc "701"] #{"personal"} [:unimarc "702"] #{"personal"}
+   [:unimarc "710"] #{"corporate"} [:unimarc "711"] #{"corporate"} [:unimarc "712"] #{"corporate"}
+   [:unimarc "720"] #{"family"} [:unimarc "721"] #{"family"} [:unimarc "722"] #{"family"}
+   [:intermarc "100"] #{"personal" "family"} [:intermarc "700"] #{"personal" "family"}
+   [:intermarc "110"] #{"corporate"} [:intermarc "710"] #{"corporate"}})
+
+(defn- name-type-ok?
+  "Whether the `@type` of the leaf `l` of a `name` is one a source field of
+   `ls` states (`name-types`, a MODS name's own)."
+  [fmt ls l]
+  (let [{:keys [tag attrs]} (first (:chain l)) type (attrs "type")
+        of    (fn [loc] (or (name-types [fmt (:tag loc)]) (when (:name-type loc) #{(:name-type loc)})))
+        wants (keep of ls)]
+    (or (not= "name" tag) (empty? wants) (boolean (some #(contains? % type) wants)))))
 
 (defn- formed?
   "Whether `v`, or the number before what it says in parentheses, has the form
@@ -281,7 +336,50 @@
      (let [{{:keys [filing tag ind2]} :locator parts :parts} (ffirst (held i))
            n (or filing (when (= "245" tag) (parse-long (str/replace (str ind2) #"\D" "0"))))]
        (when-not (and (= (:order (second (first (held i)))) (:order (first parts))) (= n (count (:value l))))
-         [["titleInfo.nonSort" (:value l)]])))))
+         [["titleInfo.nonSort" (:value l)]])))
+   ;; nor is a prefix its source counts left unsaid, where it ends a word
+   (when-let [[s p] (when (= "titleInfo" (:tag (first (:chain (first leaves))))) (first (held 0)))]
+     (let [{:keys [filing tag ind2]} (:locator s)
+           t (str (:text p))
+           n (or filing (when (= "245" tag) (parse-long (str/replace (str ind2) #"\D" "0"))) 0)]
+       (when (and (= :title (:area s)) (= (:order p) (:order (first (:parts s)))) (= "title" (:code (first leaves)))
+                  (< 0 n (count (str/replace t #"\s*[/:;=,]\s*$" ""))) (re-find #"[\s'’\-\[(\"«]$" (subs t 0 n)))
+         [["titleInfo.nonSort" ""]])))))
+
+(defn- outside
+  "`[name value]` for what MODS `document` says around its elements: a text
+   beside them, an attribute of the record or of the collection but the
+   version the export writes."
+  [document]
+  (let [root (rx/parse-str document)
+        coll? (= "modsCollection" (local root))]
+    (for [[e as] (if coll? [[root {}] [(first (children root)) {"version" "3.7"}]] [[root {"version" "3.7"}]])
+          :when e
+          [nm v] (concat (when-not (str/blank? (text e)) [[(local e) (str/trim (text e))]])
+                         (for [k (distinct (concat (keys as) (keys (attributes e)))) :let [v ((attributes e) k)] :when (not= v (as k))]
+                           [(str (local e) ".@" k) (str v)]))]
+      [nm v])))
+
+;; --- what a loss says ---------------------------------------------------------------
+
+(defn- tells?
+  "Whether `loss` is about the fact `f`: of its field and, when it gives a
+   value, of that value; of the value a coord qualifies, which `stated` (the
+   facts of the record) has on the same subject; or of a coord of `f`. A loss
+   that names a fact and says another is no account of it."
+  [stated [s p v] loss]
+  (let [field (dx/loss-source-field loss)
+        said  (get-in loss [:detail :loss/value])
+        same? (fn [v]
+                (let [fs (:value/fields v)]
+                  (cond (not (or (string? said) (map? said))) true
+                        (map? said) (= said (select-keys fs (keys said)))
+                        :else (= (la/norm said) (la/norm (if fs (:text fs) v))))))]
+    (cond
+      (= field p)                                 (same? v)
+      (contains? (cov/coord-bases p) field)       (boolean (some (fn [[_ q w]] (and (= q field) (same? w))) (stated s)))
+      (contains? (cov/coord-bases field #{}) p)   (same? v)
+      :else                                       false)))
 
 ;; --- the judgement --------------------------------------------------------------------
 
@@ -291,7 +389,9 @@
    nothing was written. Returns what `ledger-audit/judge` does."
   [entries record output back]
   (let [fields  (if back (fields-of output) {})
-        entries (la/aligned entries fields)
+        stated  (group-by first (map ledger/fact (:assertions record)))
+        times   (frequencies (map ledger/fact (:assertions record)))
+        entries (into {} (map (fn [[f e]] [f (cond-> e (:losses e) (update :losses (partial filterv #(tells? stated f %))))])) (la/aligned entries fields))
         read-at (if back (readings back) {})
         context (la/contexts (:assertions record))
         fmt     (some #(#{:marc21 :unimarc :intermarc} (some-> (:predicate %) namespace keyword)) (:assertions record))
@@ -318,8 +418,12 @@
                          e    (get-in fields [place :element])
                          got  (sa/explain e (sa/mods-leaves e) s (into #{} (comp (map :order) (remove mine)) (:parts s)))]
                      (and got (= mine (set got))))
-                   (every? (fn [[i fs]] (every? #(apply title-told? (get-in fields [place :leaves i]) (parts %)) fs))
-                           (by-leaf place)))))))
+                   (every? (fn [[i fs]]
+                             (let [l (get-in fields [place :leaves i])]
+                               (and (every? #(apply title-told? l (parts %)) fs)
+                                    (every? #(whole-in? (get-in fields [place :leaves]) i (:text (second (parts %)))) fs))))
+                           (by-leaf place))
+                   (one-title-each? (ffirst sps) (for [[i fs] (by-leaf place) f fs] [(get-in fields [place :leaves i]) (second (parts f))])))))))
         ;; the elements each value is written in, by its subject
         homes   (reduce (fn [m [[s p _] {:keys [at]}]] (update m [s p] (fnil into #{}) (map el-of) at)) {} entries)
         at-home? (fn [[s p _ :as f] at]
@@ -336,7 +440,8 @@
         ;; from says it is, and each of those fields is said, where the number
         ;; is written as often; written once, it has a type if one gives it
         numbers? (fn [f at]
-                   (let [as  (map (comp :attrs peek :chain leaf) at)
+                   (let [at  (remove #(= "part/text" (:code %)) at)
+                         as  (map (comp :attrs peek :chain leaf) at)
                          ls  (keep locs (source f))
                          ok? (fn [l a] (number-ok? fmt l (nth f 2) a))]
                      (if (seq ls)
@@ -345,6 +450,31 @@
                               (or (some #(% "type") as) (not-any? (fn [l] (some-> (number-type fmt l) (formed? (nth f 2)))) ls))
                               (every? (fn [l] (some #(ok? l %) as)) ls)))
                        (every? #(= {} (dissoc % "displayLabel")) as))))
+        ;; whether the leaf `l` at `p`, what a number is the number of, says
+        ;; nothing but the qualifiers claimed there and what the number itself
+        ;; says in parentheses
+        qualifier?
+        (fn [p l]
+          (let [fs   (get-in by-leaf [(el-of p) (:index p)])
+                told (mapcat (fn [[_ q v]] (if (= :canon/identifier q) (la/words (second (re-find #"\((.*)\)" v))) (la/words v)))
+                             (concat fs (filter #(= :canon/identifier (second %)) (facts-in (el-of p)))))]
+            (and (seq fs) (every? (fn [[w n]] (<= n (get (frequencies told) w 0))) (frequencies (la/words (:value l)))))))
+        ;; what the fact `f` is at the place `p`, of norm `n` (`standard`), alone
+        written-at
+        (fn [[_ predicate value :as f] losses p n]
+          (let [mine (la/full-context context f)
+                here (for [r (read-at (el-of p)) :when (= (la/said f) (:said r))] (:context r))
+                diff (fn [theirs] (for [c (distinct (concat (keys mine) (keys theirs))) :when (not= (mine c) (theirs c))] c))
+                r    (when (and n (seq here)) (apply min-key (comp count diff) here))
+                ;; where MODS says another thing than the reader's context, that
+                r    (when r (reduce (fn [r [c vs]] (if (contains? vs (r c)) r (assoc r c (first vs)))) r n))]
+            (if-not r
+              {:class (if (seq here) :misread :misplaced)}
+              (let [ds (diff r) cs (map #(la/context-loss losses predicate %) ds)]
+                (cond (and (= :canon/agent predicate) (= :creator (:canon/role r)) (no-author [(first f) value])) {:class :misread :read r}
+                      (empty? ds)                                                                                {:class :present}
+                      (and (every? some? cs) (not-any? #(la/overstates? % (mine %) (r %) r) ds))                   {:class :weakened :loss (first cs)}
+                      :else                                                                                      {:class :misread :read r})))))
         written
         (fn [[_ predicate value :as f] {:keys [at losses]}]
           (let [ls    (map leaf at)
@@ -354,14 +484,25 @@
               {:class :misplaced}
 
               (not= "canon" (namespace predicate))
-              {:class (if (every? #(la/word-in? (:value %) value) ls) :present :misplaced)}
+              {:class (if (every? (fn [[p l]] (and (la/word-in? (:value l) value) (qualifier? p l))) (map vector at ls)) :present :misplaced)}
+
+              ;; written more often than the record states it
+              (< (times f 1) (count (distinct (map el-of at))))
+              {:class :misread}
+
+              ;; written, and said not to be
+              (some #(and (= predicate (dx/loss-source-field %)) (= :value (dx/loss-aspect %))) losses)
+              {:class :misread}
+
+              (and (= :canon/agent predicate) (not-every? #(name-type-ok? fmt (keep locs (source f)) %) ls))
+              {:class :misread}
 
               (parts f)
               {:class (if (every? (comp explained? el-of) at) :present :misread)}
 
               ;; a code of a trade list, a note that is no subject
               (and (= :canon/subject predicate) (every? #(= ["note" "index term"] [(:tag (first (:chain %))) (get-in (first (:chain %)) [:attrs "type"])]) ls))
-              (if-let [l (when (every? #(= (la/norm value) (la/norm (:value %))) ls) (la/absence-loss losses predicate))]
+              (if-let [l (when (every? #(= (la/norm value) (la/norm (:value %))) ls) (la/context-loss losses predicate :canon/subject-relation))]
                 {:class :weakened :loss l}
                 {:class :misread})
 
@@ -371,23 +512,16 @@
               ;; a number the reader leaves out: an invalid one, a part's
               (and (= :canon/identifier predicate)
                    (every? #(or (= "relatedItem" (:tag (first (:chain %)))) (= "yes" (get-in (peek (:chain %)) [:attrs "invalid"]))) ls))
-              {:class (if (and (every? some? @norms) (every? #(= (la/norm value) (la/norm (:value %))) ls)) :present :misread)}
+              {:class (if (every? (fn [[p n l]] (if (= "part/text" (:code l))
+                                                  (qualifier? p l)
+                                                  (and n (= (la/norm value) (la/norm (:value l))))))
+                                  (map vector at @norms ls))
+                        :present :misread)}
 
-              :else
-              (let [mine (la/full-context context f)
-                    here (for [p (distinct (map el-of at)) r (read-at p) :when (= (la/said f) (:said r))] (:context r))
-                    diff (fn [theirs] (for [c (distinct (concat (keys mine) (keys theirs))) :when (not= (mine c) (theirs c))] c))
-                    r    (when (seq here) (apply min-key (comp count diff) here))
-                    ;; where MODS says another thing than the reader's context, that
-                    r    (when (and r (every? some? @norms))
-                           (reduce (fn [r [c vs]] (if (contains? vs (r c)) r (assoc r c (first vs)))) r (mapcat seq @norms)))]
-                (if-not r
-                  {:class (if (seq here) :misread :misplaced)}
-                  (let [ds (diff r) cs (map #(la/context-loss losses predicate %) ds)]
-                    (cond (and (= :canon/agent predicate) (= :creator (:canon/role r)) (no-author [(first f) value])) {:class :misread :read r}
-                          (empty? ds)                                                                                {:class :present}
-                          (and (every? some? cs) (not-any? #(la/overstates? % (mine %) (r %) r) ds))                   {:class :weakened :loss (first cs)}
-                          :else                                                                                      {:class :misread :read r})))))))
+              ;; each place says it, and none hides what another says
+              :else (apply max-key (comp {:present 0 :weakened 1 :misplaced 2 :misread 3} :class)
+                           (map (fn [p n] (written-at f losses p n)) at @norms)))))
+
         ;; what a fact says as a text: a part's, an authority number, a string
         text-of (fn [[_ _ v :as f]] (if-let [[_ p] (parts f)] (:text p) (if (model/structured-value? v) (or (get-in v [:value/fields :text]) (get-in v [:value/fields :id])) v)))
         of
@@ -402,7 +536,9 @@
                     v    (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label)
                     ;; a title, a date or a publisher its statement's parts say: what they say is what it is
                     said? (if (= "canon" (namespace predicate))
-                            (let [ws (mapcat (comp la/words text-of) through)] (and (seq ws) (every? (set ws) (la/words v)) (every? parts through)))
+                            (let [ws (mapcat (comp la/words text-of) through)]
+                              (and (every? parts through)
+                                   (if (seq (la/words v)) (every? (set ws) (la/words v)) (= (la/norm v) (la/norm (str/join " " (map text-of through)))))))
                             (some (fn [o] (let [t (text-of o)] (or (= (la/norm v) (la/norm t)) (la/word-in? t v) (and (parts o) (la/word-in? v t))
                                                                    ;; several codes run together
                                                                    (and (parts o) (= :language (:area (first (parts o)))) (str/includes? v t))
@@ -416,17 +552,22 @@
         id      (record-id/source-identifier record)
         own?    (fn [[tag n] {:keys [code value chain]}]
                   (and (= ["recordInfo" 0 "recordIdentifier" 0] [tag n code (:n (peek chain))]) (= (la/norm value) (la/norm id))))
+        ;; a role term that repeats its name's own adds nothing
+        again?  (fn [place {:keys [code value]}]
+                  (and (= "name" (first place)) (= "role/roleTerm" code)
+                       (some (fn [[i fs]] (let [l (get-in fields [place :leaves i])] (and (seq fs) (= [code value] [(:code l) (:value l)])))) (by-leaf place))))
         named   (fn [tag code] (keyword "mods" (cond-> tag (not= "." code) (str "." (str/replace code "/" ".")))))]
     {:of of
      :invented
      (vec (distinct
            (concat
             (for [[place {:keys [tag leaves]}] (sort-by key fields) [i l] (map-indexed vector leaves)
-                  :when (and (empty? (get-in by-leaf [place i])) (not (own? place l)))]
+                  :when (and (empty? (get-in by-leaf [place i])) (not (own? place l)) (not (again? place l)))]
               {:predicate (named tag (:code l)) :value (la/norm (:value l))})
             ;; the record's own identifier, when it is not there
             (when (and back id (not-any? (fn [[place {:keys [leaves]}]] (some #(own? place %) leaves)) fields))
               [{:predicate :mods/recordInfo.recordIdentifier :value ""}])
+            (for [[nm v] (when back (outside output))] {:predicate (keyword "mods" nm) :value v})
             (for [[place field] (sort-by key fields)
                   [nm v] (attribute-faults field (fn [i] (keep parts (get-in by-leaf [place i]))))]
               {:predicate (keyword "mods" nm) :value v})

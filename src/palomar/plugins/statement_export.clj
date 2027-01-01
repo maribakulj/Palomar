@@ -190,6 +190,8 @@
                 :message (str (pr-str predicate) " " (pr-str value) " is no value an area of the description states: not written in " target)})
       [(ledger/fact a)]))))
 
+(declare unmarked)
+
 (def coords
   "The floor's predicates of a statement, all of which an export that uses
    `losses` accounts for."
@@ -214,7 +216,9 @@
         (some (fn [loc]
                 (some (fn [s]
                         (let [v  (str/replace value #"\s+" " ")
-                              ps (filter #(and (kinds (:kind %)) (str/includes? v (str/replace (:text %) #"\s+" " "))) (:parts s))]
+                              ps (filter #(and (kinds (:kind %)) (let [t (str/replace (:text %) #"\s+" " ") u (unmarked t)]
+                                                                ;; joined with the next part, it loses the mark before that
+                                                                   (str/includes? v (if (str/blank? u) t u)))) (:parts s))]
                           (when (seq ps) [s ps])))
                       (by [area loc])))
               (keep locs (keep :fragment (model/evidence-of a))))))))

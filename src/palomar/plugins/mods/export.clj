@@ -585,10 +585,10 @@
    resource's own."
   [record]
   (let [fmt (marc-fields/source-format record)]
-    (for [{:keys [value kind misfit qualifier qualifies part? fact locator] :as i} (identifiers/occurrences record)
+    (for [{:keys [value kind leading misfit qualifier qualifies part? fact locator] :as i} (identifiers/occurrences record)
           :let [type  (when (marc-source? i)
-                        (case (or kind misfit)
-                          (:isbn :issn :ismn :ean :lccn) (name (or kind misfit))
+                        (case (or kind leading misfit)
+                          (:isbn :issn :ismn :ean :lccn) (name (or kind leading misfit))
                           :publisher-number              (number-types (identifiers/number-type fmt locator))
                           nil))
                 part? (and part? (marc-source? i))
@@ -743,7 +743,7 @@
    (for [s (subjects/occurrences record) :when (subjects/trade-code? s)]
      (ledger/about
       (dx/loss {:category :under-specified :subject (:id record) :edge :export
-                :source-field :canon/subject :value (:heading s) :cause :inexpressible
+                :source-field :canon/subject :value (:heading s) :aspect :qualifier :cause :inexpressible
                 :message (str "index term " (pr-str (:heading s)) " is a code of a trade list, no topic: written as a <note>, which a MODS reading takes for no subject")})
       [[(:fragment s) :canon/subject (:heading s)]]))
    (subjects/name-title-losses record "MODS")

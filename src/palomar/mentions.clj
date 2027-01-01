@@ -106,6 +106,7 @@
             [palomar.agent-equivalence :as eq]
             [palomar.agent-events :as ae]
             [palomar.model :as model]
+            [palomar.plugins.agents :as agents]
             [palomar.plugins.eac :as eac]
             [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.lido-rules :as lido-rules]
@@ -228,12 +229,24 @@
 (defn mention-finder
   "A function of an agent occurrence `o` of `record` (`agents/occurrences`,
    `{:name :role}`) to the mention it was read from: one whose whole name
-   (`full-name`) is `o`'s and whose responsibility is its role, else the
-   first of that name; nil when no mention has it."
+   (`full-name`) is `o`'s and that the source gives in the same field (a
+   person and a body of one name are told apart by it), else whose
+   responsibility is its role, else the first of that name; nil when no
+   mention has it."
   [record]
-  (let [named (group-by #(full-name record %) (filter #(= :agent (:type %)) (mentions record)))]
-    (fn [{nm :name role :role}]
-      (let [ms (get named nm)] (or (first (filter #(= role (:responsibility %)) ms)) (first ms))))))
+  (let [named (group-by #(full-name record %) (filter #(= :agent (:type %)) (mentions record)))
+        read  (reduce (fn [m a] (if (= :canon/agent (:predicate a))
+                                  (update m [(:subject a) (:value a)] (fnil into #{}) (keep :fragment (model/evidence-of a)))
+                                  m))
+                      {} (:assertions record))]
+    (fn [{nm :name role :role :as o}]
+      (let [ms    (get named nm)
+            from  (read [(agents/subject o) nm])
+            here? (fn [m] (some #(contains? from (:fragment %)) (or (:evidence m) (get-in m [:source :evidence]))))]
+        (or (first (filter #(and (here? %) (= role (:responsibility %))) ms))
+            (first (filter here? ms))
+            (first (filter #(= role (:responsibility %)) ms))
+            (first ms))))))
 
 (defn meeting?
   "True when mention `m` of `record` names a meeting, a group its source

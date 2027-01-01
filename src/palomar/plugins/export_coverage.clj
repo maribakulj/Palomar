@@ -29,6 +29,7 @@
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
+            [palomar.plugins.transforms :as tx]
             [palomar.spokes :as spokes]))
 
 (def native-targets
@@ -159,7 +160,8 @@
   "A string as a twin's value is compared: whitespace collapsed, and without
    the ISBD punctuation and brackets that end or wrap a heading."
   [s]
-  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
+  ;; every kind of white space goes from the edges, a no-break one too (ADR 0096)
+  (-> (or (tx/strip-space (str s)) "") (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
 
 (defn source-keys
   "The source places fact `a` was read from: each evidence's fragment, or,
