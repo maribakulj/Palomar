@@ -167,20 +167,23 @@
         alts   (filter script? others)
         lay    (fn [s] (title-subfields (:parts s) (of s)))
         sfs    (pieces-of (:laid (lay main)))
-        filing (get-in main [:locator :filing])
-        title  (some #(when (= "a" (:code %)) (:value %)) sfs)
-        ind2   (cond (nil? filing) (some-> title ind/nonfiling) (<= filing 9) (str filing))
+        first-a (fn [sfs] (some #(when (= "a" (:code %)) (:value %)) sfs))
+        filing (fn [s] (get-in s [:locator :filing]))
+        digit  (fn [s sfs] (:digit (ind/filing (or (first-a sfs) (:value (first sfs))) (filing s))))
+        filed  (fn [s tag] (let [sfs (pieces-of (:laid (lay s)))] (ind/filing-loss (:id record) tag (or (first-a sfs) (:value (first sfs))) (filing s))))
         ind1   (if main? "1" "0")
         link   (fn [s to] (piece "6" to (take 1 (coded/area-facts s))))
         num    (fn [i] (text/fmt "%02d" (inc i)))]
     {:fields (concat
-              [(field "245" (concat (map-indexed (fn [i _] (link main (str "880-" (num i)))) alts) sfs) [ind1 ind2])]
-              (map-indexed (fn [i s] (field "880" (cons (link s (str "245-" (num i))) (pieces-of (:laid (lay s)))) [ind1 (some-> s :locator :filing str)])) alts)
+              [(field "245" (concat (map-indexed (fn [i _] (link main (str "880-" (num i)))) alts) sfs) [ind1 (digit main sfs)])]
+              (map-indexed (fn [i s] (let [sfs (pieces-of (:laid (lay s)))]
+                                       (field "880" (cons (link s (str "245-" (num i))) sfs) [ind1 (digit s sfs)]))) alts)
               (for [s others :when (not (script? s))
                     :let [ps (filter #(contains? #{:proper :other :parallel :further :part-number :part-name :medium} (:kind %)) (:parts s))]
                     :when (seq ps)]
                 (field "246" (pieces-of (:laid (title-subfields ps (of s)))) ["3" " "])))
      :losses (concat
+              (keep identity (cons (filed main "a 245") (map #(filed % "an 880") alts)))
               (for [s ss p (:lost (lay s))] (loss-of record s p "is a second medium designation: the 245 $h is not repeatable"))
               (for [s others :when (not (script? s)) p (:parts s) :when (contains? #{:responsibility :other-author} (:kind p))]
                 (loss-of record s p "is part of a title given beside the 245: the 246 it is written in has no place for it")))}))
@@ -324,12 +327,6 @@
   (when-let [ps (seq (for [s ss p (:parts s) :when (= kind (:kind p))] [s p]))]
     [(field tag [(piece "a" (str/join " ; " (map (comp :text second) ps)) (distinct (mapcat (fn [[s p]] ((of s) p)) ps)))])]))
 
-(defn- nonfiling-entry
-  "The second indicator of the 830 of series entry `s`: its nonfiling
-   characters when certain."
-  [s]
-  (or (some-> (first (statements/texts s :title)) ind/nonfiling) " "))
-
 (defn- wrapped
   "`ps` with each coordinates part in parentheses, as ISBD gives it; its
    facts are the part's."
@@ -349,7 +346,7 @@
                        :let [[ps of'] (wrapped run (of s))]]
                    (field tag (pieces-of (simple spec repeats ps of')))))
         math   (for [s (area :material) :let [ps (filter #(math-spec (:kind %)) (:parts s))] :when (seq ps)] (assoc s :parts ps))]
-    {:losses losses
+    {:losses (concat losses (for [s (area :series-entry) :let [l (ind/filing-loss (:id record) "an 830" (or (first (statements/texts s :title)) ""))] :when l] l))
      :fields
      (concat
       title-fs
@@ -364,7 +361,7 @@
       (let [all (area :series) entries (area :series-entry)]
         (for [s all] (field "490" (pieces-of (series-subfields (:parts s) (of s))) [(if (traced? s all entries) "1" "0") " "])))
       (for [s (area :host)] (field "773" (pieces-of (simple host-spec #{"x" "g"} (:parts s) (of s))) ["0" " "]))
-      (for [s (area :series-entry)] (field "830" (pieces-of (simple entry-spec #{"x" "n" "p"} (:parts s) (of s))) [" " (nonfiling-entry s)])))}))
+      (for [s (area :series-entry)] (field "830" (pieces-of (simple entry-spec #{"x" "n" "p"} (:parts s) (of s))) [" " (:digit (ind/filing (first (statements/texts s :title))))])))}))
 
 ;; --- a MARC 21 source --------------------------------------------------------------
 

@@ -1,11 +1,10 @@
 (ns palomar.marc21-name-form-test
   "The first indicator of a MARC 21 name says its form: entered under a
-   forename (0), a surname (1), a family name (3). It is written only where
-   a source states it or its structure establishes it (ADR 0159): a
-   numeration, which MARC 21 writes only in a forename heading, or the
-   forenames apart from the entry element (UNIMARC `$b`, INTERMARC `$m`).
-   A name of no established form is a 720 of its kind, and declared: a
-   blank 100 or 700 is no MARC 21."
+   forename (0), a surname (1), a family name (3). A source states it, or its
+   heading establishes it (ADR 0159, 0248): the forenames apart from the entry
+   element (UNIMARC `$b`, INTERMARC `$m`) are a surname's; of a name without
+   them, MARC 21 writes 0. A body's name of no established form is a 720 of its
+   kind, and declared: a blank 100 or 700 is no MARC 21."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
@@ -34,26 +33,27 @@
 (deftest the-form-is-what-the-structure-establishes
   (let [m (out)]
     (testing "the forenames apart: entered under the surname"
-      (is (re-find #"tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Flaubert, Gustave<" m) m))
+      (is (re-find #"tag=\"100\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Flaubert, Gustave,</subfield><subfield code=\"d\">1821-1880<" m) m))
     (testing "a numeration: entered under the forename"
-      (is (re-find #"tag=\"700\" ind1=\"0\" ind2=\" \"><subfield code=\"a\">Louis</subfield><subfield code=\"b\">XIV<" m) m))
-    (testing "nothing establishes it: a 720 of a person"
-      (is (re-find #"tag=\"720\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Molière<" m) m))
+      (is (re-find #"tag=\"700\" ind1=\"0\" ind2=\" \"><subfield code=\"a\">Louis</subfield><subfield code=\"b\">XIV,<" m) m))
+    (testing "one name, not known for a surname: 0"
+      (is (re-find #"tag=\"700\" ind1=\"0\" ind2=\" \"><subfield code=\"a\">Molière<" m) m))
     (testing "no 1XX or 7XX is written of a blank first indicator"
       (is (not (re-find #"tag=\"[17][01]0\" ind1=\" \"" m))))))
 
 (deftest the-uncontrolled-name-is-declared
-  (let [{:keys [records]} (convert/to-wemi :unimarc {} src)
+  (let [src    (unimarc (df "712" "a" "Paris" "b" "Direction du logement" "4" "340"))
+        {:keys [records]} (convert/to-wemi :unimarc {} src)
         losses (:loss (convert/export-records :marc21 records))]
-    (is (some #(str/includes? (str (:message %)) "Molière is written as a 720") losses))
+    (is (some #(str/includes? (str (:message %)) "Paris. Direction du logement is written as a 720") losses))
     (is (= :faithful (fid/verdict (fid/audit {:from :unimarc :to :marc21 :source src}))))))
 
 (deftest one-name-in-two-720s-is-each-of-its-occurrences
-  ;; a creator (700) and a publisher (702) of one name, neither of a stated
+  ;; a creator (710) and a publisher (712) of one name, neither of a stated
   ;; form: two 720s, which the re-import reads as one occurrence of that name
   ;; with both relators; the creator's own relator read back shows it is
   ;; written, and its role is a declared loss
-  (let [two (unimarc (df "700" "a" "Bonnart" "4" "350") (df "702" "a" "Bonnart" "4" "650"))]
+  (let [two (unimarc (df "710" "a" "Lanoux, Claude" "4" "350") (df "712" "a" "Lanoux, Claude" "4" "650"))]
     (is (= :faithful (fid/verdict (fid/audit {:from :unimarc :to :marc21 :source two}))))
     (testing "the creator's 720 dropped is still seen, though the publisher's remains"
       (let [real   @#'convert/exporters

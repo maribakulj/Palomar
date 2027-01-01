@@ -221,7 +221,7 @@
 (deftest a-creator-is-no-publisher
   (let [r (rec-of :unimarc "u1" (df "200" "1 " "a" "Un titre") (df "700" "  " "a" "Petrov Jean"))]
     (is (= :faithful (verdict-of r)))
-    (is (= :flagged (of-fields r (partial map #(cond-> % (= "720" (:tag %)) (-> (assoc :tag "260" :inds nil) (assoc-in [:subfields 0 :code] "b")))))))))
+    (is (= :flagged (of-fields r (partial map #(cond-> % (= "100" (:tag %)) (-> (assoc :tag "260" :inds nil) (assoc-in [:subfields 0 :code] "b")))))))))
 
 (deftest a-heading-stated-twice-is-one-main-entry
   (let [r (rec-of :marc21 "x5" (df "110" "2 " "a" "ACME") (df "110" "2 " "a" "ACME") (df "245" "10" "a" "Un titre"))]

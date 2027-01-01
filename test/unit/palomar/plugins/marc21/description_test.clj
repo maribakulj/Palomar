@@ -98,19 +98,19 @@
     (is (= [["245" "00" ["a" "Hamlet ;"] ["b" "Othello /"] ["c" "Shakespeare. Phèdre / Racine"]]]
            (title "a" "Hamlet" "a" "Othello" "f" "Shakespeare" "c" "Phèdre" "f" "Racine"))))
   (testing "a mark the source gives is not doubled"
-    (is (= [["245" "0 " ["a" "La vie :"] ["b" "roman..."]]] (title "a" "La vie :" "e" "roman...")))))
+    (is (= [["245" "00" ["a" "La vie :"] ["b" "roman..."]]] (title "a" "La vie :" "e" "roman...")))))
 
 (deftest the-nonfiling-characters-are-the-source-s-mark
   (is (= "04" (second (first (title "a" "The *Cambridge historical journal")))))
   (is (= "02" (second (first (title "a" "L'*été")))))
-  (is (= "0 " (second (first (title "a" "Le Corbusier")))) "an article or a name: not said")
+  (is (= "00" (second (first (title "a" "Le Corbusier")))) "an article or a name: none is skipped, and that is declared")
   (testing "in INTERMARC, whose title follows a $w"
     (is (= "04" (second (first (fields-of (out :intermarc (intermarc [] ["245" "1 " "w" "....b.eng." "a" "The *cat"])) "245")))))))
 
 (deftest a-title-in-another-script-is-linked
   (let [src (unimarc ["200" "1 " "a" "Shūkan Asahi" "b" "Texte imprimé"] ["200" "1 " "a" "週刊朝日" "b" "Texte imprimé"])]
     (is (= [["245" "00" ["6" "880-01"] ["a" "Shūkan Asahi"] ["h" "[Texte imprimé]"]]
-            ["880" "0 " ["6" "245-01"] ["a" "週刊朝日"] ["h" "[Texte imprimé]"]]]
+            ["880" "00" ["6" "245-01"] ["a" "週刊朝日"] ["h" "[Texte imprimé]"]]]
            (fields-of (out :unimarc src) "245" "880")))
     (is (= :faithful (verdict :unimarc src)))))
 
@@ -143,10 +143,10 @@
       (is (= 1 (count (re-seq #"T</subfield>" xml)))))))
 
 (deftest a-number-is-in-the-field-of-its-kind
-  (let [src (unimarc ["010" "  " "a" "2-02-012345-6"] ["011" "  " "a" "0768-0457"] ["013" "  " "a" "M-2306-7118-7"] ["071" "61" "a" "CD 12" "b" "Naxos"]
-                     ["073" "  " "a" "9782020123456"] ["010" "  " "a" "ISBN2708004735"] ["200" "1 " "a" "T"])]
-    (is (= #{["020" "  " ["a" "2-02-012345-6"]] ["022" "  " ["a" "0768-0457"]] ["024" "2 " ["a" "M-2306-7118-7"]] ["024" "3 " ["a" "9782020123456"]]
-             ["028" "50" ["a" "CD 12"] ["b" "Naxos"]] ["020" "  " ["z" "ISBN2708004735"]] ["035" "  " ["a" "FRBNFd1"]]}
+  (let [src (unimarc ["010" "  " "a" "2-02-012345-2"] ["011" "  " "a" "0768-0457"] ["013" "  " "a" "M-2306-7118-7"] ["071" "61" "a" "CD 12" "b" "Naxos"]
+                     ["073" "  " "a" "9782020123456"] ["010" "  " "a" "ISBN2708004735"] ["010" "  " "a" "2-02-012345-6"] ["200" "1 " "a" "T"])]
+    (is (= #{["020" "  " ["a" "2020123452"]] ["022" "  " ["a" "0768-0457"]] ["024" "2 " ["a" "M230671187"]] ["024" "3 " ["a" "9782020123456"]]
+             ["028" "50" ["a" "CD 12"] ["b" "Naxos"]] ["020" "  " ["a" "2708004735"]] ["020" "  " ["z" "2-02-012345-6"]] ["024" "7 " ["a" "ark:/12148/cbd1"] ["2" "ark"]]}
            (set (fields-of (out :unimarc src) "020" "022" "024" "028" "035"))))
     (is (= :faithful (verdict :unimarc src)))))
 

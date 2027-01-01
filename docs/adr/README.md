@@ -145,7 +145,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0129](./0129-a-unimarc-alternative-responsibility-is-a-contributor.md) | A UNIMARC alternative responsibility is a contributor | Accepted |
 | [0130](./0130-an-agent-of-no-stated-role-is-no-creator.md) | An agent of no stated role is no creator | Accepted |
 | [0131](./0131-a-record-the-target-cannot-write-is-counted-refused.md) | A record the target cannot write is counted refused | Accepted |
-| [0132](./0132-a-marc-21-indicator-is-never-guessed.md) | A MARC 21 indicator is never guessed | Accepted |
+| [0132](./0132-a-marc-21-indicator-is-never-guessed.md) | A MARC 21 indicator is never guessed | Accepted (partially superseded by 0247) |
 | [0133](./0133-a-linked-art-actor-is-referenced-by-its-record-s-own-node.md) | A Linked Art actor is referenced by its record's own node | Accepted |
 | [0134](./0134-an-output-states-no-identifier-or-event-kind-its-source-does-not.md) | An output states no identifier or event kind its source does not | Accepted (the images of one Canvas amended by 0173) |
 | [0135](./0135-a-qualifier-loss-accounts-only-for-a-value-read-back-in-its-field.md) | A qualifier loss accounts only for a value read back in its field | Accepted |
@@ -172,7 +172,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0156](./0156-a-year-before-the-common-era-is-no-linked-art-bound.md) | A year before the common era is no Linked Art bound | Accepted |
 | [0157](./0157-errors-of-reading-are-mutated-and-seen.md) | Errors of reading are mutated and seen | Accepted |
 | [0158](./0158-no-node-is-named-by-an-iri-built-from-an-ark.md) | No node is named by an IRI built from its source record's ARK | Accepted |
-| [0159](./0159-a-name-s-form-is-written-only-where-it-is-established.md) | A name's form is written only where it is established | Accepted |
+| [0159](./0159-a-name-s-form-is-written-only-where-it-is-established.md) | A name's form is written only where it is established | Accepted (partially superseded by 0248) |
 | [0160](./0160-a-title-s-parts-are-in-the-field-s-order.md) | A title's parts are in the field's order | Accepted |
 | [0161](./0161-a-publisher-is-typed-by-its-own-mentions.md) | A publisher is typed by its own mentions | Accepted |
 | [0162](./0162-a-mods-title-with-a-part-is-the-part-s-title.md) | A MODS title with a part is the part's title | Accepted |
@@ -225,3 +225,8 @@ decision from being read as shipped code (an audit honesty rule).
 | [0231](./0231-an-identifier-says-what-it-is-the-number-of.md) | An identifier says what it is the number of, and a malformed one is not of its kind | Accepted |
 | [0233](./0233-a-note-is-read-by-what-its-field-is-for.md) | A note is read by what its field is for, and one on a copy is declared | Accepted |
 | [0234](./0234-a-series-has-a-heading-and-a-part-a-host.md) | A series has a heading and a part a host; a uniform title is read in INTERMARC too | Accepted |
+| [0245](./0245-a-number-is-written-with-whose-it-is.md) | A MARC 21 number is written with whose it is | Accepted |
+| [0246](./0246-a-marc-21-record-says-who-made-it-and-not-when-it-was-converted.md) | A MARC 21 record says who made it, and not when it was converted | Accepted |
+| [0247](./0247-a-title-with-no-filing-mark-is-filed-from-its-first-character.md) | A title with no filing mark is filed from its first character | Accepted |
+| [0248](./0248-the-form-of-a-name-is-read-from-its-heading.md) | The form of a name is read from its heading | Accepted |
+| [0249](./0249-a-life-date-and-a-number-have-marc-21-s-form.md) | A life date, a number and a single date have MARC 21's form | Accepted |

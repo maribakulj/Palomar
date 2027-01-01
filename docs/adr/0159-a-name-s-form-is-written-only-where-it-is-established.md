@@ -1,6 +1,6 @@
 # 0159 — A name's form is written only where it is established
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0248](./0248-the-form-of-a-name-is-read-from-its-heading.md))
 - Date: 2026-12-30
 - Amends: [ADR 0124](./0124-the-marc21-export-writes-the-indicators-a-source-states.md), [ADR 0132](./0132-a-marc-21-indicator-is-never-guessed.md), [ADR 0106](./0106-a-marc21-uncontrolled-name-is-a-contributor.md)
 

@@ -60,13 +60,12 @@
       (is (= "1" (second (field x "700" "Smith, John,"))))
       (is (= "3" (second (field x "700" "Medici, House of,")))))))
 
-(deftest an-intermarc-body-is-a-720-of-a-name-other-than-personal
-  ;; INTERMARC does not state the form of a body's name, which a 110's
-  ;; first indicator says: it is an uncontrolled name of its kind, its
-  ;; units in its $a (ADR 0159)
+(deftest an-intermarc-body-is-entered-as-its-heading-says
+  ;; the heading begins with the name of a country: entered under a
+  ;; jurisdiction, its units in $b (ADR 0248)
   (let [x (out :intermarc intermarc)]
-    (is (re-find #"tag=\"720\" ind1=\"2\" ind2=\" \"><subfield code=\"a\">France\. Parlement de Paris</subfield>" x) x)
-    (is (not (re-find #"tag=\"1[01]0\"" x)) x)
+    (is (re-find #"tag=\"110\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">France</subfield><subfield code=\"b\">Parlement de Paris</subfield>" x) x)
+    (is (not (re-find #"tag=\"720\"" x)) x)
     (is (not (re-find #"tag=\"700\"" x)) x)))
 
 (deftest every-round-trip-is-faithful

@@ -2,11 +2,13 @@
   "The MARC 21 indicators the exporters write and do not take from a
    MARC 21 source (ADR 0132).
 
-   - `nonfiling` gives the count of nonfiling characters of a title (245 and
-     240 second indicator) only when it is certain: 0 when the title's first
-     word is no initial article of any language, else nothing. The count of
-     an article's characters depends on the language, and a word may be an
-     article in one language and not in another.
+   - `filing` gives the count of nonfiling characters of a title (245, 240,
+     830 and 880 second indicator, 630 first), a digit the format requires:
+     where its source marks that filing starts, else 0, no character
+     disregarded. It says whether the source states it: the title's first
+     word may be an article, whose count of characters depends on the
+     language, and a word may be an article in one language and not in
+     another; the exporters then declare it (`filing-loss`).
    - `defined` lists, for the fields the exporters write, the values MARC 21
      defines for each indicator. `undefined` finds a written indicator of
      another value, such as a blank where MARC 21 defines none, and
@@ -31,13 +33,18 @@
     "ο" "η" "το" "οι" "αι" "τα" "ένας" "μια" "μία" "ένα" "ενός" "μιας" "του" "της" "των" "τον" "την"
     "τη" "τους" "τις"})
 
+(def ^:private joined-article
+  "What may be an article joined to its word: a few letters before an
+   apostrophe (`l'`, `dell'`) or a hyphen (`al-`, `ash-`)."
+  #"(?iu)^(?:\p{L}{1,4}['’ʼ]|\p{L}{1,3}-)")
+
 (defn nonfiling
-  "The count of nonfiling characters of `title`, as the 245's or 240's
-   second indicator, when certain: \"0\" when its first word is no initial
-   article in any language (`initial-articles`) and stands alone (not
-   elided, not a prefix), else nil. Leading marks that precede a word that is
-   no article are not counted (MARC 21). A title in the Arabic or the Hebrew
-   script, where the article is joined to its word, is never certain."
+  "The count of nonfiling characters of `title`, when its text says it: \"0\"
+   when its first word is no initial article in any language
+   (`initial-articles`) and begins with none, else nil. Leading marks that
+   precede a word that is no article are not counted (MARC 21). A title in the
+   Arabic or the Hebrew script, where the article is joined to its word, is
+   never certain."
   [title]
   (let [t (str/replace (str title) #"^[^\p{L}\p{N}]+" "")
         [_ w after] (re-find #"^([\p{L}\p{M}]+)(.?)" t)]
@@ -47,8 +54,41 @@
       (nil? w) nil
       (re-find #"[\p{IsArabic}\p{IsHebrew}]" w) nil
       (contains? initial-articles (text/lower w)) nil
-      (re-find #"['’ʼ\-]" after) nil
+      (and (re-find #"['’ʼ\-]" after) (re-find joined-article t)) nil
       :else "0")))
+
+(defn filing
+  "The count of nonfiling characters written for `title`, `{:digit :stated?}`:
+   at `mark`, where its source marks that filing starts (nil without a mark),
+   0 when it skips no letter; else 0, `:stated?` false when the title begins
+   with what may be an article (`nonfiling`), which the source then does not
+   say is disregarded (ADR 0247)."
+  ([title] (filing title nil))
+  ([title mark]
+   (cond
+     (nil? mark)                                                                     {:digit "0" :stated? (boolean (nonfiling title))}
+     (not (re-find #"[\p{L}\p{N}]" (subs (str title) 0 (min mark (count (str title)))))) {:digit "0" :stated? true}
+     (<= mark 9)                                                                     {:digit (str mark) :stated? true}
+     :else                                                                           {:digit "0" :stated? false})))
+
+(defn filing-loss
+  "The loss of `record-id` that `title`, in a field `tag`, is written with no
+   nonfiling character while its source does not say where its filing starts;
+   nil when it says it (`filing`)."
+  ([record-id tag title] (filing-loss record-id tag title nil))
+  ([record-id tag title mark]
+   (when-not (:stated? (filing title mark))
+     (dx/loss {:category     :under-specified
+               :subject      record-id
+               :edge         :export
+               :source-field :marc21/indicators
+               :aspect       :qualifier
+               :cause        :inexpressible
+               :value        title
+               :message      (str (pr-str title) " is written in " tag " with no character disregarded in filing (0): "
+                                  (if mark
+                                    "its source starts filing after the ninth, which the indicator has no value for"
+                                    "it may begin with an article, and its source does not say whether filing skips it"))}))))
 
 (def ^:private digits (set (map str "0123456789")))
 (def ^:private thesauri (set (map str "01234567")))
@@ -79,11 +119,13 @@
    "600" [#{"0" "1" "3"} thesauri]
    "610" [#{"0" "1" "2"} thesauri]
    "611" [#{"0" "1" "2"} thesauri]
+   "630" [digits thesauri]
    "648" [#{" "} thesauri]
    "650" [#{" " "0" "1" "2"} thesauri]
    "651" [#{" "} thesauri]
    "653" [#{" " "0" "1" "2"} (into #{" "} (map str "0123456"))]
    "655" [#{" " "0"} thesauri]
+   "830" [#{" "} digits]
    "856" [#{" " "0" "1" "2" "3" "4" "7"} #{" " "0" "1" "2" "8"}]})
 
 (def ^:private what

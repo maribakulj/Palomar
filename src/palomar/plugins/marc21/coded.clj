@@ -204,7 +204,9 @@
   (let [dates   (first (statements/of-area record :coded-date))
         dpart   (fn [k] (some #(when (= k (:kind %)) %) (:parts dates)))
         [ty d1 d2] (map dpart [:type :first :second])
-        dtype   (when ty (date-type fmt level (:text ty)))
+        ;; a questionable date is one between two (q); with one date alone it
+        ;; is a single probable one (s), and MARC 21 says so (008/06)
+        dtype   (when ty (let [t (date-type fmt level (:text ty))] (if (and (= "q" t) (nil? d2)) "s" t)))
         ;; the four positions as coded: a blank says more there than no digit
         raw     (fn [[a b]] (let [v (str (case fmt :unimarc (first (for [{l :locator} (:fragments record) :when (= "100" (:tag l)) [c v] (:subfields l) :when (= "a" c)] v))
                                                (f/control-value record "008")))]
@@ -212,10 +214,11 @@
         at      (case fmt :unimarc {:first [9 13] :second [13 17]} :intermarc {:first [8 12] :second [13 17]} {:first [7 11] :second [11 15]})
         y1      (some-> d1 :text (as-> v (year (or (raw (:first at)) v))))
         ;; of a type whose definition gives its second date, that one
-        y2      (cond (= "e" dtype)       (some-> d2 :text (as-> v (when (re-matches #"\d{4}|\d{2}" v) (subs (str v "  ") 0 4))))
+        ;; a single date (s) has no second
+        y2      (cond (= "s" dtype)       "    "
+                      (= "e" dtype)       (some-> d2 :text (as-> v (when (re-matches #"\d{4}|\d{2}" v) (subs (str v "  ") 0 4))))
                       d2                  (some-> d2 :text (as-> v (year (or (raw (:second at)) v))))
                       (= "c" dtype)       "9999"
-                      (contains? #{"s"} dtype) "    "
                       (= "u" dtype)       "uuuu")
         country (first (statements/of-area record :country))
         cp      (first (:parts country))
@@ -233,7 +236,7 @@
               y2    (put-at 11 y2)
               cc    (put-at 15 (subs (str cc "  ") 0 3))
               (or lc none) (put-at 35 (or lc none)))
-     :facts (vec (concat (when dates (area-facts dates)) (claim dtype dates ty) (claim y1 dates d1) (claim (when d2 y2) dates d2)
+     :facts (vec (concat (when dates (area-facts dates)) (claim dtype dates ty) (claim y1 dates d1) (claim (when (and d2 (not= "s" dtype)) y2) dates d2)
                          (when cc (area-facts country)) (claim cc country cp)
                          (when lc (area-facts lang)) (claim lc lang lp)))}))
 
@@ -308,5 +311,7 @@
               (for [[s p] all :when (lost? s p)]
                 (lost record [(part-fact s p)] (:text p) "is a country code with no one equivalent in the MARC Code List for Countries: not written"))
               (for [s (statements/of-area record :coded-date) p (:parts s) :when (lost? s p)]
-                (lost record [(part-fact s p)] (:text p) "is a coded date the 008 has no code for: not written")))}))
+                (lost record [(part-fact s p)] (:text p) (if (= :second (:kind p))
+                                                           "is the second date of a resource its source types as of a single one: the 008 has no place for it"
+                                                           "is a coded date the 008 has no code for: not written"))))}))
 

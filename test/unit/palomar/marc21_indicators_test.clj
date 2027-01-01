@@ -5,8 +5,8 @@
    indicator (its second) says what a MARC21 heading's first does, in the
    same codes, and is written there. With no MARC21 245 to copy, the first
    indicator of 245 says whether a main entry is written (1) or not (0);
-   its second, the count of nonfiling characters, stays blank: no other
-   source states it."
+   its second, the count of nonfiling characters, is 0 when no mark of the
+   source says another (ADR 0247)."
   (:require [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
             [palomar.fidelity :as fid]))
@@ -78,8 +78,8 @@
 (deftest with-no-source-245-says-whether-a-main-entry-is-written
   (testing "a MARC21 source's main entry, a UNIMARC one: 1"
     (is (= "1" (ffirst ((fields (out :unimarc unimarc)) "245")))))
-  (testing "no main entry: 0, and the nonfiling count is not stated"
-    (is (= [["0" " "]] ((fields (out :unimarc untitled-main)) "245")))))
+  (testing "no main entry: 0, and no nonfiling character its source states"
+    (is (= [["0" "0"]] ((fields (out :unimarc untitled-main)) "245")))))
 
 (deftest each-is-faithful
   (doseq [[from src opts] [[:marc21 marc21 {}] [:unimarc unimarc {}] [:unimarc untitled-main {}]]]

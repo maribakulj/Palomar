@@ -84,9 +84,9 @@
     (doseq [v ["(DE-588)118554727" "http://id.loc.gov/authorities/names/n79091479" "(DE-588)1"]]
       (is (str/includes? out (str "<subfield code=\"0\">" v "</subfield>")) v))
     (is (str/includes? out "<subfield code=\"1\">http://id.loc.gov/rwo/agents/n79091479</subfield>")))
-  (testing "a UNIMARC $3 is a MARC21 $0, as written"
+  (testing "a UNIMARC $3 is a MARC21 $0, after the code of its organization"
     (is (str/includes? (:output (convert/convert {:from :unimarc :to :marc21 :source unimarc-source}))
-                       "<subfield code=\"0\">16328097</subfield>"))))
+                       "<subfield code=\"0\">(FrPBN)16328097</subfield>"))))
 
 (deftest mods-writes-an-authority-uri-and-an-agent-s-id
   (let [out (:output (convert/convert {:from :marc21 :to :mods :source marc-source}))]

@@ -60,10 +60,11 @@
         (is (str/includes? out "piano &amp; celeste"))))))
 
 (deftest fields-off-the-floor-do-not-survive-the-trip
-  (testing "a cataloguing source (040) is gone — the floor never carried it; the description (300) is not"
+  (testing "a call number (050) is gone — the floor never carried it; the description (300) and who catalogued the record (040) are not"
     (let [out (mex/->marcxml (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b))]
       (is (str/includes? out "tag=\"300\""))
-      (is (not (str/includes? out "tag=\"040\""))))))
+      (is (str/includes? out "tag=\"040\""))
+      (is (not (str/includes? out "tag=\"050\""))))))
 
 (deftest the-round-trip-is-id-stable-and-idempotent
   (testing "MARC21 -> floor -> MARC21 -> floor -> MARC21: 001 stable, output fixes"
@@ -84,15 +85,15 @@
       (is (not (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f001)))
       (is (not (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f650_a)))   ; a subject, carried (ADR 0075)
       (is (not (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f300_a)))  ; physical, a statement (ADR 0190)
-      (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f040_a)))))     ; cataloguing source
+      (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/f050_a)))))     ; call number
 
 (deftest the-round-trip-loss-report-quantifies-the-whole-gap
-  (testing "8 floor-coverage drops (import) + the agent fields' collapse and the blanked indicators (export) = the trip's loss"
+  (testing "5 floor-coverage drops (import) + the agent fields' collapse and the blanked indicators (export) = the trip's loss"
     (let [canon  (->canonical fixture :marc/oDLC-5637241-h2ba4a58a4b)
           report (lr/conversion-report (mex/export-losses canon) {:records 1})]
-      (is (= 8 (get-in report [:by-edge :import :total])))   ; the leader, 005, 007, 040 $a $c, 050, 700 $d $4; the 008, the description and the numbers written back
+      (is (= 5 (get-in report [:by-edge :import :total])))   ; the leader, 007, 050, 700 $d $4; the 005, 008, 040, the description and the numbers written back
       (is (= 2 (get-in report [:by-edge :export :total])))
-      (is (= 9 (get-in report [:by-category :dropped])))
+      (is (= 6 (get-in report [:by-category :dropped])))
       (is (some #(= :marc21/indicators (get-in % [:detail :loss/source-field])) (mex/export-losses canon)))
       (is (contains? (set (mex/pivot-dropped-fields canon)) :marc21/leader))
       (is (= 1 (get-in report [:by-category :under-specified])))
