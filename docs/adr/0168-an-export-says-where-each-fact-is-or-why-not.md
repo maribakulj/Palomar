@@ -50,6 +50,23 @@ A loss of a value's role says the value is written, and accounts for no
 absence. A subfield no fact claims, or a fact read where none claimed there
 states it, is invented.
 
+Two independent reviews of this change (2027-01-01) found faults it let
+through, and the audit now also checks that:
+
+- a coord is in the field of the value it qualifies: two agents' functions,
+  or two subjects' ids, exchanged by the exporter with their facts, were
+  called faithful;
+- a part of a title, name or subject keeps the code its MARC 21 source gives
+  it, or is in the entry element: `$n` is no `$p`, nor a topic a `$b`;
+- the indicators are those the source field has, or those MARC 21 fixes;
+- a control field no fact claims, another 001, another record or a leader
+  that says more than the exporter knows is invented;
+- a loss accounts for a fact only when it is among the losses the user is
+  given, not merely in the ledger;
+- a native field that is not at its place is lost, whatever other field
+  holds the same characters;
+- the loss of a creator's role does not make it a publisher.
+
 MARC 21 is the first target. The others keep the audit by loss
 (`audit-by-loss`) until each has a ledger; the comparison on real records
 (`dev/campaign/ledger_compare.clj`, below) says they should.
@@ -88,15 +105,28 @@ honest output faithful, once the two faults below are corrected. Alterations
 and seeded faults, on up to 400 records of each, counted where the honest
 output is faithful: the audit by ledger flags all 21 207; the audit by loss
 misses 1 290, 318 of them a main entry's function dropped (it sees 13 of 331).
-These alterations are ours: they show that the audit sees what we thought to
+(Counted before the two reviews.) These
+alterations are ours: they show that the audit sees what we thought to
 break, not that it sees everything.
+
+After the two reviews, the 4 032 of these records drawn from the first four
+corpora are faithful by the audit by ledger, and their documents are those of
+the previous version but for one, rightly (1419939270, above). On 80 records
+of each, it flags 4 088 alterations of 4 088, the audit by loss 3 793.
 
 - Both audits flagged 82 of the BnF UNIMARC records, rightly: `Le Blond,
   Jean $d II`, written `$a Le Blond, Jean $c II` (ADR 0159), was read back
   as "Le Blond, Jean, II", another name. A comma no longer opens a Roman
-  numeral when a heading's parts are joined.
+  numeral in a MARC 21 100 or 700 `$c` (`:mapping/numerals`), the only
+  subfield where it may be a numeration and is never an initial ("Linck,
+  I.").
 
 What this does not see: a misreading of the source, since the audit starts
 from the record as Palomar read it. The oracles and the independent reviews
-remain necessary. The record's type (Leader/06, 07) is still compared with
+remain necessary. A loss that names no fact (a collapse, parts not told
+apart) can be left out unseen; an import loss is matched by its field and
+value, so one may account for two occurrences of that value; the second
+indicator of a 245 or 240 from another format than MARC 21 is checked only to be
+blank or 0, and the first of a 720 or of a name whose form its source codes
+nowhere is not checked. The record's type (Leader/06, 07) is still compared with
 the exporter's own rule.

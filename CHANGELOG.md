@@ -609,6 +609,7 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   `700 $a Le Blond, Jean $c II` was read "Le Blond, Jean, II", not the "Le
   Blond, Jean II" of INTERMARC and UNIMARC: 82 of 1 032 BnF UNIMARC records
   did not come back with the same names.
+  Only in `$c`: a forename's initial ("Linck, I.") is no numeral.
 - A MARC 21 name with several added entries was written with the function term of the first in each (an artist's 700 said "Illustrator"): each keeps its own.
 - A native value on no canonical field was not declared lost when another field of the record held the same value (the authority number of an INTERMARC 600's subdivision, also a 607's) (ADR 0168).
 - Every input was decoded as UTF-8 whatever it declared: an ISO-8859-1

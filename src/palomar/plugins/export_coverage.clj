@@ -171,15 +171,18 @@
    that write its value: those `written?` accepts, read from the same source
    field (`source-keys`) into a field the native is lifted to
    (`native-targets`), of the same value, or holding it as a word for a
-   native joined with others (`combined-natives`) (ADR 0092)."
-  [record written?]
-  (let [by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (source-keys a)))
+   native joined with others (`combined-natives`) (ADR 0092). The native's
+   value is compared as `text` gives it, by default whole: a BnF coded date
+   (`+* 1601......- 1700......+:XVIIe siècle:`) says more than its label,
+   which alone does not write it."
+  [record written? & [text]]
+  (let [text    (or text (fn [_ v] v))
+        by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (source-keys a)))
                         {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (written? %))
                                    (:assertions record)))]
     (fn [{:keys [predicate value] :as a}]
       (when-let [to-fields (and (string? value) (native-targets predicate))]
-        ;; a heading's BnF coded value is written as its label
-        (let [v (twin-text (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label))
+        (let [v (twin-text (text predicate value))
               word (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
           (distinct
            (filter (fn [c]
@@ -376,7 +379,8 @@
                     (let [es (map (comp ledger ledger/fact) (filter #(contains? bases (:predicate %)) (by-subj subject)))]
                       (when (and (seq es) (every? #(and (seq (:losses %)) (empty? (:at %))) es))
                         {:losses (vec (distinct (mapcat :losses es)))}))))
-        of      (twins record (constantly true))
+        ;; a heading's BnF coded value is read into the floor as its label
+        of      (twins record (constantly true) (fn [p v] (cond-> v (contains? subjects/heading-natives p) subjects/coded-label)))
         carried (group-by (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))
                           (filter #(= :import (dx/loss-edge %)) (dx/losses (:diagnostics record))))]
     (reduce (fn [m a]

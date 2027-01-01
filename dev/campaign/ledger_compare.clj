@@ -54,6 +54,18 @@
 (def ^:private bugs
   "Seeded faults of the exporter: the vars each replaces."
   (let [then  (fn [n g] (let [f @(private n)] {(private n) (fn [& a] (g (apply f a)))}))
+        ;; the subfields `code` of the first two fields of `tag` exchanged,
+        ;; each with the facts it writes
+        swap  (fn [tag code]
+                (fn [fs]
+                  (let [at    (fn [f] (first (keep-indexed (fn [i p] (when (= code (:code p)) i)) (:subfields f))))
+                        fs    (vec fs)
+                        [i j] (keep-indexed (fn [i f] (when (and (= tag (:tag f)) (at f)) i)) fs)]
+                    (if j
+                      (let [p [i :subfields (at (fs i))] q [j :subfields (at (fs j))]]
+                        (-> fs (assoc-in p (get-in fs q)) (assoc-in q (get-in fs p))))
+                      fs))))
+        recode (fn [tag m] (fn [fs] (map #(cond-> % (= tag (:tag %)) (update :subfields (partial mapv (fn [p] (update p :code (fn [c] (get m c c))))))) fs)))
         cut   (fn [s] (if (< 6 (count s)) (subs s 0 (- (count s) 3)) s))
         retag (fn [m] (fn [fs] (map #(update % :tag (fn [t] (get m t t))) fs)))
         ;; read now: with-redefs replaces it by a function that would call itself
@@ -74,6 +86,11 @@
      :last-subject-dropped   {(find-var 'palomar.plugins.subjects/occurrences) (fn [r] (butlast (subjects r)))}
      :topic-as-place         {(private "subject-kind->tag") (assoc @(private "subject-kind->tag") :topic "651")}
      :subdivisions-swapped   {(private "subdivision-code") {:form "v" :topic "z" :period "y" :place "x"}}
+     :relators-swapped       (then "datafields" (swap "700" "4"))
+     :agent-ids-swapped      (then "datafields" (swap "700" "0"))
+     :subject-ids-swapped    (then "datafields" (swap "650" "0"))
+     :title-parts-swapped    (then "datafields" (recode "245" {"n" "p" "p" "n"}))
+     :topic-in-b             (then "datafields" (recode "650" {"a" "b"}))
      :heading-uncontrolled   (then "subject-field" (fn [[_ sfs _]] ["653" sfs [" " " "]]))}))
 
 (defn- bug-scores [recs outs]

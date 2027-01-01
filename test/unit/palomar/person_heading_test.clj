@@ -111,6 +111,10 @@
       (doseq [from [:intermarc :unimarc]
               :let [out (:output (convert/convert {:from from :to :marc21 :source (first (sources from))}))]]
         (is (contains? (names :marc21 out) "Le Blond, Jean II") (name from))))
+    (testing "an initial is no numeral"
+      (doseq [i ["I." "V." "X."]]
+        (is (contains? (names :unimarc (mxc "UNIMARC" ["702" " " "1" "a" "Linck" "b" i "4" "700"])) (str "Linck, " i)))
+        (is (contains? (names :intermarc (mxc "INTERMARC" ["700" " " " " "a" "Linck" "m" i "4" "0070"])) (str "Linck, " i)))))
     (testing "a part's own spaces are no part of the name"
       (is (contains? (names :unimarc (mxc "UNIMARC" ["702" " " "1" "a" "Cuinet" "b" "J.-N. " "c" "copiste" "4" "700"]))
                      "Cuinet, J.-N., copiste")))))
