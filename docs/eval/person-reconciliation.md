@@ -818,6 +818,10 @@ one event and its life dates withheld. It is matched name-only (Jaccard
 
 ## Collective reconciliation (M8)
 
+> The code of this section, of the EM comparison and of the lane recall (N5)
+> was removed on 2027-01-01 (ADR 0209): nothing reached it but its tests. The
+> results are kept as measured; to run them again, use commit d3be12b.
+
 Lot M8 lets the other agents of a mention's record be evidence
 (`palomar.agent-relations`, ADR 0018 amendment M8), read from **validated
 links only**: anchors frozen before scoring, never the judged mention's own

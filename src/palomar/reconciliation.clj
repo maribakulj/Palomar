@@ -388,8 +388,7 @@
   "The proposals that two occurrences of one name in one record of
    `records` are one agent (`mentions/same-agent-proposals`), as
    `reconcile` shows them: `[{:record :name :occurrences [id id] :evidence}
-   ..]`. They are proposals for a curator; `agent-cluster/cluster-records`
-   writes them into the records."
+   ..]`. They are proposals for a curator; nothing writes them into the records."
   [records]
   (vec (for [r records p (mentions/same-agent-proposals r)]
          (select-keys p [:record :name :occurrences :evidence]))))

@@ -555,36 +555,6 @@
   [gap top-w w]
   (or (nil? gap) (== top-w w) (< (- (double top-w) (double w)) (double gap))))
 
-(defn em
-  "m and λ by expectation-maximisation over `comparisons` (no labels), u held
-   fixed (`:u`, shares): starting from `:prior` and a start m that favours the
-   better levels, each step weighs every comparison by its posterior (the
-   comparisons' own term frequencies, the raw log2(m/u)) and re-estimates m
-   (with `:alpha`) and λ. Deterministic; stops after `:iterations` (default
-   200) or when λ moves by less than 1e-12. Returns `{:m :m-counts :prior
-   :iterations}`, `:m-counts` the expected counts of the last step."
-  [comparisons {:keys [u prior alpha iterations] :or {alpha 1 iterations 200}}]
-  (let [start (fn [levels] (let [k  (count levels)
-                                 ws (map #(StrictMath/pow 2.0 (- k %)) (range k))
-                                 t  (reduce + ws)]
-                             (zipmap levels (map #(/ % t) ws))))
-        ;; the E-step scores every feature on every pair (`n4-rules`): the
-        ;; counts it re-estimates are per feature, every level and form
-        ;; counted, so the likelihood it weighs by must be theirs
-        raw   (fn [m] {:rules   n4-rules
-                       :weights (into {} (for [[f ls] features]
-                                           [f (into {} (for [l ls] [l (share-weight (get-in m [f l]) (get-in u [f l]))]))]))})
-        cs    (remove #(= :incompatible (get-in % [:levels :dates])) comparisons)]
-    (loop [m (into {} (for [[f ls] features] [f (start ls)])) lam (double prior) i 0]
-      (let [mdl (raw m)
-            g   (map #(posterior (:match-weight (score mdl %)) lam) cs)
-            wcs (map #(assoc %1 ::w %2) cs g)
-            m'  (level-frequencies wcs alpha)
-            l'  (/ (reduce + 0.0 g) (count cs))]
-        (if (or (>= (inc i) iterations) (< (Math/abs (- l' lam)) 1e-12))
-          {:m m' :m-counts (level-counts wcs) :prior l' :iterations (inc i)}
-          (recur m' l' (inc i)))))))
-
 ;; ---------------------------------------------------------------------------
 ;; Calibration
 ;; ---------------------------------------------------------------------------
@@ -596,11 +566,10 @@
 
 (defn model-fingerprint
   "The fingerprint of `model` as a calibration report names it: of the
-   model without its `:calibration` and its relational weights (`:relations`,
-   which a report names apart, by `agent-relations/relations-fingerprint`).
+   model without its `:calibration`.
    A report proves the posterior of that model, no other."
   [model]
-  (fingerprint (dissoc model :calibration :relations)))
+  (fingerprint (dissoc model :calibration)))
 
 (defn pool-fingerprint
   "The fingerprint of an authority pool: of its entries' ids, labels,
@@ -660,15 +629,12 @@
    counts are distinct pairs, distinct true mentions and distinct pairs in
    the review band `:band` [review, propose) — by default that of
    `default-thresholds`, [0.5, 0.95); a model's own thresholds when given
-   — which the report states. With
-   `:relations` (`agent-relations/relations-fingerprint`), the report
-   says the predictions were scored with that relational evidence: the
-   relational weights and the anchor set they read. With `:model`
+   — which the report states. With `:model`
    (`model-fingerprint`), it names the model whose posteriors `preds` are:
    a report proves the confidence of that model alone (`calibrated?`), so a
    report without it proves nothing."
   ([preds] (calibration preds nil))
-  ([preds {:keys [bar pool gold relations model band]}]
+  ([preds {:keys [bar pool gold model band]}]
    (let [bar      (merge default-bar bar)
          keyed    (map-indexed (fn [i x] (assoc x ::pair (get x :pair [::i i]) ::mention (get x :mention [::i i]))) preds)
          uniq     (vals (into {} (map (juxt ::pair identity)) keyed))
@@ -688,8 +654,7 @@
                    :pool               pool
                    :gold               gold}]
      (cond-> (assoc r :meets-bar? (meets? r bar) :review-covered? (review-covered? r bar))
-       relations (assoc :relations relations)
-       model     (assoc :model model)))))
+       model (assoc :model model)))))
 
 (defn with-calibration
   "`model` with calibration `report` attached (`calibration`): the step that
@@ -735,21 +700,15 @@
   "The `:confidence` of `proposal` when its `:calibration-proof` holds — a
    report that meets the proof's bar (made no laxer than `default-bar`), on the
    pool the proposal was matched against and on the model that scored it,
-   for its decision (a `:review` one needs the band covered), the confidence being its `:score`, and, when
-   the proposal's evidence holds relational evidence, a report
-   measured with the same relational weights and anchors (its `:relations`
-   fingerprint) — else nil."
-  [{:keys [confidence score decision calibration-proof evidence]}]
+   for its decision (a `:review` one needs the band covered), the confidence
+   being its `:score` — else nil."
+  [{:keys [confidence score decision calibration-proof]}]
   (let [{:keys [report bar pool model]} calibration-proof
-        bar (strictest bar)
-        rel (get-in evidence [:relations :fingerprint])]
+        bar (strictest bar)]
     (when (and confidence report pool
                (= pool (:pool report))
                ;; the report measured the model that scored the proposal
                model (= model (:model report))
-               ;; relational evidence: the report measured it, with
-               ;; these weights and this anchor set
-               (or (nil? (:relations evidence)) (and rel (= rel (:relations report))))
                (= confidence score)
                (meets? report bar)
                (case decision

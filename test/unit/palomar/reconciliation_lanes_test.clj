@@ -93,7 +93,7 @@
         es    (:entries pool)
         r     (when (seq es) (reconcile/agent-candidates ms es (cond-> {:model model} (:block pool) (assoc :block (:block pool)))))
         by    (into {} (for [k [:proposals :abstained :rejected]] [k (group-by :mention (get r k))]))]
-    (vec (for [m ms :let [k (reconcile/matcher-key m)]]
+    (vec (for [m ms :let [k (#'reconcile/mention-key (#'reconcile/mention m))]]
            (#'rc/decision-entry m (into {} (for [x [:proposals :abstained :rejected]] [x (vec (get-in by [x k]))])))))))
 
 (deftest the-name-lane-decides-as-before

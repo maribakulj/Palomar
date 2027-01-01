@@ -11,7 +11,7 @@
             [palomar.identity :as identity]
             [palomar.mentions :as mentions]
             [palomar.model :as model]
-            [palomar.reconcile :as reconcile]
+            [palomar.identity-claims :as idc]
             [palomar.reimport :as reimport]))
 
 (defn- df [tag ind1 & kvs]
@@ -36,7 +36,7 @@
    local agent, pending."
   [r name iri]
   (let [ms (filter #(= name (:name %)) (mentions/mentions r))]
-    (first (reconcile/align-agents [r] (for [m ms]
+    (first (idc/align [r] (for [m ms]
                                          {:name name :authority-id iri :authority-label name :score 1.0 :certifiable? true
                                           :status :proposed :decision :propose :match-weight 12.0
                                           :mention {:id (:id m) :record (:id r)}})))))
@@ -134,10 +134,10 @@
 
 (deftest a-same-agent-decision-is-carried-by-both-occurrences
   (let [two  (fn [& extra] (apply marc21 "e2b" "Livre" (concat extra [(df "100" "1" "a" "Martin, Jean") (df "700" "1" "a" "Martin, Jean" "4" "ill")])))
-        [r1] (reconcile/propose-same-agents [(two)])
+        [r1] (idc/same-agents [(two)])
         c1   (first (filter #(= identity/same-agent (:predicate %)) (:assertions r1)))
         cur  (:record (curate/decide-one r1 c1 :reject "father and son" {:by "curator"}))
-        [r2] (reconcile/propose-same-agents [(two (df "650" " " "a" "Peinture"))])
+        [r2] (idc/same-agents [(two (df "650" " " "a" "Peinture"))])
         {:keys [record report]} (reimport/carry cur r2)]
     (is (= [:kept] (map :outcome report)))
     (is (= :rejected (:status (first (filter #(= identity/same-agent (:predicate %)) (:assertions record))))))))

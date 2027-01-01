@@ -1831,6 +1831,12 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Removed
 
+- **Reconciliation code no command reached** (ADR 0209): the writing of
+  proposals, links and memberships into records, the relational evidence
+  (`palomar.agent-relations`), the EM estimate and the lane recall, with their
+  tests and guarantees. `reconcile`, the identity claims an IR document holds
+  and every export are unchanged.
+
 - **The `:project` pipeline phase and multi-cycle execution (`:cycles`)** —
   both dormant (ADR 0020). `:project` appeared in every phase enum but was
   targeted by no rule: projection to the ten targets is done by exporters

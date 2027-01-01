@@ -28,7 +28,7 @@
    index order, each with `:by`, what each lane that found it says
    (`{:lane :keys}`, and `:values` for the identifier lane).
 
-   **Ranking** (`rank`) scores the union, mention by mention, with
+   **Ranking** (`rank-each`) scores each mention's union with
    `reconcile/agent-candidates`. It does not know the lanes: each scored
    candidate carries the lanes only as provenance (`:generated-by`). With
    the name lane alone, the result is the index block's, item for item, and
@@ -37,13 +37,8 @@
    (`:score-unnamed`); the model has no identifier feature, so its id adds
    no weight, and with no name agreement it is for review at most. A
    mention's `:authority-record` (a `$3`, the link already made) is read by
-   no lane. Name-only ranking
-   keeps M3's threshold: a candidate whose name scores below it is dropped,
-   whichever lane found it.
-
-   **Recall** (`candidate-sets`, `recall`) measures generation alone: per
-   lane and for the union, how many truths are among the candidates, and
-   how many candidates that took.
+   no lane. Name-only ranking keeps M3's threshold: a candidate whose name
+   scores below it is dropped, whichever lane found it.
 
    Nothing here reads a network or a clock."
   (:require [palomar.agent-equivalence :as eq]
@@ -150,7 +145,7 @@
   [:name :identifier])
 
 (def default-lanes
-  "The lanes `rank` runs unless told: the name lane alone, which is M6's
+  "The lanes `rank-each` runs unless told: the name lane alone, which is M6's
    block."
   [:name])
 
@@ -174,19 +169,17 @@
 ;; ---------------------------------------------------------------------------
 
 (def ^:private matcher-mention
-  "What `agent-candidates` reads of a mention, without and with anchors:
-   its own reading (`reconcile/mention`, `reconcile/relational-mention`)."
-  {false @#'reconcile/mention true @#'reconcile/relational-mention})
+  "What `agent-candidates` reads of a mention."
+  @#'reconcile/mention)
 
 (defn- dedupe-key
   "What makes two mentions one for ranking with a model: what the matcher
    reads of them (`agent-candidates` scores each distinct one once), and
    their `:ids` and `:unread-ids` when a lane other than the name lane
    reads them."
-  [opts lane-names]
-  (let [read (matcher-mention (some? (:anchors opts)))
-        ids? (some #(not= :name %) lane-names)]
-    (fn [m] [(read m) (when (and ids? (map? m)) [(:ids m) (:unread-ids m)])])))
+  [lane-names]
+  (let [ids? (some #(not= :name %) lane-names)]
+    (fn [m] [(matcher-mention m) (when (and ids? (map? m)) [(:ids m) (:unread-ids m)])])))
 
 (defn- distinct-by
   "`xs` without the items whose `(f x)` an earlier one had, in order."
@@ -208,7 +201,7 @@
         ;; the pool's statistics, once per run: never per mention
         ropts  (cond-> (dissoc opts :lanes :index)
                  (and model? (nil? (:prepared opts)))
-                 (assoc :prepared (reconcile/prepare authority (select-keys opts [:model :anchors])))
+                 (assoc :prepared (reconcile/prepare authority))
                  (not model?) (dissoc :prepared))]
     (vec (for [m ms
                :let [g       (generate idx m ls)
@@ -230,57 +223,29 @@
   [m]
   (if (map? m) (dissoc m :authority-record) m))
 
-(defn rank
-  "`reconcile/agent-candidates` on the candidates the lanes generate:
-   `(rank mentions authority opts)`, `opts` those of `agent-candidates`
-   plus `:lanes` (default `default-lanes`) and `:index` (a candidate index
-   or an authority index read of `authority`; default, `authority`
-   indexed here). Each mention's union (`generate`) is passed as its
-   `:block`; with a model, the candidates no name key found are weighed
-   too (`:score-unnamed`): every candidate a lane other than the name lane
-   found, so that a name key whose name level is `:none` hides none.
-   With a model, the pool's statistics are computed once for the run
-   (`reconcile/prepare`), or taken from `:prepared`.
-   Mentions are deduplicated as `agent-candidates` does: with a model, the
-   mentions the matcher reads alike (`reconcile/mention`) are scored once,
-   their ids telling them apart when the identifier lane runs; name-only,
-   none is. A mention's `:authority-record` is given to no lane nor to the
-   matcher. The result is `agent-candidates`', its items in
-   the same order, each with `:generated-by` (the lanes that found it,
-   `generate`'s `:by`), plus `:generation`, per mention scored `{:mention
-   {:name :id} :candidates [{:id :by}] :reports [..]}`. A name-only
-   threshold of 0 or less scans the whole pool, as `agent-candidates`
-   does: its candidates outside the union carry no `:generated-by`."
-  ([mentions authority] (rank mentions authority {}))
-  ([mentions authority opts]
-   (let [opts   (if (map? opts) opts {:threshold opts})
-         ls     (or (:lanes opts) default-lanes)
-         model? (some? (:model opts))
-         ms     (map lane-mention mentions)
-         ;; as `agent-candidates`: with a model, each distinct mention once
-         ms     (if model? (distinct-by (dedupe-key opts ls) ms) ms)
-         per    (ranked ms authority opts)
-         all    (fn [k] (vec (mapcat (comp k :result) per)))
-         ;; the order `agent-candidates` gives a batch: best first across mentions
-         best   (fn [k] (vec (sort-by (if model? (comp - :match-weight) (comp - :score)) (all k))))]
-     (cond-> {:proposals  (best :proposals)
-              :rejected   (if model? (all :rejected) (best :rejected))
-              :generation (mapv :generation per)}
-       model? (assoc :abstained (best :abstained))))))
-
 (defn rank-each
-  "`rank` mention by mention: for each of `mentions`, in order, `{:mention m
-   :proposals :abstained :rejected :generation}`, what `rank` gives that
-   mention alone (its items `agent-candidates`' order, with
-   `:generated-by`). With a model, the mentions the matcher and the lanes
-   read alike are scored once and share their result. What a
-   reconciliation run decides each mention by: unlike `rank`'s
-   batch, two mentions read alike keep their own `:mention`."
+  "`reconcile/agent-candidates` on the candidates the lanes generate, mention
+   by mention: `opts` those of `agent-candidates` plus `:lanes` (default
+   `default-lanes`) and `:index` (a candidate index or an authority index
+   read of `authority`; default, `authority` indexed here). For each of
+   `mentions`, in order, `{:mention m :proposals :abstained :rejected
+   :generation}`: what the matcher makes of that mention alone, each item
+   with `:generated-by` (the lanes that found it, `generate`'s `:by`), and
+   `{:mention {:name :id} :candidates [{:id :by}] :reports [..]}`. The
+   mention's union (`generate`) is passed as its `:block`; with a model, the
+   candidates a lane other than the name lane found are weighed too
+   (`:score-unnamed`), so that a name key whose name level is `:none` hides
+   none, and the pool's statistics are computed once for the run
+   (`reconcile/prepare`), or taken from `:prepared`. With a model, the
+   mentions the matcher and the lanes read alike are scored once and share
+   their result. A name-only threshold of 0 or less scans the whole pool,
+   as `agent-candidates` does: its candidates outside the union carry no
+   `:generated-by`."
   [mentions authority opts]
   (let [ls     (or (:lanes opts) default-lanes)
         model? (some? (:model opts))
         ms     (mapv lane-mention mentions)
-        k      (if model? (dedupe-key opts ls) identity)
+        k      (if model? (dedupe-key ls) identity)
         ds     (if model? (distinct-by k ms) ms)
         per    (ranked ds authority opts)
         by-key (when model? (zipmap (map k ds) per))]
@@ -290,65 +255,3 @@
                                  ;; a shared result, each mention's own reference
                                  :mention (nth mentions i) :generation (assoc generation :mention (mention-ref m)))))
                       ms))))
-
-;; ---------------------------------------------------------------------------
-;; Recall of generation
-;; ---------------------------------------------------------------------------
-
-(defn candidate-sets
-  "Per mention of `mentions`, the candidates of each of `lane-names` and of
-   their union in `idx` (anything `index` takes): `[{:mention m :lanes {lane
-   [id ..]} :union [id ..] :reports [..]}]`, ids in index order. What the
-   hard benchmark or a ranking study needs per lane."
-  [idx mentions lane-names]
-  (let [idx (index idx)]
-    (vec (for [m mentions
-               :let [g (generate idx m lane-names)]]
-           {:mention m
-            :lanes   (into {} (for [l lane-names]
-                                [l (vec (for [c (:candidates g) :when (some #(= l (:lane %)) (:by c))] (:id c)))]))
-            :union   (mapv :id (:candidates g))
-            :reports (:reports g)}))))
-
-(defn- ratio [n d] (when (pos? d) (/ n d)))
-
-(defn recall
-  "The recall of generation on `mentions` in `idx`, per lane and for the
-   union: `opts` `{:lanes [..] :truth f}`, `f` a mention's truth (an id, a
-   set of ids, or nil: none), or `{:truths [..]}`, the truths in the order
-   of `mentions`, so that no mention passed need carry its truth. A mention is judged when one of its truths is
-   an entry of `idx` (`:in-index`); it is found by a lane when one of its
-   truths is among that lane's candidates. Per lane and for the `:union`:
-   `{:found :recall :candidates :mean :max}`, the last three the cost (the
-   candidates over every mention, per mention, at most); `:only`, per lane,
-   the judged truths no other lane found; `:per-mention`, each mention's
-   truths and the lanes that found them."
-  [idx mentions {:keys [lanes truth truths] :or {lanes default-lanes}}]
-  (let [idx    (index idx)
-        ids    (set (map :id (:entries idx)))
-        sets   (candidate-sets idx mentions lanes)
-        tset   (fn [t] (cond (nil? t) #{} (coll? t) (set t) :else #{t}))
-        tvec   (when truths (vec truths))
-        rows   (for [[i s] (map-indexed vector sets)
-                     :let [t (tset (if tvec (get tvec i) (truth (:mention s))))]]
-                 (assoc s :truth t :judged? (boolean (some ids t))
-                        :found (into {} (for [l (conj lanes :union)]
-                                          [l (boolean (some t (if (= :union l) (:union s) (get-in s [:lanes l]))))]))))
-        judged (filter :judged? rows)
-        n      (count judged)
-        stat   (fn [l]
-                 (let [cs    (map #(if (= :union l) (:union %) (get-in % [:lanes l])) rows)
-                       found (count (filter #(get-in % [:found l]) judged))
-                       total (reduce + (map count cs))]
-                   {:found found :recall (ratio found n) :candidates total
-                    :mean (ratio total (count rows)) :max (reduce max 0 (map count cs))}))]
-    {:mentions    (count rows)
-     :with-truth  (count (filter (comp seq :truth) rows))
-     :in-index    n
-     :lanes       (into {} (for [l lanes] [l (stat l)]))
-     :union       (stat :union)
-     :only        (into {} (for [l lanes]
-                             [l (count (filter (fn [r] (and (get-in r [:found l])
-                                                            (not-any? #(get-in r [:found %]) (remove #{l} lanes))))
-                                               judged))]))
-     :per-mention (vec (for [r rows] {:mention (:mention r) :truth (:truth r) :found (:found r)}))}))

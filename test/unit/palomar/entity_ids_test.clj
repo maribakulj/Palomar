@@ -5,7 +5,7 @@
    survives the change of scheme."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [palomar.agent-cluster :as ac]
+            [palomar.identity-claims :as idc]
             [palomar.api :as api]
             [palomar.cli :as cli]
             [palomar.curate :as curate]
@@ -81,15 +81,6 @@
 
 (defn- same-agent-claim [r] (first (filter #(= identity/same-agent (:predicate %)) (:assertions r))))
 
-(deftest the-reconciliation-and-the-clustering-keep-their-keys-too
-  (let [[r]  (ac/propose-same-agents (two-martins))
-        one  (:record (curate/decide-one r (same-agent-claim r) :accept "one person" {:by "cur"}))
-        out  (:records (ac/cluster-records (into [one] (pivot :intermarc (slurp (:intermarc fixtures))))))
-        ents (mapcat :entities out)]
-    (is (some #(= :reconcile/person (:kind %)) ents) "a person node was minted")
-    (is (some #(= identity/same-agent (:predicate %)) (mapcat :assertions out)) "two local agents were proposed one")
-    (is (empty? (keyless out)))))
-
 (deftest the-ir-is-version-2-and-reads-version-1
   (let [rs (two-martins)]
     (is (str/starts-with? (api/->edn rs) "{:palomar/ir 2,"))
@@ -131,10 +122,10 @@
         (is (= 6 (count (:unmapped (ids/ids-map old)))))))))
 
 (deftest a-curation-decision-survives-the-change-of-scheme
-  (let [curated-v1 (import-v1 #(let [[r] (ac/propose-same-agents (two-martins))]
+  (let [curated-v1 (import-v1 #(let [[r] (idc/same-agents (two-martins))]
                                  [(:record (curate/decide-one r (same-agent-claim r) :accept "one person" {:by "cur"}))]))
         old        (api/read-edn (v1-document curated-v1))
-        new        (ac/propose-same-agents (two-martins))
+        new        (idc/same-agents (two-martins))
         {:keys [pairs unmapped]} (ids/ids-map old new)
         [moved]    (ids/migrate old pairs new)
         claim      (same-agent-claim moved)]
