@@ -22,6 +22,8 @@ made.
    its statements (physical, imprint, responsibility), its country and coded date
    as statements, its agents each by function (E13 with P177; Linked Art
    `attributed_by`).
+   The imprint is a "Production Statement": a medal of `[Paris], [1953]` was
+   made, and no one says that it was published.
 3. **Nobody is said to have made it** beyond the function the source gives: a
    dessinateur of a costume did not produce it, so there is no E12 with an actor.
 4. **A form is its type** (P2), and a subject a text applied to it, "Subject Heading",

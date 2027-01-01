@@ -120,7 +120,9 @@
       (doseq [to [:dc :mods] :let [{:keys [output loss]} (convert/export-records to [r] {})]]
         (is (re-find (if (= :dc to) #"<dc:creator>Maréchal" #"Maréchal, Sylvain</namePart><role><roleTerm[^>]*>creator<") output) (str (name to) output))
         (is (not-any? #(str/includes? (str (:message %)) "writes it as a contributor") loss) (name to))
-        (is (some #(re-find #"0550|:canon/relator" (str (:message %))) loss) (str (name to) ": the function is reported")))
+        (if (= :dc to)
+          (is (some #(re-find #"0550|:canon/relator" (str (:message %))) loss) "the function is reported")
+          (is (str/includes? output "<roleTerm type=\"text\">Préfacier</roleTerm>") "the function is said by its name (ADR 0270)")))
       (doseq [p? [false true]
               :let [nt (:output (convert/export-records :ntriples [r] {:with-proposals? p?}))]]
         (is (not (re-find #"F2[78]_[A-Za-z_]+\.[0-9a-f]+> <[^>]*P14_carried_out_by" nt))

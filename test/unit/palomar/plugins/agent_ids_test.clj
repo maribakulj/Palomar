@@ -92,10 +92,12 @@
   (let [out (:output (convert/convert {:from :marc21 :to :mods :source marc-source}))]
     (is (str/includes? out "valueURI=\"http://id.loc.gov/authorities/names/n79091479\""))
     (is (str/includes? out "<nameIdentifier>http://id.loc.gov/rwo/agents/n79091479</nameIdentifier>"))
-    (testing "an authority MODS has no place for is reported, by its value"
+    (testing "the number of an authority record is a local identifier of the name (ADR 0270)"
       (let [loss (:loss (convert/export-records :mods (:records (convert/to-wemi :marc21 {} marc-source)) {}))
             lost (set (keep #(when (= :canon/agent-authority (get-in % [:detail :loss/source-field])) (get-in % [:detail :loss/value])) loss))]
-        (is (= #{"(DE-588)118554727" "(DE-588)1"} lost))))))
+        (is (= #{} lost))
+        (doseq [n ["(DE-588)118554727" "(DE-588)1"]]
+          (is (str/includes? out (str "<nameIdentifier type=\"local\">" n "</nameIdentifier>")) n))))))
 
 (def ^:private mods-source
   (str "<mods xmlns=\"http://www.loc.gov/mods/v3\" version=\"3.7\">"

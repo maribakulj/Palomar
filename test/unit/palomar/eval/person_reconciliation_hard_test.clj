@@ -9,7 +9,8 @@
    of the rules, and the current engines' numbers on dev. The test split
    is never scored here."
   (:require [clojure.test :refer [deftest is testing]]
-            [palomar.eval.person-reconciliation-hard :as hard]))
+            [palomar.eval.person-reconciliation-hard :as hard]
+            [palomar.mentions :as mentions]))
 
 (defn- texts [ms] (mapv (juxt :text :role :status) ms))
 
@@ -259,8 +260,16 @@
   [b]
   (update b :records update-vals #(update % :headings (partial filterv (fn [h] (not= "723" (:tag h)))))))
 
+(defn without-participants
+  "What `build` returns when a 703 or a 713 names no agent, as when the
+   benchmark was frozen: a participant is one now (ADR 0270)."
+  [build]
+  (let [all mentions/mentions]
+    (with-redefs [mentions/mentions (fn [& args] (remove #(and (= :agent (:type %)) (#{"703" "713"} (get-in % [:source :field]))) (apply all args)))]
+      (doto (build) hash))))
+
 (deftest the-benchmark-is-rebuilt-identically-from-the-fixtures
-  (let [built (hard/build)
+  (let [built (without-participants hard/build)
         file  (without-trade-marks (hard/read-edn hard/benchmark-file))]
     (is (= built file))
     (is (= (hard/split-file-content built) (hard/read-edn hard/splits-file)))))

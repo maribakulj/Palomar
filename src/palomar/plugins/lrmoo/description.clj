@@ -179,6 +179,8 @@
               t     (unmarked (statements/compose s kinds))]
         :when t]
     {:place (cond (and (= :edition place) (= :crm/E7_Activity cls))                          :version
+                  ;; a made thing was made, whoever's place and date its record gives
+                  (and (= :publication place) (= :crm/E22_Human-Made_Object cls) (= :publication (stated-event s))) :production
                   (= :publication place)                                                     (stated-event s)
                   (and (#{:variant :related :classification} place) (:event s)) [place (:event s)]
                   :else                                                                      place)

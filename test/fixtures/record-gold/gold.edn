@@ -13,6 +13,8 @@
 ;;   [:related FUNCTION NAME]  the record relates NAME to it, in FUNCTION
 ;;   [:published NAME] [:published-at PLACE] [:published-on DATE]
 ;;   [:distributed NAME] [:distributed-at PLACE]
+;;   [:performed-at PLACE] [:performed-on DATE]  the event took place there, then
+;;   [:transcribed TEXT]       a statement of production says TEXT
 ;;   [:identified NAME IRI]    IRI is the identity of NAME
 ;;   [:language CODE] [:class CLASS] (Linked Art's class)
 ;;   [:named NAME]             some node, or some reference, has that name
@@ -107,14 +109,19 @@
   {:record "cb470572748" :type "a medal" :in [:intermarc]
    ;; 0490, Médailleur. 700 4010 is the former owner of the copy; the 600 is the
    ;; subject
-   :says  [[:part "Médailleur" "Coudray, Marie Alexandre Lucien"]
-           [:published-on "[1953]"]]
-   :never [[:made "Tainsy, Andrée"] [:related _ "Tainsy, Andrée"] [:part _ "Tainsy, Andrée"] [:named "Tainsy, Andrée"]
+   :says  [[:class "HumanMadeObject"]
+           [:related "Médailleur" "Coudray, Marie Alexandre Lucien"]
+           [:transcribed "[Paris], [1953]"]]
+   ;; nobody published it
+   :never [[:published _] [:published-on _] [:published-at _]
+           [:made "Tainsy, Andrée"] [:related _ "Tainsy, Andrée"] [:part _ "Tainsy, Andrée"] [:named "Tainsy, Andrée"]
            [:made "Bathori, Jane"]]}
 
   {:record "cb477130624" :type "a performance" :in [:intermarc]
-   ;; an event, no publication: no view describes it as one
-   :empty true}
+   ;; 265, the event: an activity, and no publication
+   :says  [[:class "Activity"] [:performed-at "Anvers"] [:performed-on "19460221"]
+           [:related "Chorégraphe" "Daan, Léa"] [:related "Compositeur" "Poulenc, Francis"]]
+   :never [[:published _] [:published-on _] [:published-at _] [:made _] [:class "PropositionalObject"]]}
 
   {:record "cb38166741v" :type "a recording with a booklet" :in [:intermarc :unimarc]
    ;; `1984 (DL)` is the legal deposit

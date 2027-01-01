@@ -554,7 +554,7 @@
                   :when (not (or (some #(says? whose % s) (get stated place))
                                  ;; a function by its name, which is judged as written
                                  (and (= :canon/relator p)
-                                      (some #(and (= p (second %)) (some->> (wording/function-name (nth % 2)) str/lower-case (str "marc21:") (= (str/lower-case (str v))))) (get stated place)))
+                                      (some #(and (= p (second %)) (some->> (wording/function-name (nth % 2)) (str "marc21:") (.equalsIgnoreCase (str v)))) (get stated place)))
                                  ;; a note that says a trade mark, whose subfields claim it
                                  (and (= :canon/note p) (some #(re-find #"/f7(?:23|16)_" (str (second %))) (get stated place)))
                                  ;; judged by the parts it is made of

@@ -114,7 +114,10 @@
    (`own?`) or not the record's; a statement no area of the record says; an
    agent in a function its source does not give it; dates of another person."
   [record {:keys [languages dates] ss :statements fs :functions}]
-  (let [floor (statements/occurrences record)
+  (let [floor (cond->> (statements/occurrences record)
+                ;; the imprint of a made thing states that it was made
+                (content/object? record)
+                (map #(cond-> % (and (= :publication (:area %)) (contains? #{nil :publication} (statement-export/nature %))) (assoc :event :production))))
         terms (into #{} (map (juxt :relation (comp text/norm :heading))) (subjects/occurrences record))
         marks (into #{} (map (comp text/norm :text)) (trade-marks/occurrences record))
         marks (into marks (keep #(when (= :canon/digital-object (:predicate %)) (:value %))) (:assertions record))

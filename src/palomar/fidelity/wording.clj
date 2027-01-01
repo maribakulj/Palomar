@@ -176,9 +176,9 @@
                        term  (fn [k] (when (= "role" (local k)) (some #(when (and (map? %) (= "roleTerm" (local %)) (= "text" (get-in % [:attrs :type])) (nil? (get-in % [:attrs :authority]))) (text %)) (:content k))))
                        local-id (fn [k] (when (and (= "nameIdentifier" (local k)) (= "local" (get-in k [:attrs :type]))) (plain-number (text k))))
                        nm    (str/join " " (for [k kids :when (and (= "namePart" (local k)) (not (life? k)))] (text k)))
-                       dates (some #(when (life? %) (text %)) kids) fs (keep term kids) ns (keep local-id kids)]
+                       dates (some #(when (life? %) (text %)) kids) fs (remove #{"creator"} (keep term kids)) ns (keep local-id kids)]
                    (if (or dates (seq fs) (seq ns))
-                     (do (check nm dates fs ns) (assoc e :content (remove #(and (map? %) (or (life? %) (term %) (local-id %))) (:content e))))
+                     (do (check nm dates fs ns) (assoc e :content (remove #(and (map? %) (or (life? %) (when-let [t (term %)] (not= "creator" t)) (local-id %))) (:content e))))
                      e)))
         dc     (fn [e]
                  (let [v (text e) [_ nm dates] (re-matches #"(?s)(.*) \(([^()]*)\)" v)]
@@ -213,6 +213,16 @@
           coded (into #{} (filter (set (vals contents-of-type))) (content/types record))]
       (for [t (distinct (concat (remove coded said) (remove said coded)))] {:predicate :mods/type-of-resource :value t :reason :resource-type}))))
 
+(defn- content-type-errors
+  "A content `record` codes, and gives no designation of, that `output`, of `to`
+   `:ntriples` or `:linked-art`, does not name."
+  [to record output]
+  (when (and (not (str/blank? output)) (every? #(empty? (statements/texts % :medium)) (statements/of-area record :title)))
+    (let [said (case to
+                 :ntriples   (into #{} (map second) (rdf-strings output))
+                 :linked-art (into #{} (comp (mapcat #(tree-seq coll? seq %)) (filter map?) (keep #(get % "_label"))) (documents output)))]
+      (for [n (content-names record) :when (not (said n))] {:predicate :canon/content :value n :reason :resource-type}))))
+
 (defn errors
   "The errors (see the ns doc) of the `output` of `record` to `to`."
   [to record output]
@@ -221,6 +231,7 @@
    (when (and (= :marc21 to) (bnf? record)) (level-errors output))
    (when (= :mods to) (language-errors output))
    (when (= :mods to) (resource-type-errors record output))
+   (when (#{:ntriples :linked-art} to) (content-type-errors to record output))
    (when (intermarc? record)
      (let [made (into #{} (map letters) (made-titles record))]
        (when (seq made)

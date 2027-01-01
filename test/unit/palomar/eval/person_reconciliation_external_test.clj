@@ -17,7 +17,7 @@
             [palomar.eval.person-reconciliation :as pr]
             [palomar.eval.person-reconciliation-external :as ext]
             [palomar.eval.person-reconciliation-hard :as hard]
-            [palomar.eval.person-reconciliation-hard-test :refer [without-trade-marks]]
+            [palomar.eval.person-reconciliation-hard-test :refer [without-participants without-trade-marks]]
             [palomar.plugins.intermarc :as intermarc]
             [palomar.reconcile :as reconcile])
   (:import (java.time Instant ZonedDateTime)
@@ -88,10 +88,10 @@
       (is (= (:sha256 (hard/read-edn hard/freeze-file)) sha))
       (is (= (get-in (ext/protocol) [:construction :frozen-namespace :sha256]) sha))))
   (testing "the composition, on N3's own inputs, rebuilds N3's committed benchmark"
-    (is (= (without-trade-marks (hard/read-edn hard/benchmark-file)) (ext/build-from (ext/n3-inputs))))))
+    (is (= (without-trade-marks (hard/read-edn hard/benchmark-file)) (without-participants #(ext/build-from (ext/n3-inputs)))))))
 
 (deftest the-benchmark-is-rebuilt-identically-from-the-fixtures
-  (let [built (ext/build)]
+  (let [built (without-participants ext/build)]
     (is (= (without-trade-marks (hard/read-edn ext/benchmark-file)) built))
     (is (= (hard/split-file-content built) (hard/read-edn ext/splits-file)))))
 
