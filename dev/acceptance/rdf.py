@@ -35,56 +35,111 @@ class Graph:
     def names(self, n): return [lit(v) for a in self.out(n, "P1_is_identified_by") if "E42_Identifier" not in self.ty[a] for v in self.out(a, "P190_has_symbolic_content") + self.out(a, "R33_has_string")] + [lit(v) for v in self.out(n, "label") if lit(v) is not None]
     def ids(self, n): return [lit(v) for a in self.out(n, "P1_is_identified_by") if "E42_Identifier" in self.ty[a] for v in self.out(a, "P190_has_symbolic_content")]
 
-HANDLED = {"type", "label", "P1_is_identified_by", "R4_embodies", "P3_has_note", "R3_is_realised_in", "R17_created", "R16_created", "R24_created", "R19_created_a_realisation_of", "P14_carried_out_by", "P7_took_place_at", "P4_has_time-span", "P129_is_about", "P2_has_type", "P72_has_language", "P102_has_title"}
+HANDLED = {"type", "label", "P1_is_identified_by", "R4_embodies", "P3_has_note", "R3_is_realised_in", "R17_created", "R16_created", "R24_created", "R27_materialized", "R19_created_a_realisation_of",
+           "P14_carried_out_by", "P9_consists_of", "P7_took_place_at", "P4_has_time-span", "P129_is_about", "P2_has_type", "P72_has_language", "P102_has_title", "P67i_is_referred_to_by", "P16_used_specific_object",
+           "P140_assigned_attribute_to", "P141_assigned", "P177_assigned_property_of_type"}
+EVENT = {"F30": None, "F32": "manufacture", "E7": "distribution"}     # F30 makes a manifestation known, published or not: its kind is read off its parts
+SPAN = ("P82_at_some_time_within", "P82a_begin_of_the_begin", "P82b_end_of_the_end", "P81_ongoing_throughout")
 def docs(g):
-    out = []
-    for m in sorted(s for s in g.ty if "F3_Manifestation" in g.ty[s]):
-        ids = g.ids(m); arks = {x.group(1) for i in ids for x in [ARK.search(i or "")] if x}
-        d = Doc(sorted(arks)[0] if arks else None, m); d.arks = arks; d.nodes = {}; out.append(d)
-        for i in ids: d.add("id", i, "F3 P1 E42")
-        for x in g.names(m): d.add("title", x, "F3 P1 E41")
-        for x in g.out(m, "P3_has_note"): d.add("note", lit(x), "F3 P3")
-        for x in g.out(m, "P2_has_type"): [d.add("type", n, "F3 P2") for n in g.names(x)]
-        for c in g.inn(m, "R24_created"): event(g, d, c, "F30", "manifestation")
-        es = g.out(m, "R4_embodies"); d.F2 = es; d.F1 = []
-        for e in es:
-            for x in g.names(e): d.add("title", x, "F2 P1 E41")
-            for x in g.out(e, "P3_has_note"): d.add("note", lit(x), "F2 P3")
-            for x in g.out(e, "P72_has_language"): [d.add("lang", n, "F2 P72") for n in (g.names(x) or [short(x)])]
-            for x in g.out(e, "P2_has_type"): [d.add("genre", n, "F2 P2") for n in g.names(x)]
-            for x in g.out(e, "P129_is_about"): subj(g, d, x, "F2 P129")
-            f28 = g.inn(e, "R17_created")
-            for c in f28: event(g, d, c, "F28", "expression")
-            ws = set(g.inn(e, "R3_is_realised_in")) | {w for c in f28 for w in g.out(c, "R19_created_a_realisation_of")}; d.F1 += sorted(ws)
-            for w in ws:
-                for x in g.names(w): d.add("uniform", x, "F1 P1 E41")
-                for x in g.out(w, "P129_is_about"): subj(g, d, x, "F1 P129")
-                for x in g.out(w, "P2_has_type"): [d.add("genre", n, "F1 P2") for n in g.names(x)]
-                for c in g.inn(w, "R16_created"): event(g, d, c, "F27", "work")
-                extra(g, d, w, "F1")
-            extra(g, d, e, "F2")
-        extra(g, d, m, "F3")
-    return out
+    shows = sorted(s for s in g.ty if g.ty[s] & {"F31_Performance", "E7_Activity"} and any(ARK.search(i or "") for i in g.ids(s)))
+    return [manifestation(g, m) for m in sorted(s for s in g.ty if "F3_Manifestation" in g.ty[s])] + [show(g, s) for s in shows]
+def show(g, s):
+    """A performance: an event that has the ARK of its record."""
+    d = Doc(next(x.group(1) for i in g.ids(s) for x in [ARK.search(i or "")] if x), s); d.show = True; d.F2, d.F1 = [], []
+    for i in g.ids(s): d.add("id", i, "F31 P1 E42")
+    for x in g.names(s): d.add("title_any", x, "F31 P1 E41")
+    for x in g.out(s, "P3_has_note"): d.add("note", lit(x), "F31 P3")
+    for x in g.out(s, "P67i_is_referred_to_by"): statement(g, d, x)
+    for x in g.out(s, "P129_is_about"): subj(g, d, x, "F31 P129")
+    types(g, d, s, "F31", "type"); creation(g, d, s, "F31", None, "perf"); extra(g, d, s, "F31"); return d
+def manifestation(g, m):
+    ids = g.ids(m); arks = {x.group(1) for i in ids for x in [ARK.search(i or "")] if x}
+    d = Doc(sorted(arks)[0] if arks else None, m); d.arks = arks
+    for i in ids: d.add("id", i, "F3 P1 E42")
+    for x in g.names(m): d.add("title_any", x, "F3 P1 E41")
+    for x in g.out(m, "P3_has_note"): d.add("note", lit(x), "F3 P3")
+    types(g, d, m, "F3", "type")
+    for s in g.out(m, "P67i_is_referred_to_by"): statement(g, d, s)
+    for c in g.inn(m, "R24_created"): event(g, d, c, "F30")
+    for c in g.inn(m, "R27_materialized"): event(g, d, c, "F32")
+    for c in g.inn(m, "P16_used_specific_object"): event(g, d, c, "E7")
+    for c in g.inn(m, "P140_assigned_attribute_to"):
+        for a in g.out(c, "P141_assigned"): agent(g, d, a, "E13 P141", None, False, [t for t in g.out(c, "P177_assigned_property_of_type")])
+        extra(g, d, c, "E13")
+    d.F2, d.F1 = g.out(m, "R4_embodies"), []
+    for e in d.F2: expression(g, d, e)
+    extra(g, d, m, "F3"); return d
+def expression(g, d, e):
+    for x in g.names(e): d.add("title_any", x, "F2 P1 E41")
+    for x in g.out(e, "P3_has_note"): d.add("note", lit(x), "F2 P3")
+    for x in g.out(e, "P72_has_language"): d.add("lang", ([i for i in g.ids(x)] or g.names(x) or [short(x)])[0], "F2 P72", node=x)
+    types(g, d, e, "F2", "genre")
+    for x in g.out(e, "P129_is_about"): subj(g, d, x, "F2 P129")
+    f28 = g.inn(e, "R17_created")
+    for c in f28: creation(g, d, c, "F28", "expression")
+    ws = sorted(set(g.inn(e, "R3_is_realised_in")) | {w for c in f28 for w in g.out(c, "R19_created_a_realisation_of")}); d.F1 += ws
+    for w in ws:
+        for x in g.names(w): d.add("uniform", x, "F1 P1 E41")
+        for x in g.out(w, "P129_is_about"): subj(g, d, x, "F1 P129")
+        types(g, d, w, "F1", "genre")
+        for c in g.inn(w, "R16_created"): creation(g, d, c, "F27", "work")
+        extra(g, d, w, "F1")
+    extra(g, d, e, "F2")
+def types(g, d, n, lab, el):
+    for x in g.out(n, "P2_has_type"):
+        for v in g.names(x) or [short(x)]: d.add(el, v, lab + " P2", node=x, vocs=vocs(g, x))
+def vocs(g, x): return [v for s in g.inn(x, "P71_lists") for v in g.names(s)]
+def statement(g, d, s):
+    """E33 with a type: a statement of the description, word for word."""
+    ks = [v for t in g.out(s, "P2_has_type") for v in g.names(t)]
+    for v in g.out(s, "P190_has_symbolic_content"): d.add("statement", lit(v), "F3 P67i E33", kinds=ks)
 def extra(g, d, n, lab):
     for p, vs in g.o[n].items():
         if p not in HANDLED:
             for v in vs: d.add("unknown", lit(v) if lit(v) is not None else " ".join(g.names(v)), "%s %s" % (lab, p))
 def subj(g, d, x, p):
     ns = g.names(x); k = next(iter(sorted(g.ty[x])), None)
-    for n in ns: d.add("subject", n, p, vals=[n], kind={"E53_Place": "geo", "E21_Person": "name", "E74_Group": "corp"}.get(k), ids=g.ids(x), node=x)
-def event(g, d, c, lab, lvl):
-    for a in g.out(c, "P14_carried_out_by"):
-        d.nodes[a] = lab
-        for n in g.names(a)[:1] or [""]:
-            if lvl == "manifestation": d.add("publisher", n, "F30 P14", node=a, ids=g.ids(a), texts=[])
-            else: d.add("agent", n, lab + " P14", name=n, codes=[], texts=[], ids=g.ids(a), as_=None, lvl=lvl, node=a, kind={"E21_Person": "personal", "E74_Group": "corporate"}.get(next(iter(sorted(g.ty[a])), None)))
+    for n in ns: d.add("subject", n, p, vals=[n], kind={"E53_Place": "geo", "E21_Person": "name", "E74_Group": "corp"}.get(k), ids=g.ids(x), node=x, vocs=vocs(g, x))
+def years(g, a, life, ev): return [lit(v) for b in g.out(a, life) for t in g.out(b, "P4_has_time-span") for p in SPAN for v in g.out(t, p)]
+KIND = {"E21_Person": "personal", "E74_Group": "corporate"}
+def agent(g, d, a, path, lvl, direct, typ):
+    """typ: the E55 nodes that give the function: their code (E42) and their label (E41)."""
+    life = [lit(v) for s in g.out(a, "P67i_is_referred_to_by") if any("Life" in n for t in g.out(s, "P2_has_type") for n in g.names(t)) for v in g.out(s, "P190_has_symbolic_content")]
+    n = (g.names(a) or [""])[0]
+    d.add("agent", n, path, name=n, codes=[], texts=[v for t in typ for v in g.names(t)], fcodes=[i for t in typ for i in g.ids(t)], ids=g.ids(a), dates=life, birth=years(g, a, "P98i_was_born", "E67"), death=years(g, a, "P100i_died_in", "E69"),
+          as_=None, lvl=lvl, direct=direct, node=a, kind=KIND.get(next(iter(sorted(g.ty[a])), None)))
+def creation(g, d, c, lab, lvl, what="creation"):
+    for a in g.out(c, "P14_carried_out_by"): agent(g, d, a, lab + " P14", lvl, True, [])
+    for p in g.out(c, "P9_consists_of"):
+        for a in g.out(p, "P14_carried_out_by"): agent(g, d, a, lab + " P9 P14", lvl, False, g.out(p, "P2_has_type"))
+        extra(g, d, p, lab + " P9")
     for a in g.out(c, "P7_took_place_at"):
-        for n in g.names(a)[:1]: d.add("place" if lab == "F30" else "prod_place", n, lab + " P7", node=a)
-    for a in g.out(c, "P4_has_time-span"):
-        for p in ("P82_at_some_time_within", "P82a_begin_of_the_begin", "P82b_end_of_the_end", "P81_ongoing_throughout"):
-            for v in g.out(a, p): d.add(("date" if p.startswith("P82_") else "date_bound") if lab == "F30" else "prod_date", lit(v), lab + " P4 " + p.split("_")[0])
-        for n in g.names(a): d.add("date" if lab == "F30" else "prod_date", n, lab + " P4 E41")
+        for n in g.names(a)[:1]: d.add(what + "_place", n, lab + " P7", node=a)
+    for t in g.out(c, "P4_has_time-span"):
+        for p in SPAN:
+            for v in g.out(t, p): d.add(what + "_date", lit(v), lab + " P4")
     extra(g, d, c, lab)
+def event(g, d, c, lab):
+    """A creation (F30) or production (F32) of the manifestation, or its distribution (E7): one publisher, its places, its dates."""
+    typ = g.out(c, "P2_has_type"); fn = [t for t in typ if any(re.fullmatch(r"\d{3,4}", i or "") for i in g.ids(t))]
+    kind = EVENT[lab]; ev = {"kind": kind, "strict": kind is not None, "path": lab, "name": [], "place": [], "date": []}
+    pre = {"manufacture": "print_", "distribution": "dist_"}.get(kind, "make_")
+    for a in g.out(c, "P14_carried_out_by"):
+        if fn: agent(g, d, a, lab + " P14", "manifestation", False, fn); continue
+        for n in g.names(a)[:1]: ev["name"].append(n); d.add({"print_": "printer", "dist_": "distributor"}.get(pre, "maker"), n, lab + " P14", node=a, stated=True, actor=True, ids=g.ids(a))
+    for p in g.out(c, "P9_consists_of"):
+        for a in g.out(p, "P14_carried_out_by"): agent(g, d, a, lab + " P9 P14", "manifestation", False, g.out(p, "P2_has_type"))
+        extra(g, d, p, lab + " P9")
+    for a in g.out(c, "P7_took_place_at"):
+        for n in g.names(a)[:1]: ev["place"].append(n); d.add(pre + "place", n, lab + " P7", node=a, stated=True)
+        if not g.names(a):
+            for i in g.ids(a): d.add("country", i, lab + " P7", node=a)
+    for t in g.out(c, "P4_has_time-span"):
+        for p in SPAN:
+            for v in g.out(t, p):
+                if p.startswith("P82_"): ev["date"].append(lit(v)); d.add(pre + "date", lit(v), lab + " P4 P82")
+                else: d.add("date_bound", lit(v), lab + " P4 " + p[:4])
+    d.events.append(ev); extra(g, d, c, lab)
 
 class Vocab:
     """CIDOC CRM classes and properties with their domain and range, from a term table (see README)."""
@@ -134,18 +189,18 @@ def structure(g, v):
             if d and not any(v.isa(c, d) for c in g.ty.get(s, [])): bad("RDF domain violated", "%s expects %s, subject is %s" % (q, d, "/".join(sorted(g.ty.get(s, ["untyped"])))), s)
             if r and r[0] in "EF" and not any(v.isa(c, r) for c in g.ty.get(o, [])): bad("RDF range violated", "%s expects %s, object is %s" % (q, r, "/".join(sorted(g.ty.get(o, []))) or "untyped/literal"), s)
     nowork = []
-    for (fam, k), (n, node) in seen.items(): f.append(("confirmed", fam, "%s (×%d)" % (k, n), node, n))
+    for (fam, k), (n, node) in seen.items(): f.append(("false", fam, "%s (×%d)" % (k, n), node, n))
     for n, ty in list(g.ty.items()):
         if "F3_Manifestation" in ty:
             arks = {x.group(1) for i in g.ids(n) for x in [ARK.search(i or "")] if x}
-            if len(arks) > 1: f.append(("confirmed", "two records merged in one Manifestation", " ".join(sorted(arks)), n, 1))
-            if not arks: f.append(("confirmed", "Manifestation without its ARK", n, n, 1))
-            if not g.out(n, "R4_embodies"): f.append(("confirmed", "Manifestation that embodies no Expression", " ".join("ark:/12148/" + a for a in sorted(arks)), n, 1))
+            if len(arks) > 1: f.append(("false", "two records merged in one Manifestation", " ".join(sorted(arks)), n, 1))
+            if not arks: f.append(("false", "Manifestation without its ARK", n, n, 1))
+            if not g.out(n, "R4_embodies"): f.append(("false", "Manifestation that embodies no Expression", " ".join("ark:/12148/" + a for a in sorted(arks)), n, 1))
         if ty & {"E21_Person", "E74_Group", "E39_Actor"}:
             num = {i for i in g.ids(n) if re.fullmatch(r"\d{8}", i or "")}
-            if len(num) > 1: f.append(("confirmed", "one actor carries two authority records", "%s: %s %s" % (n, g.names(n), sorted(num)), n, 1))
+            if len(num) > 1: f.append(("false", "one actor carries two authority records", "%s: %s %s" % (n, g.names(n), sorted(num)), n, 1))
         for ev, pr, tgt in (("F27_Work_Creation", "R16_created", "F1_Work"), ("F28_Expression_Creation", "R17_created", "F2_Expression"), ("F30_Manifestation_Creation", "R24_created", "F3_Manifestation")):
-            if ev in ty and len(g.out(n, pr)) != 1: f.append(("confirmed", "creation event with %s %s" % ("no" if not g.out(n, pr) else "several", tgt), n, n, 1))
+            if ev in ty and len(g.out(n, pr)) != 1: f.append(("false", "creation event with %s %s" % ("no" if not g.out(n, pr) else "several", tgt), n, n, 1))
         if "F2_Expression" in ty and not g.inn(n, "R3_is_realised_in") and not any(g.out(c, "R19_created_a_realisation_of") for c in g.inn(n, "R17_created")): nowork.append(n)
     if nowork: f.append(("read", "Expression that realises no Work (LRMoo: every F2 realises an F1)", "%d Expressions of %d" % (len(nowork), sum("F2_Expression" in t for t in g.ty.values())), nowork[0], len(nowork)))
     ids = defaultdict(set)

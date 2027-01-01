@@ -1,0 +1,41 @@
+"""Code lists of the Library of Congress, as data.
+
+COUNTRY: ISO 3166 (UNIMARC 102, INTERMARC 008/29-30) -> MARC country code, from "UNIMARC to MARC 21 Conversion
+Specifications", table 1, completed from the MARC Code List for Countries for the states born after that table.
+MARC_COUNTRY, LANGUAGE: the codes of loc.gov/standards/codelists countries.xml and languages.xml (valid ones for languages)."""
+COUNTRY = dict(p.split(":") for p in """
+ad:an ae:ts af:af ag:aq al:aa am:ai an:na ao:ao aq:ay ar:ag as:as at:au au:at az:aj ba:bn bb:bb bd:bg be:be bg:bu bh:ba bi:bd bj:dm bm:bm bn:bx bo:bo
+br:bl bs:bf bt:bt bu:br bv:bv bw:bs by:bw bz:bh ca:xxc cc:xb cd:cg cf:cx cg:cf ch:sz ci:iv ck:cw cl:cl cn:cc co:ck cr:cr cs:cs ct:cp cu:cu cv:cv cx:xa
+cy:cy cz:xr dd:ge de:gw dj:ft dk:dk dm:dq do:dr dz:ae ec:ec ee:er eg:ua eh:ss er:ea es:sp et:et fi:fi fj:fj fk:fk fo:fa fq:fs fr:fr ga:go gb:xxk gd:gd
+ge:gs gf:fg gh:gh gi:gi gl:gl gm:gm gn:gv gp:gp gq:eg gr:gr gt:gt gu:gu gw:pg gy:gy hk:hk hm:hm hn:ho hr:ci ht:ht hu:hu hv:uv id:io ie:ie il:is in:ii
+io:bi iq:iq ir:ir is:ic it:it jm:jm jo:jo jp:ja jt:ji ke:ke kg:kg kh:cb km:cq kn:xd kp:kn kr:ko kw:ku ky:cj kz:kz la:ls lb:le lc:xk li:lh lk:ce lr:lb
+ls:lo lt:li lu:lu lv:lv ly:ly ma:mr mc:mc md:mv me:mo mg:mg mi:xf mk:xn ml:ml mn:mp mo:mh mq:mq mr:mu ms:mj mt:mm mu:mf mv:xc mw:mw mx:mx my:my mz:mz
+na:sx nc:nl ne:ng nf:nx ng:nr nl:ne no:no np:np nq:ay nr:nu nt:iy nu:xh nv:uc nz:nz om:mk pa:pn pc:tt pe:pe pf:fp pg:pp ph:ph pi:pf pk:pk pl:pl pm:xl
+pn:pc pr:pr ps:wj pt:po pu:up pw:pw py:py re:re rh:rh ro:rm rs:rb ru:ru rw:rw sa:su sb:bp sc:se sd:sj se:sw sg:si sh:xj si:xv sj:sb sk:xo sl:sl sm:sm
+sn:sg so:so sr:sr st:sf su:ur sv:es sy:sy sz:sq tc:tc td:cd tg:tg th:th tj:ta tk:tl tl:em tm:tk tn:ti to:to tp:io tr:tu tt:tr tv:tv tw:ch tz:tz ua:un
+ug:ug us:xxu uy:uy uz:uz va:vc vc:xm ve:ve vg:vb vi:vi vn:vm vu:nn wf:wf wk:wk ws:ws xv:vp yd:ys ye:ye yu:yu za:sa zm:za zr:cg zw:rh""".split())
+MARC_COUNTRY = set("""
+aa abc ac aca ae af ag ai air aj ajr aku alu am an ao aq aru as at au aw ay azu ba bb bcc bd be bf bg bh bi bl bm bn bo bp br bs bt bu bv bw bwr bx ca
+cau cb cc cd ce cf cg ch ci cj ck cl cm cn co cou cp cq cr cs ctu cu cv cw cx cy cz dcu deu dk dm dq dr ea ec eg em enk er err es et fa fg fi fj fk
+flu fm fp fr fs ft gau gb gd ge gg gh gi gl gm gn go gp gr gs gsr gt gu gv gw gy gz hiu hk hm ho ht hu iau ic idu ie ii ilu im inu io iq ir is it iu
+iv iw iy ja je ji jm jn jo ke kg kgr kn ko ksu ku kv kyu kz kzr lau lb le lh li lir ln lo ls lu lv lvr ly mau mbc mc mdu meu mf mg mh miu mj mk ml mm
+mnu mo mou mp mq mr msu mtu mu mv mvr mw mx my mz na nbu ncu ndu ne nfc ng nhu nik nju nkc nl nm nmu nn no np nq nr nsc ntc nu nuc nvu nw nx nyu nz
+ohu oku onc oru ot pau pc pe pf pg ph pic pk pl pn po pp pr pt pw py qa qea quc rb re rh riu rm ru rur rw ry sa sb sc scu sd sdu se sf sg sh si sj sk
+sl sm sn snc so sp sq sr ss st stk su sv sw sx sy sz ta tar tc tg th ti tk tkr tl tma tnu to tr ts tt tu tv txu tz ua uc ug ui uik uk un unr up ur us
+utu uv uy uz uzr vau vb vc ve vi vm vn vp vra vs vtu wau wb wea wf wiu wj wk wlk ws wvu wyu xa xb xc xd xe xf xga xh xi xj xk xl xm xn xna xo xoa xp
+xr xra xs xv xx xxc xxk xxr xxu ye ykc ys yu za""".split())
+LANGUAGE = set("""
+aar abk ace ach ada ady afa afh afr ain aka akk alb ale alg alt amh ang anp apa ara arc arg arm arn arp art arw asm ast ath aus ava ave awa aym aze
+bad bai bak bal bam ban baq bas bat bej bel bem ben ber bho bih bik bin bis bla bnt bos bra bre btk bua bug bul bur byn cad cai car cat cau ceb cel
+cha chb che chg chi chk chm chn cho chp chr chu chv chy cmc cnr cop cor cos cpe cpf cpp cre crh crp csb cus cze dak dan dar day del den dgr din div
+doi dra dsb dua dum dut dyu dzo efi egy eka elx eng enm epo est ewe ewo fan fao fat fij fil fin fiu fon fre frm fro frr frs fry ful fur gaa gay gba
+gem geo ger gez gil gla gle glg glv gmh goh gon gor got grb grc gre grn gsw guj gwi hai hat hau haw heb her hil him hin hit hmn hmo hrv hsb hun hup
+iba ibo ice ido iii ijo iku ile ilo ina inc ind ine inh ipk ira iro ita jav jbo jpn jpr jrb kaa kab kac kal kam kan kar kas kau kaw kaz kbd kha khi
+khm kho kik kin kir kmb kok kom kon kor kos kpe krc krl kro kru kua kum kur kut lad lah lam lao lat lav lez lim lin lit lol loz ltz lua lub lug lui
+lun luo lus mac mad mag mah mai mak mal man mao map mar mas may mdf mdr men mga mic min mis mkh mlg mlt mnc mni mno moh mon mos mul mun mus mwl mwr
+myn myv nah nai nap nau nav nbl nde ndo nds nep new nia nic niu nno nob nog non nor nqo nso nub nwc nya nym nyn nyo nzi oci oji ori orm osa oss ota
+oto paa pag pal pam pan pap pau peo per phi phn pli pol pon por pra pro pus que raj rap rar roa roh rom rum run rup rus sad sag sah sai sal sam san
+sas sat scn sco sel sem sga sgn shn sid sin sio sit sla slo slv sma sme smi smj smn smo sms sna snd snk sog som son sot spa srd srn srp srr ssa ssw
+suk sun sus sux swa swe syc syr tah tai tam tat tel tem ter tet tgk tgl tha tib tig tir tiv tkl tlh tli tmh tog ton tpi tsi tsn tso tuk tum tup tur
+tut tvl twi tyv udm uga uig ukr umb und urd uzb vai ven vie vol vot wak wal war was wel wen wln wol xal xho yao yap yid yor ypk zap zbl zen zha znd
+zul zun zxx zza""".split())

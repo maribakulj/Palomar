@@ -1,0 +1,63 @@
+"""Imprint statements: a publisher (distributor, printer…) keeps its own places and its own dates, in an event of its own kind."""
+import re
+from source import toks, bare, segment
+LRM = "LRMoo 1.0 F30/F32"
+STD = {"originInfo": "MODS 3.7 originInfo", "260": "MARC 21 260", "260$e": "MARC 21 260", "264": "MARC 21 264", "F30": LRM, "F32": LRM, "E7": "CIDOC CRM E7"}
+KINDS = {None: {"publication", "production", "distribution", "manufacture", "copyright"}, "making": {"production", "manufacture"}, "F30": {"publication", "production", "copyright"}}
+DISTRIBUTES = re.compile(r"\b(distrib|distr|diff)\b", re.I); MAKES_KNOWN = re.compile(r"\b(prod|éd|ed|éditeur|label)\b", re.I)
+PAIRS = (("name", "place"), ("name", "date"), ("place", "date"))
+
+def within(v, values, date=False):
+    """Is the value one of these? A date may be given as its year alone."""
+    t = toks(v)
+    if any(t in (toks(x), toks(bare(x))) for x in values): return True
+    return date and re.fullmatch(r"\d{4}", v) is not None and any(v in x for x in values)
+def fields(ev):
+    """The statements of an event: one, or those its document order separates."""
+    if "items" not in ev: return [ev]
+    return segment(ev["items"])
+def misplaced(ev, groups):
+    """A pair (publisher and place…) that the event ties together though no statement of the source does."""
+    at = {"name": "names", "place": "places", "date": "dates"}
+    for a, b in PAIRS:
+        for x in ev[a]:
+            for y in ev[b]:
+                gx = [g for g in groups if within(x, getattr(g, at[a]), a == "date")]; gy = [g for g in groups if within(y, getattr(g, at[b]), b == "date")]
+                if gx and gy and not any(g is h for g in gx for h in gy): return x, y
+    return None
+def orphan(parts, groups):
+    """In one originInfo, a publisher whose own place is left out stands beside the place of another one."""
+    places = [p for x in parts for p in x["place"]]
+    for n in (n for p in parts if not p["place"] for n in p["name"]):
+        own = [p for g in groups if within(n, g.names) for p in g.places]
+        if own and places and not any(within(p, places) for p in own): return n, own[0]
+def events(rec, doc, target, add):
+    for ev in doc.events:
+        groups = [g for g in rec.groups if g.kind in KINDS.get("F30" if ev["path"] == "F30" else ev["kind"], {ev["kind"]})]
+        c = Stated(ev); std = STD.get(ev["path"], "Linked Art 1.0 Activity"); raw = rec.raw(*{g.n for g in rec.groups})
+        parts = fields(ev); wrong = next((m for p in parts for m in [misplaced(p, groups)] if m), None)
+        if wrong: add("false", "G statements of several publishers mixed in one " + c.path, c, raw, std, "%s is not the source's for %s" % wrong[::-1])
+        elif "items" in ev and not ev.get("sequence") and orphan(parts, groups): add("false", "G publisher left beside the place of another", c, raw, std, "%s is of %s" % orphan(parts, groups))
+        elif len(parts) > 1 and not ev.get("sequence") and len({(tuple(g.names), tuple(g.places)) for g in groups}) > 1: add("read", "G several publishers in one %s, told apart by their order only" % c.path, c, raw, std)
+        names = [n for p in parts for n in p["name"]]
+        if rec.performance and ev["kind"] != "production": add("false", "E a performance stated as a publication", c, rec.raw("265", "260", "044"), std, "INTERMARC record type v")
+        if ev.get("named", True) and (ev["kind"] == "publication" or ev["path"] == "F30"): distributor(c, names, groups, add, raw, std)
+        if ev.get("named", True) and ev["kind"] == "distribution": undistributed(rec, c, names, add, raw, std)
+def distributor(c, names, groups, add, raw, std):
+    for n in names:
+        src = next((x for g in groups for x in g.names if within(n, [x])), "")
+        if DISTRIBUTES.search(src) and not MAKES_KNOWN.search(src): add("false", "G distributor, so called by the source, stated as publisher", c, raw, std, src)
+def undistributed(rec, c, names, add, raw, std):
+    for n in names:
+        kinds = {g.kind for g in rec.groups for x in g.names if within(n, [x]) and not DISTRIBUTES.search(x)}
+        if kinds and "distribution" not in kinds: add("false", "G %s given as distributor" % {"publication": "publisher"}.get(min(kinds), "printer or producer"), c, raw, std, n)
+def fused(rec, c, add, src):
+    """An actor named with the word that the source brackets to say what it does: 20th century-Fox [prod.]"""
+    for f in rec.get("publisher", "distributor", "printer", "producer"):
+        if toks(f.value) == toks(c.value) != toks(bare(f.value)): add("false", "E function word taken into the name of an actor", c, src([f]), "ISBD 4.3; CIDOC CRM E41"); return
+
+class Stated:
+    """An event, shown as a claim in the findings."""
+    def __init__(self, ev):
+        self.path = {"F30": "F30 Manifestation Creation", "F32": "F32 Item Production", "E7": "E7 Activity", "260": "field 260", "264": "field 264"}.get(ev["path"], ev["path"]); self.a = {}
+        self.value = " | ".join("%s : %s, %s" % (" ; ".join(p["place"]), " ; ".join(p["name"]), " ; ".join(p["date"])) for p in fields(ev))

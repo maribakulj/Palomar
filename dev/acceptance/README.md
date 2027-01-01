@@ -11,38 +11,55 @@ Needs Python 3, `lxml`, `rdflib` (Turtle only), and `clojure` for `convert.py`. 
     D=/path/outside/the/repository
     python3 -I fetch.py <intermarc-dir>[,<another>] $D/src          # UNIMARC and Dublin Core of the same records; resumable; --watch 120 follows a growing corpus
     python3 -I convert.py $D/run --im <intermarc-dir> --um $D/src/um   # Palomar's command line, two JVMs at most
-    python3 -I accept.py $D/run --vocab $D/vocab --bnf-dc $D/src/dc   # report in $D/run/report; exit code 1 if anything is confirmed false
-    python3 -I selftest.py --vocab $D/vocab                          # injects errors in correct outputs: run it after every change here
+    python3 -I accept.py $D/run --vocab $D/vocab --bnf-dc $D/src/dc   # report in $D/run/report; about a minute for 2500 records
+    python3 -I selftest.py --vocab $D/vocab                          # correct outputs must pass, injected errors must be seen: run it after every change here
 
-`--vocab` holds the official schemas and terms; without a file, its check is skipped and the skip is printed:
-`mods-3-7.xsd`, `MARC21slim.xsd`, `xml.xsd` (loc.gov), `xlink.xsd` (loc.gov answers this one with a web page to scripts: declare the seven
-XLink attributes by hand), `crm_vocab.tsv` (CIDOC CRM classes and properties with domain and range, from the Getty's `cromulent`
-package on PyPI, because cidoc-crm.org was not reachable). The LRMoo 1.0 terms are in `tables.py`, taken from the published declaration.
+`--vocab` holds the official schemas and terms; without a file, its check is skipped, the skip is printed, and the self-test
+shows the errors that are no longer seen:
+- `mods-3-7.xsd`, `MARC21slim.xsd`, `xml.xsd` (loc.gov), `xlink.xsd` (loc.gov answers this one with a web page to scripts: declare the
+  seven XLink attributes by hand);
+- `la/*.json`, the JSON Schemas that Linked Art publishes (core, text, image, abstract, digital, object, event…);
+- `crm_vocab.tsv`, CIDOC CRM classes and properties with domain and range, from the Getty's `cromulent` package on PyPI, because
+  cidoc-crm.org was not reachable. The LRMoo 1.0 terms are in `tables.py`, taken from the published declaration.
 
-The report has `report.md` (families of findings, examples with the raw source, retention tables), `findings.jsonl` (every finding) and
-`retention.tsv`. **Confirmed** means false by the cited standard; **to read** means a human must decide, and is no verdict.
-A confirmed finding counts one value in one target: one cause in the converter usually gives several.
+## Verdict
 
-## What it checks
+- **false**: the output says something that the source does not say. One finding counts one value in one target: one cause in the
+  converter usually gives several.
+- **breach**: the output breaks the rules of its own format (schema, indicators, mandatory field, a number in the wrong field).
+- **lost**: the source states it, the output does not. Never a finding: counted per element, target and source format. A loss is
+  *declared* when the converter's own loss report counts it, and has *no element* when the target has none, with the reason.
+- **to read**: a human must decide; no verdict.
 
-- each value of the output is derivable from a source field of the same meaning (`tables.py` gives the meaning of each subfield);
-  otherwise it is absent, altered, truncated, merged, or taken from another role;
-- in RDF, that agents hang on the right creation event, that no two records, works or persons are merged, that terms exist and
-  their domains and ranges hold; Turtle states the same graph as N-Triples;
-- what is lost, per element and target, and whether the converter's own loss report counts it. That report gives totals per
-  field for a whole file, not per record, so a loss is taken as declared when the field's total is large enough: this favours the converter;
-- MODS and MARC 21 schemas, mandatory and non-repeatable MARC 21 fields;
-- the outputs of one record from INTERMARC and from UNIMARC, and both against the BnF's Dublin Core.
+The exit code is 1 for a false value, a breach or a loss that is not declared. The report has `report.md` (tables a librarian can
+read first, then examples with the raw source), `findings.jsonl` (every finding) and `retention.tsv`.
+
+## Files
+
+| file | concern |
+|---|---|
+| `accept.py` | runs the checks on all files; `report.py` writes the report |
+| `source.py`, `tables.py`, `codes.py` | the source record as facts: the meaning of each subfield, functions, codes of countries and languages |
+| `outputs.py` (Dublin Core, MODS), `marc21.py`, `linkedart.py`, `rdf.py` | each output as claims: a value and the meaning the target gives it |
+| `text.py`, `checks.py` | is a value the source's, and in a role of its own? titles, notes, dates, coded fields |
+| `events.py` | each publisher, distributor or printer with its own places and dates, in an event of its own kind; performances |
+| `agents.py` | name, authority number, ISNI, dates and function of one heading; who is said to have created what |
+| `subjects.py`, `idents.py` | headings, their list, the element an authority number identifies; standard numbers |
+| `compare.py` | entities several records share; INTERMARC against UNIMARC; both against the BnF's Dublin Core |
+| `lost.py` | what is missing, and whether it is declared |
+| `marcformat.py`, `schemas.py` | the formats themselves; `marcformat.py` and `codes.py` are generated from the loc.gov pages of MARC 21 |
+| `fixtures.py`, `selftest.py` | invented records with their correct outputs, and the errors injected in them |
 
 ## What it cannot see
 
 - An error the BnF's own record contains: the source is taken as true.
-- An omission is never "false": it is only in the retention table. A function left off an agent is seen there, not as a finding.
+- The loss report gives totals per field for a whole file, not per record: a loss is taken as declared when the total of its field
+  is large enough. This favours the converter.
 - A value that is right but stands in a source field whose meaning is ambiguous (free notes, 9XX, local subjects).
 - Two agents of the same name in one record cannot be told apart unless the output carries their authority number.
+- Several publishers in one MODS `originInfo` or MARC 21 264: only their order tells them apart; reported "to read".
 - INTERMARC codes are read through the BnF's function list and its UNIMARC; kitcat.bnf.fr (the INTERMARC manual) could not be opened, so
   the second indicator of 260 is inferred: 1 publication, 2 and 4 distribution.
-- Country codes are compared for the 45 most frequent countries; a language given as a word is not checked; subject source codes of
-  MARC 21 are only refused when they contain a space.
-- Linked Art is checked for its values and roles, not against its JSON Schema (linked.art was not reachable).
+- A language given as a word is not checked; subject source codes of MARC 21 are only refused when they contain a space.
 - Whether a record should share a Work with another one is a cataloguing judgement: sharing is reported, a missing share is not.
+- Whether a physical object may be a `PropositionalObject`, or a record of it an F3 Manifestation, is reported "to read".

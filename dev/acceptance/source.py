@@ -5,6 +5,7 @@ from lxml import etree
 import tables as T
 MXC = "{info:lc/xmlns/marcxchange-v2}"
 Fact = namedtuple("Fact", "role value tag n code pos")
+Group = namedtuple("Group", "kind tag n names places dates")      # one publisher (distributor, printer…) with its own places and dates
 C1 = dict.fromkeys([0x88, 0x89, 0x98, 0x9c])
 ARK = re.compile(r"ark:/12148/(cb[0-9b-df-hj-np-tv-z]+)")
 PARSER = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
@@ -15,6 +16,34 @@ def toks(s): return WORD.findall(norm(s))
 def fold(s):
     s = unicodedata.normalize("NFKD", norm(s)).casefold().replace("œ", "oe").replace("æ", "ae").replace("ß", "ss").replace("ø", "o").replace("đ", "d").replace("ł", "l")
     return "".join(c for c in s if c.isalnum())
+
+WORDS = r"(?:prod|producteur|éd|éditeur|distrib|distributeur|distr|diff)\.?(?: délégué)?"
+AFTER = re.compile(r"\s*[\[(]+\s*%s(?:\s*[,.]\s*%s)*\s*[\])]+$" % (WORDS, WORDS), re.I); BEFORE = re.compile(r"^(\[?)\s*(?:distrib|distr|diff)\. (?:by )?", re.I)
+def bare(s):
+    """The name of a publisher without the word by which the cataloguer says what it does: Telsev [distrib.], distrib. Abeille musique."""
+    return BEFORE.sub(r"\1", AFTER.sub("", s)) or s
+
+def segment(items):
+    """Cut the (category, value) sequence of an imprint into its statements: Paris : A, 1960 ; London : B, 1961. A statement
+    begins at a place that follows a name or a date, or at a name that follows a date. A date that closes the sequence holds
+    for the statements before it that have none (Paris : A ; London : B, 1978)."""
+    out = []
+    for cat, v in items:
+        cur = out[-1] if out else None
+        if cur is None or (cat == "place" and (cur["date"] or (cur["place"] and cur["name"]))) or (cat == "name" and cur["date"] and cur["name"]):
+            cur = {"place": [], "name": [], "date": []}; out.append(cur)
+        cur[cat].append(v)
+    for a, b in zip(out[-2::-1], out[:0:-1]):
+        if not a["date"]: a["date"] = list(b["date"])
+    return out
+IMPRINT_ROLE = {p + c: (k, cat) for p, k in (("", "publication"), ("dist_", "distribution"), ("prod_", "production"), ("print_", "manufacture")) for c, cat in (("place", "place"), ("date", "date"))}
+IMPRINT_ROLE.update({"publisher": ("publication", "name"), "distributor": ("distribution", "name"), "producer": ("production", "name"), "printer": ("manufacture", "name"),
+                     "place_norm": ("manufacture", "place"), "printer_norm": ("manufacture", "name"), "copyright_date": ("copyright", "date")})
+def imprint_groups(facts):
+    seqs = {}
+    for f in facts:
+        if f.role in IMPRINT_ROLE: k, cat = IMPRINT_ROLE[f.role]; seqs.setdefault((k, f.tag, f.n), []).append((cat, f.value))
+    return [Group(k, tag, n, g["name"], g["place"], g["date"]) for (k, tag, n), items in seqs.items() for g in segment(items)]
 
 class Heading:
     __slots__ = "tag n kind parts quals ids codes main dates raw".split()
@@ -83,11 +112,13 @@ class Record:
                 else: m = {"*": "field_" + tag}
             for p, (c, v) in enumerate(subs):
                 if c in T.SKIP[self.fmt] and c not in m: continue
-                add(m.get(c, m.get("*", "note")), v, tag, n, c, p)
+                add(m.get(c, m.get("*", "unmapped")), v, tag, n, c, p)
         self.byrole = {}
         for f in self.facts: self.byrole.setdefault(f.role, []).append(f)
         self.fbyn = {}
         for f in self.facts: self.fbyn.setdefault(f.n, []).append(f)
+        self.groups = imprint_groups(self.facts); self.content = {f.value for f in self.get("content")}
+        self.performance = im and self.leader[22:23] == "v"      # INTERMARC record type v: a show, not a document
     def get(self, *roles): return [f for r in roles for f in self.byrole.get(r, ())]
     def raw(self, *tags):
         out = []

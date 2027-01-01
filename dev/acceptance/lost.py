@@ -1,0 +1,118 @@
+"""What the source states and the output does not. An element is kept, elsewhere (said, under another meaning), altered, truncated or
+missing. A loss is declared when the converter's own loss report counts it, or when the target has no element for it (NO_ELEMENT)."""
+import re
+from collections import Counter, defaultdict
+from source import toks, fold, bare
+from text import find
+from idents import strip_id, isbn13
+import codes
+import tables as T
+
+REF = "an agent is a reference here (PersonRef, GroupRef: id, type, _label, equivalent); this belongs to the agent's own document"
+DCNO = "DCMES 1.1 has no element for it"
+NO_ELEMENT = {**{("dc", n): DCNO for n in ("place of publication", "country", "printer", "function of a kept agent", "authority id of a kept agent", "place, theatre, date of a performance")},
+              **{("linked-art", n): REF for n in ("life dates of a kept agent", "authority id of a kept agent")}}
+NO_RECORD = {"marc21": "MARC 21 Bibliographic describes resources: no record type for a performance (INTERMARC type v)"}
+# element -> meanings of the output that state it (Claim.el; "st:" a statement of that kind)
+TT = ("title", "title_any", "title_main", "title_alt", "uniform")
+PUB, PROD, DIST, MANU = "st:Publication Statement", "st:Production Statement", "st:Distribution Statement", "st:Manufacture Statement"
+NAMES = ("publisher", "maker", "distributor", "made_by", "producer", PUB, DIST, PROD)
+ELEMENT = [  # (name, source roles, output meanings, only the subfields)
+ ("subtitle", ("title_other",), TT + ("subtitle",), ""), ("part number or title", ("part_no", "part_title"), TT + ("subtitle", "part"), ""), ("parallel title", ("parallel",), TT + ("subtitle",), ""),
+ ("variant title", ("variant",), TT + ("subtitle", "note"), ""), ("uniform title", ("uniform",), TT, "a"), ("form title (143/503)", ("form_title",), TT + ("genre",), "a"),
+ ("statement of responsibility", ("resp",), ("resp", "title", "title_any", "note", "st:Statement of Responsibility"), "")]
+ELEMENT2 = [
+ ("publisher", ("publisher",), NAMES, ""), ("place of publication", ("place",), ("place", "make_place", "dist_place", PUB, DIST), ""), ("printer", ("printer",), ("printer", "made_by", MANU), ""),
+ ("distributor", ("distributor",), ("distributor", "publisher", "maker", DIST), ""), ("place, theatre, date of a performance", ("perf_place", "theatre", "perf_date"), ("perf_place", "perf_date", "place", "make_place", "creation_place", "date", "make_date", "creation_date", "note"), ""),
+ ("extent", ("extent",), ("extent", "st:Physical Statement"), ""), ("dimensions", ("dims",), ("extent", "dims", "st:Physical Statement"), ""), ("illustration, accompanying material", ("illus", "accomp"), ("extent", "illus", "accomp", "dims", "st:Physical Statement"), "")]
+ELEMENT3 = [
+ ("series", ("series",), ("series", "st:Series Statement"), "a"), ("edition", ("edition",), ("edition", "st:Edition Statement"), "a"), ("notes (3XX)", ("note",), ("note", "contents", "abstract"), ""), ("contents, tracks", ("contents",), ("contents", "note"), "at"),
+ ("abstract", ("abstract",), ("abstract", "note"), ""), ("label, trade mark", ("label",), ("label", "agent", "pubno", "publisher", "maker", "note"), ""), ("scale, projection", ("carto_math",), ("carto_math", "note", "st:Material Specific Statement"), ""), ("numbering of serials", ("numbering",), ("numbering", "note", "st:Numbering Statement", "st:Material Specific Statement"), ""),
+ ("classification", ("class",), ("class",), ""), ("host or related record", ("link",), ("series",), "t"), ("link to digital copy", ("url",), ("url", "id"), "")]
+
+class Said:
+    """What one output record states, by meaning."""
+    def __init__(self, doc):
+        self.claims = doc.claims if doc else []; self.by = defaultdict(list); self.all = []; self._fold = None
+        for c in self.claims:
+            t = toks(c.value); self.all.append(t); self.by[c.el].append(t)
+            for k in c.a.get("kinds", ()): self.by["st:" + k].append(t)
+    def state(self, v, els):
+        t = toks(v)
+        if not t: return None
+        if any(find(x, t) >= 0 for e in els for x in self.by[e]): return "kept"
+        if any(find(x, t) >= 0 for x in self.all): return "elsewhere"
+        if self._fold is None: self._fold = [fold(c.value) for c in self.claims]
+        fv = fold(v); return "altered" if len(fv) > 3 and any(fv in x for x in self._fold) else "missing"
+def key(f): return "f%s_%s" % (f.tag, f.code) if f.code else "f" + f.tag
+UNKNOWN = {"sn", "sl", "sd", "slsn", "slnd", "slsnsd", "sansnom"}        # sine nomine, sine loco, sans date
+def unknown(v): return fold(v) in UNKNOWN
+
+def missing(rec, doc):
+    """[(element, value, native field of the loss report, state)]"""
+    said = Said(doc); out = []
+    t = rec.get("title")
+    for f in t[:1]: out.append(("title proper", f.value, key(f), said.state(f.value, TT[:3]) or "kept"))
+    values(rec, said, ELEMENT, out); agents(rec, said, out); values(rec, said, ELEMENT2, out); dates(rec, said, out); coded(rec, said, out); numbers(rec, said, out); subjects(rec, said, out); values(rec, said, ELEMENT3, out); return out
+def values(rec, said, elements, out):
+    for name, roles, els, only in elements:
+        for v, f in {f.value: f for f in reversed(rec.get(*roles)) if (not only or f.code in only) and not unknown(f.value)}.items():
+            s = said.state(v, els) if name not in ("publisher", "distributor") else said.state(bare(v), els)
+            if s: out.append((name, v, key(f), s))
+def agents(rec, said, out):
+    ags = [(c, Counter(toks(c.value))) for c in said.claims if c.el in ("agent", "publisher", "maker", "distributor", "made_by", "printer")]; seen = set()
+    for h in rec.heads:
+        k = (h.name(), tuple(h.codes)); req = Counter(toks(h.name()))
+        if k in seen or not req: continue
+        seen.add(k); hit = [c for c, n in ags if not req - n]; lv = {T.level(rec.fmt, x) for x in h.codes}
+        nm = "main author (100/110; 700/710)" if h.tag in (("100", "110") if rec.fmt == "im" else ("700", "710")) else "publisher/printer heading" if lv == {"manifestation"} else "copy-level agent" if lv == {"item"} else "other named agent"
+        out.append((nm, h.name(), "f%s_%s" % (h.tag, h.parts[0][0]), "kept" if hit else said.state(h.name(), ()) or "missing"))
+        if hit: facets(rec, h, hit, out)
+def facets(rec, h, hit, out):
+    add = lambda n, v, code, ok: out.append((n, v, "f%s_%s" % (h.tag, code), "kept" if ok else "missing"))
+    if h.codes:
+        ok = any(set(h.codes) & set(c.a.get("fcodes", [])) or any(r in (T.rel_ok(rec.fmt, x) or ()) for x in h.codes for r in c.a.get("codes", [])) or any(t in h.codes or T.LABEL[rec.fmt].get(T.label_key(t), set()) & set(h.codes) for t in c.a.get("texts", [])) for c in hit if c.el == "agent")
+        add("function of a kept agent", h.name() + " " + ",".join(h.codes), "4", ok)
+    if h.dates: add("life dates of a kept agent", h.dates[0], "d" if rec.fmt == "im" else "f", any(find(toks(c.value + " " + " ".join(c.a.get("dates", []))), toks(h.dates[0])) >= 0 for c in hit))
+    if h.ids: add("authority id of a kept agent", h.ids[0], "3", any(strip_id(x) in strip_id(i) for x in h.ids for c in hit for i in c.a.get("ids", []) + [c.a.get("node") or ""]))
+def dates(rec, said, out):
+    at = [c for c in said.claims if c.el in ("date", "make_date", "made_date", "date_other", "prod_date", "dist_date", "copyright_date", "date008")]; ds = rec.get("date")
+    for f in ds[:1]:
+        ys = re.findall(r"\d{4}", f.value); ok = any(find(toks(c.value), toks(f.value)) >= 0 or ys and ys[0] in c.value for c in at)
+        if toks(f.value) and not unknown(f.value): out.append(("date of publication", f.value, key(f), "kept" if ok else said.state(f.value, (PUB,))))
+    if not ds and rec.dates8: out.append(("date (coded only: 008/100)", rec.dates8[0], "f008" if rec.fmt == "im" else "f100_a", "kept" if any(rec.dates8[0] in c.value for c in at) else "missing"))
+def coded(rec, said, out):
+    for r, nm, els in (("lang", "language", ("lang",)), ("lang_orig", "language of the original", ("lang_orig", "lang_other")), ("country", "country", ("country", "country21"))):
+        for v, f in {f.value.lower(): f for f in rec.get(r) if f.value.lower() not in ("und", "zxx", "xx", "mul", "oo", "zz", "|||", "eu", "aa", "yy", "mmm", "ooo") and f.value.isalpha()}.items():
+            ok = any(c.value.lower() in (v, codes.COUNTRY.get(v) if r == "country" else v) for c in said.claims if c.el in els) or r == "lang" and said.state(v, ("st:Language Statement",)) == "kept"
+            out.append((nm, v, key(f), "kept" if ok else "missing"))
+    if rec.content: out.append(("type of resource", sorted(rec.content)[0], "f051_a" if rec.fmt == "im" else "f181_c", "kept" if any(c.el in ("type", "ldr06", "la_type", "form") for c in said.claims) else "missing"))
+def numbers(rec, said, out):
+    ids = [strip_id(c.value) for c in said.claims if c.el in ("id", "isbn", "issn", "pubno", "isbn_bad")]; every = [strip_id(c.value) for c in said.claims]
+    for r, nm in (("ark", "ARK"), ("recno", "record number"), ("isbn", "ISBN"), ("issn", "ISSN"), ("ismn", "ISMN"), ("ean", "EAN"), ("pubno", "publisher number")):
+        for v, f in {strip_id(f.value): f for f in (rec.get(r)[:1] if r == "ark" else rec.get(r))}.items():
+            out.append((nm, f.value, key(f), "kept" if any(v in i or isbn13(v) in i for i in ids) else "elsewhere" if any(v in i for i in every) else "missing"))
+def subjects(rec, said, out):
+    subs = [Counter(toks(c.value)) for c in said.claims if c.el in ("subject", "genre", "type")]
+    for tag, n, kind, vals, ids, voc in rec.subj:
+        need = Counter(t for c, v in vals for t in toks(v)); lead = Counter(toks(vals[0][1]))
+        s = "kept" if any(not need - x for x in subs) else "truncated" if any(not lead - x for x in subs) else said.state(vals[0][1], ()) or "missing"
+        name = "form/genre heading (608)" if kind == "genre" else "uncontrolled index term" if kind == "free" else "subject heading (6XX)"
+        out.append((name, " -- ".join(v for _, v in vals), "f%s_a" % tag, s))
+        if kind not in ("genre", "free") and ids and s == "kept": out.append(("authority id of a kept subject", ids[0], "f%s_3" % tag, "kept" if any(strip_id(i) in strip_id(x) for i in ids for c in said.claims if c.el == "subject" for x in c.a.get("ids", [])) else "missing"))
+    values(rec, said, [("genre (640s)", ("genre",), ("genre", "subject", "type"), "")] if rec.fmt == "im" else [], out)
+
+# the loss report names a field natively, or by its own canonical name
+CANON = {"title": ("title proper", "subtitle", "uniform title", "variant title", "part number or title", "parallel title"), "uniform-title": ("uniform title",), "agent": ("main author (100/110; 700/710)", "other named agent", "publisher/printer heading", "copy-level agent"),
+         "relator": ("function of a kept agent",), "role": ("function of a kept agent",), "agent-id": ("authority id of a kept agent",), "agent-authority": ("authority id of a kept agent",), "statement-part": ("publisher", "place of publication", "printer", "distributor", "country"),
+         "date": ("date of publication", "life dates of a kept agent", "date (coded only: 008/100)"), "subject": ("subject heading (6XX)", "form/genre heading (608)", "genre (640s)", "uncontrolled index term"), "subject-id": ("authority id of a kept subject",), "note": ("notes (3XX)", "contents, tracks", "abstract"),
+         "identifier": ("ISBN", "ISSN", "ISMN", "EAN", "publisher number", "record number"), "digital-object": ("link to digital copy",)}
+def undeclared(lost, declared, fmt):
+    """lost: {(element, native field): records that lose it} in one file; declared: {field: number} of its loss report, which gives
+    totals, not records: a loss is taken as declared when the total is large enough. -> {element: records not declared}"""
+    out = Counter(); pre = {"im": "intermarc/", "um": "unimarc/"}[fmt]
+    for (name, k), arks in lost.items(): out[name] += max(0, len(arks) - declared.get(pre + k, 0))
+    for c, names in CANON.items():
+        left = declared.get("canon/" + c, 0)
+        for n in names: d = min(left, out[n]); out[n] -= d; left -= d
+    return +out

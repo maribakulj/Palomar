@@ -3,6 +3,7 @@
 INTERMARC: BnF "Manuel INTERMARC" (kitcat.bnf.fr), "Référentiels INTERMARC" (function codes), and the pairing of
 ~960 records the BnF publishes in both formats: every line below was confirmed by the UNIMARC field that carries
 the same string. UNIMARC: IFLA UNIMARC Bibliographic and the BnF's "Format UNIMARC des notices bibliographiques"."""
+import re
 
 # role of a subfield: tag -> {code: role}; '*' is the default for a tag. Codes left out carry no display value.
 IM = {
@@ -13,16 +14,17 @@ IM = {
  "042": {"*": "mathcode"}, "044": {"*": "codeddate"}, "051": {"a": "content"}, "072": {"*": "code"},
  "140": {"*": "form_title"}, "141": {"*": "uniform"}, "142": {"a": "orig_title", "m": "lang_name", "*": "orig_title"},
  "143": {"*": "form_title"}, "144": {"*": "uniform"}, "145": {"*": "uniform"},
- "210": {"*": "abbr_title"}, "217": {"*": "carto_title"}, "222": {"*": "key_title"},
+ "210": {"*": "abbr_title"}, "217": {"*": "added_title"}, "222": {"*": "key_title"},
  "243": {"a": "title", "e": "title_other", "f": "resp", "g": "resp", "h": "part_no", "i": "part_title", "d": "gmd", "*": "title_rest"},
  "245": {"a": "title", "b": "title_same", "c": "title_diff", "e": "title_other", "f": "resp", "g": "resp", "j": "resp",
          "h": "part_no", "i": "part_title", "r": "title_rest", "d": "gmd", "t": "duration", "u": "sortno", "v": "pubno"},
  "247": {"a": "parallel", "e": "parallel_other", "*": "parallel_other"},
- "250": {"a": "edition", "*": "edition"}, "255": {"*": "numbering"}, "256": {"*": "carto_math"}, "258": {"*": "music_format"},
+ "250": {"a": "edition", "*": "edition"}, "255": {"*": "numbering"}, "256": {"*": "carto_math"}, "257": {"*": "file_type"}, "258": {"*": "music_format"},
  "260": {"a": "place", "b": "address", "c": "publisher", "d": "date", "e": "place_norm", "f": "printer_norm", "g": "place_norm",
          "h": "printer_norm", "i": "date_other", "j": "date_other", "r": "imprint_transcribed"},
  "261": {"a": "prod_place", "c": "producer", "d": "prod_date"},
  "263": {"a": "place", "b": "address", "c": "publisher", "d": "date"},
+ "265": {"a": "perf_place", "c": "theatre", "d": "perf_date", "*": "perf_other"},
  "270": {"a": "print_place", "b": "address", "c": "printer", "d": "print_date", "r": "imprint_transcribed"},
  "280": {"a": "extent", "c": "illus", "d": "dims", "e": "accomp"}, "285": {"*": "technique"}, "286": {"*": "technique"},
  "290": {"*": "series"}, "295": {"*": "series"},
@@ -45,12 +47,12 @@ UM = {
  "205": {"*": "edition"}, "206": {"*": "carto_math"}, "207": {"*": "numbering"}, "208": {"*": "music_format"},
  "210": {"a": "place", "b": "address", "c": "publisher", "d": "date", "e": "print_place", "f": "address", "g": "printer", "h": "print_date",
          "r": "imprint_transcribed", "s": "imprint_transcribed"},
- "215": {"a": "extent", "c": "illus", "d": "dims", "e": "accomp"}, "225": {"*": "series"},
+ "230": {"*": "file_type"}, "215": {"a": "extent", "c": "illus", "d": "dims", "e": "accomp"}, "225": {"*": "series"},
  "321": {"*": "note"}, "325": {"u": "url", "*": "repro"}, "326": {"*": "frequency"}, "327": {"*": "contents"}, "330": {"*": "abstract"}, "323": {"*": "contents"},
  "423": {"*": "analytic_title"}, "454": {"*": "orig_title"}, "464": {"*": "contents"},
  "500": {"*": "uniform"}, "501": {"*": "form_title"}, "503": {"*": "form_title"},
  "510": {"a": "parallel", "*": "parallel_other"}, "512": {"*": "variant"}, "517": {"*": "variant"}, "518": {"*": "variant"}, "520": {"*": "variant"}, "532": {"*": "variant"},
- "530": {"*": "key_title"}, "531": {"*": "abbr_title"}, "540": {"*": "carto_title"},
+ "530": {"*": "key_title"}, "531": {"*": "abbr_title"}, "540": {"*": "added_title"},
  "608": {"*": "genre"}, "620": {"a": "capture_country", "d": "capture_place", "e": "capture_place", "f": "capture_date", "*": "capture_place"},
  "675": {"a": "class"}, "676": {"a": "class", "*": "class_other"}, "686": {"a": "class", "*": "class_other"},
  "716": {"*": "label"}, "801": {"*": "admin"}, "802": {"*": "admin"}, "856": {"u": "url", "*": "repro"}, "930": {"*": "holding"}, "316": {"*": "holding"},
@@ -68,7 +70,7 @@ SKIP = {"im": set("w0123456789") | {"zz", "k"}, "um": set("0123456789")}   # lin
 # heading subfields: name parts that make the identity (required), and qualifiers
 HEAD = {("im", "p"): ("amh", "dercqxn"), ("im", "c"): ("ab", "cdeilqnkgu"),
         ("um", "p"): ("abd", "cfgp"), ("um", "c"): ("ab", "cdefgh")}
-IM_AGENT = {t: "p" for t in "100 101 103 700 701 702 703 720 721 722 727".split()}
+IM_AGENT = {t: "p" for t in "100 101 103 700 701 702 703 720 721 722 725 727".split()}
 IM_AGENT.update({t: "c" for t in "110 111 113 710 711 712 713 730 731 732 733 734 735 736 737".split()})
 UM_AGENT = {t: "p" for t in "700 701 702 703".split()}
 UM_AGENT.update({t: "c" for t in "710 711 712 713".split()})
@@ -112,7 +114,7 @@ IM_REL = {k: set(v.split()) for k, v in {
  "2020": "drt asn oth", "2050": "clr", "2060": "tcd csl", "2080": "cst", "2090": "std prs", "2095": "prs std", "2100": "ard adi", "2120": "msd", "2130": "res", "2140": "lgd", "2145": "lgd", "2170": "caster", "2190": "bkd",
  "2230": "flm edm", "2235": "flm edm", "2240": "pht", "2250": "cng vdg", "2255": "cng", "2270": "bnd", "2280": "std", "2300": "sds rce", "2305": "rce", "2310": "tyg", "2360": "grt bkd",
  "3010": "auc", "3020": "lse", "3040": "exp", "3050": "ppm", "3060": "prt", "3080": "pro", "3090": "pht dtm", "3120": "fnd pat spn", "3130": "cph", "3140": "pmn", "3150": "pro", "3160": "pro", "3170": "pro",
- "3180": "spn", "3190": "dst brd dtr", "3210": "dst", "3220": "", "3250": "pbl", "3260": "bsl prt pbl", "3280": "bsl", "3300": "vdr sll bsl", "3310": "egr", "3320": "prt", "3990": "pbl dst",
+ "3180": "spn", "3190": "dst brd dtr", "3200": "pro", "3210": "dst", "3220": "", "3250": "pbl", "3260": "bsl prt pbl", "3280": "bsl", "3300": "vdr sll bsl", "3310": "egr", "3320": "prt", "3990": "pbl dst",
  "4010": "fmo", "4020": "dto ins sgn", "4030": "col fmo", "4040": "dnr", "4070": "ins", "4080": "dte rcp", "4090": "fmo", "4140": "bnd", "4150": "sll vdr", "4170": "ann", "4210": "dpt", "9990": "oth ctb asn"}.items()}
 
 def rel_ok(fmt, code):
@@ -129,12 +131,43 @@ def certainty(fmt, code):
     if fmt != "im" or code[:1] not in "0": return None
     return {"1": "présumé", "3": "prétendu"}.get(code[3:])
 
+# The label of each function code. INTERMARC: as the BnF writes it after the same name in its Dublin Core ("Volat, Gérard. Auteur
+# du texte"). UNIMARC: Appendix C, in the BnF's French edition. Two codes may share a label.
+def label_key(s): return re.sub(r"\W+", " ", s.replace("œ", "oe").replace("’", "'")).strip().lower()
+def _labels(t):
+    out = {}
+    for x in " ".join(t.split("\n")).split("|"): out.setdefault(label_key(x.strip()[len(x.split()[0]) + 1:]), set()).add(x.split()[0])
+    return out
+LABEL = {"im": _labels("""0010 Adaptateur|0050 Arrangeur|0070 Auteur du texte|0071 Auteur présumé du texte|0072 Auteur adapté|0080 Auteur de l'argument|0110 Auteur de
+lettres|0120 Auteur du commentaire|0150 Cartographe|0160 Chorégraphe|0170 Collaborateur|0190 Commanditaire du contenu|0220 Compositeur|0230
+Concepteur|0250 Conseiller scientifique|0300 Dédicateur|0310 Dessinateur|0312 Dessinateur du modèle|0314 Dessinateur de l'oeuvre reproduite|0320
+Destinataire de lettres|0330 Directeur de publication|0350 Dramaturge|0360 Éditeur scientifique|0370 Autorité émettrice de monnaie|0410 Graveur|0420
+Graveur en lettres|0430 Harmonisateur|0440 Illustrateur|0470 Librettiste|0485 Sérigraphe|0490 Médailleur|0500 Metteur en scène|0505 Assistant metteur
+en scène|0510 Parolier|0520 Peintre|0530 Photographe|0550 Préfacier|0560 Présentateur|0570 Producteur artistique|0590 Développeur|0600
+Programmeur|0610 Réalisateur|0620 Rédacteur|0630 Scénariste|0640 Sculpteur|0642 Sculpteur du modèle|0680 Traducteur|0690 Créateur de spectacle|0745
+Atelier monétaire|0880 Créateur de l'objet|0900 Programmateur|0920 Participant|0990 Auteur ou responsable intellectuel|0BE0 Créateur de l'estampe|1010
+Acteur|1030 Chant|1040 Direction d'orchestre|1060 Danse|1080 Direction de choeur|1110 Voix parlée|1120 Soprano|1130 Mezzo-soprano|1150 Ténor|1170
+Baryton-basse|1240 Contrebasse|1280 Guitare|1450 Saxophone|1490 Cornet à pistons|1520 Trombone|1560 Piano|1760 Synthétiseur|1780 Orchestre|1790
+Ensemble instrumental|1797 Groupe instrumental|1800 Choeur mixte|1807 Choeur à voix égales|1817 Groupe vocal|1827 Groupe vocal et instrumental|1850
+Disc jockey|1860 Remixeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|3250 Éditeur commercial|3260 Libraire|9990
+Fonction indéterminée"""),
+ "um": _labels("""005 Acteur|010 Adaptateur|030 Arrangeur|040 Artiste|070 Auteur|080 Préfacier, etc.|100 Antécédent bibliographique|160 Libraire|180 Cartographe|200
+Chorégraphe|212 Auteur du commentaire|230 Compositeur|245 Concepteur|250 Chef d'orchestre|290 Dédicateur|300 Metteur en scène ou réalisateur|310
+Distributeur|340 Éditeur scientifique|350 Graveur|440 Illustrateur|460 Personne interviewée|480 Librettiste|520 Parolier|545 Musicien|550
+Narrateur|560 Instigateur|570 Fonction indéterminée|580 Fabricant du papier|590 Interprète|600 Photographe|610 Imprimeur|630 Producteur|635
+Programmeur|650 Éditeur commercial|651 Directeur de publication|660 Destinataire de lettres|690 Scénariste|695 Conseiller scientifique|705
+Sculpteur|710 Secrétaire|721 Chanteur|730 Traducteur""")}
+
 # functions that are not "primary responsibility for making the content" (DCMES creator; MARC 21 1XX; MODS usage primary)
 def secondary(fmt, code):
     if fmt == "im":
         return code[:1] in "234" or code[:3] + "0" in {"0040", "0120", "0130", "0190", "0250", "0280", "0290", "0320", "0330", "0360", "0440", "0540", "0550", "0560", "0570", "0580", "0660", "0680", "0700", "0710", "0820"}
     return code in {"020", "075", "080", "110", "120", "130", "150", "160", "190", "210", "212", "255", "260", "270", "280", "290", "310", "320", "340", "365", "380", "390", "400", "420", "430", "440",
                     "490", "500", "540", "580", "605", "610", "620", "630", "633", "637", "640", "650", "651", "660", "670", "680", "695", "700", "723", "725", "727", "730", "740", "750", "753", "770"}
+def family(rec, h):
+    """A family heading (UNIMARC 720-722; INTERMARC second indicator 5, for which the UNIMARC of the record has 722): CIDOC CRM E74."""
+    return h.tag in FAMILY_TAGS if rec.fmt == "um" else next(i for _, i, _, n in rec.fields if n == h.n)[1] == "5"
+def performer(fmt, code): return code[:1] == "1" if fmt == "im" else code in {"005", "250", "275", "545", "550", "590", "721", "755"}
 def authorial(fmt, code):
     return (code in {"0070", "0220", "0110", "0210"}) if fmt == "im" else code in {"070", "230", "220"}
 def level(fmt, code):
@@ -147,12 +180,7 @@ def level(fmt, code):
     if code in {"160", "310", "580", "610", "620", "650", "651", "750", "753", "740", "120", "130", "150"}: return "manifestation"
     return "expression"
 
-LDR06 = {"txt": "at", "ntm": "cd", "cri": "ef", "crm": "ef", "prm": "j", "snd": "ij", "spw": "i", "tdi": "g", "sti": "k", "tdf": "r", "cod": "m", "cop": "m", "crd": "m", "tcm": "cd", "tct": "at"}
-
-# MARC 21 Bibliographic, field and subfield list (loc.gov/marc/bibliographic): what may not repeat
-NR_FIELD = set("001 003 005 008 010 018 036 038 040 042 044 045 066 073 100 110 111 130 240 243 245 254 256 263 306 357 384 507 514 841 842 844 882".split())
-NR_SUB = {"245": "abcfghs", "100": "abdflqtu", "110": "atu", "700": "abdflqt", "710": "at", "720": "a", "020": "ac", "022": "al", "024": "acd", "240": "afhlor",
-          "250": "ab", "300": "be", "490": "l", "650": "abcd", "651": "a", "655": "ab", "600": "abdflqt", "610": "at", "630": "a", "500": "a", "520": "ab"}
+LDR06 = {"si3": "kg", "txt": "at", "ntm": "cd", "cri": "ef", "crm": "ef", "prm": "j", "snd": "ij", "spw": "i", "tdi": "g", "sti": "k", "tdf": "r", "cod": "m", "cop": "m", "crd": "m", "tcm": "cd", "tct": "at"}
 
 # LRMoo 1.0 (cidoc-crm.org/extensions/lrmoo, read as published): class -> superclass, property -> (domain, range)
 LRM = "http://iflastandards.info/ns/lrm/lrmoo/"; CRM = "http://www.cidoc-crm.org/cidoc-crm/"; RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
