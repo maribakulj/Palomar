@@ -55,7 +55,7 @@ def summary(doc):
         if c.el == "agent":
             k = frozenset(fold(x) for x in toks(c.a["name"] or ""))
             if c.a.get("as_"): s["as:" + str(sorted(k))].add(c.a["as_"])
-            for r in c.a.get("codes", []): s["rel:" + str(sorted(k))].add(r)
+            for r in c.a.get("codes", []): s["rel:" + str(sorted(k))].add(r)        # MARC relators alone: a code of the source (c.a["listed"]) is not the same in the two formats
     return s
 def relators(rec, name):
     """MARC relators of every function the record gives to this name."""

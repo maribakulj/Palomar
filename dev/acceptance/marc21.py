@@ -18,6 +18,7 @@ MEANING = {  # tag -> {subfield: meaning}; '*' for the other subfields
  "245": {"a": "title_main", "b": "subtitle", "c": "resp", "n": "part", "p": "part", "h": "gmd"}, "250": {"*": "edition"}, "254": {"*": "music_format"}, "255": {"*": "carto_math"}, "256": {"*": "file_type"}, "260": B260,
  "300": {"a": "extent", "b": "illus", "c": "dims", "e": "accomp"}, "310": {"*": "frequency"}, "336": {"*": "rdacontent"}, "337": {"*": "rdacontent"}, "338": {"*": "rdacontent"}, "362": {"*": "numbering"},
  "490": {"*": "series"}, "830": {"*": "series"}, "440": {"*": "series"}, "505": {"*": "contents"}, "520": {"*": "abstract"}, "856": {"u": "url", "*": "note"}, "080": {"*": "class"}, "082": {"*": "class"}, "084": {"*": "class"}}
+PART_041 = {"041$b": "language of the summary", "041$e": "language of the libretto", "041$f": "language of the table of contents", "041$g": "language of the accompanying material", "041$j": "language of the subtitles", "041$k": "language of the intermediate text"}
 NAMES = ("100", "110", "111", "700", "710", "711", "720")
 RELATED = ("760", "762", "765", "767", "770", "772", "773", "774", "775", "776", "777", "780", "785", "786", "787")
 SUBJECTS = {"600": "name", "610": "corp", "611": "corp", "630": "title", "647": None, "648": "time", "650": "topic", "651": "geo", "653": None, "655": "genre"}
@@ -31,6 +32,8 @@ def record(r):
     d.leader, d.f008, d.fields, d.f005 = ld, c.get("008", ""), df, [v for t, v in cf if t == "005"]
     d.add("id", c.get("001"), "001"); d.add("ldr06", ld[6:7], "LDR/06"); d.add("ldr07", ld[7:8], "LDR/07"); coded(d)
     for t, i1, i2, s in df: field(d, t, i1, i2, s)
+    for c in d.claims:
+        if c.path in PART_041: c.a["says"] = PART_041[c.path]
     d.valid += format_faults(ld, cf, df); return d
 def coded(d):
     f = d.f008
@@ -118,6 +121,7 @@ def field_faults(t, i1, i2, s):
     for c, v in s:
         if c == "0" and not re.match(r"\(\S+\)|https?://", v): bad("$0 without its source in parentheses (Appendix A)")
         if c == "2" and " " in v and t[0] == "6": bad("subject source that is no MARC source code")
+        if c == "2" and t == "084" and v not in codes.CLASS_SCHEME: bad("084 $2 that is not in the list of classification scheme source codes")
         if c == "a": out += number_faults(t, i1, v, show(t, s))
         if t == "041" and c not in "2678" and i2 == " " and v not in codes.LANGUAGE: bad("041: %r is not a MARC language code" % v)
     if t == "720" and n["0"]: bad("720 (uncontrolled name) for a name that carries an authority number")

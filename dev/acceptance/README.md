@@ -65,7 +65,7 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `lost.py` | what is missing, and whether it is declared |
 | `marcformat.py`, `schemas.py` | the formats themselves; `marcformat.py` and `codes.py` are generated from the loc.gov pages of MARC 21 |
 | `fixtures.py`, `selftest.py` | invented records with their correct outputs, and the errors injected in them |
-| `cases.py`, `cases_model.py`, `cases_links.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
+| `cases.py`, `cases_model.py`, `cases_links.py`, `cases_words.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
 | `draw.py` | draws a lot; `fetch.py`, `convert.py`, `pair.py` prepare and compare a corpus |
 
 ## What it cannot see
@@ -86,6 +86,7 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
   that of 265, the performance described, and 044 is `$e d…` (creation) when the two are one, `$c r…` (revival) when they are not.
 - The relation that an INTERMARC linking field states (`_IM` in `relations.py`) is read off the UNIMARC of the same records. Not seen in a pair, hence by their neighbours: 423, 480, 765,
   772, 775. 265 $e as the name of a house, and the second indicator of 615 as the kind of heading, rest on one record and on a few. A linking field outside the table is left "to read" when a relation is stated of it.
+- What INTERMARC 041 $b, $d, $g, $h say is not known: none was seen in a pair. A language of these subfields under any name of a part is accepted.
 - What 243 $p "eof" means, on 35 coins, is not known: it is taken as a code, and its absence is not counted.
 - The Linked Art website and id.loc.gov were not reachable: the model is read from its JSON Schemas and the context in the Getty's `cromulent` package.
 - A property assigned by an AttributeAssignment that is an identifier of the converter, not a relationship of the Linked Art context, is counted as a measure: JSON-LD

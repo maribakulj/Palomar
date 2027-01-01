@@ -3,7 +3,9 @@
 COUNTRY: ISO 3166 (UNIMARC 102, INTERMARC 008/29-30) -> MARC country code, from "UNIMARC to MARC 21 Conversion
 Specifications", table 1, completed from the MARC Code List for Countries for the states born after that table.
 MARC_COUNTRY, LANGUAGE: the codes of loc.gov/standards/codelists countries.xml and languages.xml (valid ones for languages).
-RELATOR: term -> code, from loc.gov/marc/relators/relaterm.html."""
+RELATOR: term -> code, from loc.gov/marc/relators/relaterm.html.
+CLASS_SCHEME: the codes of loc.gov/standards/sourcelist/classification.html, for MARC 21 084 $2. None is that of the BnF's "Cadre de classement de la
+Bibliographie nationale française"; frbnpnav, in the examples of the page of 084, is not in the list."""
 COUNTRY = dict(p.split(":") for p in """
 ad:an ae:ts af:af ag:aq al:aa am:ai an:na ao:ao aq:ay ar:ag as:as at:au au:at az:aj ba:bn bb:bb bd:bg be:be bg:bu bh:ba bi:bd bj:dm bm:bm bn:bx bo:bo
 br:bl bs:bf bt:bt bu:br bv:bv bw:bs by:bw bz:bh ca:xxc cc:xb cd:cg cf:cx cg:cf ch:sz ci:iv ck:cw cl:cl cn:cc co:ck cr:cr cs:cs ct:cp cu:cu cv:cv cx:xa
@@ -78,3 +80,14 @@ vac voice actor | vdg videographer | vfx visual effects provider | wac writer of
 writer of approbation | wat writer of added text | waw writer of afterword | wdc woodcutter | wde wood engraver | wfs writer of film story | wft writer of intertitles |
 wfw writer of foreword | win writer of introduction | wit witness | wpr writer of preface | wst writer of supplementary textual content | wts writer of television story
 """.split()).split(" | ")}
+CLASS_SCHEME = set("""
+accs acmccs adc agift agricola agrissc anscr ardocs asb azdocs bar bcl bcmc bisacsh bizga bkl bliss blissc blsrissc bsbddc bwlb cacodoc cadocs ccolon
+ccpgq ccd cddir celex chfbn cidades cjurrom clc clutscny cmedlit codocs cscjb cslj cstud cutterec ddc dfg dhb-jdgklass dk5s dopaed egedeklass ekl farl
+farma fcps fiaf fid finagri fivr fivs flarch fldocs fna fnb frtav gadocs gccn gfdc geothes gestsk ghbs iadocs ics iconclass ifzs inspec ipc isced
+ivdcc jelc jstormcs kab kfmod kktb knt ksdocs kssb kuvacs laclaw ladocs lcc lndn loovs methepp mf-klass midocs misklass mmlcc modocs moys mpilcs mpkkl
+msc msdocs mtlc mu naics nasasscg nbdocs ncdocs ncsbl ncsclt nhcp nicem niv njb nlm nmdocs no-ujur-cmr no-ujur-cnip no-ureal-ca no-ureal-cb
+no-ureal-cg noterlyd nvdocs nwbib nydocs ohdocs okdocs oosk ordocs padocs pcesm pcev pcjv pim pssppbkj rdi rich ridocs rilm roy rpb rswk rubbk rubbkd
+rubbkk rubbkm rubbkmv rubbkn rubbknp rubbko rubbks rueskl rugasnti rvk sbb scdocs scia sddocs sdnb sfb siblcs siso skb smm srnlc ssd ssgn sswd stub
+suaslc sudocs swank taikclas taykl teatkl thema txdocs tykoma ubtkl/2 udc uef undocs upsylon usgslcs utdocs utk utklklass utklklassex veera vsiso
+wadocs whulcs widocs wydocs ykl z zdbs
+""".split())

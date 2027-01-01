@@ -49,6 +49,19 @@ def labelled(rec, c, number, label, add, src):
 def qualifier(rec, c, target, add, src): labelled(rec, c, c.a["of"], c.value, add, src)
 def component(rec, c, target, add, src):
     if not no_number(c, rec.get("pubno"), add, src): labelled(rec, c, [c.value], c.a["label"], add, src)
+SPOKEN = re.compile(r"(ISBN|ISSN|ISMN|EAN|référence commerciale|issue number|publisher number|numéro d'éditeur)\s*:?\s+(.+)", re.I)
+def part_number(rec, c, add, src):
+    """A number of one part, in words: "ISBN 8431305614 (v. 1)", "Référence commerciale 4008 (chapitre 1)". The number is of the kind that
+    the words name, its label the one the source gives to it. -> True when the value is of that form and its number is the source's"""
+    m = SPOKEN.fullmatch(c.value)
+    if not m: return False
+    kind = m.group(1).lower(); role = kind if kind in NUMBER else "pubno"; value = m.group(2)
+    fs = [f for f in rec.get(*NUMBER) for n in {f.value, strip_id(f.value), isbn13(strip_id(f.value))} if value == n or value.startswith(n + " (")]
+    if not fs: add("false", "A absent from the source: identifier", c, src(rec.get(*NUMBER)), "", value); return True
+    if not any(f.role == role or {f.role, role} <= {"isbn", "ean", "badid"} for f in fs): add("false", "R number called %s, which is another kind" % m.group(1), c, src(fs)); return True
+    f = max(fs, key=lambda f: len(f.value)); rest = next(value[len(n):] for n in (f.value, strip_id(f.value), isbn13(strip_id(f.value))) if value.startswith(n)).strip()
+    if rest: labelled(rec, c, [f.value], re.sub(r"^\(|\)$", "", rest), add, src)
+    return True
 def publisher_number(rec, c, add, src):
     """028 and MODS identifier: the kind of number is the one UNIMARC 071 ind1 gives (LoC conversion table: 071 ind1 -> 028 ind1)."""
     st, fs, n = judge(c.value, ("pubno", "label", "qualif", "extid", "ismn", "ean"), rec)

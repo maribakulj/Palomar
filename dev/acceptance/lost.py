@@ -91,12 +91,12 @@ def agents(rec, said, out):
 def facets(rec, h, hit, out):
     add = lambda n, v, code, ok: out.append((n, v, "f%s_%s" % (h.tag, code), "kept" if ok else "missing"))
     if set(h.codes) - {"9990", "570"}:       # "fonction indéterminée" says nothing
-        ok = any(set(h.codes) & set(c.a.get("fcodes", [])) or any(r in (T.rel_ok(rec.fmt, x) or ()) for x in h.codes for r in c.a.get("codes", [])) or any(t in h.codes or T.LABEL[rec.fmt].get(T.label_key(t), set()) & set(h.codes) for t in c.a.get("texts", [])) for c in hit if c.el == "agent")
+        ok = any(set(h.codes) & set(c.a.get("fcodes", []) + [k for _, k in c.a.get("listed", [])]) or any(r in (T.rel_ok(rec.fmt, x) or ()) for x in h.codes for r in c.a.get("codes", [])) or any(t in h.codes or T.LABEL[rec.fmt].get(T.label_key(t), set()) & set(h.codes) for t in c.a.get("texts", [])) for c in hit if c.el == "agent")
         add("function of a kept agent", h.name() + " " + ",".join(h.codes), "4", ok)
     if h.dates: add("life dates of a kept agent", h.dates[0], "d" if rec.fmt == "im" else "f", any(find(toks(c.value + " " + " ".join(c.a.get("dates", []))), toks(h.dates[0])) >= 0 for c in hit))
     if h.ids: add("authority id of a kept agent", h.ids[0], "3", any(strip_id(x) in strip_id(i) for x in h.ids for c in hit for i in c.a.get("ids", []) + [c.a.get("node") or ""]))
 def dates(rec, said, out):
-    at = [c for c in said.claims if c.el in ("date", "make_date", "made_date", "date_other", "prod_date", "dist_date", "copyright_date", "date008", "thing_date") or "Date of Publication or Production" in c.a.get("kinds", ())]; ds = rec.get("date")
+    at = [c for c in said.claims if c.el in ("date", "make_date", "made_date", "date_other", "prod_date", "dist_date", "copyright_date", "date008", "thing_date", *(("perf_date",) if rec.performance else ())) or "Date of Publication or Production" in c.a.get("kinds", ())]; ds = rec.get("date")
     for f in ds[:1]:
         ys = re.findall(r"\d{4}", f.value); ok = any(find(toks(c.value), toks(f.value)) >= 0 or ys and ys[0] in c.value for c in at)
         if toks(f.value) and not unknown(f.value): out.append(("date of publication", f.value, key(f), "kept" if ok else said.state(f.value, (PUB,))))

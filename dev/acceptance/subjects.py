@@ -3,6 +3,7 @@ import re
 from collections import Counter
 from source import toks
 from text import judge, cover, verdict
+from relations import label, LABELS, said
 from idents import strip_id, ark_ok
 STD = {"marc21": "MARC 21 6XX", "mods": "MODS 3.7 subject", "dc": "DCMES 1.1 subject", "linked-art": "Linked Art 1.0 about"}
 KIND = {"anyname": {"person", "family", "nametitle", "corp"}, "geo": {"geo"}, "name": {"person", "family", "nametitle"}, "corp": {"corp"}, "topic": {"topic"}, "title": {"title", "nametitle"}, "genre": {"genre"}, "time": set()}
@@ -35,6 +36,8 @@ def heading(rec, c, ct):
     return best and best[1:]
 def unknown(rec, c, ct, target, add, src):
     if target == "dc" and judge(c.value, ("class",), rec)[0] == "ok": return       # DCMES subject: "keywords, key phrases, or classification codes"
+    m = re.match(r"([^:]{2,70}?)\s*: (.+)", c.value)        # the same after the name of its scheme, which must be that of the field
+    if target == "dc" and m and said(m.group(1)) in LABELS and judge(m.group(2), ("class",), rec)[0] == "ok": label(rec, c, m.group(1), m.group(2), add, src, "DCMES 1.1 subject: classification codes"); return
     u, res = cover(ct, [f for f in rec.facts if f.role in ("genre", "genre_code", "form_title", "class", "class_other", "added_title", "local")])
     if not res: add("read" if target in ("dc", "linked-art") else "false", "R subject taken from another role: " + u[0].role, c, src(u)); return
     st, fs, n = judge(c.value, ("subject",), rec); verdict(st, fs, n, c, add, src, "subject")
@@ -89,13 +92,17 @@ def authority(rec, c, h, ct, add, raw, std):
 def old_list(rec, n):
     """INTERMARC 619: a free index term for the UNIMARC of the record (610), yet with a list ($2) or a number of a former file ($1 frBN…)."""
     return next(t == "619" and any(c in "12" for c, _ in s) for t, _, s, m in rec.fields if m == n)
+def listed(rec, ids):
+    """The lists that the record names for an authority number, in any heading: 15225445, Hydrographie, in 615 $2 BnF Cartes et plans and in 607 $2 AFNOR NF Z 44-081."""
+    return {(IM_LIST.get(t, RAMEAU) if rec.fmt == "im" else v) for t, _, _, _, num, v in rec.subj if set(num) & set(ids)} - {None, ""}
 def scheme(rec, c, h, add, raw, std):
     """A term is said to come from a list of controlled terms only when the source says so, and from that list."""
-    tag, n, kind, vals, ids, voc = h; said = [x for x in [c.a.get("scheme")] + (c.a.get("vocs") or []) if x]
-    if kind == "genre" and c.a.get("kind") == "genre" or not said: return
+    tag, n, kind, vals, ids, voc = h; lists = [x for x in [c.a.get("scheme")] + (c.a.get("vocs") or []) if x]
+    if kind == "genre" and c.a.get("kind") == "genre" or not lists: return
     true = (voc or None if tag == "615" else IM_LIST[tag] if tag in IM_LIST else RAMEAU) if rec.fmt == "im" else voc or (RAMEAU if ids else None)
-    for s in said:
+    for s in lists:
         s = MARC_CODE.get(s, s)
+        if s in listed(rec, ids): continue
         if old_list(rec, n): add("read", "R free index term that names a list or an old authority number, stated as controlled", c, raw, std, "stated list: %s" % s)
         elif tag == "615" and true is None and s == "unnamed": pass      # MARC 21 6XX second indicator 4: source not specified
         elif kind == "free" or true is None: add("false", "R uncontrolled term stated as a controlled subject", c, raw, std, "stated list: %s" % s)

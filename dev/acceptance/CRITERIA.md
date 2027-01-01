@@ -52,7 +52,13 @@ What a rule asks when the converter and the checker disagreed, and the clause.
   028 $e)… The source's own words (INTERMARC 750, 751 $k) are always accepted. Words that the checker does not know are left to read.
 - **243 and 247 exist** in MARC 21: collective uniform title (INTERMARC 140, UNIMARC 501), with its language in $l and its date in $f; former title (INTERMARC 753, UNIMARC 520).
 - **Dublin Core title is "a name given to the resource"**: a parallel title, the second title of an item without a collective one, the title of the part may each have a dc:title, beside one that gives the title proper.
-- **084 needs $2** (MARC 21 084: a number for which no source code would be assigned does not go there). The BnF's own scheme has a code in the list of the LoC, `frbnpnav`, which the page of the field gives as an example.
+- **084 needs $2**, a code of the LoC's list of classification schemes (MARC 21 084). The BnF's "Cadre de classement de la Bibliographie nationale française" has none there, so its numbers go to 500, after the name of the scheme. `frbnpnav`, which
+  the page of the field gives as an example, is not in the list, and nothing says that it is this scheme: written in $2 it is a breach. (An earlier version of this line asked for it; that was wrong.)
+- **The function of an agent as a code of the source, in MODS.** `roleTerm@authority` is a free string in the schema; the guidelines ask it to "indicate the source of the code" and the LoC's list of sources (marcrelator, rbmsrel) is not closed. So
+  `authority="intermarc"` or `"unimarc"` is right when the record comes from that format and the code is one of the agent's own; the same code under the other format, under marcrelator, or without a list is not. A reader gets more from the label beside it.
+- **Words that say what a value is must be true of its subfield**: "Ancien possesseur : …" names an agent and one of his functions, "Langue des sous-titres" is UNIMARC 101 $j and INTERMARC 041 $e, "Référence commerciale 4008 (chapitre 1)" a number and its own label, "Dewey
+  Decimal Classification : …" a field 676. Dublin Core has no better element for most of them, and description is "an account of the resource".
+- **An authority number is in every list that the record names for it**: 15225445, Hydrographie, in 615 $2 BnF Cartes et plans and in 607 $2 AFNOR NF Z 44-081 of the same record, is a term of both.
 - **720 is for a name "not controlled in an authority file or list"**. The field has a $0, but a BnF heading with its authority number is controlled: it goes to 700 or 710. Hence a breach of the definition of the field.
 - **An object was made, not published**: a Production Statement drawn from INTERMARC 260 is right for a single object (009/00 o, 051 tdf alone), false for a publication.
 - **The filing mark \* is no part of a title**, in a related title neither ("Le \*Commissionnaire"): false in every target, even if the BnF's Dublin Core leaves it.

@@ -5,11 +5,11 @@ import re
 from collections import Counter
 from source import toks, bare, compact
 from text import F, find, cover, judge, verdict, punct
-from agents import agent, candidates
+from agents import agent, candidates, spoken
 from subjects import subject, element
 from relations import related, label, own_label, said
 import relations
-from idents import ident, publisher_number, qualifier, component
+from idents import ident, publisher_number, qualifier, component, part_number
 import codes, events
 import tables as T
 
@@ -44,8 +44,10 @@ STATEMENT = {"Statement of Responsibility": ("resp",), "Publication Statement": 
              "Language Statement": ("lang",), "Language of the Original": ("lang_orig",), "Original Language Statement": ("lang_orig",), "Series Entry": SERIES, "Trade Mark": ("label",), "Imprint Statement": tuple(r for p in ("pub", "dist", "prod", "print") for r in imprint(p)) + ("copyright_date",), "Performance Statement": ("perf_place", "theatre", "perf_date", "perf_other"), "Classification": ("class",),
              "Host Publication Statement": ("link", "link_issn", "link_isbn"), "Genre or Form Term": ("genre", "form_title", "subject"), "Index Term": ("subject",),
              "Material Specific Statement": ("carto_math", "music_format", "numbering", "file_type")}
-def permitted(c, target):
+OBJECT = {"prod_date": ("date",), "prod_place": ("place",)}       # of an object, INTERMARC 260 says where and when it was made (is_object)
+def permitted(c, target, rec=None):
     p = PERM.get(c.el)
+    if p and rec and c.el in OBJECT and is_object(rec): p += OBJECT[c.el]
     if p and c.path[:4] == "243$": p = ("form_title", "uniform")        # MARC 21 243, collective uniform title: INTERMARC 140, UNIMARC 501
     if p and c.path == "F2 P1 E41": p += ("uniform",)       # LRMoo: a uniform title may name the Expression it controls
     return p and p + WIDER.get((target, c.el), ())
@@ -130,8 +132,11 @@ def country(rec, c, target, add, src):
     cs = [f.value.lower() for f in rec.get("country")]; v = c.value.lower()
     if v in cs and c.el == "country" or any(codes.COUNTRY.get(x) == v for x in cs): return
     add("false" if cs and all(x in codes.COUNTRY for x in cs) else "read", "A country is not the source's", c, src(rec.get("country")), "LoC UNIMARC to MARC 21, table 1" if target == "marc21" else STD[target])
+KNOWN_041 = {"im": "acef", "um": "abcdefghij"}        # the subfields whose meaning is known here
 def language(rec, c, target, add, src):
-    v = c.value.lower()
+    v = c.value.lower(); says = c.a.get("says")
+    if says and v in [f.value.lower() for f in rec.get("lang", "lang_orig", "lang_other")] and v not in [f.value.lower() for f in relations.meant(rec, says)] and all(f.code in KNOWN_041[rec.fmt] for f in rec.get("lang_other")):
+        add("false", "R %s, of which the source says something else" % says, c, src(rec.get("lang", "lang_orig", "lang_other")), "UNIMARC 101, INTERMARC 041; MODS language@objectPart; MARC 21 041"); return
     if v in [f.value.lower() for f in rec.get(*PERM[c.el])]:
         if len(v) == 3 and v not in codes.LANGUAGE and c.a.get("code") == "code": add("breach", "V language code that is not in the list it names", c, src(rec.get(*PERM[c.el])), "ISO 639-2/B, MARC Code List for Languages")
         return
@@ -207,7 +212,7 @@ def closed(rec, doc, add):
         v = " ".join(x for _, x in s)
         if t == "245" and v.count("[") != v.count("]") and all(f.value.count("[") == f.value.count("]") for f in rec.get(*TITLE, "resp")): add("false", "A bracket of 245 opened and not closed, or closed and not opened", at("245", v), rec.raw("243", "245", "200"), "ISBD A.3.2.6: square brackets enclose")
 def text_claim(rec, c, target, add, src):
-    v, el = c.value, c.el; perm = permitted(c, target)
+    v, el = c.value, c.el; perm = permitted(c, target, rec)
     if perm and target == "mods" and rec.performance and c.path.startswith("originInfo/"): perm += GIVEN.get(el, ())
     if perm is None: add("read", "R element the checker does not know", c, el); return
     if c.a.get("actor"):
@@ -219,17 +224,32 @@ def text_claim(rec, c, target, add, src):
     if re.fullmatch(r"\[no title in its source\]", v): untitled(rec, c, add, src); return
     said = re.match(r"(Collection) : (.+)", v) if el == "note" and target == "dc" else None
     if said: v, perm = said.group(2), LABELLED[said.group(1)]     # a description that names what it describes
+    if el == "note" and c.a.get("display") and displayed(rec, c, target, add, src): return
     st, fs, n = judge(v, perm, rec)
     if st == "ok": agreed(rec, c, fs, target, add, src)
     elif el == "note" and not said and (introduced(rec, c, add, src) or named(rec, c, target, add, src)): pass
     elif not explained(rec, c, st, fs, perm, target, add, src): verdict(st, fs, n, c, add, src, el)
 def named(rec, c, target, add, src):
     """A note that says what it gives, with words that are not those of its field: "Reproduit comme : …", "Titre développé : …"."""
+    if part_number(rec, c, add, src): return True
     m = re.match(r"([^:]{2,70}?)\s*: (.+)", c.value)
     if not m: return False
+    if spoken(rec, c, m.group(1), m.group(2), add, src): return True
     if said(m.group(1)) in relations.WORDS:
         c.a.update(rel=("statement", None, ""), words=[m.group(1)], vals=[m.group(2)], numbers=relations.in_words(m.group(2))); related(rec, c, target, add, src); return True
     return label(rec, c, m.group(1), m.group(2), add, src)
+def displayed(rec, c, target, add, src):
+    """MODS note@displayLabel: what the note is, in words beside it."""
+    k = said(c.a["display"]); coded = {x.lower(): rule for x, rule in CODED_KIND.items()}
+    if k in coded: coded[k](rec, c, target, add, src); return True
+    if own_label(rec, c.a["display"], c.value) or label(rec, c, c.a["display"], c.value, add, src, "MODS 3.7 note@displayLabel"): return True
+    add("read", "R label in words that the checker does not know", c, c.a["display"], "MODS 3.7 note@displayLabel"); return False
+def holding(rec, c, target, add, src):
+    """What MODS location/holdingSimple says of a copy: its words are the source's, or name one who owned, bound or gave it."""
+    m = re.match(r"([^:]{2,70}?)\s*: (.+)", c.value)
+    if m and spoken(rec, c, m.group(1), m.group(2), add, src): return
+    st, fs, n = judge(c.value, tuple(rec.byrole), rec)
+    if st in ("absent", "partial", "altered"): verdict(st, fs, n, c, add, src, "what is said of a copy")
 def field_label(rec, c, target, add, src):
     """MARC 21 246 $i: what the title is. By the words of the source, or by others that are true of the field."""
     of = re.sub(r"\s*:$", "", c.a["of"])
@@ -388,6 +408,8 @@ def statement(rec, c, target, add, src):
     ks = [k for k in c.a["kinds"] if k in STATEMENT or k in CODED_KIND]
     if not ks and any(said(k) in relations.WORDS for k in c.a["kinds"]): c.a.update(rel=("statement", None, ""), words=c.a["kinds"][:1], vals=[c.value], numbers=relations.in_words(c.value)); related(rec, c, target, add, src); return
     if not ks and any(label(rec, c, k, c.value, add, src) for k in c.a["kinds"]): return
+    if not ks and set(c.a["kinds"]) & {"Number of a Part"} and part_number(rec, c, add, src): return
+    if not ks and set(c.a["kinds"]) & {"Provenance Statement", "Acquisition Statement"}: provenance(rec, c, add, src); return
     if not ks: add("read", "R statement of a kind the checker does not know", c, str(c.a["kinds"])); return
     if ks[0] in CODED_KIND: CODED_KIND[ks[0]](rec, c, target, add, src); return
     st, fs, n = judge(c.value, STATEMENT[ks[0]] + (imprint("pub") if ks[0] == "Production Statement" and is_object(rec) else ()), rec)
@@ -396,6 +418,14 @@ def statement(rec, c, target, add, src):
     if st != "ok": verdict(st, fs, n, c, add, src, ks[0]); return
     if len(fs) > 1 and out_of_order(rec, c.value, fs): add("read", "A parts of a statement in another order", c, src(fs))
     punct(c, fs, add, src, rec.facts)
+def provenance(rec, c, add, src):
+    """Who had a copy before, in words: a note of the source on its copies, or a heading and its function."""
+    m = re.match(r"([^:]{2,70}?)\s*: (.+)", c.value)
+    if m and spoken(rec, c, m.group(1), m.group(2), add, src):
+        if not any(T.level(rec.fmt, k) == "item" for _, h in candidates(rec, Counter(toks(m.group(2)))) for k in h.codes): add("false", "R provenance stated of one who had no copy", c, src(rec.get("agent")), "AAT 300435438 provenance statement")
+        return
+    st, fs, n = judge(c.value, ("note", "holding"), rec)
+    if st != "ok": verdict(st, fs, n, c, add, src, "provenance")
 def performance(rec, doc, target, add, src):
     """INTERMARC record type v, a show: an event (LRMoo F31, CIDOC CRM E7), not a publication."""
     bad = lambda what, el, std: add("false", "E a performance stated as " + what, type("C", (), {"path": el, "value": doc.ark, "a": {}}), rec.raw("265", "245"), std, "leader %r, record type v" % rec.leader)
@@ -408,7 +438,7 @@ def performance(rec, doc, target, add, src):
 DAY = re.compile(r"\d{4}-\d\d-\d\d|\d{8}")        # a day, which a year of the source does not give
 PRINTED = re.compile(r"\W*(impr(imé|ession)?|tirage)\b", re.I)       # a date of printing, by its own words, wherever it stands
 def date(rec, c, target, add, src):
-    v = c.value; perm = permitted(c, target) or PERM["date"]; fs = rec.get(*perm)
+    v = c.value; perm = permitted(c, target, rec) or PERM["date"]; fs = rec.get(*perm)
     if target == "mods" and rec.performance and c.path.startswith("originInfo/"): perm += GIVEN.get(c.el, ())
     if "print_date" in perm and any(PRINTED.match(f.value) and (toks(f.value) == toks(v) or re.fullmatch(r"\d{4}", v) and v in f.value) for f in rec.get("date", "dist_date", "prod_date")): return
     if "perf_date" in perm and re.fullmatch(r"[\d\s./-]+", v) and len(compact(v)) in (4, 6, 8) and any(d.startswith(compact(v)) for d in rec.described_on()): return      # 1985-03-06, 19850306
@@ -438,5 +468,5 @@ UNSURE = re.compile(r"\?|\.\.|\b(ca|circa|vers|env|avant|après|entre|ou|before|
 RULE = {"agent": agent, "id": lambda r, c, t, a, s: ident(r, c, a, s), "subject": subject, "pubno": lambda r, c, t, a, s: publisher_number(r, c, a, s), "genre": genre, "ldr06": ldr06, "ldr07": ldr07, "la_type": la_type, "type": kind, "country": country, "country21": country,
         "lang": language, "lang_orig": language, "lang_other": language, "date008": date008, "date_bound": date_bound, "unknown": unknown, "qualifier": qualifier, "component": component, "related": related, "label": field_label, "statement": statement, "class": classification, "measure": measure, "object_maker": object_maker, "subject_element": element}
 RULE.update({k: RULE["id"] for k in ("isbn", "issn", "isbn_bad")})
-RULE.update({k: skip for k in ("admin", "issuance", "rdacontent", "place_subject", "holding")})
-RULE["form"] = kind
+RULE.update({k: skip for k in ("admin", "issuance", "rdacontent", "place_subject")})
+RULE.update({"form": kind, "holding": holding})

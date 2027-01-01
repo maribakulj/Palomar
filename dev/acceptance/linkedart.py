@@ -4,7 +4,7 @@ from source import ARK, norm
 from outputs import Doc, MADE, find_ark
 # Getty AAT terms the Linked Art model and its vocabularies use (labels checked in the Getty's `cromulent` package)
 AAT = {"300404670": "Primary Name", "300435704": "System-Assigned Number", "300417443": "ISBN", "300417430": "ISSN", "300054686": "Publishing", "300054713": "Production", "300137595": "Distributing",
-       "300435452": "Physical Statement", "300435433": "Language Statement", "300435435": "Edition Statement", "300435436": "Production Statement", "300418049": "Brief Text", "300435443": "Genre", "300435416": "Description"}
+       "300435452": "Physical Statement", "300435433": "Language Statement", "300435435": "Edition Statement", "300435436": "Production Statement", "300435438": "Provenance Statement", "300435439": "Acquisition Statement", "300418049": "Brief Text", "300435443": "Genre", "300435416": "Description"}
 ACTIVITY = {"Publishing": ("publication", "", "publisher"), "Production": ("making", "made_", "made_by"), "Distributing": ("distribution", "dist_", "distributor")}
 # the relationships of the published schemas (la/*.json) and of the JSON-LD context that an AttributeAssignment may name
 RELATIONSHIPS = set("""identified_by classified_as referred_to_by equivalent representation member_of subject_of dimension subject_to format language about created_by used_for

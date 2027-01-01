@@ -138,6 +138,7 @@ def certainty(fmt, code):
 
 # The label of each function code. INTERMARC: as the BnF writes it after the same name in its Dublin Core ("Volat, Gérard. Auteur
 # du texte"). UNIMARC: Appendix C, in the BnF's French edition. Two codes may share a label.
+# 4030 is 390, former owner, in the UNIMARC that the BnF makes of the same records (cb457129832, cb48507837p).
 def label_key(s): return re.sub(r"\W+", " ", s.replace("œ", "oe").replace("’", "'")).strip().lower()
 def _labels(t):
     out = {}
@@ -154,14 +155,14 @@ Atelier monétaire|0880 Créateur de l'objet|0900 Programmateur|0920 Participant
 Acteur|1030 Chant|1040 Direction d'orchestre|1060 Danse|1080 Direction de choeur|1110 Voix parlée|1120 Soprano|1130 Mezzo-soprano|1140 Alto (voix)|1150 Ténor|1160 Baryton (voix)|1170
 Baryton-basse|1180 Basse (voix)|1240 Contrebasse|1280 Guitare|1450 Saxophone|1490 Cornet à pistons|1520 Trombone|1560 Piano|1760 Synthétiseur|1780 Orchestre|1790
 Ensemble instrumental|1797 Groupe instrumental|1800 Choeur mixte|1807 Choeur à voix égales|1817 Groupe vocal|1827 Groupe vocal et instrumental|1850
-Disc jockey|1860 Remixeur|1950 Performeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|4040 Donateur|3250 Éditeur commercial|3260 Libraire|9990
+Disc jockey|1860 Remixeur|1950 Performeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|4030 Ancien possesseur|4040 Donateur|3250 Éditeur commercial|3260 Libraire|9990
 Fonction indéterminée"""),
  "um": _labels("""005 Acteur|205 Collaborateur|010 Adaptateur|030 Arrangeur|040 Artiste|070 Auteur|080 Préfacier, etc.|100 Antécédent bibliographique|160 Libraire|180 Cartographe|200
 Chorégraphe|212 Auteur du commentaire|230 Compositeur|245 Concepteur|250 Chef d'orchestre|290 Dédicateur|300 Metteur en scène ou réalisateur|310
 Distributeur|340 Éditeur scientifique|350 Graveur|440 Illustrateur|460 Personne interviewée|480 Librettiste|520 Parolier|545 Musicien|550
 Narrateur|560 Instigateur|570 Fonction indéterminée|580 Fabricant du papier|590 Interprète|600 Photographe|610 Imprimeur|630 Producteur|635
 Programmeur|650 Éditeur commercial|651 Directeur de publication|660 Destinataire de lettres|690 Scénariste|695 Conseiller scientifique|705
-Sculpteur|710 Secrétaire|721 Chanteur|730 Traducteur""")}
+Sculpteur|710 Secrétaire|721 Chanteur|730 Traducteur|390 Ancien possesseur|320 Donateur""")}
 
 # functions that are not "primary responsibility for making the content" (DCMES creator; MARC 21 1XX; MODS usage primary)
 def secondary(fmt, code):
