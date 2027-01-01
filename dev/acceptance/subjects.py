@@ -3,7 +3,7 @@ import re
 from collections import Counter
 from source import toks
 from text import judge, cover, verdict
-from idents import strip_id
+from idents import strip_id, ark_ok
 STD = {"marc21": "MARC 21 6XX", "mods": "MODS 3.7 subject", "dc": "DCMES 1.1 subject", "linked-art": "Linked Art 1.0 about"}
 KIND = {"anyname": {"person", "family", "nametitle", "corp"}, "geo": {"geo"}, "name": {"person", "family", "nametitle"}, "corp": {"corp"}, "topic": {"topic"}, "title": {"title", "nametitle"}, "genre": {"genre"}, "time": set()}
 # INTERMARC keeps the headings of each list under a tag of its own; UNIMARC names the list in $2
@@ -34,6 +34,7 @@ def heading(rec, c, ct):
         if best is None or rank < best[0]: best = (rank, h, miss, used)
     return best and best[1:]
 def unknown(rec, c, ct, target, add, src):
+    if target == "dc" and judge(c.value, ("class",), rec)[0] == "ok": return       # DCMES subject: "keywords, key phrases, or classification codes"
     u, res = cover(ct, [f for f in rec.facts if f.role in ("genre", "genre_code", "form_title", "class", "class_other", "added_title", "local")])
     if not res: add("read" if target in ("dc", "linked-art") else "false", "R subject taken from another role: " + u[0].role, c, src(u)); return
     st, fs, n = judge(c.value, ("subject",), rec); verdict(st, fs, n, c, add, src, "subject")
@@ -67,17 +68,20 @@ def element(rec, c, target, add, src):
     whole = [(h[1], f) for h in rec.subj for f in rec.fbyn[h[1]] if f.role == "subject" and not Counter(toks(f.value)) - ct]
     if not whole: st, fs, n = judge(c.value, ("subject",), rec); verdict("partial" if st in ("ok", "multi") else st, fs, n, c, add, src, "subject element"); return
     if not cid: return
-    hit = [(n, vs) for n in dict.fromkeys(n for _, n, *_ in rec.subj) for i, vs in elements(rec, n) if strip_id(i) in cid]
+    valid(c, cid, add, rec.raw(*{n for n, _ in whole}), std); hit = [(n, vs) for n in dict.fromkeys(n for _, n, *_ in rec.subj) for i, vs in elements(rec, n) if any(strip_id(i) in x for x in cid)]
     raw = rec.raw(*{n for n, _ in hit or whole})
     if not hit: add("false", "E subject carries another authority's id", c, raw, std, str(sorted(cid))); return
     for n, vs in hit:
         left = [v for k, v in vs if k in SUBDIVISION and Counter(toks(v)) - ct]; own = Counter(t for _, v in vs for t in toks(v))
         if not left and not ct - own and vs and toks(vs[0][1]) and not Counter(toks(vs[0][1])) - ct: return
     add("false", "E authority number of one element given to another", c, raw, std, "it identifies " + " -- ".join(v for _, v in hit[0][1]))
+def valid(c, cid, add, raw, std):
+    for x in cid:
+        if not ark_ok(x): add("false", "E ARK that is not valid, for a subject", c, raw, std + "; NOID check character", x)
 def authority(rec, c, h, ct, add, raw, std):
     cid = [strip_id(i) for i in c.a.get("ids", []) if i]
     if not cid: return
-    own = identified(rec, h[1]); hit = [(i, e) for i, e in own if any(strip_id(i) in x for x in cid)]
+    valid(c, cid, add, raw, std); own = identified(rec, h[1]); hit = [(i, e) for i, e in own if any(strip_id(i) in x for x in cid)]
     if not hit: add("false", "E subject carries another authority's id" if own else "E subject carries an id the source does not give", c, raw, std, str(cid)); return
     rest = [(k, v) for k, v in h[3] if k in SUBDIVISION and toks(v) and not Counter(toks(v)) - Counter(ct)]     # subdivisions the claim states too
     if rest and not any(not Counter(ct) - e for _, e in hit):
@@ -89,9 +93,10 @@ def scheme(rec, c, h, add, raw, std):
     """A term is said to come from a list of controlled terms only when the source says so, and from that list."""
     tag, n, kind, vals, ids, voc = h; said = [x for x in [c.a.get("scheme")] + (c.a.get("vocs") or []) if x]
     if kind == "genre" and c.a.get("kind") == "genre" or not said: return
-    true = (IM_LIST[tag] if tag in IM_LIST else RAMEAU) if rec.fmt == "im" else voc or (RAMEAU if ids else None)
+    true = (voc or None if tag == "615" else IM_LIST[tag] if tag in IM_LIST else RAMEAU) if rec.fmt == "im" else voc or (RAMEAU if ids else None)
     for s in said:
         s = MARC_CODE.get(s, s)
         if old_list(rec, n): add("read", "R free index term that names a list or an old authority number, stated as controlled", c, raw, std, "stated list: %s" % s)
+        elif tag == "615" and true is None and s == "unnamed": pass      # MARC 21 6XX second indicator 4: source not specified
         elif kind == "free" or true is None: add("false", "R uncontrolled term stated as a controlled subject", c, raw, std, "stated list: %s" % s)
         elif s not in (true, "unnamed"): add("false", "R subject said to come from another list", c, raw, std, "stated: %s, source: %s" % (s, true))

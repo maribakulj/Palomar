@@ -37,13 +37,18 @@ def merge(recs, wd, key, chunk):
         out.append(fn)
     return out
 
+def loaded(wd):
+    """The transaction time of the lot, MARC 21 005: that of <workdir>/loaded.txt, or a fixed one, which is then written there."""
+    p = wd + "/loaded.txt"
+    if not os.path.exists(p): open(p, "w").write("2027-01-01T12:00:00")
+    return open(p).read().strip()
 def convert(job):
-    pal, src, fmt, to, out = job
+    pal, src, fmt, to, out, when = job
     if os.path.exists(out + '.report.json') and os.path.getmtime(out + '.report.json') >= os.path.getmtime(src): return
-    r = subprocess.run(["clojure", "-M:sandbox:run", "convert", src, "--from", fmt, "--to", to, "--out", out],
+    r = subprocess.run(["clojure", "-M:sandbox:run", "convert", src, "--from", fmt, "--to", to, "--out", out, "--transaction-time", when],
                        cwd=pal, capture_output=True, text=True)
     open(out + ".loss", "w").write(r.stderr)
-    j = subprocess.run(["clojure", "-M:sandbox:run", "report", src, "--from", fmt, "--to", to, "--format", "json"],
+    j = subprocess.run(["clojure", "-M:sandbox:run", "report", src, "--from", fmt, "--to", to, "--format", "json", "--transaction-time", when],
                        cwd=pal, capture_output=True, text=True)
     open(out + ".report.json", "w").write(j.stdout)
     print(os.path.basename(out), "exit", r.returncode, flush=True)
@@ -58,6 +63,6 @@ if __name__ == "__main__":
     for key, recs in (("im", im), ("um", um)):
         for src in merge(recs, wd, key, o.chunk):
             for to in o.to.split(","):
-                jobs.append((o.palomar, src, FMT[key], to, "%s/out/%s.%s" % (wd, os.path.basename(src)[:-4], to)))
+                jobs.append((o.palomar, src, FMT[key], to, "%s/out/%s.%s" % (wd, os.path.basename(src)[:-4], to), loaded(wd)))
     print(len(im), "INTERMARC,", len(um), "UNIMARC records;", len(jobs), "conversions")
     with ThreadPoolExecutor(max_workers=o.jvms) as ex: list(ex.map(convert, jobs))

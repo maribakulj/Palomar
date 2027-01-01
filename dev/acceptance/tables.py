@@ -15,7 +15,7 @@ IM = {
  "140": {"*": "form_title"}, "141": {"*": "uniform"}, "142": {"a": "orig_title", "m": "lang_name", "*": "orig_title"},
  "143": {"*": "form_title"}, "144": {"*": "uniform"}, "145": {"*": "uniform"},
  "210": {"*": "abbr_title"}, "217": {"*": "added_title"}, "222": {"*": "key_title"},
- "243": {"a": "title", "e": "title_other", "f": "resp", "g": "resp", "h": "part_no", "i": "part_title", "d": "gmd", "*": "title_rest"},
+ "243": {"a": "title", "e": "title_other", "f": "resp", "g": "resp", "h": "part_no", "i": "part_title", "d": "gmd", "p": "code", "*": "title_rest"},      # $p eof: a code of the coins, on 35 of them, shown nowhere
  "245": {"a": "title", "b": "title_same", "c": "title_diff", "e": "title_other", "f": "resp", "g": "resp", "j": "resp",
          "h": "part_no", "i": "part_title", "r": "title_rest", "d": "gmd", "t": "duration", "u": "sortno", "v": "pubno"},
  "247": {"a": "parallel", "e": "parallel_other", "*": "parallel_other"},
@@ -24,15 +24,16 @@ IM = {
          "h": "printer_norm", "i": "date_other", "j": "date_other", "r": "imprint_transcribed"},
  "261": {"a": "prod_place", "c": "producer", "d": "prod_date"},
  "263": {"a": "place", "b": "address", "c": "publisher", "d": "date"},
- "265": {"a": "perf_place", "c": "theatre", "d": "perf_date", "*": "perf_other"},
+ "265": {"a": "perf_place", "c": "theatre", "e": "theatre", "d": "perf_date", "*": "perf_other"},      # $e: a house too (Opéra national de Paris-Bastille, cb500147658); $n: who directs it
  "270": {"a": "print_place", "b": "address", "c": "printer", "d": "print_date", "r": "imprint_transcribed"},
  "280": {"a": "extent", "c": "illus", "d": "dims", "e": "accomp"}, "285": {"*": "technique"}, "286": {"*": "technique"},
  "290": {"*": "series"}, "295": {"*": "series"},
  "314": {"p": "capture_country", "a": "capture_place", "c": "capture_place", "d": "capture_date", "*": "capture_place"},
  "326": {"*": "frequency"}, "331": {"*": "contents"}, "327": {"*": "contents"}, "830": {"*": "abstract"}, "330": {"*": "abstract"},
+ "385": {"*": "collection"}, "393": {"c": "code", "*": "collection"},      # what the BnF holds of it: not in its UNIMARC of the same records
  "313": {"*": "contents"}, "376": {"u": "url", "*": "repro"}, "950": {"a": "url_id", "u": "url", "*": "repro"}, "856": {"u": "url", "*": "repro"},
  "676": {"i": "class", "*": "class_other"}, "680": {"*": "class"}, "675": {"*": "class"},
- "723": {"*": "label"}, "748": {"*": "analytic_title"}, "749": {"*": "analytic_title"}, "750": {"*": "variant"}, "751": {"*": "variant"}, "753": {"*": "variant"},
+ "723": {"*": "label"}, "748": {"*": "analytic_title"}, "749": {"*": "analytic_title"}, "750": {"k": "title_label", "*": "variant"}, "751": {"k": "title_label", "*": "variant"}, "753": {"*": "variant"},
  "752": {"*": "variant"}, "754": {"*": "variant"}, "933": {"*": "holding"}, "934": {"*": "holding"}, "938": {"*": "holding"}, "941": {"*": "holding"},
  "646": {"*": "genre"}, "647": {"*": "genre"}, "641": {"*": "genre"}, "648": {"*": "genre"}, "640": {"*": "genre_code"}, "645": {"*": "genre_code"},
  "630": {"*": "code"}, "690": {"*": "local"}, "917": {"*": "oldid"}, "918": {"*": "oldid"}, "919": {"*": "oldid"}, "996": {"*": "oldid"}, "998": {"*": "oldid"}, "987": {"*": "oldid"},
@@ -83,6 +84,7 @@ UM_AGENT.update({t: "c" for t in FAMILY_TAGS})
 
 IM_SUBJ = {"600": "person", "601": "title", "602": "corp", "603": "title", "605": "nametitle", "606": "topic", "607": "geo", "608": "genre",
            "609": "topic", "610": "corp", "615": "topic", "616": "topic", "617": "geo", "619": "free", "620": "free", "649": "free", "604": "nametitle"}
+KIND_615 = {"0": "person", "2": "corp", "5": "title", "6": "topic", "7": "geo"}     # INTERMARC 615, heading of another list ($2): its second indicator says of what, as the last figure of 60X
 UM_SUBJ = {"600": "person", "601": "corp", "602": "family", "604": "nametitle", "605": "title", "606": "topic", "607": "geo", "608": "genre",
            "610": "free", "615": "topic", "616": "corp"}
 LINKS = {"im": {"410", "421", "422", "423", "430", "431", "432", "433", "440", "450", "451", "452", "455", "460", "461", "470", "480", "490", "763", "765", "770", "772", "775", "780", "785", "787", "790"},
@@ -154,7 +156,7 @@ Baryton-basse|1180 Basse (voix)|1240 Contrebasse|1280 Guitare|1450 Saxophone|149
 Ensemble instrumental|1797 Groupe instrumental|1800 Choeur mixte|1807 Choeur à voix égales|1817 Groupe vocal|1827 Groupe vocal et instrumental|1850
 Disc jockey|1860 Remixeur|1950 Performeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|4040 Donateur|3250 Éditeur commercial|3260 Libraire|9990
 Fonction indéterminée"""),
- "um": _labels("""005 Acteur|010 Adaptateur|030 Arrangeur|040 Artiste|070 Auteur|080 Préfacier, etc.|100 Antécédent bibliographique|160 Libraire|180 Cartographe|200
+ "um": _labels("""005 Acteur|205 Collaborateur|010 Adaptateur|030 Arrangeur|040 Artiste|070 Auteur|080 Préfacier, etc.|100 Antécédent bibliographique|160 Libraire|180 Cartographe|200
 Chorégraphe|212 Auteur du commentaire|230 Compositeur|245 Concepteur|250 Chef d'orchestre|290 Dédicateur|300 Metteur en scène ou réalisateur|310
 Distributeur|340 Éditeur scientifique|350 Graveur|440 Illustrateur|460 Personne interviewée|480 Librettiste|520 Parolier|545 Musicien|550
 Narrateur|560 Instigateur|570 Fonction indéterminée|580 Fabricant du papier|590 Interprète|600 Photographe|610 Imprimeur|630 Producteur|635

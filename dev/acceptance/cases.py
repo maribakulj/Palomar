@@ -9,10 +9,12 @@ TITLE = "Essai"
 SHOW_LEADER = "00381c66v 22000271h 45v "
 
 # ------------------------------------------------------------ the source
-def im(*fields, title=("245", "1 ", [("a", TITLE)]), content="txt", leader="00000n6 m 22000271  45a ", c8="010101s 1987                 frfre     b  001 ", ark=BOOK):
-    return X.rec(ark, c8, ([f("051", a=content)] if content else []) + [title, *fields], leader=leader)
-def um(*fields, lang=("101", "0 ", [("a", "fre")]), ark=BOOK):
-    return X.rec(ark, "", [("100", "  ", [("a", "20010101d1987    m  y0frey50      ba")]), lang, f("102", a="FR"), f("181", "  ", c="txt", _2="rdacontent"), f("200", "1 ", a=TITLE), *fields], "UNIMARC", "00000cam  22002771  450 ")
+def im(*fields, title=("245", "1 ", [("a", TITLE)]), content="txt", leader="00000n6 m 22000271  45a ", c8="010101s 1987                 frfre     b  001 ", ark=BOOK, form=None):
+    """form: the type of document, INTERMARC 009."""
+    r = X.rec(ark, c8, ([f("051", a=content)] if content else []) + [title, *fields], leader=leader)
+    return r.replace('<mxc:controlfield tag="008">', '<mxc:controlfield tag="009">%s   </mxc:controlfield><mxc:controlfield tag="008">' % form) if form else r
+def um(*fields, lang=("101", "0 ", [("a", "fre")]), ark=BOOK, content="txt", kind="a"):
+    return X.rec(ark, "", [("100", "  ", [("a", "20010101d1987    m  y0frey50      ba")]), lang, f("102", a="FR"), *([f("181", "  ", c=content, _2="rdacontent")] if content else []), f("200", "1 ", a=TITLE), *fields], "UNIMARC", "00000c%sm  22002771  450 " % kind)
 def many(tag, *subs, ind="  "): return (tag, ind, list(subs))
 IMPRINT = lambda *subs: many("260", *subs)
 

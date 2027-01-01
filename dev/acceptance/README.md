@@ -22,6 +22,9 @@ column for each criterion of CRITERIA.md. Exit code 0 when every criterion that 
 lot could not be converted. It also asks for the converter's loss report of **each record alone**, so that a loss is checked where it
 happens; `--checked` judges again a lot that is already converted.
 
+**`<workdir>/loaded.txt`** holds the time of the transaction that the converter is given for the lot (`--transaction-time`). `convert.clj` and `convert.py` read it, or write
+it with a fixed time when it is absent; the checker asks for that time in MARC 21 005. Without the file only the form of 005, and that it is no earlier than UNIMARC 801 $c, are checked.
+
 `--vocab` holds the official schemas and terms; without a file, its check is skipped, the skip is printed, and the self-test
 shows the errors that are no longer seen:
 - `mods-3-7.xsd`, `MARC21slim.xsd`, `xml.xsd` (loc.gov), `xlink.xsd` (loc.gov answers this one with a web page to scripts: declare the
@@ -57,11 +60,12 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `events.py` | each publisher, distributor or printer with its own places and dates, in an event of its own kind; performances |
 | `agents.py` | name, authority number, ISNI, dates and function of one heading; who is said to have created what |
 | `subjects.py`, `idents.py` | headings, their list, the element an authority number identifies; standard numbers |
+| `relations.py` | related resources (MODS relatedItem, MARC 21 760-787, statements, dc:relation): the words of one linking field, and its relation; labels ("Titre développé", "Trade Mark") true of their field |
 | `compare.py` | entities several records share; INTERMARC against UNIMARC; both against the BnF's Dublin Core |
 | `lost.py` | what is missing, and whether it is declared |
 | `marcformat.py`, `schemas.py` | the formats themselves; `marcformat.py` and `codes.py` are generated from the loc.gov pages of MARC 21 |
 | `fixtures.py`, `selftest.py` | invented records with their correct outputs, and the errors injected in them |
-| `cases.py`, `cases_model.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
+| `cases.py`, `cases_model.py`, `cases_links.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
 | `draw.py` | draws a lot; `fetch.py`, `convert.py`, `pair.py` prepare and compare a corpus |
 
 ## What it cannot see
@@ -80,6 +84,9 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
   what follows is inferred from the pairs of records: the second indicator of 260 (1 publication, 2 and 4 distribution), the words that
   introduce 314, 316 and 325 (`INTRO` in `tables.py`), and 315 as the first performance of a show: in the 50 records at hand its date is never later than
   that of 265, the performance described, and 044 is `$e d…` (creation) when the two are one, `$c r…` (revival) when they are not.
+- The relation that an INTERMARC linking field states (`_IM` in `relations.py`) is read off the UNIMARC of the same records. Not seen in a pair, hence by their neighbours: 423, 480, 765,
+  772, 775. 265 $e as the name of a house, and the second indicator of 615 as the kind of heading, rest on one record and on a few. A linking field outside the table is left "to read" when a relation is stated of it.
+- What 243 $p "eof" means, on 35 coins, is not known: it is taken as a code, and its absence is not counted.
 - The Linked Art website and id.loc.gov were not reachable: the model is read from its JSON Schemas and the context in the Getty's `cromulent` package.
 - A property assigned by an AttributeAssignment that is an identifier of the converter, not a relationship of the Linked Art context, is counted as a measure: JSON-LD
   and CIDOC CRM P177 allow it, the description in the schema does not foresee it.

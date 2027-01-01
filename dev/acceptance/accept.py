@@ -29,7 +29,8 @@ def bnf_dublin_core(d):
 
 class Run:
     """The findings and the losses of all files."""
-    def __init__(self, vocab=None, bnfdc=None):
+    def __init__(self, vocab=None, bnfdc=None, loaded=None):
+        self.loaded = loaded        # when the lot was loaded, as the converter was told (MARC 21 005)
         tsv = os.path.join(vocab, "crm_vocab.tsv") if vocab else None
         self.vocab = rdf.Vocab(tsv if tsv and os.path.exists(tsv) else None); self.xsd = schemas.XSD(vocab); self.la = schemas.LinkedArt(vocab); self.ref = bnf_dublin_core(bnfdc)
         self.find, self.miss, self.docs, self.recs, self.n = [], Counter(), {}, {}, Counter()
@@ -70,6 +71,7 @@ class Run:
         for a, r in recs.items():
             d = good.get(a); refused = r.performance and target in lost.NO_RECORD
             if d is not None:
+                d.loaded = self.loaded
                 for f in checks.check(r, d, target): put(f, a)
             elif not known: put(F("breach", "M a record is absent from the output and the converter does not say so", "record", "%d absent, %d reported" % (len(absent), refused_records(loss)), "%s | %s" % (r.leader, r.raw("245", "243", "200")[:200]), std), a)
             for name, v, k, st in lost.missing(r, d, target):
@@ -122,6 +124,9 @@ def refused_records(path):
     said = [int(n) for l in open(p, encoding="utf-8") for n in re.findall(r"\((\d+) records? the target cannot write|refused (\d+)", l) for n in n if n]
     return max(said, default=0)
 
+def loaded(work):
+    """The transaction time given to the converter for this lot: <workdir>/loaded.txt, which convert.clj and convert.py write."""
+    p = os.path.join(work, "loaded.txt"); return open(p).read().strip() if os.path.exists(p) else None
 def check_source(run, work, src, targets):
     b = os.path.basename(src)[:-4]; fmt = b[:2]; recs = source.read(src, fmt); nt = None
     for t in targets:
@@ -137,7 +142,7 @@ def check_source(run, work, src, targets):
         if t == "ntriples": nt = r
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("workdir"); ap.add_argument("--vocab"); ap.add_argument("--bnf-dc"); ap.add_argument("--report"); ap.add_argument("--targets", default=",".join(TARGETS))
-    o = ap.parse_args(); t0 = time.time(); run = Run(o.vocab, o.bnf_dc)
+    o = ap.parse_args(); t0 = time.time(); run = Run(o.vocab, o.bnf_dc, loaded(o.workdir))
     for src in sorted(glob.glob(os.path.join(o.workdir, "in", "*.xml"))): check_source(run, o.workdir, src, o.targets.split(","))
     run.cross(); report.write(run, o.report or os.path.join(o.workdir, "report"), time.time() - t0)
     c = Counter(f["level"] for f in run.find); u = sum(run.undeclared.values())

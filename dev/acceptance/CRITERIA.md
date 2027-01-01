@@ -42,9 +42,26 @@ decision of standards: it needs the clause, never a result.
 
 What a rule asks when the converter and the checker disagreed, and the clause.
 
-- **005 is asked for** (criterion 2). MARC 21 National level requirements: mandatory, full and minimal. LoC, *UNIMARC to MARC 21 Conversion Specifications*, 005:
-  from 801 $c, else "create new MARC 21 005 … based on the date and time of conversion". INTERMARC has no such date: the time of conversion is then the
-  true one, since the field is the "date and time of latest transaction" of the MARC 21 record.
+- **005 is asked for, and is the time that the converter was given** (criteria 1 and 2). MARC 21 National level requirements: mandatory, full and minimal. The field is the "date and time of latest
+  transaction" of the MARC 21 record: whoever loads the lot knows it, the source does not. Absent: a breach. Another time than the one given (`loaded.txt`): false.
+- **A related resource has the relation of its field**, in the type of the element and in every word beside it. MODS: 430, 432, 434, 436 preceding; 440, 442, 444, 446, 447 succeeding; 451, 453 otherVersion;
+  452, 455, 456 otherFormat; 454, 455 original; 462, 464, and what is issued with the record (423), constituent; 461, 463 host. MARC 21: the LoC table for 4XX, with the second indicator of 780 and 785. "Related
+  resource", 787 without words and dc:relation are true of any of them. All the words are those of one field.
+- **461 goes to MARC 21 773, not 774.** The LoC table reads 461 as a set of which the record lists the parts; in the BnF's records 461 names the host (INTERMARC 460, 455 first indicator 1), which is 773. 774 is then false.
+- **A label must be true of its field**: "Titre développé" of 532 (INTERMARC 750, second indicator 0), "Titre de forme" of 501, 503 (140, 143), "Vedette de série" of the headings of map series, "Marque" of 716, 071 $b (723,
+  028 $e)… The source's own words (INTERMARC 750, 751 $k) are always accepted. Words that the checker does not know are left to read.
+- **243 and 247 exist** in MARC 21: collective uniform title (INTERMARC 140, UNIMARC 501), with its language in $l and its date in $f; former title (INTERMARC 753, UNIMARC 520).
+- **Dublin Core title is "a name given to the resource"**: a parallel title, the second title of an item without a collective one, the title of the part may each have a dc:title, beside one that gives the title proper.
+- **084 needs $2** (MARC 21 084: a number for which no source code would be assigned does not go there). The BnF's own scheme has a code in the list of the LoC, `frbnpnav`, which the page of the field gives as an example.
+- **720 is for a name "not controlled in an authority file or list"**. The field has a $0, but a BnF heading with its authority number is controlled: it goes to 700 or 710. Hence a breach of the definition of the field.
+- **An object was made, not published**: a Production Statement drawn from INTERMARC 260 is right for a single object (009/00 o, 051 tdf alone), false for a publication.
+- **The filing mark \* is no part of a title**, in a related title neither ("Le \*Commissionnaire"): false in every target, even if the BnF's Dublin Core leaves it.
+- **What a target cannot hold.** Dublin Core: the language of the original (language is that of the resource), the owner or binder of one copy (who contributed nothing to the resource). MARC 21: the number of one element of a
+  compound heading ($0 is that of the heading). It **can** hold, and its absence is a loss: a class number in Dublin Core (subject: "keywords, key phrases, or classification codes"); in MODS the number of a heading (`subject/@valueURI`), and of each
+  element (`topic/@valueURI`, `geographic/@valueURI`, `name/nameIdentifier`); the former owner of a copy (MODS `name` with role fmo, MARC 21 700/710 $4 fmo $5, CIDOC CRM E13, Linked Art attributed_by); the
+  language of the original in MODS (`relatedItem[@type="original"]/language`), LRMoo (F2 R76 F2, P72) and Linked Art (a statement).
+- **What is not counted as lost**: words that say there is nothing ("[sans réf.]", "sans marque", "marque indéterminée"); a function that is "indéterminée"; a language code outside ISO 639-2; in 856 $u what is no address; what the BnF
+  says of its own holdings (INTERMARC 385, 393, absent from its UNIMARC).
 - **A monograph published over several years has type of date m** (MARC 21 008/06: c, d, u are for continuing resources), even where the source codes a serial. The code of
   the source is then no fault of the converter either: it goes to the cataloguers, as for LDR/06 and 181.
 - **315 is the first performance**, 265 the one described. "Création", "Première représentation" are true of 315; "Représentation" only when it is the
