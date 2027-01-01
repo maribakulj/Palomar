@@ -118,7 +118,8 @@
             [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.lido-rules :as lido-rules]
             [palomar.plugins.marcxml :as marcxml]
-            [palomar.rules :as rules]))
+            [palomar.rules :as rules]
+            [palomar.text :as text]))
 
 (defn- not-blank [s] (some-> s str/trim not-empty))
 
@@ -133,7 +134,7 @@
 ;; The local node: one rule, shared with `reconcile/align-agents`
 ;; ---------------------------------------------------------------------------
 
-(declare source-format lido-actors)
+(declare source-format lido-actors local-agent resolve-local)
 
 (defn node-class
   "The CRM class of a local agent node: the mention's stated kind (a Group
@@ -148,13 +149,17 @@
         (= "person" entity-type)                    :crm/E21_Person
         :else                                       :crm/E39_Actor))
 
-(declare occurrences resolve-local)
+(declare occurrences resolve-in)
 
-(defn- by-name
-  "The occurrences of `record` (`occurrences`) whose name is `nm`, trimmed."
-  [record nm]
-  (let [n (some-> nm str/trim)]
-    (filter #(= n (:name %)) (occurrences record))))
+(defn local-agents
+  "`local-agent` of `record` as a function of the name and the options, its
+   occurrences read once: for a caller that names every agent of a record,
+   which would otherwise read them all again for each."
+  [record]
+  (if (#{:lido :eac-cpf} (source-format record))
+    (fn [nm opts] (local-agent record nm opts))
+    (let [os (occurrences record)]
+      (fn [nm opts] (:local (resolve-in record os nm opts))))))
 
 (defn local-agent
   "The local agent node of the name `nm` on `record`, as `{:id :kind}`: the
@@ -202,13 +207,18 @@
    occurrence's name is `nm`, trimmed, and it is an agent's or the
    described entity's: an id an earlier version of the
    record gave may name another field now. Otherwise the name decides."
-  [record nm {:keys [kind entity-type mention]}]
+  [record nm opts]
+  (resolve-in record (occurrences record) nm opts))
+
+(defn- resolve-in
+  "`resolve-local` among `all`, the occurrences of `record` (`occurrences`)."
+  [record all nm {:keys [kind entity-type mention]}]
   (let [n      (some-> nm str/trim)
-        os     (by-name record nm)
+        os     (filter #(= n (:name %)) all)
         agents (filter #(#{:agent :described} (:type %)) os)
         given  (when (some? mention)
                  (first (filter #(and (= mention (:id %)) (= n (:name %)) (#{:agent :described} (:type %)))
-                                (occurrences record))))
+                                all)))
         one    (cond given                      given
                      (= 1 (count agents))       (first agents)
                      (and (empty? agents) (= 1 (count os))) (first os))
@@ -401,7 +411,7 @@
                    v (all-of sfs c)
                    :let [org (re-matches #"\(([^)]+)\)\s*(.+)" v)
                          id  (if org
-                               (when-let [f (marc-sources (str/lower-case (second org)))] (f (nth org 2)))
+                               (when-let [f (marc-sources (text/lower (second org)))] (f (nth org 2)))
                                (when (eq/identifier v) v))]]
                [v id])]
     {:ids    (vec (distinct (keep second read)))
@@ -432,7 +442,10 @@
       (eq/bnf-ark v))))
 
 (defn- marc-mention
-  [record fmt {{:keys [tag occurrence subfields] :as loc} :locator fid :id} sp]
+  "The mention of one field fragment of `record`, read as `sp` (`field-specs`)
+   says; `editions` are the record's edition events (`ae/edition-events`),
+   read once for all its fields."
+  [record fmt editions {{:keys [tag occurrence subfields] :as loc} :locator fid :id} sp]
   (let [rid   (:id record)
         nm    (heading subfields (:name sp))
         kind  (cond
@@ -457,7 +470,7 @@
                :type   typ
                :name   nm
                :kind   kind
-               :events (if (= :agent typ) (ae/edition-events record role) [])
+               :events (if (= :agent typ) (ae/for-role editions role) [])
                :source {:format     fmt
                         :field      tag
                         :occurrence occurrence
@@ -486,10 +499,11 @@
 (defn- marc-mentions [record fmt]
   (let [auth? (authority-record? record)
         specs (if auth? (heading-specs fmt) (field-specs fmt))
+        editions (ae/edition-events record)
         ms    (for [f (:fragments record)
                     :let [sp (specs (get-in f [:locator :tag]))]
                     :when (and sp (vector? (get-in f [:locator :subfields])))
-                    :let [m (marc-mention record fmt f sp)]
+                    :let [m (marc-mention record fmt editions f sp)]
                     :when m]
                 m)]
     ;; an authority record describes one entity: its (first) heading
@@ -833,7 +847,7 @@
   [m]
   (into (set (:relators m))
         (when (= :marc21 (get-in m [:source :format]))
-          (keep #(marc-relator-terms (some-> % str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
+          (keep #(marc-relator-terms (some-> % text/lower (str/replace #"[\s.,;:]+$" "") str/trim)) (:roles m)))))
 
 (def relator-equivalents
   "The MARC21 relator code of a UNIMARC or INTERMARC function code, for the
@@ -850,13 +864,13 @@
   "A relator code as attested, trimmed and lowercased; an id.loc.gov relator
    IRI gives its code."
   [s]
-  (some-> s str/trim str/lower-case (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" "") not-empty))
+  (some-> s str/trim text/lower (str/replace #"^https?://id\.loc\.gov/vocabulary/relators/" "") not-empty))
 
 (defn- function-term
   "A MARC 21 function term (`$e`, a meeting's `$j`) as `marc-relator-terms`
    keys it: lowercased, its closing punctuation dropped; nil when blank."
   [t]
-  (some-> t str/lower-case (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
+  (some-> t text/lower (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
 
 (defn attested-relators
   "The relators MARC-family occurrence `m` attests, in source order, without
@@ -891,7 +905,7 @@
    values: \"Dumas, Alexandre, $c père\" and \"$c fils\" are two
    persons. A part only one states is no conflict."
   [x y]
-  (let [n #(some-> % str/lower-case (str/replace #"[\s.,;:()]+$" "") (str/replace #"^[\s(]+" "") str/trim)
+  (let [n #(some-> % text/lower (str/replace #"[\s.,;:()]+$" "") (str/replace #"^[\s(]+" "") str/trim)
         a (:name-parts x) b (:name-parts y)]
     (boolean (some (fn [[k v]] (and (contains? b k) (not= (n v) (n (get b k))))) a))))
 

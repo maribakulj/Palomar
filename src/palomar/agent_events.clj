@@ -229,34 +229,43 @@
       (when (and (re-matches #"[0-9u]{4}" d) (not= "9999" d))
         (some-> (str/replace d "u" "X") read-interval sane)))))
 
+(defn for-role
+  "Record's edition `events` (`edition-events`), each typed for `role`."
+  [events role]
+  (mapv #(assoc % :role role) events))
+
 (defn edition-events
   "The edition events of a bibliographic `record` (MARC21, INTERMARC,
    UNIMARC), typed for a mention of it in role `role`: one `:publication`
    per date subfield of a field that states a publication or a production
    of the Manifestation (`palomar.plugins.events/field-events`, its kind
    under `:manifestation`), and, for MARC21, one for 008 Date 1. Each keeps
-   its text, and its `:date` when read (`edition-date`)."
-  [record role]
-  (let [frag  (into {} (map (juxt :id :locator)) (:fragments record))
-        live  (remove model/out-of-force? (:assertions record))
-        event (fn [kind field text date ev]
-                (cond-> {:kind :publication :manifestation kind :role role :text text
-                         :source {:record (:id record) :field field :evidence (vec ev)}}
-                  date (assoc :date date)))
-        field (for [a live
-                    :let [p (:predicate a)
-                          [_ tag code] (when (keyword? p) (re-matches #"f(\d{3})_(.)" (name p)))
-                          spec (get-in events/field-events [(namespace p) tag])
-                          ev   (model/evidence-of a)
-                          kind (when spec (events/field-kind spec (:ind2 (frag (some :fragment ev)))))]
-                    :when (and spec (= code (:date spec)) (string? (:value a)) (events/event-kinds kind))]
-                (event kind tag (str/trim (:value a)) (edition-date (:value a)) ev))
-        f008  (for [a live
-                    :when (= :marc21/f008 (:predicate a))
-                    :let [d (date-008 (:value a))]
-                    :when d]
-                (event :publication "008" (subs (:value a) 7 11) d (model/evidence-of a)))]
-    (vec (concat field f008))))
+   its text, and its `:date` when read (`edition-date`). They are the
+   record's, whoever they are typed for: with no `role`, the events without
+   one, which `for-role` types for each mention without reading the record
+   again."
+  ([record role] (for-role (edition-events record) role))
+  ([record]
+   (let [frag  (into {} (map (juxt :id :locator)) (:fragments record))
+         live  (remove model/out-of-force? (:assertions record))
+         event (fn [kind field text date ev]
+                 (cond-> {:kind :publication :manifestation kind :text text
+                          :source {:record (:id record) :field field :evidence (vec ev)}}
+                   date (assoc :date date)))
+         field (for [a live
+                     :let [p (:predicate a)
+                           [_ tag code] (when (keyword? p) (re-matches #"f(\d{3})_(.)" (name p)))
+                           spec (get-in events/field-events [(namespace p) tag])
+                           ev   (model/evidence-of a)
+                           kind (when spec (events/field-kind spec (:ind2 (frag (some :fragment ev)))))]
+                     :when (and spec (= code (:date spec)) (string? (:value a)) (events/event-kinds kind))]
+                 (event kind tag (str/trim (:value a)) (edition-date (:value a)) ev))
+         f008  (for [a live
+                     :when (= :marc21/f008 (:predicate a))
+                     :let [d (date-008 (:value a))]
+                     :when d]
+                 (event :publication "008" (subs (:value a) 7 11) d (model/evidence-of a)))]
+     (vec (concat field f008)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Compatibility
