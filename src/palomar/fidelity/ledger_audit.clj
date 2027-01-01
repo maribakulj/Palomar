@@ -319,10 +319,17 @@
 
 (defn- absence-loss
   "The loss among `losses` that says a fact of `predicate` is not written,
-   or nil: one of its value, or, for a coord, of the coord. A loss of a
-   value's role says the value is written, and accounts for no absence."
+   or nil: one of its value, or, for a coord, of the coord, or, for the
+   authority number of an element, of the field of the source it was read from
+   (`subjects/element-id-field`). A loss of a value's role says the value is
+   written, and accounts for no absence."
   [losses predicate]
-  (some #(when (or (not (written-aspects (dx/loss-aspect %))) (= predicate (dx/loss-source-field %) (cov/coord predicate))) %) losses))
+  (some #(when (or (not (written-aspects (dx/loss-aspect %)))
+                   (= predicate (dx/loss-source-field %) (cov/coord predicate))
+                   (and (= :canon/subject-element-id predicate)
+                        (contains? (cov/native-targets (dx/loss-source-field %)) predicate)))
+           %)
+        losses))
 
 (defn- text-at
   "The text of `fields` at `places`: their subfields, joined."

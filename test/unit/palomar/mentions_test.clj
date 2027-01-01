@@ -308,7 +308,8 @@
       (is (= {"Rothschild, famille" [:family :creator] "Callas, Maria" [:person :performer] "Dior, Christian" [:person :collaborator]
               "Orchestre de Paris" [:group :performer] "Atelier X" [:group :collaborator]
               "Pauvert, Jean-Jacques" [:person :publisher] "Diffuseur, D." [:person :distributor] "Producer, P." [:person :producer]
-              "Decca" [:group :label] "Vogue" [:group :publisher] "INA" [:group :distributor] "France-Culture" [:group :producer]}
+              ;; a 723 is a trade mark, no agent (ADR 0241)
+              "Vogue" [:group :publisher] "INA" [:group :distributor] "France-Culture" [:group :producer]}
              (update-vals m (juxt :kind :responsibility)))))
     (testing "703, and any 7XX whose function is a copy's (4010-4990, an owner), are provenance: left out by default"
       (is (not-any? #{"Gracq, Julien" "Owner, Old"} (map :name ms)))
@@ -396,7 +397,8 @@
       (doseq [{:keys [file record mentions]} golden
               :let [r   (nth (golden-records file) record)
                     got (mentions/mentions r {:provenance? true})]]
-        (is (= (for [g mentions]
+        ;; the reader took a 723, a trade mark, for an agent (ADR 0241)
+        (is (= (for [g mentions :when (not= "723" (:field g))]
                  (cond-> (select-keys g [:type :name :kind :dates :relators])
                    (:field g) (assoc :id [(:id r) (:field g) (:occurrence g)])
                    (:event g) (assoc :id [(:id r) "actorInRole" (:event g) (:position g)])))

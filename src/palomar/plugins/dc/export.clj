@@ -82,6 +82,9 @@
    [:publication :unspecified] {:agent (se/none "its field does not say that it published the resource")}
    [:publication :copyright]   {:agent (se/none "it names who holds the copyright, not who makes the resource available")
                                 :date (se/none "it is the date of a copyright, which dc:date would not say")}
+   ;; where and when a performance was given, in an account of the resource, as
+   ;; the BnF writes it
+   :performance {:place "description" :country "description" :theatre "description" :director "description" :date "description"}
    :physical    {:extent "format" :details "format" :dimensions "format" :accompanying "format"}
    :series      {:title "description" :parallel "description" :other "description" :responsibility "description"
                  :part-number "description" :part-name "description" :number "description"
@@ -142,6 +145,7 @@
                       :title       (concat (group-titles s) (for [p (se/written s "type")] ["type" (:text p)]))
                       :publication (for [p (se/written s)] [(:at p) (if (= "publisher" (:at p)) (se/unmarked (:text p)) (:text p))])
                       :coded-date  [["date" (year-range s)]]
+                      :performance (when-let [v (se/performance-text s)] [["description" v]])
                       :physical    [["format" (se/compose area (se/written s))]]
                       (:series :series-entry) (when-let [v (se/compose area (se/written s))] [["description" (str (series-label s) v)]])
                       (for [p (se/written s)] [(:at p) (:text p)]))]

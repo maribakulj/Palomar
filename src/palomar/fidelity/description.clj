@@ -18,6 +18,7 @@
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
+            [palomar.plugins.trade-marks :as trade-marks]
             [palomar.text :as text]))
 
 (defn- letters
@@ -44,6 +45,7 @@
    "Material Specific Statement" [:material] "Numbering Statement" [:numbering] "Series Statement" [:series]
    "Publication Statement" [:publication #{nil :publication}] "Production Statement" [:publication #{:production}]
    "Distribution Statement" [:publication #{:distribution}] "Manufacture Statement" [:publication #{:manufacture}]
+   "Country of Publication or Production" [:country] "Date of Publication or Production" [:coded-date]
    "Copyright Statement" [:publication #{:copyright}] "Series Entry" [:series-entry] "Host Publication Statement" [:host]})
 
 (def ^:private term-labels
@@ -53,15 +55,17 @@
 
 (defn- stated?
   "Whether a floor statement of `ss`, or a term of `terms`, `[relation
-   heading]`, says the text `t` of a statement of type `label`. A statement of
-   responsibility is made of its own parts only."
-  [ss terms label t]
+   heading]`, or a trade mark of `marks`, says the text `t` of a statement of
+   type `label`. A statement of responsibility is made of its own parts only."
+  [ss terms marks label t]
   (if-let [relation (term-labels label)]
     (contains? terms [relation (text/norm t)])
-    (when-let [[area evs] (statement-areas label)]
-      (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (:event s)))
-                         (composed-of? t (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
-            ss))))
+    (if (= "Trade Mark" label)
+      (contains? marks (text/norm t))
+      (when-let [[area evs] (statement-areas label)]
+        (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (:event s)))
+                           (composed-of? t (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
+              ss)))))
 
 (defn- text-languages
   "The codes `record`'s floor gives the language of its text."
@@ -99,12 +103,13 @@
   [record {:keys [languages dates] ss :statements fs :functions}]
   (let [floor (statements/occurrences record)
         terms (into #{} (map (juxt :relation (comp text/norm :heading))) (subjects/occurrences record))
+        marks (into #{} (map (comp text/norm :text)) (trade-marks/occurrences record))
         langs (text-languages record)
         src   (functions record)]
     (distinct
      (concat
       (for [[own? c] languages :when (not (and own? (langs c)))] (error :crm/P72_has_language c :language-of-text))
-      (for [[label t] ss :when (not (stated? floor terms label t))] (error :crm/P67i_is_referred_to_by t :statement))
+      (for [[label t] ss :when (not (stated? floor terms marks label t))] (error :crm/P67i_is_referred_to_by t :statement))
       (for [[n c] fs :when (not ((:functions src) [(plain n) (some-> c text/norm)]))]
         (error :crm/P14_carried_out_by (str n (when c (str " (" c ")"))) :function))
       (for [[n d] dates :when (not ((:dates src) [(plain n) d]))] (error :crm/P98i_was_born (str n ", " d) :life-dates))))))
@@ -175,16 +180,22 @@
   [m k]
   (concat (keep #(get % "_label") (get m k)) (keep #(get % "content") (get m "referred_to_by"))))
 
+(defn- relation?
+  "Whether assignment `a` relates the resource to what it is about or to its
+   work, by that property of the model, and assigns no agent."
+  [a]
+  (contains? #{"about" "conceptually_part_of"} (get a "assigned_property")))
+
 (defn linked-art-claims
   "What Linked Art document `d` says of its resource, as `check` reads it."
   [d]
   (let [stmts (get d "referred_to_by")]
     {:languages  (concat (for [l (get d "language")] [(= "LinguisticObject" (get d "type")) (last (str/split (str (get l "id")) #"/|\\."))])
                          (for [s stmts :when (some #{"Language Statement"} (type-labels s))] [true (get s "content")]))
-     :statements (for [s stmts l (type-labels s) :when (or (statement-areas l) (term-labels l))] [l (get s "content")])
+     :statements (for [s stmts l (type-labels s) :when (or (statement-areas l) (term-labels l) (= "Trade Mark" l))] [l (get s "content")])
      :functions  (concat (for [p (get-in d ["created_by" "part"]) n (actor-names p "carried_out_by") l (or (seq (type-labels p)) [nil])] [n l])
                          (for [e (get d "used_for") l (remove activity-kinds (type-labels e)) n (actor-names e "carried_out_by")] [n l])
-                         (for [a (get d "attributed_by") n (actor-names a "assigned")] [n (get a "_label")]))}))
+                         (for [a (get d "attributed_by") :when (not (relation? a)) n (actor-names a "assigned")] [n (get a "_label")]))}))
 
 (defn linked-art-errors
   "The errors (see the ns doc) of the Linked Art `output` of MARC-family
@@ -202,6 +213,26 @@
                        [(error :rdfs/label (get d "_label") :label)]))]
        e))))
 
+(defn- words-in
+  "A predicate on a string: whether one of `strs` holds it as words of its own."
+  [strs]
+  (let [words (mapv text/norm strs)]
+    (fn [v]
+      (let [v  (text/norm (str v))
+            re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
+        (and (not (str/blank? v)) (boolean (some #(re-find re %) words)))))))
+
+(defn linked-art-published?
+  "A predicate on a date or on the name of who published: true when a document
+   of the Linked Art `output` of a class that has no events states it in a
+   statement of publication, production, distribution or manufacture, or of the
+   date of one."
+  [output]
+  (words-in (for [d (resource-docs output) :when (= "PropositionalObject" (get d "type"))
+                  s (get d "referred_to_by")
+                  :when (some #(contains? #{:publication :coded-date} (first (statement-areas %))) (type-labels s))]
+              (get s "content"))))
+
 (defn linked-art-holds?
   "A predicate on `record`'s facts: true when a document of the Linked Art
    `output` says the value of a part of a statement within a statement, a
@@ -211,7 +242,7 @@
   (let [docs   (resource-docs output)
         strs   (into #{} (comp (mapcat #(tree-seq coll? seq %)) (filter map?) (mapcat #(vals (select-keys % ["content" "_label"])))
                                (filter string?)) docs)
-        words  (into #{} (map text/norm) strs)
+        holds? (words-in strs)
         said   (into #{} (comp (mapcat (comp :functions linked-art-claims)) (map (fn [[n f]] [(plain n) (some-> f text/norm)]))) docs)
         labels (get @labels (mentions/source-format record))
         ;; function, by code, term or relator -> the labels that say it of an
@@ -230,5 +261,4 @@
         (or (boolean (some said (by-fn v)))
             ;; one of no letter or digit (\"??\") is looked for as it is
             (and (str/blank? v) (boolean (some #(str/includes? % (str value)) strs)))
-            (let [re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
-              (and (not (str/blank? v)) (boolean (some #(re-find re %) words)))))))))
+            (holds? v))))))

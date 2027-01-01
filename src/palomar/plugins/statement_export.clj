@@ -19,6 +19,7 @@
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
             [palomar.ledger :as ledger]
+            [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.events :as events]
             [palomar.plugins.statements :as statements]))
@@ -139,12 +140,30 @@
   [s p]
   [(:fragment s) :canon/statement-part (model/structured (source-part p))])
 
+(defn source-field
+  "The native field part `p` of statement `s` was read from, in format `fmt`:
+   the subfield of that kind which holds its text (`:intermarc/f245_f`), or the
+   coded field itself (`:intermarc/f008`), what a reader of a loss looks up in
+   the source. `:canon/statement-part` when the statement does not say where it
+   was read."
+  [fmt {:keys [locator]} {:keys [kind text]}]
+  (let [{:keys [tag subfields]} locator
+        squash (fn [v] (str/replace (str v) #"\s+" " "))
+        code   (some (fn [[c v]] (when (and (= kind (statements/kind-of fmt tag c)) (str/includes? (squash v) (squash text))) c)) subfields)]
+    (cond
+      (or (nil? fmt) (nil? tag)) :canon/statement-part
+      code                       (keyword (name fmt) (str "f" tag "_" code))
+      ;; a coded field: UNIMARC's 100 is a subfield, the 008 is the field
+      (seq subfields)            (keyword (name fmt) (str "f" tag "_" (ffirst subfields)))
+      :else                      (keyword (name fmt) (str "f" tag)))))
+
 (defn- part-losses
-  "One loss per part of the statements `ss` that has a reason not to be written."
+  "One loss per part of the statements `ss` that has a reason not to be written,
+   under the field of the source it was read from (`source-field`)."
   [record ss target]
-  (for [s ss {:keys [kind text lost] :as p} (:parts s) :when lost]
+  (for [fmt [(mentions/source-format record)] s ss {:keys [kind text lost] :as p} (:parts s) :when lost]
     (ledger/about
-     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/statement-part
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field (source-field fmt s p)
                :value (source-part p) :cause (:cause lost)
                :message (str "the " (name kind) " " (pr-str text) " of the " (name (:area s))
                              " area is not written in " target ": " (:why lost))})
@@ -228,6 +247,34 @@
    with one (`C++`)."
   [s]
   (str/replace (str s) #"\s*[/:;=,]\s*$" ""))
+
+(defn performance-text
+  "The performance placed statement `s` describes, as the BnF writes it in its
+   own Dublin Core: `Représentation : Paris (fr) : Théâtre Marigny (Léon
+   Volterra), 19461212`. Nil when no part of it is written."
+  [s]
+  (let [ps (seq (written s))]
+    (when ps
+      (str "Représentation : "
+           (:text (reduce (fn [{:keys [text]} {:keys [kind] t :text}]
+                            {:text (cond (#{:country :director} kind) (str text (when (seq text) " ") "(" t ")")
+                                         (empty? text)                t
+                                         (= :date kind)               (str text ", " t)
+                                         (= :place kind)              (str text " ; " t)
+                                         :else                        (str text " : " t))})
+                          {:text ""} ps))))))
+
+(defn publisher-groups
+  "The written parts of publication statement `s`, in the runs a target writes
+   apart: those of one event (`nature`), and, when the field tells several
+   publishers apart (`events/part-groups`), those of one publisher; a date that
+   closes the field dates each of them."
+  [s]
+  (mapcat (fn [ps]
+            (let [gs    (events/part-groups (filter :order ps))
+                  close (when gs (let [d (last (last gs))] (when (and (= :date (:kind d)) (not-any? #(= :date (:kind %)) (mapcat identity (butlast gs)))) d)))]
+              (if gs (map #(if (and close (not (identical? % (last gs)))) (conj (vec %) close) %) gs) [ps])))
+          (partition-by #(nature s %) (written s))))
 
 (defn title-groups
   "The written title parts of placed statement `s` in runs, one per title: each

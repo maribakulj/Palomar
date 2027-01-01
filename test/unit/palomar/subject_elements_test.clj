@@ -77,10 +77,10 @@
             (is (contains? (named ts "13318420") topic))
             (is (= #{place topic} lists))
             (is (= #{place topic} (set (mapcat #(of ts % "P15_was_influenced_by") (of ts node "P94i_was_created_by")))))))
-        (testing "MARC 21 and Linked Art have no place for an element's number: each is declared"
+        (testing "MARC 21 and Linked Art have no place for an element's number: each is declared, under the field of the source it is in"
           (is (not (str/includes? (out :marc21 r) "11951872")))
           (doseq [to [:marc21 :linked-art :mods]]
-            (is (= #{{:order 0 :id "13318420"} {:order 1 :id "11951872"}} (lost to r :canon/subject-element-id)) to)))
+            (is (= #{{:order 0 :id "13318420"} {:order 1 :id "11951872"}} (lost to r (keyword (name fmt) "f606_3"))) to)))
         (doseq [to targets] (is (= :faithful (verdict to r)) to))))))
 
 (deftest one-number-before-the-whole-heading-is-the-heading-s

@@ -590,14 +590,34 @@
    :id :canon/subject-id :element-ids :canon/subject-element-id :source :canon/subject-source :lang :canon/lang
    :subdivisions :canon/subject-subdivision})
 
+(defn element-id-field
+  "The field a loss of assertion `a` of `record`, the authority number of one
+   element of a heading (ADR 0230), names: the native subfield it was read from
+   (`:intermarc/f606_3`), by which a reader finds it in the source, or the
+   canonical field when its source has none."
+  [record {:keys [value] :as a}]
+  (let [id   (get-in value [:value/fields :id])
+        locs (into {} (map (juxt :id :locator)) (:fragments record))]
+    (or (some (fn [{:keys [fragment]}]
+                (let [{:keys [tag subfields]} (locs fragment)]
+                  (when-let [code (some (fn [[c v]] (when (= id (some-> v str str/trim)) c)) subfields)]
+                    (some #(when (and (contains? native-targets %) (= (name %) (str "f" tag "_" code))) %)
+                          (map :predicate (:assertions record))))))
+              (model/evidence-of a))
+        :canon/subject-element-id)))
+
 (defn unwritten-coords
   "One `:dropped` export loss per coord of a subject of `record` that
    `target`'s export does not carry: `written-as` gives the subject as a
    re-import of that export reads it back, each coord that differs is lost.
    A kind or a relation lost names the heading, a scheme, id, source or
-   language its own value, a subdivision its text."
+   language its own value, a subdivision its text; an element's number names
+   the field of the source it is in (`element-id-field`)."
   [record target written-as]
-  (for [s (occurrences record)
+  (for [by [(into {} (comp (filter #(= :canon/subject-element-id (:predicate %)))
+                           (map (fn [a] [[(:subject a) (:value/fields (:value a))] (element-id-field record a)])))
+                  (:assertions record))]
+        s (occurrences record)
         :let [w (written-as s)
               h (:heading s)
               f (:fragment s)]
@@ -612,7 +632,7 @@
                        (#{:kind :relation} k) [[h [f :canon/subject h]]]
                        :else (when-let [v (get s k)] [[v [f p v]]]))]
     (ledger/about
-     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
+     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field (if (= :element-ids k) (by [f v] p) p)
                :value v :aspect :qualifier :cause :unimplemented
                :message (str "the " (name p) " of subject " (pr-str h) " is not carried by the " target " export")})
      [fact])))

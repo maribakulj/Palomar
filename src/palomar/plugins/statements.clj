@@ -32,8 +32,9 @@
 (def areas
   "The values of `:canon/statement-area`. A `:series` is what the resource
    says of its series, a `:series-entry` the heading the catalogue gives that
-   series, a `:host` the publication the resource is a part of."
-  #{:title :edition :material :numbering :publication :physical :series :series-entry :host :language :country :coded-date})
+   series, a `:host` the publication the resource is a part of; a
+   `:performance`, where and when the performance a record describes was given."
+  #{:title :edition :material :numbering :publication :performance :physical :series :series-entry :host :language :country :coded-date})
 
 (def events
   "The values of `:canon/statement-event`: what a publication area states. A
@@ -50,6 +51,7 @@
    :material    #{:scale :projection :coordinates :resource-type :music-format}
    :numbering   #{:numbering :first :last}
    :publication #{:place :address :agent :date :manufacture-place :manufacture-address :manufacturer :manufacture-date}
+   :performance #{:place :country :theatre :director :date}
    :physical    #{:extent :details :dimensions :accompanying}
    :series      #{:title :parallel :other :responsibility :part-number :part-name :number :issn}
    :series-entry #{:title :part-number :part-name :number :issn}
@@ -96,6 +98,7 @@
    :unimarc
    {"200" {:area :title :parts title-200}
     "205" {:area :edition :parts {"a" :edition "b" :additional "d" :parallel "f" :responsibility "g" :responsibility}}
+    "540" {:area :title :parts {"a" :proper} :where {:untitled #{"540"}}}
     "206" {:area :material :parts {"b" :scale "c" :projection "d" :coordinates}}
     "207" {:area :numbering :parts {"a" :numbering}}
     "208" {:area :material :parts {"a" :music-format}}
@@ -112,7 +115,9 @@
     ;; its parts as well, and nothing in it says which
     "461" {:area :host :parts link-tvx}}
    :intermarc
-   {"243" {:area :title :parts title-245}
+   {;; the key title of a serial, of a record that has no other (ADR 0242)
+    "222" {:area :title :parts {"a" :proper} :where {:untitled #{"222"}}}
+    "243" {:area :title :parts title-245}
     "245" {:area :title :parts title-245}
     "250" {:area :edition :parts {"a" :edition "m" :edition "b" :additional}}
     "255" {:area :numbering :parts {"a" :first "b" :last "r" :numbering}}
@@ -124,6 +129,9 @@
            :event {"1" :publication "2" :distribution "4" :distribution}}
     "261" {:area :publication :parts {"a" :place "c" :agent "d" :date} :event :production}
     "263" {:area :publication :parts {"a" :place "c" :agent "d" :date}}
+    ;; of a performance: the town, its country, the theatre, who directs the
+    ;; theatre, the day (ADR 0240)
+    "265" {:area :performance :parts {"a" :place "p" :country "c" :theatre "e" :theatre "n" :director "d" :date}}
     "270" {:area :publication :parts {"a" :manufacture-place "c" :manufacturer} :event :manufacture}
     "280" {:area :physical :parts physical-acde}
     ;; the statement of a set (290) and of a series (295), both a UNIMARC 225
@@ -304,6 +312,47 @@
   [s & kinds]
   (for [p (:parts s) :when (some #{(:kind p)} kinds)] (:text p)))
 
+(def ^:private date-types
+  "Coded field -> what its types of date say of the two years: `:one`, the first
+   is the publication's (a single date, a detailed one, a reprint's, one with a
+   copyright year); `:range`, they bound it (a resource in several parts,
+   inclusive dates, a date in doubt, a serial that has ceased); `:open`, the first
+   begins it and no end is known (a current serial). MARC 21's and INTERMARC's 008
+   share their letters, the UNIMARC 100 has its own. A type not here (a
+   distribution, an unknown status, no date) dates no publication."
+  {"008" {"s" :one "e" :one "r" :one "t" :one "m" :range "q" :range "i" :range "k" :range "d" :range "c" :open}
+   "100" {"d" :one "e" :one "h" :one "i" :one "j" :one "b" :range "f" :range "g" :range "a" :open}})
+
+(defn coded-period
+  "When the coded date statement `s` says that its resource was published, or
+   made: `{:text \"1884-1886\"}`, one year, two that bound it, or a first one
+   and no end, and otherwise `{:why reason}`. Two years of a single date bound
+   it too, as a collection of papers codes its own; a year that is not known
+   whole (`18??`) dates nothing here."
+  [{:keys [parts locator]}]
+  (let [of    (fn [k] (some #(when (= k (:kind %)) (:text %)) parts))
+        year? (fn [v] (boolean (re-matches #"\d{4}" (str v))))
+        a     (of :first)
+        b     (let [v (of :second)] (when-not (= "9999" v) v))
+        kind  (get-in date-types [(:tag locator) (of :type)])
+        later? (and (year? a) (year? b) (neg? (compare a b)))]
+    (cond
+      (nil? kind)                          {:why "its type of date says that the years date no publication"}
+      (not (year? a))                      {:why "its first year is not known whole"}
+      (= :open kind)                       {:text (str a "-")}
+      later?                               {:text (str a "-" b)}
+      (or (= :one kind) (= a b))           {:text a}
+      (nil? b)                             {:text (str a "-")}
+      :else                                {:why "its second year is not known whole"})))
+
+(defn period-years
+  "The kinds of the parts of coded date statement `s` its period
+   (`coded-period`) is made of."
+  [s]
+  (let [{:keys [text]} (coded-period s)
+        years (when text (set (re-seq #"\d{4}" text)))]
+    (into #{} (comp (filter #(and (#{:first :second} (:kind %)) (contains? years (:text %)))) (map :kind)) (:parts s))))
+
 (def ^:private punctuation
   "ISBD's prescribed punctuation before a part, by area and kind. A second
    statement of responsibility takes ` ; `, a second place too (`compose`)."
@@ -314,6 +363,7 @@
    :numbering   {:numbering " ; " :first " ; " :last "-"}
    :publication {:place " ; " :address ", " :agent " : " :date ", "
                  :manufacture-place " ; " :manufacture-address ", " :manufacturer " : " :manufacture-date ", "}
+   :performance {:place " ; " :theatre ", " :date ", "}
    :physical    {:extent " ; " :details " : " :dimensions " ; " :accompanying " + "}
    :series      {:title ". " :parallel " = " :other " : " :responsibility " / " :part-number ". " :part-name ". "
                  :number " ; " :issn ", "}

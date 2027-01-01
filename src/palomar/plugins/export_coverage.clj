@@ -280,7 +280,9 @@
    (non-reference), non-derived value the export does not write. `written` is the
    set of canonical fields and coords the export writes; `own-ns` (optional)
    names the target's own native namespace, whose fields the exporter accounts
-   for itself. `target` names the format in the message. Plus one loss per
+   for itself. `target` names the format in the message. A loss names the
+   predicate; of an element's authority number, the field of the source
+   (`subjects/element-id-field`). Plus one loss per
    value a conditional mapping did not lift (`unlifted`), whatever its
    namespace."
   ([record written target] (unexpressed record written nil target))
@@ -294,15 +296,16 @@
                    (map :predicate)
                    distinct
                    (remove #(= :canon/loss-marker %))
-                   (remove #(expressed? written own-ns %)))]
+                   (remove #(expressed? written own-ns %)))
+            [field as] (group-by #(if (= :canon/subject-element-id p) (subjects/element-id-field record %) p) (facts p))]
         (ledger/about
          (dx/loss {:category     :dropped
                    :subject      (:id record)
                    :edge         :export
-                   :source-field p
+                   :source-field field
                    :cause        :unimplemented
                    :message      (str (pr-str p) " is not written by the " target " export")})
-         (map ledger/fact (facts p)))))
+         (map ledger/fact as))))
     ;; a native lifted only under a condition: the values it left out
     (unlifted record written own-ns target))))
 

@@ -117,7 +117,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0101](./0101-a-corporate-name-is-read-with-its-subordinate-units.md) | A corporate name is read with its subordinate units | Accepted |
 | [0102](./0102-an-iiif-loss-names-what-it-loses.md) | An IIIF loss names what it loses | Accepted |
 | [0103](./0103-a-mods-part-number-and-name-are-read.md) | A MODS part number and part name are read, in a title and in a subject | Accepted |
-| [0104](./0104-an-intermarc-record-s-agents-are-its-headings.md) | An INTERMARC record's agents are its 1XX and 7XX headings | Accepted |
+| [0104](./0104-an-intermarc-record-s-agents-are-its-headings.md) | An INTERMARC record's agents are its 1XX and 7XX headings | Accepted (72X and 73X on the floor: partially superseded by 0242) |
 | [0105](./0105-a-marc21-number-field-is-an-identifier.md) | A MARC21 number field is an identifier of the resource | Accepted (the field it is written in amended by 0196) |
 | [0106](./0106-a-marc21-uncontrolled-name-is-a-contributor.md) | A MARC21 uncontrolled name is a contributor | Accepted |
 | [0107](./0107-a-subject-s-scheme-in-the-rdf-view.md) | The RDF view writes a subject's scheme as its authority document | Accepted |
@@ -197,9 +197,9 @@ decision from being read as shipped code (an audit honesty rule).
 | [0195](./0195-the-marc-21-type-of-a-bnf-record-is-the-bnf-s-own.md) | The MARC 21 type of a BnF record is the one the BnF gives it | Accepted |
 | [0196](./0196-a-marc-21-coded-field-says-what-the-source-codes.md) | A MARC 21 coded field says what its source codes, and a number is in its field | Accepted |
 | [0197](./0197-the-marc-21-description-is-its-source-s-areas.md) | The MARC 21 description is written from its source's areas | Accepted |
-| [0198](./0198-the-graph-says-what-the-record-describes.md) | The graph says what the record describes | Accepted |
-| [0199](./0199-every-named-agent-is-stated-in-its-function.md) | Every named agent is stated, in its function | Accepted (main authors, translations and recordings amended by 0220, 0221) |
-| [0200](./0200-linked-art-types-a-document-by-what-it-holds.md) | Linked Art types a document by what it holds | Accepted |
+| [0198](./0198-the-graph-says-what-the-record-describes.md) | The graph says what the record describes | Accepted (coded dates and country partially superseded by 0244) |
+| [0199](./0199-every-named-agent-is-stated-in-its-function.md) | Every named agent is stated, in its function | Accepted (main authors, translations and recordings amended by 0220, 0221; a 723 is no agent: partially superseded by 0241) |
+| [0200](./0200-linked-art-types-a-document-by-what-it-holds.md) | Linked Art types a document by what it holds | Accepted (non-validating documents and part_of partially superseded by 0243) |
 | [0201](./0201-a-claim-taken-out-of-force-takes-what-rests-on-it.md) | A claim taken out of force takes what rests on it | Accepted |
 | [0202](./0202-a-fragment-goes-with-the-link-to-it.md) | A fragment goes with the link to it | Accepted |
 | [0203](./0203-two-decisions-on-one-record-are-a-collision.md) | Two decisions on one record are a collision | Accepted |
@@ -225,3 +225,8 @@ decision from being read as shipped code (an audit honesty rule).
 | [0231](./0231-an-identifier-says-what-it-is-the-number-of.md) | An identifier says what it is the number of, and a malformed one is not of its kind | Accepted |
 | [0233](./0233-a-note-is-read-by-what-its-field-is-for.md) | A note is read by what its field is for, and one on a copy is declared | Accepted |
 | [0234](./0234-a-series-has-a-heading-and-a-part-a-host.md) | A series has a heading and a part a host; a uniform title is read in INTERMARC too | Accepted |
+| [0240](./0240-a-performance-is-no-publication.md) | A performance is no publication | Accepted |
+| [0241](./0241-a-trade-mark-is-no-agent.md) | A trade mark is no agent | Accepted |
+| [0242](./0242-the-key-title-and-the-publisher-s-headings-of-intermarc.md) | The key title and the publisher's headings of INTERMARC are on the floor | Accepted |
+| [0243](./0243-every-linked-art-document-validates.md) | Every Linked Art document validates against the published schema | Accepted |
+| [0244](./0244-a-creation-is-dated-and-placed-by-what-the-record-codes.md) | A creation is dated and placed by what the record codes, and each publisher by its own group | Accepted |

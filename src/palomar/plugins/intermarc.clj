@@ -61,8 +61,9 @@
   [opts]
   (assoc (marcxml/mxc-policies "intermarc" opts)
          :locate locate
-         ;; a record of no 245 is named by its 243
-         :record-locate (fn [e] (when-not (some #(= "245" (marcxml/attr % "tag")) (filter map? (:content e))) {:untitled "243"}))))
+         ;; a record of no 245 is named by its 243, and one of neither by its key title
+         :record-locate (fn [e] (let [tags (into #{} (comp (filter map?) (map #(marcxml/attr % "tag"))) (:content e))]
+                                  (cond (tags "245") nil (tags "243") {:untitled "243"} (tags "222") {:untitled "222"})))))
 
 (defn ingest
   "Parse an InterMARCXChange `xml-string` into a vector of Records carrying native
@@ -115,10 +116,10 @@
    (which can be compound — multiple names and roles). The other headings
    follow the BnF's INTERMARC (B) sheets (ADR 0104): 101/110/111 a creator,
    700-702 and 710-712 a contributor (X00 author, X01 performer, X02
-   collaborator), a person `$a, $m`, a group `$a` and its `$b` units; a
-   heading whose function is a copy's (`copy-function?`) is none, nor 703,
-   a provenance, nor 72X/73X, the publishers, distributors and producers,
-   which stay native. The 100 authority link
+   collaborator), as 720-727 and 730-737, its publishers, distributors,
+   producers and manufacturers, are (ADR 0242), a person `$a, $m`, a group
+   `$a` and its `$b` units; a heading whose function is a copy's
+   (`copy-function?`) is none, nor 703, a provenance. The 100 authority link
    (BnF id / ISNI) is not carried: the floor is string-only (ADR 0003); that
    identity lives on the enriched `derive-wemi` rung."
   [{:mapping/id :map/intermarc-title :mapping/from :intermarc/f245_a :mapping/to :canon/title
@@ -128,6 +129,10 @@
     :mapping/transform [:trim]
     :mapping/where {:untitled #{"243"}}
     :mapping/doc "The title the cataloguer gives a collection of pieces (243) names a record that has no 245, as the BnF's own UNIMARC 200 $a and Dublin Core of the same records do (ADR 0190)."}
+   {:mapping/id :map/intermarc-key-title :mapping/from :intermarc/f222_a :mapping/to :canon/title
+    :mapping/transform [:trim]
+    :mapping/where {:untitled #{"222"}}
+    :mapping/doc "The key title of a serial (222) names a record that has neither 245 nor 243, as in the BnF's own Dublin Core of the same records (ADR 0242)."}
    {:mapping/id :map/intermarc-title-part :mapping/from [:intermarc/f245_a :intermarc/f245_h :intermarc/f245_i] :mapping/to :canon/title
     :mapping/combine [". " ". "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f245_h :intermarc/f245_i}
     :mapping/combine-order :source
@@ -191,6 +196,66 @@
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-collaborator-712
     :mapping/from [:intermarc/f712_a :intermarc/f712_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-publisher-720
+    :mapping/from [:intermarc/f720_a :intermarc/f720_m :intermarc/f720_h :intermarc/f720_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f720_e}
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-distributor-721
+    :mapping/from [:intermarc/f721_a :intermarc/f721_m :intermarc/f721_h :intermarc/f721_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f721_e}
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-sound-producer-722
+    :mapping/from [:intermarc/f722_a :intermarc/f722_m :intermarc/f722_h :intermarc/f722_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f722_e}
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-producer-725
+    :mapping/from [:intermarc/f725_a :intermarc/f725_m :intermarc/f725_h :intermarc/f725_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f725_e}
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-audiovisual-producer-726
+    :mapping/from [:intermarc/f726_a :intermarc/f726_m :intermarc/f726_h :intermarc/f726_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f726_e}
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-manufacturer-727
+    :mapping/from [:intermarc/f727_a :intermarc/f727_m :intermarc/f727_h :intermarc/f727_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f727_e}
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-publisher-730
+    :mapping/from [:intermarc/f730_a :intermarc/f730_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-distributor-731
+    :mapping/from [:intermarc/f731_a :intermarc/f731_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-sound-producer-732
+    :mapping/from [:intermarc/f732_a :intermarc/f732_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-producer-735
+    :mapping/from [:intermarc/f735_a :intermarc/f735_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-audiovisual-producer-736
+    :mapping/from [:intermarc/f736_a :intermarc/f736_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-manufacturer-737
+    :mapping/from [:intermarc/f737_a :intermarc/f737_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim]
     :mapping/qualifier {:value :contributor :as :canon/role}}

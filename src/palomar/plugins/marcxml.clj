@@ -61,7 +61,7 @@
 
 (def ^:private filing-fields
   "The title fields where the BnF writes a filing mark, per family."
-  {"unimarc" #{"200"} "intermarc" #{"243" "245"}})
+  {"unimarc" #{"200" "540"} "intermarc" #{"222" "243" "245"}})
 
 (defn filing-position
   "Where the text of a title subfield `v` of field `tag` starts filing by the

@@ -25,6 +25,7 @@
             [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.statement-export :as se]
             [palomar.plugins.statements :as statements]
+            [palomar.plugins.trade-marks :as trade-marks]
             [palomar.xml :as rx]))
 
 (defn- norm [s] (str/trim (str/replace (str s) #"\s+" " ")))
@@ -50,7 +51,7 @@
                      [(conj base (local k) t) (if (and ns (= "title" (local k))) (str ns (text k)) (text k))])))]
     (case n
       "titleInfo"           (titles [:mods] e)
-      "note"                [[[:mods "note" type] (text e)]]
+      "note"                [[[:mods "note" type] (cond-> (text e) (= "venue" type) (str/replace #"^Représentation : " ""))]]
       "physicalDescription" (for [k (children e)] [[:mods "physicalDescription" (local k)] (text k)])
       "language"            (for [k (children e)] [[:mods "language" (attribute e :objectPart)] (text k)])
       "originInfo"          (for [k (children e) l (if (= "place" (local k)) (children k) [k])]
@@ -69,12 +70,15 @@
       nil)))
 
 (defn- dc-leaves
-  "The leaf of Dublin Core element `e`, a series' description without its
-   label."
+  "The leaf of Dublin Core element `e`, the description of a series or of a
+   performance without its label."
   [e]
   (when-let [n (#{"title" "publisher" "date" "language" "format" "description" "type" "relation"} (local e))]
-    (let [[_ series] (when (= "description" n) (re-matches #"(?s)(?:Collection : |Series: )(.*)" (text e)))]
-      [(if series [[:dc "series"] series] [[:dc n] (text e)])])))
+    (let [[_ label said] (when (= "description" n) (re-matches #"(?s)(Collection : |Series: |Représentation : )(.*)" (text e)))]
+      [(case label
+         nil                 [[:dc n] (text e)]
+         "Représentation : " [[:dc "performance"] said]
+         [[:dc "series"] said])])))
 
 ;; --- what each place is for ------------------------------------------------------
 
@@ -82,10 +86,14 @@
   "A place -> the area it is for and the kinds of part it may hold."
   (let [title    #{:proper :further :other-author :remainder}
         physical #{:extent :details :dimensions :accompanying}
+        shown    #{:place :country :theatre :director :date}
         objects  {nil #{:text} "sung or spoken text" #{:sung} "summary" #{:summary} "table of contents" #{:contents} "libretto" #{:libretto}
                   "accompanying material" #{:accompanying} "subtitle or caption" #{:subtitles} "title page" #{:title-page} "title proper" #{:title-proper}}]
     (merge
-     {[:dc "title"]       [:title (into title [:parallel :other :part-number :part-name])]
+     {[:dc "performance"] [:performance shown]
+      [:mods "note" "venue"] [#{:performance :coded-date} (into shown [:first :second])]
+      [:mods "note" "version identification"] [:edition #{:edition :additional :parallel :responsibility}]
+      [:dc "title"]       [:title (into title [:parallel :other :part-number :part-name])]
       [:dc "type"]        [:title #{:medium}]
       [:dc "publisher"]   [:publication #{:agent}]
       [:dc "date"]        [#{:publication :coded-date} #{:date :first :second}]
@@ -174,7 +182,7 @@
   [s]
   (let [n (norm (str/replace (norm s) ends ""))] (if (str/blank? n) (norm s) n)))
 
-(def ^:private between #"[\s/:;=,+.\-–—|]*")
+(def ^:private between #"[\s/:;=,+.()\-–—|]*")
 
 (defn- take-parts
   "The parts among `ps`, in order, whose texts, with nothing but punctuation
@@ -204,7 +212,9 @@
     (if-let [[place t] (first leaves)]
       (let [[area kinds] (meanings place)
             ps    (when (and area (in-area? area s))
-                    (filter #(and (contains? kinds (:kind %)) (not (used (:order %))) (not (some #{(:order %)} acc))
+                    ;; the date that closes a field of several publishers dates
+                    ;; the originInfo of each
+                    (filter #(and (contains? kinds (:kind %)) (or (not (used (:order %))) (and (= :date (:kind %)) (= "originInfo" (local e)))) (not (some #{(:order %)} acc))
                                   (fits-event? e place s %)) (:parts s)))
             ;; a cartographics has its elements in the schema's order, and a
             ;; series its responsibility and number after its title
@@ -218,10 +228,16 @@
   "`{:held :rest}` of the top-level MODS elements `es` of `record`: the facts
    of the identifiers, and of what qualifies them, that an `identifier` of `@invalid`, or the part of a
    `relatedItem` of type `constituent`, holds as the source gives them (one
-   without the form of its kind, a part's under that part's name), and the
-   elements that are neither."
+   without the form of its kind, a part's under that part's name); those of the
+   trade mark a `note` of that type names; and the elements that are none of
+   these."
   [record es]
   (let [ids (identifiers/occurrences record)
+        marks (for [{:keys [text fragment]} (trade-marks/occurrences record)]
+                {:text (norm text)
+                 :qualifies (for [{:keys [subject predicate value] :as a} (:assertions record)
+                                  :when (and (trade-marks/natives predicate) (some #(= fragment (:fragment %)) (model/evidence-of a)))]
+                              [subject predicate value])})
         hit (fn [e]
               (case (local e)
                 "identifier" (when (= "yes" (attribute e :invalid))
@@ -233,26 +249,28 @@
                                                       (= (some? (:misfit %)) (= "yes" (attribute id :invalid))))
                                              %)
                                           ids))))
+                "note" (when (= "trade mark" (attribute e :type))
+                         (some #(when (= (:text %) (norm (text e))) %) marks))
                 nil))
         ;; what an identifier at its own place is the number of
         label (fn [e] (when-let [l (when (and (map? e) (= "identifier" (local e))) (attribute e :displayLabel))]
                         (mapcat :qualifies (filter #(and (= (norm (:value %)) (norm (text e))) (= (norm (:qualifier %)) (norm l))) ids))))]
-    (reduce (fn [m e] (if-let [v (when (map? e) (hit e))] (update m :held into (cons (:fact v) (:qualifies v))) (-> m (update :held into (label e)) (update :rest conj e)))) {:held #{} :rest []} es)))
+    (reduce (fn [m e] (if-let [v (when (map? e) (hit e))] (update m :held into (cond->> (:qualifies v) (:fact v) (cons (:fact v)))) (-> m (update :held into (label e)) (update :rest conj e)))) {:held #{} :rest []} es)))
 
 (defn audit
   "`{:part :fact :rest}` for the `output` of `record` to `to` (`:dc` or
    `:mods`), `losses` those its export declared; nil when the record has no
-   statement or the output is no XML document.
+   statement and no trade mark, or the output is no XML document.
 
    `:judge` gives an assertion's fact, `{:subject :predicate :value}` or a part
    of a statement (its `:whole`), its `{:class :loss}`: of a statement's part;
    of the native subfields it was read from; of the canonical title, date
    or agent read from the same field, which the parts say; and of an
-   identifier MODS keeps apart (`apart-numbers`). Nil for any other
+   identifier or a trade mark MODS keeps apart (`apart-numbers`). Nil for any other
    fact. `:said?` says whether an assertion is such a canonical value, and
    `:rest` is the output without the elements the statements explain."
   [to record output losses]
-  (when-let [ss (seq (statements/occurrences record))]
+  (when-let [ss (or (seq (statements/occurrences record)) (when (seq (trade-marks/occurrences record)) []))]
     (let [doc    (when-not (str/blank? output) (try (rx/parse-str output) (catch Exception _ nil)))
           ;; a document of one record in a collection
           coll?  (= "modsCollection" (local doc))

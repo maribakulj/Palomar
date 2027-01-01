@@ -4,7 +4,7 @@
    triple-based JSON-LD this builds the nested resource tree its consumers
    expect.
 
-     F3 Manifestation (+ its F2 Expression) ->  what it is  --part_of-->  PropositionalObject
+     F3 Manifestation (+ its F2 Expression) ->  what it is  --conceptually_part_of-->  PropositionalObject
      F1 Work                                 ->  PropositionalObject
      F5 Item                                 ->  HumanMadeObject
 
@@ -34,6 +34,7 @@
      transcribed)
    - any other agent -> `attributed_by` AttributeAssignment, which assigns the
      agent by the function its source gives
+   - the work -> `conceptually_part_of`
    - note        -> `referred_to_by`; an attribution a Credit Line
    - digital     -> a text's `subject_of`, a LinguisticObject
      `digitally_carried_by` an unclassified DigitalObject (ADR 0149); an
@@ -41,10 +42,15 @@
    - rights      -> a URI: `subject_to` Right; a text, or any rights of a IIIF
      manifest's DigitalObject: a rights statement
 
-   The documents keep some true statements the published JSON schemas have no
-   place for: the parts of a Creation, `part_of` a PropositionalObject,
-   `used_for` of a PropositionalObject, `about` and `subject_to` of a
-   DigitalObject (ADR 0200). What the profile does not express is reported as
+   Every document is valid against the published JSON schema of its class
+   (ADR 0243). What the schema of one class has no property for
+   (`class-properties`) is said another way, or declared lost: the events of a
+   PropositionalObject are the statements of its description, and the agents
+   they name by function are assigned to it; the work of a text or of a program,
+   and the subjects of a program, are assigned to it by an AttributeAssignment
+   of that very property (`assigned_property`), the model's pattern for a
+   relation it has no other way to express; the rights of a program are
+   statements. What the profile does not express is reported as
    export loss (ADR 0015). Kept out of the plugin `:exporter` slot to avoid a
    require cycle."
   (:require [clojure.data.json :as json]
@@ -423,6 +429,16 @@
   (vec (for [t (distinct (targets record id p))]
          {"id" (node-iri record t) "type" "Type" "_label" (node-label record t)})))
 
+(def ^:private class-properties
+  "Class of a resource's document -> the properties its JSON schema has among
+   those this export writes of some classes only."
+  {"LinguisticObject"    #{"language" "about" "subject_to" "used_for"}
+   "VisualItem"          #{"conceptually_part_of" "about" "subject_to" "used_for"}
+   "DigitalObject"       #{"used_for"}
+   "PropositionalObject" #{"conceptually_part_of" "about" "subject_to"}})
+
+(defn- has? [class property] (contains? (class-properties class) property))
+
 (defn- event-of
   "Event `ev` of `record`: `{:id :kind :types :agents :places :dates :nodes}`,
    its actors and places as `[iri name kind]` and `:nodes` the event and the
@@ -440,11 +456,26 @@
      :dates  (vec (distinct (mapcat #(filter string? (objects record % :crm/P82_at_some_time_within)) ts)))
      :nodes  (set (concat [ev] ts pl ac (targets record ev :crm/P2_has_type)))}))
 
+(defn- by-publisher
+  "Event `e` of a Manifestation and its `parts`, as one Activity each: when its
+   field tells several publishers apart, each of them carried out a part of it
+   that has a place and no function of its own (`events/part-groups`), which the
+   date of the whole dates; the whole keeps what is no publisher's, its country,
+   and goes when nothing is left."
+  [e parts]
+  (let [own? (fn [p] (and (empty? (:types p)) (or (seq (:places p)) (seq (:agents p)))))
+        theirs (into #{} (comp (filter own?) (mapcat :agents) (map first)) parts)]
+    (if (empty? theirs)
+      (cons e parts)
+      (let [whole (update e :agents (fn [as] (filterv #(not (theirs (first %))) as)))
+            dated (map #(if (own? %) (update (assoc % :dates (:dates e)) :nodes into (:nodes e)) %) parts)]
+        (if (or (seq (:agents whole)) (seq (:places whole))) (cons whole dated) dated)))))
+
 (defn- events-of
   "The events of Manifestation `manif-id` (`event-of`), in order: those whose
    R24 created it, of the kind their field states (`events/kinds`), each with
-   the functions done in it, a part each (P9); the activities it was used for
-   (P16, its distribution); the production of its copies (R27)."
+   what was done in it, a part each (P9, `by-publisher`); the activities it was
+   used for (P16, its distribution); the production of its copies (R27)."
   [record manif-id]
   (let [by (fn [p] (distinct (for [a (:assertions record)
                                    :when (and (= p (:predicate a)) (= manif-id (get-in a [:value :value/target])))]
@@ -452,11 +483,47 @@
     (concat
      (for [ev (by :lrmoo/R24_created)
            ;; a kind no field states is none (ADR 0134)
-           :let [kind (get (events/kinds record) ev)]
-           e (cons ev (distinct (targets record ev :crm/P9_consists_of)))]
-       (event-of record e kind))
+           :let [kind (get (events/kinds record) ev)
+                 at   #(event-of record % kind)]
+           e (by-publisher (at ev) (map at (distinct (targets record ev :crm/P9_consists_of))))]
+       e)
      (map #(event-of record % nil) (by :crm/P16_used_specific_object))
      (map #(event-of record % :manufacture) (by :lrmoo/R27_materialized)))))
+
+(defn- activity?
+  "Whether event `e` (`event-of`) of `record` is written as an Activity of a
+   document of `class`: its schema must have `used_for`, and the event say what
+   it is. The creation of a resource whose record codes a country or a date, and
+   does not say whether it was published or only made, is no Activity Linked Art
+   could name: it is two statements (`event-statements`)."
+  [record class {:keys [kind types]}]
+  (and (has? class "used_for")
+       (or (some? kind) (boolean (seq types)) (nil? (content/types record)))))
+
+(defn- function-types
+  "The types of event `e` that are functions of its agents, not its own kind."
+  [{:keys [types]}]
+  (remove #(= (get % "id") (:iri (description/distributing))) types))
+
+(defn- typed-statement
+  "A statement of `content`, of the type `place` has among those of the
+   description (`description/statement-types`)."
+  [content place]
+  (let [{:keys [id iri label]} (description/statement-type place)]
+    {"type" "LinguisticObject" "content" content
+     "classified_as" [{"id" (or iri (export/entity-iri id)) "type" "Type" "_label" label}]}))
+
+(defn- event-statements
+  "What the `events` (`event-of`) of `record` that are no Activity say and the
+   statements of its description, whose texts are `said`, do not: the country
+   and the date its codes give."
+  [record events said]
+  (let [country? (fn [[_ n _]] (some #(= n %) (mapcat #(statements/texts % :iso-3166 :marc) (statements/of-area record :country))))
+        coded    (into #{} (keep #(:text (statements/coded-period %))) (statements/of-area record :coded-date))
+        held?    (fn [t] (some #(str/includes? (cov/twin-text %) (cov/twin-text t)) said))]
+    (distinct
+     (concat (for [e events [_ n _ :as p] (:places e) :when (country? p)] (typed-statement n :country-of))
+             (for [e events d (:dates e) :when (and (coded d) (not (held? d)))] (typed-statement d :date-of))))))
 
 (defn- text-iri [m] (or (:iri m) (export/entity-iri (:id m))))
 
@@ -611,11 +678,38 @@
      :languages  (vec (for [l (distinct (targets record expr :crm/P72_has_language))]
                         {"id" (node-iri record l) "type" "Language" "_label" (node-label record l)}))}))
 
+(defn- event-assignments
+  "The agents the `events` of a document that has no `used_for` name by function
+   (the publisher of a heading), each assigned to the resource by it, as any
+   other relation (`agent-objs`)."
+  [events]
+  (for [e events f (function-types e) [id n k] (:agents e)]
+    (done-by {"type" "AttributeAssignment" "assigned_property" (get f "id") "_label" (get f "_label")}
+             "assigned" {:type (actor-type k) :iri id :name n})))
+
+(defn- relation
+  "The `attributed_by` that relates a resource to `refs` by `property`, one its
+   schema does not have: an assignment of them by that property."
+  [property refs]
+  {"type" "AttributeAssignment" "assigned_property" property "assigned" refs})
+
+(defn- work-ref
+  "The reference to Work `work` of `record`, titled `title`; the identifiers
+   its source states that are URIs (an INTERMARC-NG work's ARK, ADR 0158) are
+   its `equivalent`, as a reference has no other place for one."
+  [record work title]
+  (let [we  (or (view/entity-by-id record work) {:id work})
+        ids (filter #(re-matches #"(?i)(?:https?://|ark:/)\S+" (str %)) (:identifiers we))]
+    (cond-> {"id" (text-iri we) "type" "PropositionalObject"}
+      title     (assoc "_label" title)
+      (seq ids) (assoc "equivalent" (mapv (fn [i] {"id" i "type" "PropositionalObject"}) ids)))))
+
 (defn- text-doc
   "The Linked Art document of one Manifestation (`manifestation-class`): the
    resource as published (Linked Art has no edition level, so the Expression folds into it). With
    `record-fields?`, the record-level canonical fields (creators, publishers,
-   notes, images, identifiers) attach to it."
+   notes, images, identifiers) attach to it. What the schema of its class has no
+   property for (`class-properties`) is assigned to it or is a statement."
   [record {:keys [manif expr work]} record-fields?]
   (let [work-title (when work (title-of record work))
         ;; every string of the Manifestation, then of the Expression that folds
@@ -626,25 +720,38 @@
         class      (manifestation-class record)
         creators   (when record-fields? (persons record (text-creators record)))
         publishers (when record-fields? (seq (remove events/unnamed? (agents/with-role record :publisher))))
-        events     (events-of record (:id manif))
-        {:keys [parts assigned]} (when record-fields? (agent-objs record creators (concat publishers (mapcat (comp (partial map second) :agents) events))))
+        {events true untold false} (group-by #(activity? record class %) (events-of record (:id manif)))
+        {:keys [parts assigned]} (when record-fields? (agent-objs record creators (concat publishers (mapcat (comp (partial map second) :agents) (concat events untold)))))
         {:keys [statements types languages]} (when record-fields? (description-objs record (:id manif) expr))
         text?      (= "LinguisticObject" class)
         ;; the notes, and the rights stated as text; a rights URI is a Right
         ;; the text is subject to
         rights     (when record-fields? (own-rights record))
+        right?     (fn [r] (and (has? class "subject_to") (rights-uri? r)))
         notes      (when record-fields?
                      (-> statements
+                         (into (event-statements record untold (map #(get % "content") statements)))
+                         ;; the publisher no event of a class without events says
+                         (into (when (and (empty? events) (not (has? class "used_for")))
+                                 (let [said (into #{} (comp (mapcat :agents) (map (comp cov/twin-text second))) untold)]
+                                   (for [p publishers :when (not (or (said (cov/twin-text p)) (said (cov/twin-text (events/agent-name p)))
+                                                                     (some #(str/includes? (cov/twin-text (get % "content")) (cov/twin-text p)) statements)))]
+                                     (typed-statement p :publication)))))
                          ;; only a text has a language: of anything else the
                          ;; record's code for it is a statement
                          (into (when-not text? (map #(statement (get % "_label") aat-language "Language Statement") languages)))
                          (into (note-objs record))
-                         (into (map rights-statement (remove rights-uri? rights)))))
+                         (into (map rights-statement (remove right? rights)))))
         links      (when record-fields? (link-objs record))
         [abouts forms] (when record-fields? (subject-refs record))
         ;; the node's IRI is Palomar's (ADR 0158); the identifiers are
         ;; those the record states (ADR 0123)
-        idents     (if record-fields? (mapv (partial identifier-obj record) (own-identifiers record)) [])]
+        idents     (if record-fields? (mapv (partial identifier-obj record) (own-identifiers record)) [])
+        works      (when work [(work-ref record work work-title)])
+        assigned   (vec (distinct (concat assigned
+                                          (when record-fields? (event-assignments untold))
+                                          (when (and works (not (has? class "conceptually_part_of"))) [(relation "conceptually_part_of" works)])
+                                          (when (and (seq abouts) (not (has? class "about"))) [(relation "about" abouts)]))))]
     (cond-> {"@context" context
              "id"       (text-iri manif)
              "type"     class
@@ -659,18 +766,13 @@
       ;; the publication events say who published, where and when; without
       ;; them the record's publishers make one Publishing activity
       (seq events)            (assoc "used_for" (mapv event-activity events))
-      (and (empty? events) (seq publishers)) (assoc "used_for" [(publishing record publishers)])
-      work                    (assoc "part_of" [(let [we (or (view/entity-by-id record work) {:id work})]
-                                                  (cond-> {"id" (text-iri we) "type" "PropositionalObject"}
-                                                    work-title (assoc "_label" work-title)
-                                                    ;; the identifiers its source states (an
-                                                    ;; INTERMARC-NG work's ARK, ADR 0158)
-                                                    (seq (:identifiers we)) (assoc "identified_by" (mapv (partial identifier-obj record) (:identifiers we)))))])
-      (some rights-uri? rights) (assoc "subject_to" (mapv right-obj (filter rights-uri? rights)))
+      (and (empty? events) (empty? untold) (seq publishers) (has? class "used_for")) (assoc "used_for" [(publishing record publishers)])
+      (and works (has? class "conceptually_part_of")) (assoc "conceptually_part_of" works)
+      (some right? rights)    (assoc "subject_to" (mapv right-obj (filter right? rights)))
       (seq notes)             (assoc "referred_to_by" notes)
       (seq links)             (assoc "subject_of" links)
       (or (seq types) (seq forms)) (assoc "classified_as" (into types forms))
-      (seq abouts)            (assoc "about" abouts))))
+      (and (seq abouts) (has? class "about")) (assoc "about" abouts))))
 
 (defn- item-doc
   "The Linked Art `HumanMadeObject` for one F5 Item: a physical copy that
@@ -1593,7 +1695,15 @@
                   (doseq [[k v] x]
                     (if (string? v) (when-not (= "id" k) (add :all v)) (walk* v (or time? (= "timespan" k))))))
                 (sequential? x) (doseq [y x] (walk* y in-time?))))]
-      (doseq [d (documents record)] (walk* d false)))
+      (doseq [d (documents record)] (walk* d false))
+      ;; where no event is written, the statement of a publication says whom and
+      ;; when: each part of it, in its own role
+      (when-not (has? (manifestation-class record) "used_for")
+        (doseq [s (statements/of-area record :publication) {:keys [kind text]} (:parts s)]
+          (case kind
+            (:agent :manufacturer) (run! #(add :actors %) (keep identity [text (events/clean text) (events/agent-name text)]))
+            (:date :manufacture-date) (add :times text)
+            nil))))
     @acc))
 
 (defn- written-in-document
@@ -1684,7 +1794,13 @@
   (let [ts    (texts record)
         one   (when (= 1 (count ts)) (first ts))
         manif (:id (:manif one))
-        nodes (into #{} (comp (mapcat #(events-of record (:id (:manif %)))) (mapcat :nodes)) ts)
+        class (manifestation-class record)
+        nodes (into #{} (comp (mapcat #(events-of record (:id (:manif %))))
+                              (mapcat (fn [e] (if (activity? record class e)
+                                                (:nodes e)
+                                                ;; only an agent of a function, and that function
+                                                (when (seq (function-types e)) (:nodes e))))))
+                    ts)
         said  (when one (into (set (targets record manif :crm/P67i_is_referred_to_by)) (targets record (:expr one) :crm/P72_has_language)))
         did   (when one (into #{} (comp (filter #(#{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :crm/E7_Activity :crm/E13_Attribute_Assignment} (:kind %)))
                                         (map :id))
