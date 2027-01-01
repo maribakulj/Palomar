@@ -426,7 +426,8 @@
    INTERMARC `$3`, and UNIMARC `$3` in a BnF record (`bnf-record?`), the
    BnF record number, as that record's ARK (`agent-equivalence/bnf-ark`).
    It is the link the cataloguer already made, not an id to reconcile:
-   never an `:ids`, never read by a lane. Nil when the field has none, or
+   never an `:ids`, never read by a lane; `reconciliation` lets it decide
+   (ADR 0210). Nil when the field has none, or
    when the record does not say whose number it is."
   [record fmt sfs code]
   (when-let [v (and code (first-of sfs code))]

@@ -19,10 +19,14 @@
             [palomar.manifest :as manifest]
             [palomar.mentions :as mentions]
             [palomar.reconcile :as reconcile]
-            [palomar.reconciliation :as rc]))
+            [palomar.reconciliation :as rc]
+            [palomar.unnumbered :as unnumbered]))
 
-(def bib "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-jules-verne-50.xml")
-(def dumas "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-alexandre-dumas-50.xml")
+;; the lanes and the model, without the numbers the records state, which
+;; decide first (`palomar.stated-numbers-test`)
+(def numbered "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-jules-verne-50.xml")
+(def bib (unnumbered/copy numbered))
+(def dumas (unnumbered/copy "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-alexandre-dumas-50.xml"))
 (def persons "test/fixtures/er-gold/bnf-persons/authorities.xml")
 (def groups "test/fixtures/reconcile/verne-groups-mads.rdf")
 (def lido "test/fixtures/documentary/lido/staedel-lido-wrap.xml")
@@ -63,14 +67,6 @@
   (delay (let [f (tmp ".xml")] (spit f cyrillic-xml :encoding "UTF-8") (str f))))
 
 (def ^:private cyrillic-mention "[:marc/ro6cyr \"100\" 0]")
-
-(defn- eager-model-file
-  "The shipped parameters with a prior so high that dates alone carry a
-   candidate above the propose threshold: what the review cap is for."
-  []
-  (let [f (tmp ".edn")]
-    (spit f (pr-str (assoc (edn/read-string (slurp (io/resource "palomar/models/agent-match.edn"))) :prior 0.999999)))
-    (str f)))
 
 ;; ---------------------------------------------------------------------------
 ;; The default is unchanged
@@ -250,36 +246,30 @@
 ;; An identifier alone never proposes
 ;; ---------------------------------------------------------------------------
 
-(deftest an-identifier-only-candidate-from-the-cli-is-for-review-at-most
-  (let [mf (eager-model-file)
-        out (fn [& lanes] (let [r (cli-edn "reconcile" @cyrillic "--from" "marc21" "--authorities" persons "--engine" "probabilistic"
-                                           "--model" mf "--format" "edn" "--lanes" (str/join "," lanes))]
+;; This test pinned the contrary, an identifier never enough to propose
+;; (ADR 0060): ADR 0210 makes a stated number the strongest evidence.
+(deftest a-stated-isni-proposes-its-entry-whatever-the-name
+  (let [out (fn [& lanes] (let [r (cli-edn "reconcile" @cyrillic "--from" "marc21" "--authorities" persons "--engine" "probabilistic"
+                                           "--format" "edn" "--lanes" (str/join "," lanes))]
                             (first (:decisions r))))]
-    (testing "by name, no candidate: the name is in Cyrillic letters"
-      (is (= :none (:decision (out "name")))))
-    (testing "by its ISNI, Schlienger, whose dates agree, scores above the propose threshold yet is for review"
-      (doseq [ls [["identifier"] ["name" "identifier"]]]
-        (let [d (apply out ls)
-              p (first (:proposals d))]
-          (is (= :review (:decision d)) (pr-str ls))
-          (is (= [schlienger :review :no-name-agreement] ((juxt :authority-id :decision :review-reason) p)))
-          (is (<= 0.99 (:score p))))))
+    (testing "its name in Cyrillic letters, whichever lanes are asked"
+      (doseq [ls [["name"] ["identifier"] ["name" "identifier"]]]
+        (let [d (apply out ls)]
+          (is (= :propose (:decision d)) (pr-str ls))
+          (is (= [[schlienger :propose :stated]] (map (juxt :authority-id :decision :basis) (:proposals d)))))))
     (testing "explain says why"
-      (let [x (cli-edn "reconcile" "explain" @cyrillic "--from" "marc21" "--authorities" persons "--model" mf
+      (let [x (cli-edn "reconcile" "explain" @cyrillic "--from" "marc21" "--authorities" persons
                        "--mention" cyrillic-mention "--lanes" "name,identifier" "--format" "edn")]
-        (is (= :review (:decision x)))
-        (is (str/includes? (:why x) "no name agrees"))))
-    (testing "with the shipped model it is abstained"
-      (let [d (first (:decisions (cli-edn "reconcile" @cyrillic "--from" "marc21" "--authorities" persons "--engine" "probabilistic"
-                                          "--format" "edn" "--lanes" "name,identifier")))]
-        (is (#{:abstain :review} (:decision d)))))))
+        (is (= :propose (:decision x)))
+        (is (str/includes? (:why x) "(ISNI)"))))))
 
 ;; ---------------------------------------------------------------------------
 ;; No $3 reaches a lane or the matcher on this path
 ;; ---------------------------------------------------------------------------
 
 (deftest no-authority-record-reaches-a-lane-or-the-matcher
-  (let [ms    (mentions/batch @verne)
+  (let [recs  (records numbered :intermarc)
+        ms    (mentions/batch recs)
         arecs (set (keep :authority-record ms))
         nums  (set (for [m ms [c v] (get-in m [:source :subfields]) :when (= "3" c)] v))
         seen  (atom [])
@@ -291,9 +281,9 @@
     (with-redefs [candidates/generate        (spy gen (comp vector second))
                   reconcile/agent-candidates (spy ac first)]
       (let [pool (api/read-authorities persons)]
-        (api/reconcile @verne pool {:engine :probabilistic :lanes [:name :identifier]})
-        (api/reconcile-explain @verne pool [:bnf/cb35721876c "700" 0] {:lanes [:name :identifier]})
-        (api/reconcile-clusters @verne pool {:lanes [:name :identifier]})))
+        (api/reconcile recs pool {:engine :probabilistic :lanes [:name :identifier]})
+        (api/reconcile-explain recs pool [:bnf/cb35721876c "700" 0] {:lanes [:name :identifier]})
+        (api/reconcile-clusters recs pool {:lanes [:name :identifier]})))
     (is (seq @seen))
     (is (not-any? #(and (map? %) (or (contains? % :authority-record) (contains? % :source))) @seen))
     (is (empty? (for [x (tree-seq coll? seq @seen) :when (string? x) :when (or (arecs x) (nums x))] x)))))

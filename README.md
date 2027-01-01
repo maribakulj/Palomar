@@ -470,8 +470,10 @@ clojure -M:run reconcile clusters records.xml --from intermarc --authorities aut
 # The probabilistic engine finds candidates by lanes (ADR 0060). --lanes name
 # is the default. --lanes name,identifier also reads the ids a mention states
 # (INTERMARC $1, MARC21 $0 and $1, UNIMARC $o, LIDO actorID, EAC-CPF entityId
-# and otherRecordId; never a $3) against the authorities' ids. A candidate no
-# name agrees with is for review at most. explain then says which lane found
+# and otherRecordId) against the authorities' ids: a VIAF or Wikidata id finds
+# a candidate, which the names and dates then weigh. Whatever the lanes, the BnF
+# ($3), ISNI, GND and LCNAF numbers a mention states decide first (ADR 0210):
+# the same number is proposed, another number never is. explain then says which lane found
 # each candidate, and what the identifier lane reports.
 # The historical engine reads the name lane alone.
 clojure -M:run reconcile records.xml --from intermarc --authorities auth.xml --engine probabilistic --lanes name,identifier

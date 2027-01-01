@@ -11,10 +11,12 @@
             [palomar.convert :as convert]
             [palomar.manifest :as manifest]
             [palomar.plugins.agents :as agents]
-            [palomar.reconcile :as reconcile]))
+            [palomar.reconcile :as reconcile]
+            [palomar.unnumbered :as unnumbered]))
 
 (def extract "test/fixtures/er-gold/gnd-persons/gnd-extract.jsonl")
-(def bib "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-alexandre-dumas-50.xml")
+;; without the numbers the records state, which decide before any scan (ADR 0210)
+(def bib (unnumbered/copy "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-alexandre-dumas-50.xml"))
 
 (defn- tmp [suffix] (doto (java.io.File/createTempFile "palomar-snap-" suffix) (.deleteOnExit)))
 

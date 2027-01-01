@@ -11,7 +11,8 @@
             [palomar.cli :as cli]
             [palomar.manifest :as manifest]
             [palomar.plugins.agents :as agents]
-            [palomar.reconcile :as reconcile]))
+            [palomar.reconcile :as reconcile]
+            [palomar.unnumbered :as unnumbered]))
 
 (def bib "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-jules-verne-50.xml")
 (def persons "test/fixtures/er-gold/bnf-persons/authorities.xml")
@@ -24,7 +25,8 @@
 (defn- records [] (:records (api/pivot :intermarc {} (slurp bib))))
 
 (deftest the-default-engine-writes-what-reconcile-wrote-before
-  (let [recs  (records)
+  (let [bib   (unnumbered/copy bib) ; the numbers the records state drop proposals (ADR 0210)
+        recs  (:records (api/pivot :intermarc {} (slurp bib)))
         pool  (api/read-authorities persons)
         names (distinct (map :name (mapcat agents/occurrences recs)))
         old   (str (reconcile/format-agent-reconciliation (reconcile/reconcile-agents recs)) "\n"

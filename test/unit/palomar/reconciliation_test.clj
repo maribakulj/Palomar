@@ -15,13 +15,16 @@
             [palomar.mentions :as mentions]
             [palomar.plugins.agents :as agents]
             [palomar.reconcile :as reconcile]
-            [palomar.reconciliation :as rc]))
+            [palomar.reconciliation :as rc]
+            [palomar.unnumbered :as unnumbered]))
 
 (def bib "test/fixtures/documentary/intermarc/sru/intermarcXchange/bnf-sru-jules-verne-50.xml")
 (def persons "test/fixtures/er-gold/bnf-persons/authorities.xml")
 (def groups "test/fixtures/reconcile/verne-groups-mads.rdf")
 
-(def ^:private records (delay (:records (api/pivot :intermarc {} (slurp bib)))))
+;; what names and dates decide: the numbers the records state are
+;; `palomar.stated-numbers-test`'s
+(def ^:private records (delay (:records (api/pivot :intermarc {} (slurp (unnumbered/copy bib))))))
 
 (def lido "test/fixtures/documentary/lido/staedel-lido-wrap.xml")
 

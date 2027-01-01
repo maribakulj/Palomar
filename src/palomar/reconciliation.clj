@@ -7,8 +7,8 @@
    - `:historical` (the default) is `reconcile` as it was before this engine:
      the distinct names of the canonical floor (`agents/occurrences`)
      matched by token-set similarity at 0.5 (`reconcile/propose-agent-links`),
-     beside the reconciliation by authority id (`reconcile/reconcile-agents`).
-     Its output does not change.
+     beside the reconciliation by authority id (`reconcile/reconcile-agents`),
+     less the proposals that the records' own authority numbers contradict.
    - `:probabilistic` reads every mention of the batch (`palomar.mentions`:
      name, dates, kind, roles, events, read from the source, not the
      floor), and decides each with `reconcile/agent-candidates` under a
@@ -22,6 +22,11 @@
    classpath's `palomar/models/agent-match.edn`, the M4 model of the
    person-reconciliation eval. Its version is its path and the SHA-256 of
    its bytes, as the run manifest names a vocabulary.
+
+   **The cataloguer's links** decide before the name does (ADR 0210): a
+   mention that states an authority number (`stated-numbers`) is never the
+   person to whom the same source gives another number, and is the one to
+   whom it gives that number.
 
    **Pools** are `{:entries [..] :block f}` (`read-authorities`, with
    `:index` when read from an authority index), or a plain vector of
@@ -43,6 +48,7 @@
             [clojure.string :as str]
             [palomar.agent-cluster :as ac]
             [palomar.agent-dates :as dates]
+            [palomar.agent-equivalence :as eq]
             [palomar.agent-match :as fs]
             [palomar.authority-index :as index]
             [palomar.candidates :as lanes]
@@ -296,6 +302,72 @@
   [m]
   (dissoc m :authority-record :source))
 
+(defn- stated-numbers
+  "The authority numbers mention `m` states, by source
+   (`agent-equivalence/numbers`): the record its cataloguer linked
+   (`:authority-record`, a `$3` whose source is known: `mentions/authority-record`)
+   and its ids."
+  [m]
+  (eq/numbers (map eq/identifier-key (cons (:authority-record m) (:ids m)))))
+
+(defn- entry-numbers [e] (eq/numbers (eq/authority-keys e)))
+
+(defn- stated-by
+  "The entries of candidate index `idx` that state a number of `stated`, in
+   index order."
+  [{:keys [entries identifiers]} stated]
+  (for [i (into (sorted-set)
+                (mapcat (fn [[source ns]]
+                          (for [n ns
+                                k (if (= "bnf" source)
+                                    [(str "bnf-record:" n) (eq/identifier-key (eq/bnf-ark n))]
+                                    [(str source ":" n)])
+                                i (get identifiers k)]
+                            i)))
+                stated)
+        :when (:id (entries i))]
+    (entries i)))
+
+(defn- by-numbers
+  "What ranking made of a mention, `cs`, decided by the numbers it states
+   (`stated`) where they say something (ADR 0210). `entries` are the
+   pool's by id, `matched` the entries that state a number of the mention,
+   `score` what the matcher makes of the mention against one entry.
+   - a candidate the same source gives another number is rejected
+     (`:another-authority-number`), whatever its name weighs;
+   - one that states the mention's number is proposed outright (`:basis
+     :stated`), whatever its name weighs, even none; for review when
+     several do;
+   - one that does and is contradicted, by its kind, its dates, an event or
+     another source's number, is for review (`:stated-number-contradicted`);
+   - beside a proposed one, any other is for review at most."
+  [{:keys [proposals abstained rejected]} stated entries matched score]
+  (let [all    (concat proposals abstained rejected)
+        seen   (set (map :authority-id all))
+        undo   #(dissoc % :reason :review-reason :confidence :calibration-proof :status)
+        put    (fn [c decision why]
+                 (cond-> (assoc (undo c) :decision decision :basis :stated :certifiable? true :status :proposed)
+                   why          (assoc :review-reason why)
+                   (:reason c)  (assoc :contradicted-by (:reason c))))
+        judged (vec (for [c    (concat all (map score (remove (comp seen :id) matched)))
+                          :let [{:keys [same different] :as v} (eq/compare-numbers stated (entry-numbers (entries (:authority-id c))))
+                                c (cond-> c (or (seq same) (seq different)) (assoc-in [:evidence :numbers] v))]]
+                      (cond (and (seq same) (or (seq different) (:reason c))) (put c :review :stated-number-contradicted)
+                            (seq same)      (put c :propose nil)
+                            (seq different) (-> (undo c) (dissoc :decision :certifiable? :score :match-weight)
+                                                (assoc :reason :another-authority-number))
+                            :else           c)))
+        named? #(and (= :stated (:basis %)) (= :propose (:decision %)))
+        n      (count (filter named? judged))
+        done   (for [c judged]
+                 (cond (and (named? c) (< 1 n))                     (assoc c :decision :review :review-reason :competing)
+                       (and (pos? n) (not (named? c)) (= :propose (:decision c)))
+                       (-> (undo c) (assoc :decision :review :review-reason :number-elsewhere :status :proposed))
+                       :else                                        c))]
+    {:proposals (vec (sort-by #(if (named? %) 0 1) (filter (comp #{:propose :review} :decision) done)))
+     :abstained (filterv #(= :abstain (:decision %)) done)
+     :rejected  (filterv :reason done)}))
+
 (defn- candidates
   "Each mention of `records` with what ranking made of it under `model`
    against `pool`: `[[mention {:proposals :abstained :rejected} reports]
@@ -305,25 +377,35 @@
    (`reconcile/prepare`). The name lane reads the pool's authority
    index when it was read from one; else a pool's own `:block`, when it
    has one (its entries, in pool order); else the entries indexed in
-   memory. By the name lane alone, the decisions are those made before the lanes."
+   memory. The numbers a mention states then decide (`by-numbers`)."
   [records pool model ls]
   (let [ms (mentions/batch records)
         _  (when-let [[id] (first (filter #(< 1 (val %)) (frequencies (map :id ms))))]
              (throw (ex-info (str "the batch names mention " (pr-str id) " twice: is a record given more than once?")
                              {:mention id})))
         es (entries-of pool)
-        rs (when (seq es)
+        idx (when (seq es)
+              (lanes/index (cond (and (map? pool) (:index pool)) (:index pool)
+                                 (block-of pool) {:entries es :name-block (block-of pool)}
+                                 :else es)))
+        pre (when idx (reconcile/prepare es))
+        rs (when idx
              (lanes/rank-each (map lane-mention ms) es
                               {:model    model
                                :lanes    (or ls lanes/default-lanes)
-                               :index    (cond (and (map? pool) (:index pool)) (:index pool)
-                                               (block-of pool) {:entries es :name-block (block-of pool)}
-                                               :else es)
-                               :prepared (reconcile/prepare es)}))]
-    (vec (for [[i m] (map-indexed vector ms)]
-           [m (if rs
-                (select-keys (rs i) [:proposals :abstained :rejected])
-                {:proposals [] :abstained [] :rejected []})
+                               :index    idx
+                               :prepared pre}))
+        by-id (into {} (map (juxt :id identity)) es)]
+    (vec (for [[i m] (map-indexed vector ms)
+               :let [cs     (if rs (select-keys (rs i) [:proposals :abstained :rejected]) {:proposals [] :abstained [] :rejected []})
+                     stated (stated-numbers m)
+                     score  (fn [e] (first (mapcat val (reconcile/agent-candidates
+                                                        [(lane-mention m)] es
+                                                        {:model model :block (constantly [e]) :score-unnamed [(:id e)]
+                                                         :prepared pre}))))]]
+           [m (if (and rs (seq stated))
+                (by-numbers cs stated by-id (stated-by idx stated) score)
+                cs)
             (if rs (get-in (rs i) [:generation :reports]) [])]))))
 
 (defn- mention-decision
@@ -343,12 +425,28 @@
            :decision  (mention-decision cs)
            :proposals (vec (for [p proposals
                                  :let [c (fs/proven-confidence p)]]
-                             (cond-> (select-keys p [:authority-id :authority-label :decision :score :match-weight
-                                                     :review-reason :entity-type])
+                             (cond-> (select-keys p [:authority-id :authority-label :decision :basis :score :match-weight
+                                                     :review-reason :contradicted-by :entity-type])
                                c (assoc :confidence c))))
            :abstained (count abstained)
            :rejected  (count rejected)}
     (:kind m) (assoc :kind (:kind m))))
+
+(defn- numbers-by-name
+  "What the mentions of each floor name of `records` state of it:
+   `{name [numbers ..]}` (`stated-numbers`), one per mention."
+  [records]
+  (reduce (fn [acc [r m]] (update acc (mentions/full-name r m) (fnil conj []) (stated-numbers m)))
+          {} (for [r records m (mentions/mentions r)] [r m])))
+
+(defn- numbered-apart?
+  "Whether every mention of a name states a number (`stated`, one map per
+   mention) that the same source does not give entry `e`."
+  [stated e]
+  (boolean (and e (seq stated)
+                (let [ns (entry-numbers e)]
+                  (every? #(let [{:keys [same different]} (eq/compare-numbers % ns)] (and (empty? same) (seq different)))
+                          stated)))))
 
 (defn- historical [records pool ls]
   (when (and ls (not= [:name] ls))
@@ -356,10 +454,13 @@
                          " are the probabilistic engine's (:engine :probabilistic)")
                     {:engine :historical :lanes ls})))
   (let [names (distinct (map :name (mapcat agents/occurrences records)))
+        by-id (into {} (map (juxt :id identity)) (entries-of pool))
+        by-nm (when pool (numbers-by-name records))
         ps    (when pool
-                (reconcile/propose-agent-links names (entries-of pool)
-                                               (cond-> {:threshold (:threshold historical-model)}
-                                                 (block-of pool) (assoc :block (block-of pool)))))]
+                (remove #(numbered-apart? (by-nm (:name %)) (by-id (:authority-id %)))
+                        (reconcile/propose-agent-links names (entries-of pool)
+                                                       (cond-> {:threshold (:threshold historical-model)}
+                                                         (block-of pool) (assoc :block (block-of pool))))))]
     (cond-> {:engine    :historical
              :model     historical-model
              :pool?     (some? pool)
@@ -438,9 +539,26 @@
                seq
                (str/join ", "))))
 
+(defn- sources-text
+  "The sources whose numbers are `k` (`:same` or `:different`) in the
+   evidence of a candidate."
+  [evidence k]
+  (str/join ", " (map {"bnf" "BnF" "isni" "ISNI" "gnd" "GND" "lcnaf" "LCNAF"} (sort (get-in evidence [:numbers k])))))
+
 (defn- candidate-why
-  [{:keys [propose review gap]} competing {:keys [decision score reason review-reason evidence]}]
-  (case (or reason decision)
+  [{:keys [propose review gap]} competing {:keys [decision score reason review-reason evidence basis contradicted-by]}]
+  (case (if (= :stated basis) :stated (or reason decision))
+    :stated   (case review-reason
+                :stated-number-contradicted
+                (str "the mention's record states this authority's number (" (sources-text evidence :same) "), but "
+                     (str/join " and " (remove nil? [(when contradicted-by (str "the candidate is not compatible: " (name contradicted-by)))
+                                                     (when (seq (:different (:numbers evidence)))
+                                                       (str "another source gives the two different numbers (" (sources-text evidence :different) ")"))]))
+                     ": for review")
+                :competing (str "the mention's record states this authority's number (" (sources-text evidence :same) "), and so do several entries: for review")
+                (str "the mention's record states this authority's number (" (sources-text evidence :same) "): proposed, whatever the names weigh"))
+    :another-authority-number
+    (str "one source gives the mention and this candidate two different numbers (" (sources-text evidence :different) "): never one person")
     :propose  (if gap
                 (text/fmt "posterior %.4f is at or above the propose threshold %s, and no other candidate of the mention at or above the review threshold %s is within %s bits of it"
                           score propose review gap)
@@ -456,6 +574,8 @@
                 :outranked
                 (text/fmt "posterior %.4f is at or above the propose threshold %s, but another candidate of the mention weighs %s bits or more above it: outranked, for review"
                           score propose gap)
+                :number-elsewhere
+                "the mention's record states the authority number of another candidate: for review at most"
                 :no-name-agreement
                 (text/fmt "posterior %.4f is at or above the propose threshold %s, but no name agrees: a candidate a lane other than the name brought is for review at most"
                           score propose)
@@ -486,7 +606,9 @@
              :levels          (get-in p [:evidence :comparison])
              :why             (candidate-why thresholds competing p)}
       (:match-weight p)  (assoc :weights (get-in p [:evidence :weights]) :total (:match-weight p)
-                                :posterior (:score p) :decision (:decision p))
+                                :posterior (:score p))
+      (:decision p)      (assoc :decision (:decision p))
+      (:basis p)         (assoc :basis (:basis p))
       (:review-reason p) (assoc :review-reason (:review-reason p))
       (:reason p)        (assoc :reason (:reason p) :dates (get-in p [:evidence :dates]))
       (get-in p [:evidence :events]) (assoc :events (get-in p [:evidence :events]))
@@ -542,7 +664,7 @@
          :why          (case d
                          (:propose :review) (:why (first all))
                          :abstain  (text/fmt "every candidate's posterior is below the review threshold %s" (:review th))
-                         :rejected "every candidate was rejected: for its kind, its dates or the mention's events"
+                         :rejected "every candidate was rejected: for its authority number, its kind, its dates or the mention's events"
                          :none     (if (seq (entries-of pool))
                                      "no entry of the pool comes near its name (every name level is none)"
                                      "there is no authority pool to match against"))
@@ -564,7 +686,11 @@
    0057) from their probabilistic decisions against `pool` (`opts`:
    `:model`, as `reconcile`): an outright proposal joins its mention to its
    authority, one for review is a candidate merge for a curator, a
-   rejection a cannot-link; two authorities are never one cluster. Every
+   rejection a cannot-link; two authorities are never one cluster, nor two
+   mentions to which one source gives different numbers (ADR 0210). Mentions
+   of one number that no entry of the pool states are joined by it
+   (`:basis :stated`), the link's `:authority` being the BnF record's ARK or
+   the number. Every
    mention is in exactly one cluster.
 
      {:engine :probabilistic :model version
@@ -585,16 +711,29 @@
          per     (candidates records pool model ls)
          ms      (into {} (for [[m] per] [(:id m) m]))
          adates  (into {} (for [e (entries-of pool) :when (:id e)] [(:id e) (:dates e)]))
+         entries (into {} (map (juxt :id identity)) (entries-of pool))
          links   (vec (for [[m {:keys [proposals]}] per, p proposals :when (:authority-id p)]
-                        {:a (:id m) :b (:authority-id p) :basis (if (= :propose (:decision p)) :propose :review)
-                         :weight (:match-weight p)}))
+                        {:a (:id m) :b (:authority-id p) :weight (:match-weight p)
+                         :basis (if (= :propose (:decision p)) (:basis p :propose) :review)}))
+         numbers (into {} (for [[m] per] [(:id m) (stated-numbers m)]))
+         ;; a number no entry states still says who the mention is: the
+         ;; mentions of one number are one person, the pool knowing it or not
+         known   (reduce (partial merge-with into) {} (map (comp entry-numbers val) entries))
+         absent  (for [[m] per, [source ns] (numbers (:id m)), n ns :when (not (contains? (known source) n))]
+                   [(:id m) source n])
+         often   (frequencies (map rest absent))
+         stated  (vec (for [[id source n] absent
+                            :when (or (= "bnf" source) (< 1 (often [source n])))]
+                        {:a id :b (if (= "bnf" source) (eq/bnf-ark n) (str source ":" n)) :basis :stated ::number {source #{n}}}))
          cannot  (vec (for [[m {:keys [rejected]}] per, r rejected :when (:authority-id r)]
                         {:a (:id m) :b (:authority-id r) :reason (:reason r)}))
          items   (merge (into {} (for [id (distinct (map :b (concat links cannot)))
                                        :let [d (adates id)]]
-                                   [id (cond-> {:authority? true} (dates/dated? d) (assoc :dates d))]))
+                                   [id (cond-> {:authority? true :numbers (entry-numbers (entries id))}
+                                         (dates/dated? d) (assoc :dates d))]))
+                        (into {} (for [l stated] [(:b l) {:numbers (::number l)}]))
                         (into {} (for [[m] per]
-                                   [(:id m) (cond-> {:record (:record m)}
+                                   [(:id m) (cond-> {:record (:record m) :numbers (numbers (:id m))}
                                               (dates/dated? (:dates m)) (assoc :dates (:dates m))
                                               (seq (:events m))         (assoc :events (:events m)))])))
          ;; two occurrences of one name in one record that may be one agent
@@ -602,7 +741,7 @@
          same    (vec (for [{[x y] :occurrences} (same-agent-proposals records)
                             :when (and (ms x) (ms y))]
                         {:a x :b y :basis :review :same-agent? true}))
-         res     (ac/cluster {:items items :links (into links same) :cannot-link cannot})]
+         res     (ac/cluster {:items items :links (concat links stated same) :cannot-link cannot})]
      (with-provenance
        (cond->
         {:engine     :probabilistic
@@ -654,10 +793,11 @@
        (when (seq keys) (str " " (str/join ", " keys)))
        (when (seq authorities) (str " → " (str/join ", " authorities)))))
 
-(defn- proposal-line [{:keys [authority-id authority-label decision score match-weight review-reason confidence]}]
+(defn- proposal-line [{:keys [authority-id authority-label decision basis score match-weight review-reason confidence]}]
   (str "      → " (pr-str authority-label) " <" authority-id ">  " (name decision)
        (when review-reason (str " (" (name review-reason) ")"))
-       (text/fmt "  p %.4f  w %.3f" score match-weight)
+       (when (= :stated basis) "  by its stated number")
+       (when score (text/fmt "  p %.4f  w %.3f" score match-weight))
        (when confidence (text/fmt "  confidence %.4f" confidence))))
 
 (defn- format-decisions [{:keys [model pool? decisions floor-names]}]
@@ -757,7 +897,8 @@
                (for [m mentions
                      :let [l (first (filter #(= (:id m) (:mention %)) links))]]
                  (str "    " (pr-str (:id m)) " " (pr-str (:name m))
-                      (when l (str "  " (name (:basis l)) (when (:weight l) (text/fmt " w %.3f" (:weight l)))))))))
+                      (when l (str "  " (name (:basis l)) (when (:weight l) (text/fmt " w %.3f" (:weight l)))
+                                (when (not= authority (:authority l)) (str " <" (:authority l) ">"))))))))
             clusters)
     (when (seq candidates)
       (cons "  For review:"

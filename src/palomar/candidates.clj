@@ -37,7 +37,7 @@
    (`:score-unnamed`); the model has no identifier feature, so its id adds
    no weight, and with no name agreement it is for review at most. A
    mention's `:authority-record` (a `$3`, the link already made) is read by
-   no lane. Name-only ranking keeps M3's threshold: a candidate whose name
+   no lane: `palomar.reconciliation` lets it decide after them (ADR 0210). Name-only ranking keeps M3's threshold: a candidate whose name
    scores below it is dropped, whichever lane found it.
 
    Nothing here reads a network or a clock."

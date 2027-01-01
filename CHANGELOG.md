@@ -599,6 +599,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- `reconcile` ignored the authority numbers the records state (`$3`, ISNI, GND,
+  LCNAF) and could link a mention to a namesake they contradict. They now decide
+  first, in both engines and in the clusters (ADR 0210): different numbers of
+  one source are never one person, the same number is proposed (`:basis :stated`).
 - Two words that differ by an Indic, Thai or Khmer vowel sign or a Japanese
   voicing mark (ハハ and パパ) had one matching form, so one Work id. The marks
   are kept (ADR 0212): such a title's Work id changes, and an authority index

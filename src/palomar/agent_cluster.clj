@@ -20,6 +20,7 @@
      (mentions) and the authorities;
    - `:links`, `[{:a :b :basis :weight}]`: the pairwise decisions. `:basis`
      is `:accepted` (a curator accepted the alignment, or the membership),
+     `:stated` (the record states the authority's number, ADR 0210),
      `:propose` (the matcher proposed it outright, `:decision :propose`)
      or `:review` (for review, a close match, a name-only proposal);
      `:weight` is the match weight of a proposal;
@@ -32,7 +33,8 @@
      `:incompatible`), and `:incompatible-events` (an item's typed
      events, `palomar.agent-events`, that the other's life dates cannot
      hold — a creation it carried out before their birth or after their
-     death). Two items' events alone are no constraint: no life is known.
+     death), and `:distinct-authority-numbers` (one source gives the two
+     items, by their `:numbers`, two different numbers, ADR 0210). Two items' events alone are no constraint: no life is known.
      A mention accepted for one authority therefore never
      joins another's: the two authorities cannot be one cluster.
    Two mentions in one record are two local agents (ADR 0063): a
@@ -84,17 +86,18 @@
 
 (def default-join
   "The link bases that may join clusters: a curator's acceptance (a hard
-   must-link), an equivalence the authority records state (ADR
-   0059) and an outright proposal. A link for review never does."
-  #{:accepted :equivalence :propose})
+   must-link), a number the record states (ADR 0210), an equivalence the
+   authority records state (ADR 0059) and an outright proposal. A link for
+   review never does."
+  #{:accepted :stated :equivalence :propose})
 
-(def ^:private basis-rank {:accepted 0 :equivalence 1 :propose 2 :review 3})
+(def ^:private basis-rank {:accepted 0 :stated 1 :equivalence 2 :propose 3 :review 4})
 
 (defn- link-order
-  "Accepted first, then stated equivalences, then by decreasing weight (none
+  "Accepted first, then stated numbers, then stated equivalences, then by decreasing weight (none
    last), ties by the ids."
   [l]
-  [(basis-rank (:basis l) 4) (- (or (:weight l) ##-Inf)) (str (:a l)) (str (:b l))])
+  [(basis-rank (:basis l) 5) (- (or (:weight l) ##-Inf)) (str (:a l)) (str (:b l))])
 
 (defn- strength [l] (vec (take 2 (link-order l))))
 
@@ -120,7 +123,8 @@
 (defn cannot-link-reason
   "The reason `x` and `y` cannot be one person, or nil: a given constraint
    (`index`, `constraint-index`), two different authorities — unless the
-   records state they are one entity (ADR 0059) —, dates that
+   records state they are one entity (ADR 0059) —, two different numbers
+   of one source (the same exception), dates that
    cannot be one person's, or one's typed events the other's dates cannot
    hold."
   [items index x y]
@@ -128,6 +132,8 @@
     (let [ix (items x) iy (items y)]
       (or (index #{x y})
           (when (and (:authority? ix) (:authority? iy) (not (one-entity? ix iy))) :distinct-authorities)
+          (when (and (seq (:different (eq/compare-numbers (:numbers ix) (:numbers iy)))) (not (one-entity? ix iy)))
+            :distinct-authority-numbers)
           (when (and (:dates ix) (:dates iy)
                      (= :incompatible (:verdict (dates/compatibility (:dates ix) (:dates iy)))))
             :incompatible-dates)
