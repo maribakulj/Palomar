@@ -277,6 +277,36 @@
         (update :fragments (fnil into []) (map first subs))
         (update :assertions (fnil into []) (map second subs)))))
 
+(defn- dc-element? [el]
+  (contains? #{"dc" "dcterms"} (some-> (:tag el) namespace)))
+
+(defn- check-document!
+  "Throws unless `root` holds one Dublin Core description: DC elements are its
+   children, or it is the (empty) `oai_dc:dc` container. Any other document,
+   a page of HTML or several descriptions in a wrapper, was read as one
+   record that states nothing (ADR 0213)."
+  [root]
+  (when-not (or (some dc-element? (filter map? (:content root)))
+                (= "dc" (some-> (:tag root) name)))
+    (let [holders (count (filter #(and (map? %) (some dc-element? (filter map? (:content %))))
+                                 (tree-seq map? :content root)))]
+      (throw (ex-info (if (pos? holders)
+                        (str "the document holds " holders " Dublin Core description" (when (< 1 holders) "s") " inside <"
+                             (name (:tag root)) ">, and a Dublin Core file is read as one: give each its own file")
+                        (str "not a Dublin Core document: its root <" (name (:tag root)) "> holds no Dublin Core element"))
+                      {:spoke :dc :root (name (:tag root)) :descriptions holders})))))
+
+(defn- foreign-losses
+  "One import-edge loss per child of `root` that is no DC element and has a
+   text: the DC reader reads none of it."
+  [record-id root]
+  (for [el (filter map? (:content root))
+        :when (not (dc-element? el))
+        :let [v (tx/strip-space (apply str (filter string? (tree-seq map? :content el))))]
+        :when v]
+    (dx/loss {:category :dropped :subject record-id :edge :import :source-field (keyword (name (:tag el))) :value v
+              :message (str "<" (name (:tag el)) "> is no Dublin Core element: not read")})))
+
 (defn importer
   "ADR 0007 importer: `(fn [opts source] -> {:records [...] :diagnostics [...]})`.
    `opts` must carry `:record-id`; `:kind` defaults to `:document`. Parses the DC
@@ -290,6 +320,7 @@
                     {:spoke :dc :record-id record-id})))
   (let [s      (source->string source-in)
         root   (-> (rx/parse-str s) (shape/rewrite-tags aliases))
+        _      (check-document! root)
         {:keys [record losses]}
         (rights-values (shape/ingest-xml root (into mapping dcterms-mapping)
                                          {:record-id record-id
@@ -297,7 +328,7 @@
                                           :source    (or source record-id)})
                        root)]
     {:records     [(with-subjects record root)]
-     :diagnostics (vec (concat (ingest-losses record-id (present-elements root)) losses))}))
+     :diagnostics (vec (concat (ingest-losses record-id (present-elements root)) (foreign-losses record-id root) losses))}))
 
 (def plugin
   "The Dublin Core (DCMES 1.1) XML importer plugin (ADR 0007). Exposes `:mapping`

@@ -617,6 +617,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- A conversion that withheld records exited 0. It exits 4 when any record of the
+  document is missing from the output, 3 when all are; the report and the
+  manifest count every record by its fate (ADR 0214). **A guarded run that
+  quarantines a record now exits 4.**
+- A document that is not what `--from` says was converted to empty or wrong
+  records, found faithful: HTML or several descriptions as Dublin Core, one MARC
+  family as another, the first of several concatenated documents. It is refused
+  (ADR 0213).
+- `--stream` dropped MARCXChange records with no `id` attribute, in silence.
+- A write error on stdout, and an input nested too deeply, exit 2.
+- `report`, `validate` and `conformance` no longer pass a file `convert`
+  withholds records of; an OAI-PMH page names its records without metadata and
+  its resumption token; the library refuses an unknown request key.
 - A superseded or rejected title, agent, subject or date was still stated as a fact by
   RDF and Linked Art, which copied it. A supersession corrects the copies, what
   else rests on a withdrawn claim goes to review, and both are named

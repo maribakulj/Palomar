@@ -392,10 +392,47 @@
    metadata format (`:metadata-prefix` in `opts`, default `oai_dc`)."
   [opts source]
   (let [prefix (get opts :metadata-prefix "oai_dc")
-        {:keys [records diagnostics deleted]} (oai/import-response prefix source)]
-    {:ingest  diagnostics
-     :records (pivot-imported (oai/formats prefix) source records)
-     :deleted deleted}))
+        {:keys [records diagnostics deleted no-metadata resumption-token]} (oai/import-response prefix source)]
+    (cond-> {:ingest  diagnostics
+             :records (pivot-imported (oai/formats prefix) source records)
+             :deleted deleted}
+      (seq no-metadata) (assoc :no-metadata no-metadata)
+      resumption-token  (assoc :resumption-token resumption-token))))
+
+(def withheld-fates
+  "The fates, in an `account`, of a record the document holds and the
+   conversion did not write."
+  [:unidentified :collided :no-metadata :quarantined :refused])
+
+(defn account
+  "What became of every record of the document (ADR 0214), from a result of
+   `convert` or `convert-stream`: `{:read n :written n}` and, for each other
+   fate that befell any, how many: `:repeated` (written once already),
+   `:deleted` (at the source) and the `withheld-fates`. `:read` is their sum."
+  [{:keys [records deleted repeats unidentified collisions no-metadata quarantine quarantined refused]}]
+  (let [fates {:repeated     (count repeats)
+               :deleted      (count deleted)
+               :unidentified (count unidentified)
+               :collided     (reduce + (map (comp count :at) collisions))
+               :no-metadata  (count no-metadata)
+               :quarantined  (or quarantined (count quarantine))
+               :refused      (or refused 0)}]
+    (into {:read (reduce + records (vals fates)) :written records} (remove (comp zero? val)) fates)))
+
+(defn withheld
+  "How many records of an `account` were withheld: the document holds them,
+   the output does not."
+  [account]
+  (reduce + (keep account withheld-fates)))
+
+(defn- check-request!
+  "Throws on a key of `request` that `known` does not hold: an option ignored
+   is one the caller believes in (`:guard` for `:guard?`)."
+  [request known]
+  (when-let [unknown (seq (remove known (keys request)))]
+    (throw (ex-info (str "unknown option " (str/join ", " (sort (map str unknown)))
+                         " (known: " (str/join " " (sort (map str known))) ")")
+                    {:unknown (set unknown) :known known}))))
 
 (defn unidentified?
   "True when `record` states no identifier (`:record/no-id`, ADR 0122): its
@@ -701,6 +738,8 @@
                          " against the others: the streamed conversion is refused there")
                     {:at at :record (:id record) :claim (select-keys a [:subject :predicate :value :status])}))))
 
+(defn- with-account [result] (assoc result :account (account result)))
+
 (defn convert
   "Convert `source` from spoke `from` to serialisation `to`. Returns
    `{:output String :loss <conversion-report> :records N :deleted [id…] :invalid {…}}`,
@@ -729,13 +768,20 @@
    `:records` counts those written.
 
    A record that states no identifier is never written, guarded or not:
-   `:unidentified` gives the place of each in its document (ADR 0122)."
-  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri guard?] :or {opts {}}}]
+   `:unidentified` gives the place of each in its document (ADR 0122).
+
+   `:account` says what became of every record read (`account`, ADR 0214);
+   `:no-metadata` names an OAI-PMH response's live records it gives no
+   metadata for, and `:resumption-token` says the response is one page of a
+   longer list. A key `request` does not take is refused."
+  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri guard?] :or {opts {}} :as request}]
+  (check-request! request #{:from :to :source :opts :with-proposals? :fail-on-invalid? :require-provenance? :base-iri :guard?})
   (when-not (contains? (source-formats) from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
     (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
-  (let [{all :records ingest :ingest deleted :deleted none :unidentified cs :collisions rs :repeats} (to-wemi from opts source)
+  (let [{all :records ingest :ingest deleted :deleted none :unidentified cs :collisions rs :repeats
+         bare :no-metadata token :resumption-token} (to-wemi from opts source)
         ;; guarded (ADR 0090): a record the audit does not vouch for is
         ;; quarantined, not written
         ;; record by record, not by id
@@ -752,7 +798,8 @@
                                     :base-iri base-iri})
         found           (filter #(= identity-check/code (:code %)) export-loss)
         unsourced       (filter #(= unsourced-code (:code %)) export-loss)]
-    (cond->
+    (with-account
+     (cond->
      {:output  output
       :records written
      ;; an OAI response's deleted records: a synchroniser
@@ -774,7 +821,9 @@
       (seq none) (assoc :unidentified none)
       ;; different records of one identifier: none written; a repeat, once (ADR 0127)
       (seq cs) (assoc :collisions cs)
-      (seq rs) (assoc :repeats rs))))
+      (seq rs) (assoc :repeats rs)
+      (seq bare) (assoc :no-metadata bare)
+      token      (assoc :resumption-token token)))))
 
 (defn convert-report
   "Convenience: `convert` plus the human-readable loss report appended, for CLI /
@@ -847,8 +896,12 @@
    record it has written, and a record that differs from an earlier one
    of its id refuses the conversion. A record that repeats an earlier one
    is written once (`:repeats`). Each id is kept as a 64-bit digest, with
-   the digest of its record's content and its place."
-  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256 guard? quarantine census]} emit]
+   the digest of its record's content and its place.
+
+   `:account` and an unknown key of `request` are as in `convert`."
+  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256 guard? quarantine census] :as request} emit]
+  (check-request! request #{:from :to :records :with-proposals? :fail-on-invalid? :require-provenance? :base-iri
+                            :source-sha256 :guard? :quarantine :census})
   (when-not (contains? spokes/plugins from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
@@ -923,7 +976,8 @@
         [ur uf]  (:unsourced result)
         refused  (:refused result 0)
         written  (- (:n result) (:held result) refused)]
-    (cond-> {:records written
+    (with-account
+     (cond-> {:records written
              :invalid {:records (:invalid result) :errors (:errors result)}
              :loss    (cond-> (assoc (lr/finalize (:acc result) {:records written})
                                      :withheld-proposals (:withheld result))
@@ -932,4 +986,4 @@
       (pos? refused) (assoc :refused refused)
       (seq (:unidentified result)) (assoc :unidentified (:unidentified result))
       (seq @clashes) (assoc :collisions (vec (for [[id ats] @clashes] {:id id :at ats})))
-      (seq @repeats) (assoc :repeats @repeats))))
+      (seq @repeats) (assoc :repeats @repeats)))))

@@ -222,3 +222,5 @@ What becomes easier. What becomes harder. What future decisions are gated on thi
 | [0210](./0210-the-numbers-a-record-states-decide-first.md) | The authority numbers a record states decide before its names | Accepted |
 | [0211](./0211-reconciliation-compares-whole-headings.md) | Reconciliation compares whole headings | Accepted |
 | [0212](./0212-a-mark-that-carries-the-word-is-kept.md) | A mark that carries the word is kept | Accepted |
+| [0213](./0213-a-document-that-is-not-what-it-is-said-to-be-is-refused.md) | A document that is not what it is said to be is refused | Accepted |
+| [0214](./0214-every-record-read-has-a-fate.md) | Every record read has a fate | Accepted |
