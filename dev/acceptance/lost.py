@@ -155,13 +155,15 @@ def subjects(rec, said, out, target=None):
     values(rec, said, [("genre (640s)", ("genre",), ("genre", "subject", "type", "st:Genre or Form Term"), "")] if rec.fmt == "im" else [], out, ("608",))
 
 # the lists that have a code for MARC 21 6XX $2: loc.gov/standards/sourcelist subject.html, and classification.html, whose codes serve for subjects too (frtav)
+# 655 $2 has a list of its own, Genre/Form Code and Term Source Codes: frTAV, a classification scheme there, has no code in it, and the indicator 4 is right
+MARC_GENRE = {"lcgft", "rvmgf", "aat", "fast", "facetedapplicationofsubjectterminology", "artarchitecturethesaurus"}
 MARC_LIST = {"rameau", "ram", "frtav", "lcsh", "cdcng", "afnornfz44081", "bnfram", "fast", "facetedapplicationofsubjectterminology", "mesh", "sears", "searslistofsubjectheadings", "gnd", "gemeinsamenormdatei", "swd", "schlagwortnormdatei", "idsbb", "thesaurusidsbaselbern", "lcgft"} | {fold(x) for k, v in LIST_NAMES.items() for x in (k, v)}      # lcgft: genre-form.html
 MARKS = {fold(x) for x in ("frTCP", "frTICO", "source non spécifiée", "Electre", "éditeur", "GMB_BNU", "SGE_OM", "Springer", "CNLJ", "ALS", "BnF Cartes et plans")}        # the department, the supplier or the publisher that gave the word: no list that anyone can open and search
 def listed(rec, said, tag, n, kind, vals, ids, voc, out, target):
     """The number of a genre heading, and the list ($2) that a heading comes from: UNIMARC 608 $2 frTAV; INTERMARC names a list in 615 and 619 alone."""
     need = Counter(t for c, v in vals for t in toks(v)); own = [c for c in said.claims if c.el in ("subject", "subject_element", "genre", "type", "statement") and not need - Counter(toks(c.value))]
     if kind == "genre" and ids and any(not need - e for _, e in identified(rec, n)): out.append((GENRE_ID, ids[0], "f%s_3" % tag, "kept" if any(strip_id(i) in strip_id(x) for i in ids for c in own for x in c.a.get("ids", [])) else "missing"))
-    if voc and (target != "marc21" or fold(voc) in MARC_LIST): out.append((MARK if fold(voc) in MARKS else LIST, voc, "f%s_2" % tag, "kept" if any(same_list(x, voc) for c in own for x in [c.a.get("scheme") or ""] + (c.a.get("vocs") or [])) else "missing"))
+    if voc and (target != "marc21" or fold(voc) in (MARC_GENRE if kind == "genre" else MARC_LIST)): out.append((MARK if fold(voc) in MARKS else LIST, voc, "f%s_2" % tag, "kept" if any(same_list(x, voc) for c in own for x in [c.a.get("scheme") or ""] + (c.a.get("vocs") or [])) else "missing"))
 MEASURED = {"im": "1234wu", "um": "234567o"}        # function, numbers and lists have elements of their own, above; $w, $5, $6, $7 control the field
 NOTHING = re.compile(r"\W*(und|zxx|mul|xxx?|s\.? ?[nl]\.?|sans marque|marque (indéterminée|non identifiée))\W*", re.I)
 ADMIN = re.compile(r"9..|80.|0[01][1-9]|05[0-9]|[17]..0|1[0-8].u|69.")        # of the copy, of the record, coded data of UNIMARC: what a loss there means is not that of a description
