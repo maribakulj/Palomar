@@ -100,7 +100,7 @@
 (def ^:private distributes
   "A name given with the function of distributing, set before it, or after it in
    brackets or by its abbreviation; not a name that holds the word."
-  #"(?iu)^[\[(\s]*(?:distrib(?:\.|ut(?:ed|eur\s*:)|u[eé])|diff\.|diffus(?:[eé]\b|ion\s*:))|\p{L}[^\[\]()]*[\[(](?:[^\[\]()]*(?<!\p{L}))?(?:distrib|diff)[^\[\]()]*[\])]|\sdistrib\.?\s?[:;,]?\s*$")
+  #"(?iu)^[\[(\s]*(?:distrib(?:\.|ut(?:ed|eur\s*:)|u[eé])|diff\.|diffus(?:[eé]\b|ion\s*:))|[\p{L})\]][^\[\]()]*[\[(](?:[^\[\]()]*(?<!\p{L}))?(?:distrib|diff)[^\[\]()]*[\])]|\sdistrib\.?\s?[:;,]?\s*$")
 
 (def ^:private publishes-too #"(?iu)[\[(](?:[^\[\]()]*(?<!\p{L}))?(?:[eé]d|prod|publ)")
 
@@ -112,7 +112,7 @@
   {:marc21    (into {} (concat (for [t ["100" "110" "111"]] [t true]) (for [t ["700" "710" "711" "720"]] [t false])))
    :unimarc   (into {} (concat (for [t ["700" "701" "710" "711" "720" "721" "716" "730"]] [t true]) (for [t ["702" "712" "722"]] [t false])))
    ;; an INTERMARC added entry may share the main one's function
-   :intermarc (into {} (for [t ["100" "101" "110" "700" "701" "702" "703" "710" "711" "712" "720" "721" "722" "730" "732"]] [t true]))})
+   :intermarc (into {} (for [t ["100" "101" "110" "700" "701" "702" "703" "710" "711" "712" "720" "721" "722" "730" "731" "732" "736" "737"]] [t true]))})
 
 (def ^:private functions
   "Format -> function code or term -> what it is: a translation; one of those
@@ -133,9 +133,9 @@
    a field of no one kind."
   [fmt {:keys [tag ind1]}]
   (case fmt
-    :marc21    (if (= "024" tag) ({"2" :ismn "3" :ean} ind1) ({"020" :isbn "022" :issn} tag))
-    :unimarc   ({"010" :isbn "011" :issn "013" :ismn "073" :ean} tag)
-    :intermarc ({"020" :isbn "022" :issn "024" :ismn "038" :ean} tag)))
+    :marc21    (if (= "024" tag) ({"0" :isrc "2" :ismn "3" :ean} ind1) ({"020" :isbn "022" :issn} tag))
+    :unimarc   ({"010" :isbn "011" :issn "013" :ismn "016" :isrc "073" :ean} tag)
+    :intermarc ({"020" :isbn "022" :issn "024" :ismn "030" :isrc "038" :ean} tag)))
 
 (def ^:private subject-relations
   "Format -> subject tag -> whether the resource is about it, is of that form, or is only
@@ -146,8 +146,8 @@
      :intermarc (table ["600" "601" "602" "603" "604" "605" "606" "607" "610" "616" "617"] ["608" "641" "646" "647"] ["619"])}))
 
 (def ^:private content-codes
-  "RDA content type code -> what it is of."
-  (into {} (for [[k cs] {:text ["txt" "tct"] :speech ["spw"] :image ["sti" "tci" "si3" "cri" "crm" "tdi" "tdm"] :data ["cop" "cod" "crd"]
+  "RDA content type code, or the BnF's `mm9` (a multimedia program) -> what it is of."
+  (into {} (for [[k cs] {:text ["txt" "tct"] :speech ["spw"] :image ["sti" "tci" "si3" "cri" "crm" "tdi" "tdm"] :data ["cop" "cod" "crd" "mm9"]
                          :other ["ntm" "tcm" "prm" "snd" "tdf" "tcf"]}
                  c cs] [c k])))
 
@@ -302,7 +302,7 @@
                            (for [k (kids e "dateIssued")] [:date :publication (text k)])
                            (for [k (kids e "dateOther") :when (= "distribution" (attr k :type))] [:date :distribution (text k)])))
     "name"       [[:name nil (str/join ", " (map text (remove #(attr % :type) (kids e "namePart"))))]]
-    "identifier" (when-let [k (#{"isbn" "issn" "ismn" "ean"} (attr e :type))] [[:number (keyword k) (text e)]])
+    "identifier" (when-let [k (#{"isbn" "issn" "ismn" "isrc" "ean"} (attr e :type))] [[:number (keyword k) (text e)]])
     "subject"    (for [k (take 1 (kids e)) :when (not (#{"cartographics" "hierarchicalGeographic"} (local k)))] [:subject #{:about :index} (text k)])
     "genre"      [[:subject #{:form} (text e)]]
     nil))
@@ -324,7 +324,7 @@
       (cond
         (= "264" tag) (let [ev ({"1" :publication "2" :distribution "4" :copyright} ind2)]
                         (concat (for [n (of "b")] [:agent ev n]) (for [d (of "c") :when (not= :publication ev)] [:date ev d])))
-        (#{"020" "022" "024"} tag) (when-let [k ({"020" :isbn "022" :issn "0242" :ismn "0243" :ean} (if (= "024" tag) (str tag ind1) tag))]
+        (#{"020" "022" "024"} tag) (when-let [k ({"020" :isbn "022" :issn "0240" :isrc "0242" :ismn "0243" :ean} (if (= "024" tag) (str tag ind1) tag))]
                                      (for [n (of "a" "y" "z")] [:number k n]))
         (re-matches #"[17](?:00|10|11|20)" tag) (for [n (of "a")] [:name nil n])
         :else (when-let [r (get-in subject-relations [:marc21 tag])] (for [t (take 1 (of "a"))] [:subject #{r} t]))))))

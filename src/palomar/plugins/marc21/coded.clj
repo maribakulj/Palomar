@@ -263,6 +263,26 @@
                (coded-008 record fmt (nth (record-type record) 2 nil))))
          :tag "008"))
 
+;; --- 034 -----------------------------------------------------------------------
+
+(defn- map-data
+  "The 034 of the coded scale and coordinates of a map, an INTERMARC 042 or a UNIMARC
+   123, which code them as it does: a field for each scale, as the Library of Congress
+   has two, the coordinates in the first, and the first indicator, whether a scale is
+   given (1) or not (0)."
+  [record fmt]
+  (when-let [tag ({:intermarc "042" :unimarc "123"} fmt)]
+    (apply concat
+           (for [{loc :locator} (:fragments record) :when (= tag (:tag loc))
+                 :let [fact (fn [c v] [(:id record) (keyword (name fmt) (str "f" tag "_" c)) v])
+                       of   (fn [c] (for [[k v] (:subfields loc) :when (and (= c k) (not (str/blank? v)))] (piece c (str/trim v) [(fact c v)])))
+                       kind (filter #(#{"a" "b" "z"} (:value %)) (take 1 (of "a")))
+                       [b & more] (filter #(re-matches #"\d+" (:value %)) (of "b"))
+                       box  (when (statements/map-box loc) (mapcat of ["d" "e" "f" "g"]))]
+                 :when (and (seq kind) (or b box))]
+             (cons (field "034" (concat kind (when b [b]) box) [(if b "1" "0") " "])
+                   (for [b more] (field "034" (concat kind [b]) ["1" " "])))))))
+
 ;; --- 041 and 044 ---------------------------------------------------------------
 
 (def ^:private language-codes
@@ -292,7 +312,7 @@
               [ind1 " "])])))
 
 (defn fields
-  "`{:fields :losses}` of `record`'s languages and countries: the 041 and 044
+  "`{:fields :losses}` of `record`'s languages, countries and map data: the 041, 044 and 034
    of a UNIMARC or INTERMARC source (a MARC 21 one's 041 is written as it is,
    `palomar.plugins.marc21.description`), and a loss for each code no field
    nor the 008 writes."
@@ -304,7 +324,7 @@
         f044   (when (< 1 (count all))
                  (let [ps (for [[s p] all :let [c (country-code p)] :when c] (piece "a" c (conj (area-facts s) (part-fact s p))))]
                    (when (seq ps) [(field "044" ps)])))
-        out    (concat (mapcat (partial language-field fmt) langs) f044)
+        out    (concat (mapcat (partial language-field fmt) langs) f044 (map-data record fmt))
         said   (into (set (:facts (field-008 record))) (comp (mapcat :subfields) (mapcat :facts)) out)
         lost?  (fn [s p] (not (said (part-fact s p))))]
     {:fields out

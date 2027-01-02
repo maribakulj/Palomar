@@ -76,3 +76,26 @@
     (sees :ntriples (performance given) "\"Theatre Marigny\"" "\"Theatre Hebertot\"")
     (sees :ntriples (performance given) "\"19560312\"" "\"19560313\"")
     (sees :ntriples (thing) "E22_Human-Made_Object" "F3_Manifestation")))
+
+(deftest the-making-of-a-thing-is-an-event
+  (let [r    (mxc/record-of :intermarc "00842c0 m 22000272  45o " ["051" "  " "a" "tdf" "b" "n"] ["243" "  " "a" "Médaille"]
+                            ["260" "  " "a" "Paris" "c" "Hubert Ponscarme" "d" "1953"])
+        ttl  (out :ntriples r)
+        made (get (doc r) "produced_by")]
+    (is (= {} (mxc/faults r)))
+    (is (re-find #"E22\S+> <\S+P108i_was_produced_by> <\S+E12_Production" ttl))
+    (is (re-find #"E12_Production\S+> <\S+P7_took_place_at>" ttl))
+    (is (re-find #"E12_Production\S+> <\S+P14_carried_out_by>" ttl))
+    (is (= ["Production" "Paris" "1953" "Hubert Ponscarme"]
+           [(get made "type") (get-in made ["took_place_at" 0 "_label"]) (get-in made ["timespan" "identified_by" 0 "content"])
+            (get-in made ["referred_to_by" 0 "content"])]))
+    (testing "the audit sees a production without its date, or with another's"
+      (is (= :flagged (mxc/verdict :linked-art r #(str/replace % #"\"timespan\":\{[^}]*\}\]\}" "\"timespan\":{\"type\":\"TimeSpan\"}"))))
+      (is (= :flagged (mxc/verdict :ntriples r #(str/replace % #"[^\n]*P82_at_some_time_within[^\n]*\n" ""))))
+      (is (= :flagged (mxc/verdict :linked-art r #(str/replace % "\"type\":\"Place\",\"_label\":\"Paris\"" "\"type\":\"Place\",\"_label\":\"Rome\"")))))))
+
+(deftest a-thing-of-no-known-maker-nor-date-has-no-production
+  (let [r (mxc/record-of :intermarc "00842c0 m 22000272  45o " ["051" "  " "a" "tdf" "b" "n"] ["243" "  " "a" "Médaille"] ["260" "  " "a" "[S.l.]" "c" "[s.n.]" "d" "[s.d.]"])]
+    (is (not (str/includes? (out :ntriples r) "E12_Production")))
+    (is (nil? (get (doc r) "produced_by")))
+    (is (= {} (mxc/faults r)))))

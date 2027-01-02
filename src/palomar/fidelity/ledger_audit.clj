@@ -42,7 +42,6 @@
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.record-id :as record-id]
             [palomar.plugins.statements :as statements]
-            [palomar.plugins.subjects :as subjects]
             [palomar.plugins.transforms :as tx]))
 
 (defn- norm
@@ -145,7 +144,7 @@
       :canon/note           (when (in? #{"a"})
                               (case tag "500" {:canon/note-kind #{(when (some #(= "5" (first %)) (:subfields l)) :holding)}} "506" {:canon/note-kind #{:access}} "505" {:canon/note-kind #{:contents}}
                                     "511" {:canon/note-kind #{:credits}} "520" {:canon/note-kind #{:abstract}}
-                                    "504" {:canon/note-kind #{:bibliography}} "508" {:canon/note-kind #{:production-credits}}
+                                    "504" {:canon/note-kind #{:bibliography}} "502" {:canon/note-kind #{:thesis}} "508" {:canon/note-kind #{:production-credits}}
                                     "310" {:canon/note-kind #{:frequency}} "521" {:canon/note-kind #{:audience}}
                                     "538" {:canon/note-kind #{:system-requirements}} nil))
       :canon/rights         (when (and (= "540" tag) (in? #{"a" "u"}))
@@ -456,7 +455,9 @@
                ;; event Palomar's reader takes the field for, where it reads it
                (contains? parts f)
                (let [mine  (context f)
-                     same? (fn [p] (some #(and (= predicate (first (:said %))) (= mine (:context %))) (read-at [(:tag p) (:occurrence p)])))]
+                     ;; a distributor, by its own words, in the 264 of one (`part?`)
+                     mine? (fn [c] (or (= mine c) (and (:canon/statement-event mine) (= c (assoc mine :canon/statement-event :distribution)))))
+                     same? (fn [p] (some #(and (= predicate (first (:said %))) (mine? (:context %))) (read-at [(:tag p) (:occurrence p)])))]
                  {:class (if (and (part? f) (every? same? (remove #(contains? unread-tags (:tag %)) at))) :present :misread)})
                (= :canon/title predicate)
                {:class (if (title-said? at (nth f 2)) :present :misread)}
@@ -507,7 +508,7 @@
               (seq through)
               (let [js (map (juxt entries of) through)
                     on (filter #(contains? #{:present :weakened} (:class (second %))) js)
-                    v  (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label)]
+                    v  (cov/native-text predicate value)]
                 (cond ;; a scheme is written as its LoC code, judged where it is
                   (some (fn [[[_ p w] j]] (and (= :canon/subject-scheme p) (= :present (:class j)) (= (norm w) (norm value))))
                         (map vector through (map second js))) {:class :present}

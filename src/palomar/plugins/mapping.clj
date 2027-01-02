@@ -97,7 +97,8 @@
    as predicates gives the first predicate one too, for where it comes after
    another or again; and a map under `:mapping/combine-repeated` gives each
    predicate it names the separator between two of its values in a row (a
-   configuration's `$k : $a ; $a. $k : $a`). `:mapping/label` is a text set
+   configuration's `$k : $a ; $a. $k : $a`), or, as a map itself, after each of
+   the predicates it lists (the second place of an imprint, after a publisher). `:mapping/label` is a text set
    before the value, for a field whose tag or indicators say what its
    subfields do not (\"Enregistrement : \", ADR 0233). `:mapping/numerals`
    names the predicates that hold no forename, where a Roman numeral is a
@@ -118,7 +119,7 @@
     [:mapping/to         :keyword]
     [:mapping/combine    {:optional true} [:or :string [:vector {:min 1} [:or :string [:tuple :string :string]]]]]
     [:mapping/combine-within {:optional true} [:enum :subject :field]]
-    [:mapping/combine-repeated {:optional true} [:or [:enum :join] [:set :keyword] [:map-of :keyword :string]]]
+    [:mapping/combine-repeated {:optional true} [:or [:enum :join] [:set :keyword] [:map-of :keyword [:or :string [:map-of :keyword :string]]]]]
     [:mapping/combine-anchor {:optional true} [:enum :first :any]]
     [:mapping/label      {:optional true} :string]
     [:mapping/combine-order {:optional true} [:enum :source]]
@@ -309,7 +310,8 @@
 (defn- join-parts
   "`parts` joined by `sep`, whose leading mark is not doubled: a part that
    already ends with it (\"Indiana.\", as a source that punctuates gives
-   it) is followed by the rest of `sep` alone (ADR 0101). `parts` are
+   it) is followed by the rest of `sep` alone (ADR 0101), as is one that ends
+   with `?`, `!` or `…` where the mark is a full stop. `parts` are
    strings, or `[sep part]` pairs where a part brings its own separator
    (ADR 0147). A comma does not open a part in parentheses: it follows a
    space (\"Caretaker (Musician)\"). Nor does it open a numeral in a part
@@ -329,7 +331,7 @@
                     s     (if (and (= "," (mark-of s)) (or (str/starts-with? v "(") (and numeral? (re-matches numeral v)))) " " s)
                     mark  (mark-of s)]
                 (str (if (and (= "." mark) (str/ends-with? acc ",")) (subs acc 0 (dec (count acc))) acc)
-                     (if (and mark (str/ends-with? acc mark)) (subs s 1) s) v)))
+                     (if (and mark (or (str/ends-with? acc mark) (and (= "." mark) (re-find #"[?!…]$" acc)))) (subs s 1) s) v)))
             (second (pair (first parts)))
             (rest parts))))
 
@@ -534,7 +536,8 @@
                   ;; ("J.-N. " before ", copiste")
                   parts  (map-indexed
                           (fn [i [prev [_ p v]]]
-                            (let [[open close] (let [x (or (when (= p (second prev)) (get again p)) (sep-of p))] (if (vector? x) x [x ""]))]
+                            (let [[open close] (let [a (get again p)
+                                                     x (or (if (map? a) (a (second prev)) (when (= p (second prev)) a)) (sep-of p))] (if (vector? x) x [x ""]))]
                               [open (str (when (zero? i) (when (seq close) (str/triml open)))
                                          (cond-> (str v) (vector? sep) str/trim)
                                          close)

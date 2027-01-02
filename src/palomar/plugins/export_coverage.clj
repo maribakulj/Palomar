@@ -26,6 +26,7 @@
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
             [palomar.model :as model]
+            [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
@@ -71,6 +72,18 @@
    their value is written as a part of that value, never on its own."
   (into subjects/heading-natives (comp (map :mapping/from) (filter vector?) cat)
         (mapcat :mapping (vals spokes/plugins))))
+
+(defn survey-text
+  "What the native value `v` of `predicate` is written as where a code of it is put in
+   words: a year of a map's 044 (`intermarc/survey-text`)."
+  [predicate v]
+  (or (when (#{:intermarc/f044_a :intermarc/f044_b} predicate) (intermarc/survey-text v)) v))
+
+(defn native-text
+  "`survey-text`, and the label of a BnF coded value of a heading
+   (`subjects/coded-label`)."
+  [predicate v]
+  (if (contains? subjects/heading-natives predicate) (subjects/coded-label v) (survey-text predicate v)))
 
 (def coord-bases
   "Qualifier coord → the canonical fields it qualifies. A coord is covered by
@@ -189,7 +202,7 @@
    (`+* 1601......- 1700......+:XVIIe siècle:`) says more than its label,
    which alone does not write it."
   [record written? & [text]]
-  (let [text    (or text (fn [_ v] v))
+  (let [text    (or text survey-text)
         by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (source-keys a)))
                         {} (filter #(and (= "canon" (namespace (:predicate %))) (fact-text %) (written? %))
                                    (:assertions record)))]
@@ -264,7 +277,7 @@
         by-key (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
                                k (source-keys a)]
                            [(:predicate a) k]))
-        of     (twins record (constantly true) (fn [p v] (cond-> v (contains? subjects/heading-natives p) subjects/coded-label)))
+        of     (twins record (constantly true) native-text)
         said   (into #{} (comp (filter #(= :import (dx/loss-edge %))) (map (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))))
                      (dx/losses (:diagnostics record)))
         held?  (fn [a p v]
@@ -444,7 +457,7 @@
                       (when (and (seq es) (every? #(and (seq (:losses %)) (empty? (:at %))) es))
                         {:losses (vec (distinct (mapcat :losses es)))}))))
         ;; a heading's BnF coded value is read into the floor as its label
-        of      (twins record (constantly true) (fn [p v] (cond-> v (contains? subjects/heading-natives p) subjects/coded-label)))
+        of      (twins record (constantly true) native-text)
         carried (group-by (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))
                           (filter #(= :import (dx/loss-edge %)) (dx/losses (:diagnostics record))))]
     (reduce (fn [m a]

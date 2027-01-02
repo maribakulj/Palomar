@@ -7,6 +7,7 @@
    | `:trade-mark`    | `Thomson TO7 (1982-1984, ordinateurs)`                 | INTERMARC 723, UNIMARC 716 (`palomar.plugins.trade-marks`); the label a publisher's number is of, INTERMARC 028 `$e`, UNIMARC 071 `$b` |
    | `:provenance`    | `Ancien possesseur : Côte, Claudius (1881-1956)`       | the agents of one copy (`palomar.mentions`, `agents/copy-agent?`) |
    | `:part-number`   | `ISBN 2-07-010564-9 (vol. 1)`                          | the identifiers of a part (`palomar.plugins.identifiers`) |
+   | `:wrong-number`  | `ISBN erroné : 978-2-8121-202-8 (br.)`                 | the numbers the source says are wrong (`identifiers/wrong-numbers`) |
    | `:titled`        | `Titre selon Bartsch : Le ravissement des Sabines`     | a variant title that its field says what it is (`palomar.plugins.statements`) |
    | `:uniform-title` | `Titre uniforme : Concertos. Violon`                   | the uniform titles of the floor |
 
@@ -33,14 +34,14 @@
 
 (def targets
   "Target -> the kinds it says in words. Only Dublin Core cannot say what a title
-   is. MODS has an element for the number of a part and for a uniform title; MARC 21, for those, for a label (028 `$b`) and
+   is. MODS has an element for the number of a part, for a wrong number and for a uniform title; MARC 21, for those, for a label (028 `$b`) and
    for the agent of a copy (a 7XX of `$5`); a graph names the work with the uniform
    title, and says it in words only when it states
    none (`palomar.plugins.lrmoo.description`)."
-  {:dc     #{:trade-mark :label :provenance :part-number :uniform-title :titled}
-   :mods   #{:trade-mark :label :provenance}
+  {:dc     #{:trade-mark :label :provenance :part-number :wrong-number :uniform-title :titled}
+   :mods   #{:trade-mark :label :provenance :wrong-number}
    :marc21 #{:trade-mark}
-   :graph  #{:trade-mark :label :provenance :part-number :uniform-title}})
+   :graph  #{:trade-mark :label :provenance :part-number :wrong-number :uniform-title}})
 
 (def copy-agent-words
   "What an agent of a copy is called whose function has no name in any list."
@@ -49,10 +50,10 @@
 (def ^:private words
   "Language -> what each kind, and each number, is called."
   {:fr {:trade-mark "Marque" :uniform-title "Titre uniforme" :copy copy-agent-words
-        :isbn "ISBN" :issn "ISSN" :ismn "ISMN" :ean "EAN" :lccn "LCCN"
+        :isbn "ISBN" :issn "ISSN" :ismn "ISMN" :isrc "ISRC" :ean "EAN" :lccn "LCCN" :wrong " erroné"
         "1" "Numéro de matrice" "2" "Cotage" :publisher-number "Référence commerciale"}
    :en {:trade-mark "Trade mark" :uniform-title "Uniform title" :copy "Agent of the copy"
-        :isbn "ISBN" :issn "ISSN" :ismn "ISMN" :ean "EAN" :lccn "LCCN"
+        :isbn "ISBN" :issn "ISSN" :ismn "ISMN" :isrc "ISRC" :ean "EAN" :lccn "LCCN" :wrong " (canceled or invalid)"
         "1" "Matrix number" "2" "Plate number" :publisher-number "Publisher's number"}})
 
 (defn- language [fmt] (if (#{:intermarc :unimarc} fmt) :fr :en))
@@ -175,6 +176,12 @@
       {:kind :part-number :text text :note text :value value :fragment (:id f) :evidence (when f (evidence (:tag locator) f))
        :facts (vec (concat [fact] qualifies (when f (native-facts record (:id f) (fn [_ v] (= value (tx/strip-space v)))))))})))
 
+(defn- wrong-number-asides [record lang]
+  (for [{:keys [value kind qualifier facts fragment locator]} (identifiers/wrong-numbers record) :when kind
+        :let [w    (words lang)
+              text (str (w kind) (:wrong w) (if (= :fr lang) " : " ": ") value (when qualifier (str " (" qualifier ")")))]]
+    {:kind :wrong-number :number {:value value :kind kind :qualifier qualifier} :text text :note text :fragment fragment :evidence (evidence (:tag locator) {:id fragment :locator locator}) :facts facts}))
+
 (defn- uniform-asides [record lang]
   (for [a (:assertions record)
         :when (and (= :canon/uniform-title (:predicate a)) (string? (:value a)) (not (str/blank? (:value a))) (not (model/out-of-force? a)))
@@ -212,6 +219,7 @@
                       (when (kinds :label) (label-asides record fmt lang))
                       (when (kinds :provenance) (provenance-asides record lang))
                       (when (kinds :part-number) (number-asides record fmt lang))
+                      (when (kinds :wrong-number) (wrong-number-asides record lang))
                       (when (kinds :titled) (titled-asides record lang))
                       (when (kinds :uniform-title) (uniform-asides record lang)))))))
 

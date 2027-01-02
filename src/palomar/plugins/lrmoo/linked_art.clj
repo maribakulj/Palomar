@@ -511,6 +511,18 @@
      (map #(event-of record % nil) (by :crm/P16_used_specific_object))
      (map #(event-of record % :manufacture) (by :lrmoo/R27_materialized)))))
 
+(defn- makings
+  "The productions of the made thing `id` of `record` (`event-of`)."
+  [record id]
+  (let [record (indexed record)] (map #(event-of record % nil) (distinct (targets record id :crm/P108i_was_produced_by)))))
+
+(defn- production
+  "The `Production` of the events `es` (`makings`), the property an object is made by:
+   where, when and by whom; two, of two fields, are its parts. Nil of none."
+  [es]
+  (let [one (fn [e] (assoc (dissoc (event-activity e) "classified_as") "type" "Production"))]
+    (case (count es) 0 nil 1 (one (first es)) {"type" "Production" "part" (mapv one es)})))
+
 (defn- activity?
   "Whether event `e` (`event-of`) of `record` is written as an Activity of a
    document of `class`: its schema must have `used_for`, and the event say what
@@ -541,7 +553,9 @@
   [record events said]
   (let [country? (fn [[_ n _]] (some #(= n %) (mapcat #(statements/texts % :iso-3166 :marc) (statements/of-area record :country))))
         coded    (into #{} (keep #(:text (statements/coded-period %))) (statements/of-area record :coded-date))
-        held?    (fn [t] (some #(str/includes? (cov/twin-text %) (cov/twin-text t)) said))]
+        ;; by a statement of the date itself, or by the date a field transcribes
+        dates    (mapcat #(statements/texts % :date :manufacture-date) (statements/of-area record :publication))
+        held?    (fn [t] (or (some #(= (cov/twin-text %) (cov/twin-text t)) said) (some #(str/includes? % (str t)) dates)))]
     (distinct
      (concat (for [e events [_ n _ :as p] (:places e) :when (country? p)] (typed-statement n :country-of))
              (for [e events d (:dates e) :when (and (coded d) (not (held? d)))] (typed-statement d :date-of))))))
@@ -763,6 +777,7 @@
         rights     (when record-fields? (own-rights record))
         right?     (fn [r] (and (has? class "subject_to") (rights-uri? r)))
         shown      (when (and record-fields? (= "Activity" class)) (performed record (:id manif)))
+        made       (when (= "HumanMadeObject" class) (production (makings record (:id manif))))
         notes      (when record-fields?
                      (-> statements
                          ;; a performer of no stated kind
@@ -800,6 +815,7 @@
       (or (seq creators) (seq parts))
       (assoc "created_by" (cond-> (creation-obj creators) (seq parts) (assoc "part" parts)))
       (seq assigned)          (assoc "attributed_by" assigned)
+      made                    (assoc "produced_by" made)
       (and text? (seq languages)) (assoc "language" languages)
       ;; the publication events say who published, where and when; without
       ;; them the record's publishers make one Publishing activity
@@ -1840,6 +1856,7 @@
                                                 ;; only an agent of a function, and that function
                                                 (when (seq (function-types e)) (:nodes e))))))
                     ts)
+        nodes (into nodes (when (= "HumanMadeObject" class) (mapcat #(mapcat :nodes (makings record (:id (:manif %)))) ts)))
         said  (when one (into (set (targets record manif :crm/P67i_is_referred_to_by)) (targets record (:expr one) :crm/P72_has_language)))
         did   (when one (into #{} (comp (filter #(#{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :crm/E7_Activity :crm/E13_Attribute_Assignment} (:kind %)))
                                         (map :id))
@@ -1852,6 +1869,7 @@
     (fn [{:keys [subject predicate]}]
       (or (and (contains? reach subject) (contains? written-of-a-node predicate))
           (and one (= manif subject) (#{:crm/P67i_is_referred_to_by :crm/P2_has_type} predicate))
+          (and one (= manif subject) (= :crm/P108i_was_produced_by predicate) (= "HumanMadeObject" class))
           (and one (= (:expr one) subject) (= :crm/P72_has_language predicate))))))
 
 (defn- non-object-losses*

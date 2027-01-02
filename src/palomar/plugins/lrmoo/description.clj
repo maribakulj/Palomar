@@ -12,6 +12,7 @@
      E7 Activity (a performance) —P7_took_place_at→ E53 Place, —P4_has_time-span→
      E7 Activity (distributing) —P16_used_specific_object→ F3
      F32 Item Production Event —R27_materialized→ F3
+     E22 Human-Made Object (a made thing) —P108i_was_produced_by→ E12 Production
 
    A statement is a text the cataloguer transcribed or wrote about the
    Manifestation, and is stated as that: P67i says no more than that the text
@@ -106,6 +107,7 @@
    ;; who did something to one copy of it, and the number of one of its parts
    :provenance     {:label "Provenance Statement" :iri (str aat "300435438")}
    :part-number    {:label "Number of a Part"}
+   :wrong-number   {:label "Canceled or Invalid Number"}
    ;; of a work the view does not state
    :uniform-title  {:label "Uniform Title"}
    ;; the language of what has no Expression
@@ -167,9 +169,11 @@
       {:id (model/mint-entity-id :crm/E56_Language k) :kind :crm/E56_Language :key k :iri iri :identifiers [code]})))
 
 (defn- unmarked
-  "`t` without the ISBD mark a MARC 21 subfield ends with, before the next."
+  "`t` without the ISBD mark a MARC 21 subfield ends with, before the next. The
+   `+` of an accompanying item is `statements/compose`'s to read: a title may end
+   with one (`Dokeo +`)."
   [t]
-  (some-> t (str/replace #"(?<!\s)\s+[/:;=,+]\s*$" "")))
+  (some-> t (str/replace #"(?<!\s)\s+[/:;=,]\s*$" "")))
 
 (defn- stated-event
   "The key of `statement-types` a publication statement `s` has: the event it
@@ -257,7 +261,7 @@
   [s [place agent date]]
   (let [named (fn [k read] (distinct (for [t (statements/texts s k) :let [c (read t)]
                                            :when (and c (not-empty (text/norm c)) (not (events/unnamed? c)))] c)))]
-    {:places (named place events/clean)
+    {:places (named place events/place-name)
      :agents (named agent events/agent-name)
      :dates  (distinct (remove events/undated? (statements/texts s date)))}))
 
@@ -275,10 +279,19 @@
                                        (of :manufacture [:place :agent :date])
                                        (event-parts s [:manufacture-place :manufacturer :manufacture-date]))]])))
 
+(defn- making
+  "The production a publication statement `s` of a made thing states, `[[:production
+   parts]]`: a thing was made, and its imprint says where, when and by whom; what it
+   says of its distribution or its copyright is none of that."
+  [{:keys [parts] :as s}]
+  (let [p (event-parts (assoc s :parts (remove #(#{:distribution :copyright :manufacture} (statement-export/nature s %)) parts)) [:place :agent :date])]
+    (when (some seq (vals p)) [[:production p]])))
+
 (defn- event-claims
-  "The claims of event `kind` of statement `s` about Manifestation `manif`."
+  "The claims of event `kind` of statement `s` about `manif`, a Manifestation or,
+   of a `:production`, a made thing."
   [{:keys [entity claim typed]} manif s ev [kind {:keys [places agents dates]}]]
-  (let [cls  (if (= :distribution kind) :crm/E7_Activity :lrmoo/F32_Item_Production_Event)
+  (let [cls  (case kind :distribution :crm/E7_Activity :production :crm/E12_Production :lrmoo/F32_Item_Production_Event)
         key  [manif kind (:fragment s)]
         id   (model/mint-entity-id cls key)
         node (fn [k link n]
@@ -287,7 +300,9 @@
                   (claim nid :crm/P190_has_symbolic_content n ev)]))]
     (concat
      [(entity {:id id :kind cls :key key})
-      (claim id (if (= :distribution kind) :crm/P16_used_specific_object :lrmoo/R27_materialized) (model/reference manif) ev)]
+      (if (= :production kind)
+        (claim manif :crm/P108i_was_produced_by (model/reference id) ev)
+        (claim id (if (= :distribution kind) :crm/P16_used_specific_object :lrmoo/R27_materialized) (model/reference manif) ev))]
      (when (= :distribution kind) (typed id (distributing) ev))
      (when (seq dates)
        (let [tkey [id (vec dates)] t (model/mint-entity-id :crm/E52_Time-Span tkey)]
@@ -419,7 +434,9 @@
                           p [(entity n) (claim e :crm/P7_took_place_at (model/reference (:id n)) ev)]]
                       p))
      ;; a copy is produced of a Manifestation
-     :publication (mapcat #(event-claims mk manif s ev %) (remove #(and (= :manufacture (first %)) (not= :lrmoo/F3_Manifestation cls)) (other-events s)))
+     :publication (mapcat #(event-claims mk manif s ev %)
+                          (concat (when (= :crm/E22_Human-Made_Object cls) (making s))
+                                  (remove #(and (= :manufacture (first %)) (not= :lrmoo/F3_Manifestation cls)) (other-events s))))
      ;; the one publication or production has the coded date when none of its
      ;; fields gives it one
      :coded-date  (let [e (event-of record) {d :text} (events/coded-date record s)]
@@ -441,11 +458,11 @@
 (defn- aside-claims
   "The claims of what `record` says of its resource `manif` in words
    (`palomar.plugins.asides`), a text about it each: a trade mark or a label, of the type
-   Trade Mark; the agent of a copy; the number of a part; a uniform title."
+   Trade Mark; the agent of a copy; the number of a part, or a wrong one; a uniform title."
   [record mk manif]
   (mapcat (fn [{:keys [kind text fragment evidence]}]
             (let [place (if (= :label kind) :trade-mark kind)]
-              ((:text mk) manif (cond-> [manif (name place) fragment] (= :part-number kind) (conj text)) (statement-type place) text evidence)))
+              ((:text mk) manif (cond-> [manif (name place) fragment] (#{:part-number :wrong-number} kind) (conj text)) (statement-type place) text evidence)))
           (graph-asides record)))
 
 (defn- content-claims
@@ -505,17 +522,17 @@
            :country  (country? kind text)
            :title    (some? (full-title s))
            :date     (and (or (contains? dates (:text (events/coded-date record s))) (dated-by-code? record cls s) (statements/coded-apart record s))
-                          (contains? (statements/period-years s) kind))
+                          (contains? (statements/period-years record s) kind))
            true))))
 
-(defn- why [{:keys [area] :as s} {:keys [kind text]} place]
+(defn- why [record {:keys [area] :as s} {:keys [kind text]} place]
   (or (get-in places [area kind :why])
       (case place
         (:language :language-of) (when (no-language text) (str (pr-str text) " names no language"))
         :country  (when-not (country? kind text) (str (pr-str text) " names no country"))
         :title    "its field gives no title proper"
-        :date     (cond (:why (statements/coded-period s)) (:why (statements/coded-period s))
-                        (not (contains? (statements/period-years s) kind)) "its type of date gives it no part in the period"
+        :date     (cond (and (:why (statements/coded-period s)) (empty? (statements/period-years record s))) (:why (statements/coded-period s))
+                        (not (contains? (statements/period-years record s) kind)) "its type of date gives it no part in the period"
                         :else "the date the record transcribes is written instead")
         "the record has no single Manifestation to say it of")))
 
@@ -533,7 +550,7 @@
                  no    (when place (accept? place))
                  w?    (and (nil? no) (written-part? record view dates s p))]]
        (cond-> {:statement s :part p :written? w?}
-         (not w?) (assoc :why (or no (why s p place))))))))
+         (not w?) (assoc :why (or no (why record s p place))))))))
 
 (defn source-key
   "The source subfield assertion `a` states, as `[field-fragment code]`, or

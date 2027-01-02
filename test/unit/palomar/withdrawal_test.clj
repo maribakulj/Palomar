@@ -15,7 +15,10 @@
 (def ^:private docs "test/fixtures/documentary/")
 
 (defn- record-of [from path]
-  (-> (api/pivot from (if (#{:mods :dc} from) {:record-id :doc/one} {}) (input/text (io/file docs path))) :records first))
+  (-> (api/pivot from (if (#{:mods :dc} from) {:record-id :doc/one} {})
+                 ;; without the life of the author, which names the book too
+                 (str/replace (input/text (io/file docs path)) #"(?s)<mxc:datafield tag=\"890\".*?</mxc:datafield>" ""))
+      :records first))
 
 (def ^:private records
   (delay {:marc21    (record-of :marc21 "marc21/marcxml/loc_collection.xml")

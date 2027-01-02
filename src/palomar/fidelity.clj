@@ -50,6 +50,7 @@
             [palomar.fidelity.rdf-standard :as rdf-standard]
             [palomar.fidelity.standard :as standard]
             [palomar.fidelity.statement-audit :as statement-audit]
+            [palomar.fidelity.reading :as reading]
             [palomar.fidelity.wording :as wording]
             [palomar.identity :as identity]
             [palomar.inferences :as inferences]
@@ -294,7 +295,7 @@
    a heading that is a BnF coded value is written as its label
    (`subjects/coded-label`)."
   [seen predicate value]
-  (let [v (norm (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label))]
+  (let [v (norm (cov/native-text predicate value))]
     (or (contains? seen v)
         (and (contains? subjects/joined-fields predicate)
              (written-in-pieces? seen v))
@@ -1970,7 +1971,7 @@
         twin?   (fn [{:keys [subject predicate value]}]
                   (when-let [to-fields (and on (string? value) (not= "canon" (namespace predicate))
                                             (cov/native-targets predicate))]
-                    (let [text (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label)
+                    (let [text (cov/native-text predicate value)
                           v (norm text) b (bare text)]
                       (some (fn [c]
                               (and (contains? to-fields (:predicate c))
@@ -2100,7 +2101,7 @@
     (let [{:keys [output loss]} (convert/export-records to [given] export-opts)
           named  (into #{} (mapcat ledger/facts-of) loss)
           silent (for [a withheld :when (not (named (ledger/fact a)))] (select-keys a [:subject :predicate :value]))
-          misread (wording/errors to record output)
+          misread (concat (wording/errors to record output) (reading/errors to record output))
           ;; what the output says that the source's own fields contradict
           denied (standard/errors record (standard/claims to output (= "marc21" (some-> (:kind record) namespace))))]
       (cond-> (if-let [ledger (convert/ledger-of to)]
