@@ -1,0 +1,22 @@
+notice: cb48695100z
+intitulé: Ouvrage sur Gustave Fayet à Fontfroide
+famille: un sujet tronqué ; deux éditeurs
+dit | titre | Gustave Fayet à Fontfroide | 245 $a | 200 $a
+dit | complément du titre | un artiste en son abbaye | 245 $e | 200 $e
+dit | auteur principal | Chabbert, Roland | 100 | 700
+dit | intervenant | Mullier, Christian : Auteur du texte | 700 $4 0070 | 701 $4 070
+dit | intervenant | Maugendre, David : Illustrateur | 700 $4 0440 | 702 $4 440
+dit | éditeur | Inventaire général, Région Occitanie | 260 $c | 210 $c
+dit | éditeur | Abbaye de Fontfroide | 260 $c | 210 $c
+dit | lieu d'édition | Toulouse | 260 $a | 210 $a
+dit | date d'édition | 2026 | 260 $i | -
+dit | ISBN | 979-10-93747-32-3 | 020 $a | 010 $a
+dit | sujet | Fayet, Gustave | 600 $a | 600 $a
+dit | sujet | Expositions artistiques | 606 $a | 606 $a
+dit | sujet | Fontfroide | 606 $y | 606 $y
+dit | sujet | Aude, France | 606 $yy | - | | La sous-zone $yy précise Fontfroide. L'UNIMARC publié porte ici une coquille (« yAude, France ») : on ne juge pas cette version.
+dit | sujet | Abbaye de Fontfroide | 610 $a | 601 $a
+jamais | auteur principal | Fayet, Gustave | 600 | 600
+dit | collection | Images du patrimoine | 295 $a | 225 $a
+dit | classement | 708.009 2 | 676 $i | 676 $a
+dit | langue | fre | 041 $a | 101 $a

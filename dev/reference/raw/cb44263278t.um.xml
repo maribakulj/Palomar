@@ -1,0 +1,129 @@
+<mxc:record xmlns:srw="http://www.loc.gov/zing/srw/" xmlns="http://catalogue.bnf.fr/namespaces/InterXMarc" xmlns:ixm="http://catalogue.bnf.fr/namespaces/InterXMarc" xmlns:mn="http://catalogue.bnf.fr/namespaces/motsnotices" xmlns:sd="http://www.loc.gov/zing/srw/diagnostic/" xmlns:mxc="info:lc/xmlns/marcxchange-v2" format="UNIMARC" id="ark:/12148/cb44263278t" type="Bibliographic">
+<mxc:leader>     ckm  22        450 </mxc:leader>
+<mxc:controlfield tag="001">FRBNF442632780000006</mxc:controlfield>
+<mxc:controlfield tag="003">http://catalogue.bnf.fr/ark:/12148/cb44263278t</mxc:controlfield>
+<mxc:datafield tag="100" ind1=" " ind2=" ">
+<mxc:subfield code="a">20150126f1952    u  y0frey50      ba</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="101" ind1="0" ind2=" ">
+<mxc:subfield code="a">fre</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="102" ind1=" " ind2=" ">
+<mxc:subfield code="a">FR</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="116" ind1=" " ind2=" ">
+<mxc:subfield code="a">f||bxx||||xx||||ae</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="181" ind1=" " ind2="0">
+<mxc:subfield code="6">01</mxc:subfield>
+<mxc:subfield code="a">b </mxc:subfield>
+<mxc:subfield code="b">xb2e  </mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="181" ind1=" " ind2=" ">
+<mxc:subfield code="6">02</mxc:subfield>
+<mxc:subfield code="c">sti</mxc:subfield>
+<mxc:subfield code="2">rdacontent</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="182" ind1=" " ind2="0">
+<mxc:subfield code="6">01</mxc:subfield>
+<mxc:subfield code="a">n</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="182" ind1=" " ind2=" ">
+<mxc:subfield code="6">02</mxc:subfield>
+<mxc:subfield code="c">n</mxc:subfield>
+<mxc:subfield code="2">rdamedia</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="200" ind1="1" ind2=" ">
+<mxc:subfield code="a">Ange Rémois</mxc:subfield>
+<mxc:subfield code="b">Image fixe</mxc:subfield>
+<mxc:subfield code="e">[photographie, carte postale]</mxc:subfield>
+<mxc:subfield code="f">Cliché Laure Albin-Guillot</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="210" ind1=" " ind2=" ">
+<mxc:subfield code="a">[Paris]</mxc:subfield>
+<mxc:subfield code="c">Éditions des Musées nationaux</mxc:subfield>
+<mxc:subfield code="d">[ca 1952]</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="215" ind1=" " ind2=" ">
+<mxc:subfield code="a">1 photogr. pos.</mxc:subfield>
+<mxc:subfield code="d">15 x 10 cm</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="225" ind1="1" ind2="9">
+<mxc:subfield code="a">[Louvre la nuit]</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="300" ind1=" " ind2=" ">
+<mxc:subfield code="a">Oeuvre d'un atelier rémois du dernier tiers du XIIIe siecle</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="300" ind1=" " ind2=" ">
+<mxc:subfield code="a">La photographie de la carte postale est publiée dans "Le Louvre la nuit. 60 photographies de Laure Albin-Guillot. Guide du visiteur par Jean Vergnet-Ruiz". - Grenoble, Arthaud, 1937, p. 93, puis dans "Au Louvre la nuit" / texte et présentation de Marcel Aubert,...  ; photographies de Laure Albin-Guillot. - Paris : B. Arthaud, 1952, n° 65</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="461" ind1=" " ind2="0">
+<mxc:subfield code="0">40347914</mxc:subfield>
+<mxc:subfield code="t">[Recueil. Photographies originales. Oeuvre de Laure Albin Guillot]</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="461" ind1=" " ind2="0">
+<mxc:subfield code="0">44259840</mxc:subfield>
+<mxc:subfield code="t">[Louvre la nuit]</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="601" ind1="|" ind2="|">
+<mxc:subfield code="3">11865023</mxc:subfield>
+<mxc:subfield code="a">Musée du Louvre</mxc:subfield>
+<mxc:subfield code="c">Paris</mxc:subfield>
+<mxc:subfield code="b">Département des sculptures</mxc:subfield>
+<mxc:subfield code="2">rameau</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="606" ind1=" " ind2=" ">
+<mxc:subfield code="3">11931620</mxc:subfield>
+<mxc:subfield code="a">Anges</mxc:subfield>
+<mxc:subfield code="3">11933315</mxc:subfield>
+<mxc:subfield code="x">Statues</mxc:subfield>
+<mxc:subfield code="2">rameau</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="606" ind1=" " ind2=" ">
+<mxc:subfield code="3">11933246</mxc:subfield>
+<mxc:subfield code="a">Sculpture médiévale</mxc:subfield>
+<mxc:subfield code="3">11941609</mxc:subfield>
+<mxc:subfield code="y">Reims (Marne, France)</mxc:subfield>
+<mxc:subfield code="2">rameau</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="608" ind1=" " ind2=" ">
+<mxc:subfield code="a">Représentations d'objet</mxc:subfield>
+<mxc:subfield code="z">20e siècle</mxc:subfield>
+<mxc:subfield code="2">frTICO</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="608" ind1=" " ind2=" ">
+<mxc:subfield code="a">Carte postale</mxc:subfield>
+<mxc:subfield code="2">frTICO</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="700" ind1=" " ind2="|">
+<mxc:subfield code="3">13528133</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000108546938</mxc:subfield>
+<mxc:subfield code="a">Albin Guillot</mxc:subfield>
+<mxc:subfield code="b">Laure</mxc:subfield>
+<mxc:subfield code="f">1879-1962</mxc:subfield>
+<mxc:subfield code="4">600</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="712" ind1="0" ind2="2">
+<mxc:subfield code="3">11865444</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000121639784</mxc:subfield>
+<mxc:subfield code="a">Réunion des musées nationaux</mxc:subfield>
+<mxc:subfield code="c">France</mxc:subfield>
+<mxc:subfield code="4">650</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="801" ind1=" " ind2="0">
+<mxc:subfield code="a">FR</mxc:subfield>
+<mxc:subfield code="b">FR-751131015</mxc:subfield>
+<mxc:subfield code="c">20150126</mxc:subfield>
+<mxc:subfield code="g">AFNOR</mxc:subfield>
+<mxc:subfield code="h">FRBNF442632780000006</mxc:subfield>
+<mxc:subfield code="2">intermrc</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="930" ind1=" " ind2=" ">
+<mxc:subfield code="5">FR-751021001:44263278001001</mxc:subfield>
+<mxc:subfield code="a">EP-2-BOITE PET FOL</mxc:subfield>
+<mxc:subfield code="b">759999999</mxc:subfield>
+<mxc:subfield code="c">Richelieu - Estampes et photographie - Magasin</mxc:subfield>
+<mxc:subfield code="d">N</mxc:subfield>
+<mxc:subfield code="v">Identifiant : ESTNUM-10270</mxc:subfield>
+</mxc:datafield>
+</mxc:record>

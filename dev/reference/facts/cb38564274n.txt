@@ -1,0 +1,23 @@
+notice: cb38564274n
+intitulé: DVD dont l'éditeur est aussi le distributeur
+famille: lieu de l'éditeur donné au seul distributeur ; langues du sous-titrage
+dit | titre | Blue sky | 245 $a | 200 $a
+dit | publié par | Gaumont Columbia Tristar home vidéo @ Boulogne-Billancourt | 260 $c | 210 $c | | La même société est donnée deux fois, comme éditeur puis comme distributeur, chaque fois à Boulogne-Billancourt.
+dit | distribué par | Gaumont Columbia Tristar home vidéo @ Boulogne-Billancourt | 260 $c | 210 $c
+jamais | éditeur | Gaumont Columbia Tristar home vidéo [éd.] | 260 $c | 210 $c | graphe | « [éd.] » dit la fonction, ce n'est pas une partie du nom.
+dit | date d'édition | 2001 (DL) | 260 $d | 210 $d
+dit | type | image animée | 051 $a | 181 $c
+dit | langue | eng | 041 $a | 101 $a
+dit | langue | fre | 041 $a | 101 $a
+jamais | langue | ara | 041 $e | 101 $j | | L'arabe n'est qu'une langue de sous-titrage.
+dit | langue originale | eng | 041 $c | 101 $c
+dit | intervenant | Richardson, Tony : Réalisateur | 700 $4 0610 | 702 $4 300
+dit | intervenant | Nitzsche, Jack : Compositeur | 700 $4 0220 | 702 $4 230
+dit | intervenant | Lange, Jessica : Acteur | 701 $4 1010 | 702 $4 005
+jamais | auteur principal | * | 700 | 702 | | Aucune vedette principale : le film n'a pas d'auteur unique.
+dit | intervenant | Orion pictures : Producteur | 736 $4 3170 | 712 $4 630
+jamais | éditeur | Orion pictures | 736 | 712
+dit | référence commerciale | E12827 | 028 $a | 071 $a
+dit | EAN | 3333297128278 | 038 $a | 073 $a
+dit | étendue | 1 DVD vidéo monoface zone 2 (1 h 37 min) | 280 $a | 215 $a
+dit | note | Exemplaire réservé à la vente | 300 $a | 300 $a

@@ -1,0 +1,12 @@
+notice: cb32780280j
+intitulé: Journal connu par son seul titre clé
+famille: un signe de classement laissé dans le titre ; une notice sans titre propre
+dit | titre | La Gazette de Compiègne | 222 $a | 540 $a
+jamais | texte affiché | La *Gazette de Compiègne | 222 $a | 540 $a | | L'astérisque sert au classement des titres, il ne se lit pas.
+dit | date | 1884-1886 | 222 $b | 540 $a
+dit | note | Devenu : "Gazette de l'Oise. Édition de Compiègne." | 300 $a | 300 $a
+dit | note | Suppl. : "Gazette de Compiègne illustrée. [...]-5 juin 1892" | 300 $a | 300 $a
+jamais | éditeur | * | - | - 
+jamais | lieu d'édition | * | - | -
+jamais | auteur principal | * | - | -
+question | Le titre clé porte 1884-1886, la zone codée 1884-1944. Laquelle de ces périodes est celle du journal décrit ?

@@ -1,0 +1,20 @@
+notice: cb36818346v
+intitulé: Livre d'heures de 1498
+famille: une phrase de l'adresse prise pour un nom ; un titre de forme pris pour une autre œuvre ; un possesseur d'exemplaire
+dit | titre | [Horae ad usum Romanum. Lat. et fr.] | 245 $a | 200 $a
+doute | titre | [Horae ad usum Romanum. Lat. et fr.] | 245 $a | 200 $a | | Titre restitué par le catalogueur : les crochets, ou une marque équivalente, doivent rester.
+dit | auteur principal | Église catholique | 110 | 710
+dit | titre uniforme | Heures | 745 $a | 500 $a
+jamais | notice liée | Heures | 745 $a | 500 $a | | La zone 745 donne le titre uniforme de ce livre, pas une autre œuvre à laquelle il serait lié.
+dit | langue | mul | 008 | 101 $a
+dit | lieu d'édition | Paris | 260 $a | 210 $a
+dit | adresse transcrite | Philippe Pigouchet pour Simon Vostre | 260 $c | 210 $c
+jamais | éditeur | Philippe Pigouchet pour Simon Vostre | 260 $c | 210 $c | graphe | Cette phrase nomme deux hommes : aucune personne ne s'appelle ainsi.
+dit | date d'édition | 16 IX 1498 | 260 $d | 210 $d
+dit | intervenant | Vostre, Simon : Imprimeur-libraire | 720 $4 3260 | 702 $4 160
+dit | intervenant | Pigouchet, Philippe : Imprimeur-libraire | 720 $4 3260 | 702 $4 160
+dit | étendue | [96] ff. | 280 $a | 215 $a
+dit | note | Marque de Philippe Pigouchet au titre | 300 $a | 300 $a
+signale | note | Goff H-395 | 309 $a | 321 $a
+signale | ancien possesseur | Lesouëf, Auguste | 700 $4 4010 | 703 $4 390
+jamais | auteur principal | Lesouëf, Auguste | 700 $4 4010 | 703 $4 390 | | Il a possédé un exemplaire ; il n'a pas contribué au livre.

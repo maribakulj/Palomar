@@ -1,0 +1,17 @@
+notice: cb417467392
+intitulé: Monnaie grecque, 475-470 avant J.-C.
+famille: une année avant notre ère donnée comme de notre ère ; un objet n'est pas publié
+dit | titre | Monnaie | 243 $a | -
+doute | titre | [Monnaie] | 243 $a | - | | La zone 243 porte un titre forgé par le catalogueur.
+dit | type | objet | 051 $a | -
+dit | date de fabrication | 475 - 470 av. J.-C. | 260 $d | -
+jamais | année de notre ère | 0475 | 008 | - | | Le signe moins de la zone 008 veut dire avant Jésus-Christ.
+jamais | année de notre ère | 0470 | 008 | -
+jamais | éditeur | * | 260 | -
+jamais | lieu d'édition | * | 260 | -
+signale | ancien possesseur | Luynes, Honoré d'Albert de | 100 $4 4010 | -
+jamais | auteur principal | Luynes, Honoré d'Albert de | 100 $4 4010 | - | | Il a possédé la monnaie, il ne l'a pas faite.
+dit | sujet | Numismatique grecque | 606 $a | -
+dit | dimensions | 9 mm | 280 $d | -
+signale | note | argent | 286 $g | -
+signale | note | Carré creux à "bandes larges" | 545 $l | -

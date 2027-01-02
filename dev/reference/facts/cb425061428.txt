@@ -1,0 +1,22 @@
+notice: cb425061428
+intitulé: Loto sonore, coffret à l'ISBN faux
+famille: un ISBN faux donné comme valide ; titres en plusieurs langues
+dit | titre | Loto sonore des animaux | 245 $a | 200 $a
+dit | autre titre | Animal sounds lotto | 247 $a | 510 $a
+dit | autre titre | Lotto mit Tiergeräuschen | 247 $a | 510 $a
+dit | éditeur | Nathan-Sejer | 260 $c | 210 $c
+dit | lieu d'édition | Paris | 260 $a | 210 $a
+dit | date d'édition | cop. 2010 | 260 $d | 210 $d
+doute | date | cop. 2010 | 260 $d | 210 $d
+signale | identifiant | 313-3-0933-7222-2 | 020 $a | 010 $a
+jamais | ISBN valide | 313-3-0933-7222-2 | 020 $a | 010 $a | | C'est un code-barres saisi comme un ISBN : un ISBN à 13 chiffres commence par 978 ou 979.
+dit | EAN | 3133093372222 | 038 $a | 073 $a
+dit | référence commerciale | 337222 | 028 $a | 071 $a
+dit | langue | fre | 041 $a | 101 $a
+dit | langue | ita | 041 $a | 101 $a
+dit | étendue | 1 disque compact (52 min) | 280 $a | 215 $a
+dit | étendue | 40 objets | 280 $a | 215 $a
+dit | note | À partir de 3 ans | 300 $a | 300 $a
+dit | sujet | Animaux Sons | 606 $a | 606 $a
+jamais | auteur principal | * | 1XX | 7XX
+question | Le coffret réunit un livre, des planches, un disque et des jetons. Quel type de ressource faut-il donner à l'ensemble ?

@@ -1,0 +1,14 @@
+notice: cb31748181k
+intitulé: Livre de 1919, lieu et éditeur dans la même sous-zone
+famille: une phrase de l'adresse prise pour un lieu
+dit | titre | Souvenirs d'exil, la fin de la vieille Allemagne (1812-1871)... | 245 $a | 200 $a
+dit | auteur principal | Bac, Ferdinand | 100 | 700
+dit | intervenant | Bac, Ferdinand : Auteur du texte | 100 $4 0070 | 700 $4 070
+dit | adresse transcrite | Paris, Plon-Nourrit et Cie | 260 $a | 210 $a
+jamais | lieu d'édition | Paris, Plon-Nourrit et Cie | 260 $a | 210 $a | graphe | La sous-zone du lieu contient aussi l'éditeur : aucun lieu ne s'appelle ainsi.
+dit | date d'édition | 1919 | 260 $d | 210 $d
+dit | langue | fre | 008 | 101 $a
+dit | type | texte | 051 $a | 181 $c
+dit | étendue | In-16, I-II-307 p., portrait de Jérôme Bonaparte | 280 $a | 215 $a
+dit | note | 2e édition | 300 $a | 300 $a
+question | Faut-il découper « Paris, Plon-Nourrit et Cie » en un lieu et un éditeur, ou garder la mention telle quelle ? La proposition accepte les deux.

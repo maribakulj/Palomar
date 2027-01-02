@@ -1,0 +1,21 @@
+notice: cb41185487n
+intitulé: Manga traduit, avec résumé et avis critique
+famille: une critique présentée comme un résumé ; la langue de l'original ; un numéro donné comme adresse web
+dit | titre | Dessinez votre manga | 245 $a | 200 $a
+dit | complément du titre | au-delà des bases | 245 $e | 200 $e
+dit | auteur principal | Nagatomo, Haruno | 100 | 700
+dit | langue | fre | 041 $a | 101 $a
+jamais | langue | eng | 041 $c | 101 $c | | Le livre est en français ; l'anglais est la langue de l'original.
+dit | langue originale | eng | 041 $c | 101 $c
+dit | titre original | Draw your own manga | 142 $a | 454 $t
+dit | ISBN | 978-2-84599-806-3 | 020 $a | 010 $a
+dit | éditeur | Pika éd. | 260 $c | 210 $c
+dit | date d'édition | cop. 2008 | 260 $d | 210 $d
+doute | date | cop. 2008 | 260 $d | 210 $d | | Une année de copyright n'est pas forcément l'année de publication : la mention « cop. » doit rester.
+jamais | imprimeur | impr. en Italie | 270 $a | 210 $e | graphe | La mention donne un pays d'impression, et ne nomme aucun imprimeur.
+jamais | lieu d'impression | impr. en Italie | 270 $a | 210 $e | graphe | Le lieu s'appelle Italie, pas « impr. en Italie ».
+dit | résumé | Explications et conseils pour découvrir l'art du mangaka | 830 $a | 330 $a
+jamais | résumé | Parmi tous les manuels de dessin sur le manga | 833 $a | 329 $a | marc21 | C'est l'avis d'un critique, pas un résumé du livre. MARC 21 distingue les deux (520, premier indicateur).
+signale | note | Parmi tous les manuels de dessin sur le manga | 833 $a | 329 $a
+dit | sujet | Mangas Technique | 606 $a | 606 $a
+jamais | adresse web | 161141 | 950 $a | 856 $u | | C'est le numéro interne d'une image de couverture, pas une adresse.

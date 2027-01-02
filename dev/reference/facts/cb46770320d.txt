@@ -1,0 +1,18 @@
+notice: cb46770320d
+intitulé: Étude de la Dares en PDF
+famille: un numéro interne donné comme adresse web
+dit | titre | Les mouvements de main-d'oeuvre au troisième trimestre 1989 | 245 $a | 200 $a
+dit | auteur principal | France. Ministère du travail, du dialogue social et de la participation. Direction de l'animation de la recherche, des études et des statistiques | 110 | 710
+dit | éditeur | Dares | 260 $c | 214 $c
+dit | lieu d'édition | Paris | 260 $a | 214 $a
+dit | date d'édition | 1990 | 260 $d | 214 $d
+dit | type | texte | 051 $a | 181 $c
+dit | étendue | 1 ressource électronique | 257 $a | 230 $a
+jamais | adresse web | 553531 | 950 $a | 856 $u | | C'est le numéro interne d'une image de couverture, pas une adresse.
+dit | sujet | Mobilité de la main-d'oeuvre | 606 $a | 606 $a
+dit | sujet | Contrat de travail | 606 $a | 606 $a
+dit | sujet | Turn over | 619 $a | 610 $a
+dit | notice liée | Premières informations et Premières synthèses | 470 $t | 461 $t
+dit | notice liée | 1253-1545 | 470 $x | 461 $x
+jamais | ISSN | 1253-1545 | 470 $x | 461 $x | | C'est l'ISSN de la revue qui contient l'étude, pas celui de l'étude.
+dit | langue | fre | 008 | 101 $a

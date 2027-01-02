@@ -1,0 +1,15 @@
+notice: cb45525333f
+intitulé: Court métrage de 2016
+famille: notice ordinaire, tirée au sort
+dit | titre | The ordinary | 245 $a | 200 $a
+dit | type | image animée | 051 $a | 181 $c
+dit | intervenant | Dara, Simon : Réalisateur | 700 $4 0610 | 702 $4 300
+dit | intervenant | Dara, Julien : Réalisateur | 700 $4 0610 | 702 $4 300
+dit | intervenant | Kermorvant, Erwann : Compositeur | 700 $4 0220 | 702 $4 230
+jamais | auteur principal | * | 700 | 702
+dit | distributeur | Courts devant | 260 $c | 214 $c
+jamais | éditeur | Courts devant | 260 $c | 214 $c | graphe | Le second indicateur de la zone dit « distribution ».
+dit | date | 2016 | 260 $i | 214 $d
+dit | étendue | 1 fichier vidéo numérique (9 min 04 s) | 280 $a | 215 $a
+dit | note | Film muet avec piste sonore | 302 $a | 300 $a
+jamais | langue | fre | 008 | 101 $a | | La langue est codée « zxx », sans contenu linguistique.

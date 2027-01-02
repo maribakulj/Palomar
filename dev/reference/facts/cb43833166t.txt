@@ -1,0 +1,15 @@
+notice: cb43833166t
+intitulé: Dessin de théâtre au titre forgé
+famille: un titre forgé par le catalogueur donné comme transcrit
+dit | titre | Coriolan | 243 $a | 200 $a
+doute | titre | [Coriolan] | 243 $a | 200 $a | | La zone 243 porte un titre forgé. L'UNIMARC de la BnF le met entre crochets.
+dit | complément du titre | dessin d'un accessoire | 243 $e | 200 $e
+dit | auteur principal | Boll, André | 100 | 700
+dit | intervenant | Boll, André : Dessinateur | 100 $4 0310 | 700 $4 440
+dit | type | image fixe | 009 | 116 $a
+dit | date de fabrication | [1953] | 260 $d | 210 $d
+doute | date | [1953] | 260 $d | 210 $d | | Date restituée par le catalogueur.
+jamais | éditeur | * | 260 | 210
+jamais | lieu d'édition | * | 260 | 210
+dit | dimensions | 27 x 21 cm | 280 $d | 215 $d
+signale | note | Coriolan : drame / mise en scène de Vera Korène | 440 $t | 300 $a

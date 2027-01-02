@@ -1,0 +1,12 @@
+notice: cb310299953
+intitulé: Grammaire du khowar, Lahore, 1895
+famille: notice ordinaire, tirée au sort
+dit | titre | Grammar and vocabulary of the Khowâr dialect (Chitrâli), with introductory sketch of country and people, by captain D. J. T. O'Brien,... | 245 $a | 200 $a
+dit | auteur principal | O'Brien, D. J. T. | 100 | 700
+dit | intervenant | O'Brien, D. J. T. : Auteur du texte | 100 $4 0070 | 700 $4 070
+dit | éditeur | Civil and Military Gazette press | 260 $c | 210 $c
+dit | lieu d'édition | Lahore | 260 $a | 210 $a
+dit | date d'édition | 1895 | 260 $d | 210 $d
+dit | langue | eng | 008 | 101 $a
+dit | type | texte | 051 $a | 181 $c
+dit | étendue | In-16, VIII-XVI-127 p. et memoranda | 280 $a | 215 $a

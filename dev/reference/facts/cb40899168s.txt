@@ -1,0 +1,17 @@
+notice: cb40899168s
+intitulé: Scénario de télévision d'après un roman
+famille: l'auteur adapté donné comme possesseur d'exemplaire ou comme auteur
+dit | titre | Koenigsmark | 245 $a | 200 $a
+dit | auteur principal | Lanoux, Armand | 100 | 700
+dit | intervenant | Lanoux, Armand : Adaptateur | 100 $4 0010 | 700 $4 010
+dit | intervenant | Benoit, Pierre : Auteur adapté | 700 $4 0072 | 703 $4 100
+jamais | ancien possesseur | Benoit, Pierre | 700 $4 | 703 $4 | | L'UNIMARC de la BnF le met dans une zone d'intervenant sur l'exemplaire, mais ses codes de fonction disent scénariste, dialoguiste et auteur adapté.
+jamais | auteur principal | Benoit, Pierre | 700 | 703
+dit | responsabilité | scénario et dialogues pour la télévision d'après le roman de Pierre Benoît | 245 $g | 200 $g
+dit | date de fabrication | [1968] | 261 $d | 214 $d
+doute | date | [1968] | 261 $d | 214 $d
+jamais | éditeur | * | 261 | 214 | | Un texte dactylographié non publié : la zone 261 est celle de la production.
+dit | étendue | 178 ff. multigr. | 280 $a | 215 $a
+dit | note | Réalisation : Jean Kerchbron | 300 $a | 300 $a
+signale | note | Télévision française | 316 $a | 300 $a
+dit | langue | fre | 008 | 101 $a

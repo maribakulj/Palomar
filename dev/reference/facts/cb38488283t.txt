@@ -1,0 +1,19 @@
+notice: cb38488283t
+intitulé: Film documentaire de Harun Farocki
+famille: un mot de sujet rattaché à la mauvaise liste d'autorité ; une date et un nom de producteur
+dit | titre | Images du monde et inscription de la guerre | 245 $a | 200 $a
+dit | titre original | Bilder der Welt und Inschrift des Krieges | 142 $a | 454 $t
+dit | intervenant | Farocki, Harun : Réalisateur | 700 $4 0610 | 702 $4 300
+dit | adresse transcrite | Harun Farocki | 260 $c | 210 $c
+jamais | éditeur | Harun Farocki [prod.] | 260 $c | 210 $c | graphe | « [prod.] » dit la fonction, ce n'est pas une partie du nom.
+jamais | lieu d'édition | [S.l.] | 260 $a | 210 $a | graphe
+dit | date | prod. 1988 | 260 $d | 210 $d
+doute | date | prod. 1988 | 260 $d | 210 $d | | C'est l'année de production : le mot « prod. » doit rester, ou la date être donnée comme date de production.
+dit | type | image animée | 051 $a | 181 $c
+dit | sujet | Camps de concentration | 606 $a | 606 $a
+dit | sujet | Photo-interprétation | 606 $a | 606 $a
+signale | sujet | science militaire | 606 $g | 606 $a
+dit | sujet | Photographie Philosophie | 606 $a | 606 $a
+dit | étendue | 1 cass. vidéo (VHS) (1 h 14 min) | 280 $a | 215 $a
+dit | langue | fre | 008 | 101 $a
+dit | note | Support de création : 1 film : 16 mm, coul. | 300 $a | 300 $a

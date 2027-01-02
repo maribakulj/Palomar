@@ -1,0 +1,17 @@
+notice: cb35402301d
+intitulé: Dictionnaire étymologique polonais, fascicule
+famille: notice ordinaire, tirée au sort
+dit | titre | Słownik etymologiczny je̡zyka polskiego... | 245 $a | 200 $a
+dit | partie | 4, 1 (16) | 245 $h | 200 $h
+dit | partie | La-Legart | 245 $i | 200 $i
+dit | auteur principal | Sławski, Franciszek | 100 | 700
+dit | intervenant | Sławski, Franciszek : Auteur du texte | 100 $4 0070 | 700 $4 070
+dit | lieu d'édition | Kraków | 260 $a | 210 $a
+dit | adresse transcrite | nakładem Towarzystwa miłośników je̡zyka polskiego | 260 $c | 210 $c
+dit | date d'édition | 1970 | 260 $d | 210 $d
+dit | langue | pol | 008 | 101 $a
+dit | type | texte | 051 $a | 181 $c
+dit | étendue | 112 p. | 280 $a | 215 $a
+dit | dimensions | 22 cm | 280 $d | 215 $d
+dit | notice liée | Słownik etymologiczny je̡zyka polskiego... | 460 $t | 461 $t
+question | « nakładem Towarzystwa… » veut dire « aux frais de la Société… ». Une conversion peut-elle donner cette formule comme nom d'éditeur ?

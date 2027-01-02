@@ -1,0 +1,22 @@
+notice: cb39496240d
+intitulé: Spectacle de 1946
+famille: une autre représentation donnée pour celle que la notice décrit
+cibles: sauf marc21
+dit | titre | Le fleuve étincellant | 245 $a | -
+dit | type | spectacle | 245 $d | -
+dit | complément du titre | pièce en 3 actes | 245 $e | -
+dit | représentation | Théâtre des Ambassadeurs | 265 $c | -
+dit | représentation | 194607 | 265 $d | -
+jamais | représentation | Théâtre Pigalle | 315 $c | - | | La zone 315 donne la première représentation, en 1945. La notice décrit les représentations de juillet 1946.
+jamais | représentation | 19450406 | 315 $d | -
+signale | note | Théâtre Pigalle | 315 $c | -
+dit | intervenant | Mercure, Jean : Metteur en scène | 700 $4 0500 | -
+dit | intervenant | Morgan, Charles : Auteur du texte | 700 $4 0070 | -
+dit | intervenant | Delamain, Germaine : Traducteur | 700 $4 0680 | -
+dit | intervenant | Nat, Lucien : Acteur | 701 $4 1010 | -
+signale | note | Edward Ferrers | 701 $9 | -
+dit | langue | fre | 041 $a | -
+dit | langue originale | eng | 041 $c | -
+dit | titre original | Flashing stream | 142 $a | -
+jamais | éditeur | * | 265 | - | | Un spectacle n'a pas d'éditeur.
+jamais | lieu d'édition | Paris | 265 | - | mods

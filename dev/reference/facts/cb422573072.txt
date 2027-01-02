@@ -1,0 +1,13 @@
+notice: cb422573072
+intitulé: Enregistrement inédit, Marrakech
+famille: notice ordinaire, tirée au sort
+dit | titre | Maroc | 245 $a | 200 $a
+dit | complément du titre | Marrakech | 245 $e | 200 $e
+dit | type | son parlé | 051 $a | 181 $c
+jamais | éditeur | [S.n.] | 260 $c | 210 $c | graphe
+jamais | lieu d'édition | [S.l.] | 260 $a | 210 $a | graphe
+jamais | date d'édition | 2001 | 008 | 100 $a | | 2001 est la date de la copie conservée à la BnF, pas celle d'une édition.
+dit | étendue | 1 disque compact enregistrable | 280 $a | 215 $a
+signale | note | 1 bde magn. | 324 $g | -
+jamais | auteur principal | * | 1XX | 7XX
+question | La zone codée donne « rs 2001 » et l'adresse « [S.d.] ». La proposition lit : copie de 2001, original sans date. Est-ce juste ?

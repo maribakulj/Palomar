@@ -1,0 +1,18 @@
+notice: cb39497884x
+intitulé: Spectacle du Festival d'Avignon, 1992
+famille: notice ordinaire, tirée au sort
+cibles: sauf marc21
+dit | titre | Le trésor de la sierra | 245 $a | -
+dit | type | spectacle | 245 $d | -
+dit | représentation | Faculté des Lettres | 265 $c | -
+dit | représentation | 19920717 | 265 $d | -
+dit | intervenant | Colomb, Laurent : Auteur du texte | 700 $4 0070 | -
+dit | intervenant | Sanchez, Jean-Marie : Metteur en scène | 700 $4 0500 | -
+dit | intervenant | Rafowicz, Solange : Acteur | 701 $4 1010 | -
+dit | intervenant | Label Ganse : Créateur de spectacle | 710 $4 0690 | -
+signale | note | Source 2 | 701 $9 | -
+dit | note | 5 représentations | 300 $a | -
+signale | note | Fous de théâtre | 751 $a | -
+jamais | éditeur | * | 265 | -
+jamais | lieu d'édition | Avignon | 265 | - | mods
+dit | langue | fre | 008 | -

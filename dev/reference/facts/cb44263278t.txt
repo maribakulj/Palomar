@@ -1,0 +1,19 @@
+notice: cb44263278t
+intitulé: Carte postale, photographie d'une sculpture
+famille: notice ordinaire, tirée au sort
+dit | titre | Ange Rémois | 245 $a | 200 $a
+dit | complément du titre | [photographie, carte postale] | 245 $e | 200 $e
+dit | auteur principal | Albin Guillot, Laure | 100 | 700
+dit | intervenant | Albin Guillot, Laure : Photographe | 100 $4 0530 | 700 $4 600
+dit | type | image fixe | 051 $a | 181 $c
+dit | éditeur | Éditions des Musées nationaux | 260 $c | 210 $c
+dit | date d'édition | [ca 1952] | 260 $d | 210 $d
+doute | date | [ca 1952] | 260 $d | 210 $d | | Date approximative et restituée.
+dit | dimensions | 15 x 10 cm | 280 $d | 215 $d
+dit | sujet | Anges Statues | 606 $a | 606 $a
+dit | sujet | Sculpture médiévale | 606 $a | 606 $a
+dit | sujet | Musée du Louvre | 610 $a | 601 $a
+dit | genre | Carte postale | 646 $a | 608 $a
+dit | note | Oeuvre d'un atelier rémois du dernier tiers du XIIIe siecle | 300 $a | 300 $a
+dit | intervenant | Réunion des musées nationaux : Éditeur commercial | 730 $4 3250 | 712 $4 650
+dit | notice liée | [Louvre la nuit] | 460 $t | 461 $t

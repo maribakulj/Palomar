@@ -1,0 +1,16 @@
+notice: cb44355070z
+intitulé: Couronne de théâtre
+famille: notice ordinaire, tirée au sort
+dit | titre | [Couronne] | 245 $a | -
+doute | titre | [Couronne] | 245 $a | -
+dit | complément du titre | un accessoire de scène | 245 $e | -
+dit | type | objet | 051 $a | -
+dit | date de fabrication | [18..] | 261 $d | -
+doute | date | [18..] | 261 $d | - | | Seul le siècle est connu.
+jamais | date | 1800 | 261 $d | - | | « [18..] » veut dire un siècle, pas l’année 1800.
+jamais | éditeur | * | 261 | -
+jamais | lieu d'édition | * | 261 | -
+dit | étendue | 1 couronne | 280 $a | -
+dit | dimensions | 10,5 x 22,5 cm | 280 $d | -
+dit | note | Couronne en métal doré surmontée de 3 fleurs en métal ciselé | 300 $a | -
+jamais | auteur principal | * | 1XX | -

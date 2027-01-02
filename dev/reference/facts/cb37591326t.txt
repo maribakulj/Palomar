@@ -1,0 +1,20 @@
+notice: cb37591326t
+intitulé: Entretien, avec une mention de diffusion
+famille: un diffuseur donné comme éditeur ; une formule prise pour un nom
+dit | titre | Vivre dans la peur ? | 245 $a | 200 $a
+dit | auteur principal | Baillot, Louis | 100 | 700
+dit | intervenant | Chaunac, Jean : Auteur du texte | 700 $4 0070 | 701 $4 070
+dit | intervenant | Michel, Richard : Collaborateur | 700 $4 0170 | 702 $4 205
+dit | éditeur | Éditions sociales | 260 $c | 210 $c
+dit | distributeur | Messidor | 260 $c | 210 $c
+jamais | éditeur | diffusion Messidor | 260 $c | 210 $c | graphe | « diffusion Messidor » dit que Messidor diffuse le livre : ce n'est ni un nom ni un éditeur.
+jamais | éditeur | Messidor | 260 $c | 210 $c | graphe
+dit | lieu d'édition | Paris | 260 $a | 210 $a
+dit | date d'édition | 1982 | 260 $d | 210 $d
+dit | imprimeur | S.E.P.C. | 270 $c | 210 $g
+dit | ISBN | 2-209-05483-4 | 020 $a | 010 $a
+dit | sujet | Criminalité | 606 $a | 606 $a
+dit | sujet | France | 606 $y | 606 $y
+dit | sujet | 1945-1990 | 606 $z | 606 $z
+dit | note | Bibliogr. p. 185-186 | 300 $a | 300 $a
+dit | collection | Notre temps | 295 $a | 225 $a
