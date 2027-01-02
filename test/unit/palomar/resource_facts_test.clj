@@ -124,7 +124,7 @@
 
 (deftest the-name-of-an-actor-is-its-name
   (doseq [[s n] {"[distrib. Abeille musique]" "Abeille musique" "Téléota [prod. délégué]" "Téléota" "X [éd., distrib.]" "X"
-                 "distributed [...] by Softgold" "Softgold" "distrib. by Bandai" "Bandai" "Belin [diff.]" "Belin" "[Arrow films [distrib.]]" "Arrow films" "[20th century-Fox [prod.]]" nil "[A] [B]" "A B" "X (prod., diff.)" "X"
+                 "distributed [...] by Softgold" "Softgold" "distrib. by Bandai" "Bandai" "Belin [diff.]" "Belin" "[Arrow films [distrib.]]" "Arrow films" "[20th century-Fox [prod.]]" "20th century-Fox" "[A] [B]" "A B" "X (prod., diff.)" "X"
                  "Les Films du losange [prod.]" "Les Films du losange" "Grasset :" "Grasset" "[S.n.]" nil
                  ;; words of a name
                  "Éd. Fleurus" "Éd. Fleurus" "Diffusion generale de librairie" nil

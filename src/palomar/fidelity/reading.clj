@@ -194,18 +194,35 @@
                             "by for in at to from with printed published pub sold made distributed engraved street road "
                             "von bei durch fur aus gedruckt verlegt druck strasse vertrieb "
                             "por para con impreso publicado distribuido vendido calle da per presso stampato pubblicato venduto impresso via "
-                            "apud ex typis sumptibus impensis excudebat auteur author autor autore verfasser etc") #" ")))
+                            "apud ex typis typ typogr literis litteris sumptibus sumtibus sumptib impensis excudebat excud excu venundantur appresso bey ches auteur author autor autore verfasser etc "
+                            "nakladem nakładem naładem naklad lith imprint печатне печатнѣ типографіи у въ") #" ")))
 
 (defn- unaccented [s] (str/replace (java.text.Normalizer/normalize (.toLowerCase (str s) java.util.Locale/ROOT) java.text.Normalizer$Form/NFD) #"\p{M}" ""))
 
 (defn- phrase?
   "Whether `s`, given as the name of a `kind` (`:place`, `:agent`) of an imprint, is a phrase: it
-   holds a figure, a sign that sets parts apart, a word of `no-word-of-a-name` that no hyphen
-   joins to the next, or, a place, a word in lower case that is no article or preposition of a
-   town's name."
+   holds a figure of an address or of a year, a sign that sets parts apart, a word of
+   `no-word-of-a-name` that no hyphen joins to the next and no common word follows
+   (`Regard en marche`), or, a place, a long word in lower case that is no article or
+   preposition of a town's name."
   [kind s]
   (let [bare  (str/trim (str/replace (str s) #"[\[\]]|[\s:;,/=]+$" ""))
         ;; `Impr. Coueslant`: a printing house, not what was printed
+        ;; the number of a French department (`59-Roubaix`)
+        bare  (if (= :place kind) (str/replace bare #"^\d{2,3}-(?=\p{Lu})" "") bare)
+        ;; `Garland Pub.`, `Via Music`, `Pen in hand`, `Bund Naturschutz in Bayern`
+        bare  (if (= :agent kind)
+                (-> bare
+                    ;; the address of a site is its name: `Publie.net`
+                    (str/replace #"^\p{L}[\p{L}\p{N}-]+\.\p{Ll}{2,5}$" "")
+                    (str/replace #"(?<=\p{L}[.]?) Pub\.(?! (?:by|for)\b)" "")
+                    (str/replace #"^Via (?=\p{Lu})" "")
+                    (str/replace #"(?u)(?<=\p{L}) (?:in|en|dans|au|a|à) (?=(?:(?:le|la|les|the) |l')?[\p{Ll}])" " ")
+                    (str/replace #"(?u)^((?:Bund|Centr|Institut|Universit|Societ|Books)\p{L}* .*)\b(?:in|en|on|a) (?=\p{Lu})" "$1"))
+                ;; `Bei jing`, `Tai bei`
+                (str/replace bare #"^Bei (?=\p{Ll}+$)|(?<=^\p{Lu}\p{Ll}{1,5}) bei$" ""))
+        ;; a syllable of a romanized name: `Da zheng`, `Tochiri In`
+        bare  (if (= :agent kind) (str/replace bare #"^Da (?=\p{Ll})| In$" "") bare)
         bare  (if (= :agent kind) (str/replace bare #"(?u)\bImpr?\.(?!\s+(?:en|de|des|du)\s)|\bimpr?\.(?=\s+\p{Lu}|\s*$)" "") bare)
         in    (fn [s] (re-seq #"(?<![\p{L}\p{M}\p{N}'’ʼ-])[\p{L}\p{N}][\p{L}\p{M}\p{N}]+(?![\p{L}\p{M}\p{N}-])" s))
         ws    (in bare)
@@ -220,12 +237,16 @@
                                                                      ;; `Reinbeck bei Hamburg`
                                                              (if (re-find #"^\p{Lu}[\p{L}-]+ bei \p{Lu}[\p{L}-]+$" bare) (remove #{"bei"} ws) ws))))
         ;; a purpose is of the name of a body: `Institut für Zeitgeschichte`
-        words (if (and (= :agent kind) (not (no-word-of-a-name (first words)))) (remove (if (some #{"for"} words) #{"for" "in"} #{"fur" "pour" "para" "per"}) words) words)]
+        words (if (and (= :agent kind) (or (re-find #"^\p{Lu}\p{Ll}+-" bare) (not (no-word-of-a-name (first words))))) (remove (if (some #{"for"} words) #{"for" "in"} #{"fur" "pour" "para" "per"}) words) words)]
     (boolean
-     (or (re-find #"[;=?@]|\s:\s|(?<![\p{L}\d])\d+(?![\p{L}\d])" bare)
+     (or (re-find #"[;=?@]|\s:\s" bare)
+         (re-find (if (= :agent kind) #"(?<![\p{L}\d])\d{3,}(?![\p{L}\d]|$)|\d.*(?iu:\b(?:rue|street|avenue|box|road)\b)|^\d+$" #"(?<![\p{L}\d])\d+(?![\p{L}\d])") bare)
+         (re-find #"(?iu)^s\.?\s?[nl]\.?$|^(?:publisher|place) not |, (?:printers?|imprimeurs?|[eé]diteurs?)\b|\bein (?:imprint|verlag)\b" bare)
          (some no-word-of-a-name words)
          (when (= :place kind)
-           (some #(and (re-matches #"[\p{Ll}\p{M}]+" %) (not (re-matches #"(?:city|park|beach|bei|de|du|des|la|le|les|l|d|sur|sous|lès|lez|of|the|der|den|am|an|im|ob|upon|on|ad|do|da|di|del|el|s|etc)" %)))
+           (re-find #"(?u)^(?:À|A|En|In|Te|V|Ἐν) \p{Lu}|, \p{Lu}\. ?\p{Lu}\p{Ll}" bare))
+         (when (= :place kind)
+           (some #(and (re-matches #"[\p{Ll}\p{M}]{6,}|et|und|and|y|puis" %) (not (re-matches #"(?:city|park|beach|bei|de|du|des|la|le|les|l|d|sur|sous|lès|lez|of|the|der|den|am|an|im|ob|upon|on|ad|do|da|di|del|el|s|etc)" %)))
                  ;; but of what qualifies a town: `St Denis (île de la Réunion)`
                  (in (str/replace bare #"(?<=\S)\s*\([^()]*\)$" ""))))))))
 
