@@ -101,7 +101,7 @@
             "Publication Statement"       "Paris : Éditions du Sud, 1950"
             "Physical Statement"          "200 p. ; 20 cm"
             "Series Statement"            "La collection ; 12"
-            "Language of the Original"    "eng"
+            "Language of the Original"    "anglais"
             "Provenance Statement"        "Ancien possesseur : Legrand, Anne (19..-....)"}
            (statements-by-type ts manif)))
     (testing "the whole title is a second name of the Manifestation"
@@ -203,20 +203,20 @@
 (deftest linked-art-says-what-the-record-describes
   (let [d    (first (linked-art/documents @own-record))
         said (into {} (for [s (get d "referred_to_by")] [(get-in s ["classified_as" 0 "_label"]) (get s "content")]))]
-    (is (= [{"id" "http://id.loc.gov/vocabulary/iso639-2/fre" "type" "Language" "_label" "fre"}] (get d "language")))
+    (is (= [{"id" "http://id.loc.gov/vocabulary/iso639-2/fre" "type" "Language" "_label" "français"}] (get d "language")))
     (is (= "2e édition" (said "Edition Statement")))
     (is (= "200 p. ; 20 cm" (said "Physical Statement")))
     (is (= ["Texte imprimé"] (map #(get % "_label") (get d "classified_as"))))
     (is (= ["Durand, Paul"] (map #(get % "_label") (get-in d ["created_by" "carried_out_by"]))))
     (is (= #{["Auteur du texte" "Durand, Paul"] ["Préfacier" "Petit, Jean"]}
            (set (for [p (get-in d ["created_by" "part"])] [(get-in p ["classified_as" 0 "_label"]) (get-in p ["carried_out_by" 0 "_label"])]))))
-    (is (= [["Dubois, Marie" nil]] (for [a (get d "attributed_by") :when (nil? (get a "assigned_property"))] [(get-in a ["assigned" 0 "_label"]) (get a "_label")])))
+    (is (= [["Dubois, Marie" nil]] (for [a (get d "attributed_by") :when (nil? (get a "classified_as")) :when (nil? (get a "assigned_property"))] [(get-in a ["assigned" 0 "_label"]) (get a "_label")])))
     (is (= [["conceptually_part_of" "Le titre"]] (for [a (get d "attributed_by") :when (get a "assigned_property")] [(get a "assigned_property") (get-in a ["assigned" 0 "_label"])]))
         "the work, which the schema of a text has no property for (ADR 0243)")
     (testing "of an image, the language the record codes is a statement"
       (let [d (first (linked-art/documents (intermarc "i" [["041" "a" "fre"] ["051" "a" "sti"] ["245" "a" "T"]])))]
         (is (nil? (get d "language")))
-        (is (= [["Language Statement" "fre"]] (for [s (get d "referred_to_by")] [(get-in s ["classified_as" 0 "_label"]) (get s "content")])))))))
+        (is (= [["Language Statement" "français"]] (for [s (get d "referred_to_by")] [(get-in s ["classified_as" 0 "_label"]) (get s "content")])))))))
 
 (deftest an-identifier-has-the-type-of-its-kind-only
   (let [r (intermarc "a" [["020" "a" "978-2-07-036822-8"] ["038" "a" "3325480000124"] ["245" "a" "T"]])

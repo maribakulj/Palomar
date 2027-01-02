@@ -41,6 +41,7 @@
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.asides :as asides]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.content :as content]
             [palomar.plugins.credits :as credits]
             [palomar.plugins.export-coverage :as cov]
@@ -349,8 +350,9 @@
   "Country of publication or production")
 
 (defn- statement-elements
-  "The MODS elements of statement `s` (`statement-export/placed`)."
-  [{:keys [area] :as s}]
+  "The MODS elements of statement `s` (`statement-export/placed`), a country in a note by
+   its name in `lang`."
+  [lang {:keys [area] :as s}]
   (remove str/blank?
           (case area
             :title       (title-elements s)
@@ -362,7 +364,7 @@
                            [(some->> (se/compose area (se/written s)) (el "edition") vector (wrap "originInfo" ""))])
             :country     (for [p (se/written s)]
                            (if (= "country note" (:at p))
-                             (el "note" (attr "displayLabel" country-label) (:text p))
+                             (el "note" (attr "displayLabel" country-label) (or (code-names/country (:text p) lang) (:text p)))
                              (wrap "originInfo" ""
                                    [(wrap "place" ""
                                           [(el "placeTerm" (str " type=\"code\" authority=\"" (if (= :marc (:kind p)) "marccountry" "iso3166") "\"") (:text p))])])))
@@ -774,7 +776,7 @@
   [record]
   (let [rid   (record-id/source-identifier record)
         ;; what a statement says is written from it, in its own elements
-        said  (mapcat statement-elements (beside (sort-by #(not= :title (:area %)) (placed record))))
+        said  (mapcat (partial statement-elements (code-names/catalogue-language record)) (beside (sort-by #(not= :title (:area %)) (placed record))))
         record (se/uncovered record)
         body  (for [[p open close] canon->mods
                     [open close v] (case p

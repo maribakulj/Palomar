@@ -61,6 +61,7 @@
             [palomar.retention :as retention]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.content :as content]
             [palomar.plugins.authorship :as authorship]
             [palomar.plugins.events :as events]
@@ -2070,6 +2071,17 @@
                                             (if (re-matches #"-?\d{4}-\d{2}-\d{2}" v) "(?=T|(?![\\p{L}\\p{N}]))" "(?![\\p{L}\\p{N}])")))
                         ev (when (contains? (:predicates scopes) predicate) (or (:event whole) (:index whole)))]
                     (some #(re-find re %) (if ev (map norm (get-in scopes [:strings ev])) @normed))))
+          ;; the code of a language or a country, said by its name (ADR 0310)
+        lang    (code-names/catalogue-language record)
+        named?  (fn [{:keys [predicate value whole]}]
+                  (let [kind (or (:kind whole)
+                                 (when-let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name predicate))]
+                                   (statements/kind-of (keyword (namespace predicate)) tag code)))
+                        name-of (cond (#{:iso-3166 :marc} kind)                                          #(code-names/country % lang)
+                                      (contains? (:language statements/part-kinds) kind) #(code-names/language % lang))]
+                    (and name-of (string? value)
+                         (every? #(when-let [n (name-of %)] (contains? seen (norm n)))
+                                 (if (re-matches #"(?:[a-z]{3}){2,}" value) (re-seq #"[a-z]{3}" value) [value])))))
            ;; a IIIF attribution is present only as one requiredStatement
            ;; holding its label and its value together, not as two strings
            ;; written anywhere (M1 review)
@@ -2086,7 +2098,7 @@
         klass   (group-by #(cond (judged %) (:class (judged %))
                                  (and (echo? %) (not (la-said? %))) (if (reported? all (:id record) %) :reported :unaccounted)
                                  (if (paired? %) (contains? pairs (attribs (:subject %)))
-                                     (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %) (said? %) (code? %)) (or (present? seen (:predicate %) (:value %))
+                                     (if (:part? %) (or (part-in %) (named? %)) (if rdf? (or (here? %) (twin? %) (said? %) (code? %) (named? %)) (or (named? %) (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
                                                                                                                           (contains? seen (bare (:value %)))
                                                                                                                           (contains? seen (norm (unmarked (:value %))))

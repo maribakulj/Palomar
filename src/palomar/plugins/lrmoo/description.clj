@@ -27,6 +27,7 @@
             [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.asides :as asides]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.credits :as credits]
             [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as cov]
@@ -328,17 +329,13 @@
 (defn- medium-type [m]
   (let [k ["medium" m]] {:id (model/mint-entity-id :crm/E55_Type k) :kind :crm/E55_Type :key k :label m}))
 
-(def ^:private iso-countries (set (java.util.Locale/getISOCountries)))
-
 (defn country?
   "Whether `code`, of code list `list` (a kind of the country area), names one
-   country: a code ISO 3166-1 assigns, not one a catalogue uses for an unknown
+   country, by the list's own names (`code-names/country`): a code ISO 3166-1 assigns, not one a catalogue uses for an unknown
    or a former one (XX, ZZ, OO); a MARC code but those of no place, an unknown
    one and several."
   [list code]
-  (if (= :iso-3166 list)
-    (contains? iso-countries (.toUpperCase ^String code java.util.Locale/ROOT))
-    (not (or (#{"xx" "xxx" "vp"} (str/trim code)) (re-find #"[|#]" code)))))
+  (some? (code-names/country (cond-> code (= :iso-3166 list) text/upper) :en)))
 
 (defn- country-node [manif code]
   (let [k [manif "country" code]] {:id (model/mint-entity-id :crm/E53_Place k) :kind :crm/E53_Place :key k :identifiers [code]}))
@@ -397,16 +394,18 @@
   "What a code of the record says of its resource, of node `id`, that no node of its own
    holds, a statement each: the country it was published or made in, when no one publication or production
    `e` took place there; the period, when it dates none; the language, when the resource has no Expression
-   `expr`; the language of another text."
+   `expr`; the language of another text. A reader has each by its name."
   [record {:keys [text]} {id :id cls :kind} expr e ev {:keys [area fragment parts] :as s}]
   (case area
     :country    (when-not e
-                  (for [{c :text k :kind} parts :when (country? k c) p (text id [id "country" fragment c] (statement-type :country-of) c ev)] p))
+                  (for [{c :text k :kind} parts :when (country? k c) p (text id [id "country" fragment c] (statement-type :country-of) (code-names/country c (code-names/catalogue-language record)) ev)] p))
     :coded-date (when-let [t (when-not (dated-by-event? record cls e s) (statements/coded-apart record s))]
                   (text id [id "date" fragment] (statement-type :date-of) t ev))
-    :language   (for [[k cs] (group-by :kind parts) c (distinct (map :text cs)) :when (not (no-language c))
-                      :let [place (if (#{:text :sung} k) (when-not expr :language-of) [:language k])] :when place
-                      p (text id [id (place-name place) fragment c] (statement-type place) c ev)]
+    :language   (for [[k cs] (group-by :kind parts) c (distinct (map :text cs))
+                      :let [place (if (#{:text :sung} k) (when-not expr :language-of) [:language k])
+                            named (when-not (no-language c) (code-names/language c (code-names/catalogue-language record)))]
+                      :when (and place named)
+                      p (text id [id (place-name place) fragment c] (statement-type place) named ev)]
                   p)
     nil))
 
@@ -519,7 +518,8 @@
         [{cls :kind} & more] (view/described record)]
     (and (some? place) (some? cls) (empty? more)
          (case place
-           (:language :language-of) (not (no-language text))
+           :language    (not (no-language text))
+           :language-of (and (not (no-language text)) (some? (code-names/language text :fr)))
            :country  (country? kind text)
            :title    (some? (full-title s))
            :date     (and (or (contains? dates (:text (events/coded-date record s))) (dated-by-code? record cls s) (statements/coded-apart record s))
@@ -529,7 +529,8 @@
 (defn- why [record {:keys [area] :as s} {:keys [kind text]} place]
   (or (get-in places [area kind :why])
       (case place
-        (:language :language-of) (when (no-language text) (str (pr-str text) " names no language"))
+        :language    (when (no-language text) (str (pr-str text) " names no language"))
+        :language-of (when (or (no-language text) (nil? (code-names/language text :fr))) (str (pr-str text) " is the code of no language the list names"))
         :country  (when-not (country? kind text) (str (pr-str text) " names no country"))
         :title    "its field gives no title proper"
         :date     (cond (and (:why (statements/coded-period s)) (empty? (statements/period-years record s))) (:why (statements/coded-period s))

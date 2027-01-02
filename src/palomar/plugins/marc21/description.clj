@@ -306,12 +306,15 @@
 
 (defn- traced?
   "Whether an added entry of the series statement `s` names is among
-   `entries`: one of its ISSN or of its title, or the one entry of the one
+   `entries`: one of its ISSN or of its title, one of its number whose title goes on
+   from its own (`Posebna izdanja (Akademija …) ; 4`), or the one entry of the one
    statement of `all`."
   [s all entries]
   (let [key (fn [t] (not-empty (str/replace (text/norm t) #"[^\p{L}\p{N}]" "")))
         ids (fn [x] (set (keep key (cons (statements/compose x #{:title :other}) (statements/texts x :title :issn)))))]
     (boolean (or (some #(some (ids s) (ids %)) entries)
+                 (let [numbers (fn [x] (set (keep key (statements/texts x :number)))) own (first (keep key (statements/texts s :title)))]
+                   (and own (some (fn [e] (and (some (numbers s) (numbers e)) (some #(some-> (key %) (str/starts-with? own)) (statements/texts e :title)))) entries)))
                  (and (= 1 (count all)) (= 1 (count entries)))))))
 
 (defn- series-subfields

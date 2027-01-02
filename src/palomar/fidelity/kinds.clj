@@ -227,6 +227,36 @@
             :when (and v (other l) (not-any? #(str/starts-with? l %) own))]
         {:predicate :canon/subject-scheme :value v :reason :list-of-another}))))
 
+(def ^:private sounds
+  "The contents of a field 051 that are of sound."
+  #{"prm" "spw" "snd"})
+
+(defn- number-type-errors
+  "The numbers the MARC 21 `output` of INTERMARC `record` gives as those of a sound
+   recording (028, first indicator 0) where its source has no sound: neither its leader nor
+   a 051 says so."
+  [record output]
+  (let [fs    (fields record)
+        sound (or (= \g (get (str (some #(when (= :intermarc/leader (:predicate %)) (:value %)) (:assertions record))) 22))
+                  (some sounds (for [l fs :when (= "051" (:tag l)) [c v] (:subfields l) :when (= "a" c)] (str/trim (str v)))))
+        said  (some #(= "051" (:tag %)) fs)]
+    (when (and said (not sound))
+      (for [e (elements (document output)) :when (and (= "028" (attribute e :tag)) (= "0" (attribute e :ind1)))]
+        {:predicate :marc21/f028_ind1 :value "0" :reason :kind-of-number}))))
+
+(defn- tracing-errors
+  "The series statements of the MARC 21 `output` that say they have no added entry
+   (490, first indicator 0) though an 830 of their number has a title that begins with theirs."
+  [output]
+  (let [of (fn [e c] (letters (some (fn [[k v]] (when (= c k) v)) (subfields e))))
+        es (elements (document output))
+        entries (for [e es :when (= "830" (attribute e :tag))] [(of e "a") (of e "v")])]
+    (for [e es :when (and (= "490" (attribute e :tag)) (= "0" (attribute e :ind1)))
+          :let [v (of e "v")
+                a (letters (some->> (some (fn [[k v]] (when (= "a" k) v)) (subfields e)) (re-find #"^[^/.:;]*")))]
+          :when (and (seq a) (seq v) (some (fn [[t n]] (and (= v n) (str/starts-with? t a))) entries))]
+      {:predicate :marc21/f490_ind1 :value "0" :reason :traced})))
+
 (def ^:private codes (delay (edn/read-string (slurp (io/resource "palomar/vocab/loc/marc-codes.edn")))))
 
 (defn- genre-list-errors
@@ -248,6 +278,12 @@
    "born" #{"Birth"} "died" #{"Death"} "formed_by" #{"Formation"} "dissolved_by" #{"Dissolution"}
    "made_of" #{"Material"} "dimension" #{"Dimension"} "unit" #{"MeasurementUnit" "Currency"} "digitally_carried_by" #{"DigitalObject"}})
 
+(def ^:private relationships
+  "The properties of the Linked Art context that an `assigned_property` may name of a
+   resource."
+  #{"about" "conceptually_part_of" "part_of" "member_of" "carried_out_by" "created_by" "produced_by" "influenced_by" "referred_to_by" "subject_of"
+    "classified_as" "identified_by" "made_of" "represents" "shows" "used_for"})
+
 (defn- range-errors
   "What the Linked Art `output` leads to by a property that asks for another class."
   [output]
@@ -258,6 +294,15 @@
          x (if (sequential? v) v [v]) :when (and (map? x) (get x "type") (not (classes (get x "type"))))]
      {:predicate (keyword "linked-art" p) :value (get x "type") :reason :class})))
 
+(defn- relationship-errors
+  "The `assigned_property` of the Linked Art `output` that is no property of it."
+  [output]
+  (distinct
+   (for [l (str/split-lines output) :when (not (str/blank? l))
+         m (tree-seq coll? seq (json/read-str l)) :when (map? m)
+         :let [p (get m "assigned_property")] :when (and p (not (relationships p)))]
+     {:predicate :linked-art/assigned_property :value p :reason :no-relationship})))
+
 (defn errors
   "The errors (see the ns doc) of the `output` of `record` to `to`: of its classes whatever the
    source, and of its kinds when the source is of a MARC format."
@@ -265,10 +310,10 @@
   (when-not (str/blank? output)
     (let [fmt (source-format record) bnf? (#{:unimarc :intermarc} fmt)]
       (concat
-       (when (= :linked-art to) (range-errors output))
+       (when (= :linked-art to) (concat (range-errors output) (relationship-errors output)))
        (when (and fmt (= :mods to))
          (concat (note-errors record output) (name-errors fmt record output) (title-errors fmt record output)))
        (when (and bnf? (#{:marc21 :mods} to)) (review-errors fmt record to output))
-       (when (and bnf? (= :marc21 to)) (concat (linkage-errors fmt record output) (genre-list-errors output)))
+       (when (and bnf? (= :marc21 to)) (concat (linkage-errors fmt record output) (genre-list-errors output) (tracing-errors output) (when (= :intermarc fmt) (number-type-errors record output))))
        (when (and bnf? (= :dc to)) (main-errors fmt record output))
        (when (= :intermarc fmt) (concat (survey-errors record output) (heading-list-errors record to output)))))))

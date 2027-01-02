@@ -42,6 +42,7 @@
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.asides :as asides]
+            [palomar.plugins.content :as content]
             [palomar.plugins.credits :as credits]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.identifiers :as identifiers]
@@ -803,12 +804,12 @@
 (defn- publisher-number-indicators
   "The indicators of the 028 of a publisher's number read at `loc`: the first,
    its type, what its field says (`identifiers/number-type`); an INTERMARC
-   028's by the `type` of the record it is of, as the BnF converts it: an issue number (0) of a sound recording or
-   of a multimedia item, a video's (4), another (5); the second, whether a
+   028's by the `type` of the record it is of and its `contents`: an issue number (0) of a sound recording or
+   of a multimedia item that holds one, a video's (4), another (5); the second, whether a
    note or an added entry is made of it: none (0)."
-  [fmt loc type]
+  [fmt loc type contents]
   [(or (identifiers/number-type fmt loc)
-       (case type ("i" "j" "o") "0" "g" "4" ("c" "d") "3" "5"))
+       (case type ("i" "j") "0" "o" (if (some contents [:prm :spw :snd]) "0" "5") "g" "4" ("c" "d") "3" "5"))
    "0"])
 
 (def ^:private source-codes
@@ -882,7 +883,7 @@
                   (into [(piece "a" value [fact])]
                         (concat (when-let [[l fs] (some->> (label-codes [fmt (:tag locator)]) (native locator) first)] [(piece "b" l fs)])
                                 (quals id)))
-                  (publisher-number-indicators fmt locator type))
+                  (publisher-number-indicators fmt locator type (content/types record)))
            n
            (field "035" [(piece "a" n [fact])] [" " " "])
            :else

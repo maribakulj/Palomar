@@ -22,6 +22,7 @@
             [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.asides :as asides]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.identifiers :as identifiers]
@@ -301,8 +302,9 @@
 
 (defn- explain
   "The orders of the parts of statement `s`, but those `used`, that element `e`
-   of `leaves` holds, or nil when one of its leaves is not explained."
-  [e leaves s used]
+   of `leaves` holds, or nil when one of its leaves is not explained. What a code
+   stands for is said by its name in `lang`, the language of the catalogue."
+  [lang e leaves s used]
   (loop [leaves leaves from 0 acc []]
     (if-let [[place t] (first leaves)]
       (let [[area kinds] (meanings place)
@@ -311,6 +313,10 @@
                     ;; the originInfo of each
                     (filter #(and (contains? kinds (:kind %)) (or (not (used (:order %))) (and (= :date (:kind %)) (= "originInfo" (local e)))) (not (some #{(:order %)} acc))
                                   (fits-event? e place s %)) (:parts s)))
+            ;; the language of another text is said by its name, in that of the label
+            ps    (if (= [:dc "language of"] (take 2 place))
+                    (keep (fn [p] (when-let [n (code-names/language (:text p) lang)] (assoc p :text n))) ps)
+                    (if (= [:mods "note" "country"] place) (for [p ps] (update p :text #(or (code-names/country % lang) %))) ps))
             ;; a cartographics has its elements in the schema's order, and a
             ;; series its responsibility and number after its title; the date of a
             ;; variant title is in its `title`, before the `subTitle`
@@ -413,6 +419,7 @@
           coll?  (= "modsCollection" (local doc))
           root   (if coll? (first (children doc)) doc)
           leaves (case to :dc dc-leaves :mods mods-leaves)
+          lang   (code-names/catalogue-language record)
           lost   (reduce (fn [m l] (reduce #(assoc %1 %2 l) m (ledger/facts-of l))) {} losses)
           ;; two statements may say the same (a coded year and a transcribed
           ;; one): the one the export does not say it left out comes first
@@ -430,7 +437,7 @@
           (reduce (fn [[used kept] e]
                     (let [ls  (when (and (map? e) (not (and orphan? (beside? e)))) (seq (leaves e)))
                           ;; of two fields of one date, each has its own element
-                          hits (when ls (keep (fn [s] (when-let [os (explain e ls s (get used (:fragment s) #{}))] [(:fragment s) os]))
+                          hits (when ls (keep (fn [s] (when-let [os (explain lang e ls s (get used (:fragment s) #{}))] [(:fragment s) os]))
                                               (concat unlost ss)))
                           hit  (or (some (fn [[f os :as h]] (when (not-every? (get used f #{}) os) h)) hits) (first hits))]
                       (if hit

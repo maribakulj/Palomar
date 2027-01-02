@@ -63,6 +63,7 @@
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.authorship :as authorship]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.content :as content]
             [palomar.plugins.contributions :as contributions]
             [palomar.plugins.events :as events]
@@ -434,11 +435,18 @@
 (defn- node-iri [record id] (or (:iri (view/entity-by-id record id)) (export/entity-iri id)))
 
 (defn- node-label
-  "What names node `id` of `record`: its string, else the code that identifies
-   it (a country, a function no list here names)."
+  "What names node `id` of `record`: its string, else what the code that identifies
+   it stands for (a language, a country), else that code (a function no list here
+   names)."
   [record id]
   (or (first (filter string? (objects record id :crm/P190_has_symbolic_content)))
-      (first (:identifiers (view/entity-by-id record id)))))
+      (let [{:keys [kind identifiers]} (view/entity-by-id record id) code (first identifiers)
+            lang (code-names/catalogue-language record)]
+        (or (when code (case kind
+                         :crm/E56_Language (code-names/language code lang)
+                         :crm/E53_Place    (code-names/country code lang)
+                         nil))
+            code))))
 
 (defn- types-of
   "The `Type` references of node `id` of `record`, by property `p`."
@@ -551,7 +559,7 @@
    statements of its description, whose texts are `said`, do not: the country
    and the date its codes give."
   [record events said]
-  (let [country? (fn [[_ n _]] (some #(= n %) (mapcat #(statements/texts % :iso-3166 :marc) (statements/of-area record :country))))
+  (let [country? (fn [[_ n _]] (some #(= n (code-names/country % (code-names/catalogue-language record))) (mapcat #(statements/texts % :iso-3166 :marc) (statements/of-area record :country))))
         coded    (into #{} (keep #(:text (statements/coded-period %))) (statements/of-area record :coded-date))
         ;; by a statement of the date itself, or by the date a field transcribes
         dates    (mapcat #(statements/texts % :date :manufacture-date) (statements/of-area record :publication))
@@ -667,13 +675,20 @@
 (defn- function-ref [{:keys [type code]}]
   (when type {"id" (or (:iri type) (export/entity-iri (:id type))) "type" "Type" "_label" (or (:label type) code)}))
 
+(defn- assignment
+  "The AttributeAssignment of an agent by the function of reference `f`, which classifies
+   it, or by none. `assigned_property` names a relationship of Linked Art, and no such
+   function is one: it is left out (ADR 0311)."
+  [f]
+  (cond-> {"type" "AttributeAssignment"} f (assoc "classified_as" [f] "_label" (get f "_label"))))
+
 (defn- agent-objs
   "The functions of `record`'s agents its events do not write (ADR 0199):
    `{:parts [Creation ..] :assigned [AttributeAssignment ..]}`. A function of
    making the content is a part of its Creation, and so is an author's when
    the Creation is carried out by the author (`creators`, actor references); any other
-   relation is an assignment of the agent by its function: `assigned_property`
-   names the function's own type, as the RDF view's P177. An agent of no
+   relation is an assignment of the agent, classified by its function
+   (`assignment`). An agent of no
    function that the Creation or an event (`agents`, names) already says is
    not said to be related as well."
   [record creators agents]
@@ -691,9 +706,7 @@
      :assigned (vec (distinct (for [[a u] uses :when (and (#{:author :related :performance} (:in u)) (not (made? a u))
                                                           (or (:type u) (not (said (cov/twin-text (:name a))))))
                                     :let [f (function-ref u)]]
-                                (done-by (cond-> {"type" "AttributeAssignment"}
-                                           f (assoc "assigned_property" (get f "id") "_label" (get f "_label")))
-                                         "assigned" a))))}))
+                                (done-by (assignment f) "assigned" a))))}))
 
 (defn- description-objs
   "What the statements of the description say of the text `manif`, of
@@ -722,8 +735,7 @@
    other relation (`agent-objs`)."
   [events]
   (for [e events f (function-types e) [id n k] (:agents e)]
-    (done-by {"type" "AttributeAssignment" "assigned_property" (get f "id") "_label" (get f "_label")}
-             "assigned" {:type (actor-type k) :iri id :name n})))
+    (done-by (assignment f) "assigned" {:type (actor-type k) :iri id :name n})))
 
 (defn- relation
   "The `attributed_by` that relates a resource to `refs` by `property`, one its

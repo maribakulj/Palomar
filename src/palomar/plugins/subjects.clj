@@ -386,6 +386,13 @@
   (when-let [t (tx/strip-space text)]
     {:heading t :kind :term :relation :about :lang (some-> lang str/trim not-empty) :subdivisions []}))
 
+(defn bare-code?
+  "Whether subject `s` is a code of the BnF's list of iconographic types (`scehi`), of which
+   no record shows the meaning. The terms of that list are words, and begin with a
+   capital."
+  [{:keys [heading scheme]}]
+  (and (= "frTICO" scheme) (boolean (re-matches #"[a-z]{5}" (str heading)))))
+
 (defn- reader
   "Format `fmt` -> a function of a native fragment to the `[subject xpath]`
    of each subject it holds, in order."
@@ -420,7 +427,7 @@
    `record` hold, read by `read-subject` (`reader`)."
   [read-subject record]
   (let [rid (:id record)
-        found (mapcat (fn [{fid :id loc :locator}] (when loc (for [[s xp] (read-subject loc)] [fid s xp (:tag loc)])))
+        found (mapcat (fn [{fid :id loc :locator}] (when loc (for [[s xp] (read-subject loc) :when (not (bare-code? s))] [fid s xp (:tag loc)])))
                       (:fragments record))
         ;; a code that several fields repeat is one term
         found (second (reduce (fn [[seen out] [_ s _ tag :as x]]
