@@ -61,9 +61,13 @@ def page(run, vs, trusted, read=(0, [], 0)):
           "- Conversions that meet every criterion measured here: %s." % (", ".join("%s → %s" % (FMT[f], HEAD[t]) for f, t in fit) or "none"), "- A version is fit when this holds on two lots in a row, never seen before.", ""]
     return "\n".join(L)
 def trusted(vocab):
-    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "selftest.py")] + (["--vocab", vocab] if vocab else []), capture_output=True, text=True)
-    if r.returncode: print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("MISSED", "FALSE ALARM"))), r.stderr[-2000:], file=sys.stderr)
-    return r.returncode == 0
+    """The self-test, in a process of its own beside the checks. -> a function that waits for its result"""
+    r = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "selftest.py")] + (["--vocab", vocab] if vocab else []), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    def result():
+        out, err = r.communicate()
+        if r.returncode: print("\n".join(l for l in out.splitlines() if l.startswith(("MISSED", "FALSE ALARM"))), err[-2000:], file=sys.stderr)
+        return r.returncode == 0
+    return result
 def fill(work, im, um, chunk):
     ims = convert.records(im); ums = {k: v for k, v in convert.records(um).items() if not ims or k in ims}
     for key, recs in (("im", ims), ("um", ums)): convert.merge(recs, work, key, chunk)
@@ -75,9 +79,8 @@ def main():
     pages = sorted(glob.glob(os.path.join(work, "in", "*.xml")))
     if not pages: print("no records in", os.path.join(work, "in"), file=sys.stderr); sys.exit(2)
     if not o.checked and not converted(work, o.palomar, o.heap): print("the conversion did not run to its end", file=sys.stderr); sys.exit(2)
-    t1 = time.time(); ok = trusted(o.vocab); run = accept.Run(o.vocab, o.bnf_dc, accept.loaded(work))
-    for src in pages: accept.check_source(run, work, src, accept.TARGETS)
-    run.cross(); report.write(run, out, time.time() - t1); vs = verdicts(run); picked = reading.write(run, work, out); text = page(run, vs, ok, (*reading.result(out, picked), len(picked)))
+    t1 = time.time(); tested = trusted(o.vocab); run = accept.Run(o.vocab, o.bnf_dc, accept.loaded(work))
+    accept.check_all(run, work, pages, accept.TARGETS, max(1, accept.processors() - 1)); ok = tested(); run.cross(); report.write(run, out, time.time() - t1); vs = verdicts(run); picked = reading.write(run, work, out); text = page(run, vs, ok, (*reading.result(out, picked), len(picked)))
     with open(os.path.join(out, "verdict.md"), "w", encoding="utf-8") as f: f.write(text)
     print(text); print("conversion %.0f s, check %.0f s, %d MB" % (t1 - t0, time.time() - t1, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024))
     sys.exit(0 if ok and vs and not reading.result(out, picked)[1] and not any(any(v.values()) for v in vs.values()) else 1)

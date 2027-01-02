@@ -173,11 +173,12 @@ def silent(rec, doc, fields, target, tally=None):
     for tag, _, subs, n in rec.fields:
         for c, v in subs:
             if c in MEASURED[rec.fmt] or len(fold(v)) < 3 or NOTHING.fullmatch(v) or NONE.fullmatch(v) or c == "u" and not ADDRESS.match(v): continue
-            if rec.fmt == "im" and T.spelled(tag, c, v): continue        # a code: its term is counted with the genres and the notes
+            term = T.spelled(tag, c, v) if rec.fmt == "im" else None
+            if term and tag not in ("285", "286"): continue        # a code: its term is counted with the genres and the notes
             named = pre + tag + "_" + c in fields or pre + tag in fields
             if named and tally is None: continue
             if every is None: every = fold(" ".join([c.value for c in doc.claims] + [str(x) for c in doc.claims for x in c.a.values()]))
-            gone = not any(fold(x) in every for x in {v, period(v), re.sub(r"^ISBN", "", v)}) and not any(len(p) and all(fold(y) in every for y in p) for p in [re.findall(r"\w{3,}", period(v))] if "+*" in v)
+            gone = not any(fold(x) in every for x in {v, period(v), re.sub(r"^ISBN", "", v)} | {x for _, x in term or ()}) and not any(len(p) and all(fold(y) in every for y in p) for p in [re.findall(r"\w{3,}", period(v))] if "+*" in v)
             if tally and not ADMIN.match(tag + ("u" if rec.fmt == "um" else "")): tally("%s $%s" % (tag, c), gone)
             if gone and not named and tag[0] != "9": out[("other value: %s $%s" % (tag, c), "f%s_%s" % (tag, c))] += 1
     return out

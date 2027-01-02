@@ -242,6 +242,7 @@ def text_claim(rec, c, target, add, src):
         why = entity.place(rec, v) if el.endswith("place") else entity.actor(v)
         if why: add("false", "E a phrase of the imprint made a place" if el.endswith("place") else "E a phrase of the imprint made an actor", c, src([f for f in rec.facts if toks(f.value) == toks(v)][:2] or judge(v, perm, rec)[1]), "CIDOC CRM E53, E39, P1 E41; Linked Art Place, Group: the name of the entity. ISBD 4, RDA 2.8: the wording belongs to the statement", why); return
         if judge(v, perm, rec)[0] in ("truncated", "absent", "role") and entity.taken_out(rec, el, v): return
+    if c.a.get("stated") and el in ENTITY and judge(v, perm, rec)[0] in ("truncated", "absent", "role") and entity.taken_out(rec, el, v): return        # Linked Art gives the name as words of the activity
     if v.startswith("urn:") and el.startswith(("title", "uniform", "place", "subject")): add("false", "A internal identifier shown in place of a name or title", c, src(rec.get("title"))); return
     if re.fullmatch(r"\[no title in its source\]", v): untitled(rec, c, add, src); return
     said = re.match(r"(Collection) : (.+)", v) if el == "note" and target == "dc" else None

@@ -109,7 +109,7 @@ def source_of_record(rec, say, t, i1, i2, s, g, show, main, t0):
         if c in "acd" and v not in held and v not in ("FR-751131015", "FrPBN"): say.false("E said of the record itself, and not true", "040$" + c, v)
         if c == "e" and not re.search(r"afnor|onix|pn|rakwb", v) and v.lower().split(" ")[0] not in held.lower(): say.false("E said of the record itself, and not true", "040$e", v)
 def languages(rec, say, t, i1, i2, s, g, show, main, t0):
-    if i1 == "1" and not rec.get("lang_orig") and not any(c in "hk" for c, _ in s) and not any(i[0] == "1" for tt, i, _, _ in rec.fields if tt in ("101", "041")): say.false("R said to be a translation, and the source is none", "041 first indicator", show, rec.get("lang"))
+    if i1 == "1" and not rec.get("lang_orig") and not any(c in "hk" for c, _ in s) and not any(i[0] in "12" for tt, i, _, _ in rec.fields if tt in ("101", "041")): say.false("R said to be a translation, and the source is none", "041 first indicator", show, rec.get("lang"))
     if i2 == "7" and g("2") not in ("rfc3066", "rfc5646", "iso639-3") or i2 == "7" and g("2").startswith("rfc") and len(g("a")) > 2: say.false("V a code that is not in the list that is named for it", "041$2", show)
     elif i2 == "7": say.read("041$2", show)
     for c, v in s:

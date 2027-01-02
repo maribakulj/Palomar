@@ -20,6 +20,12 @@ REVERSED = um(many("210", ("a", "Lyon"), ("c", "Alpha"), ("d", "1890-1855")))
 SPAN = um(many("210", ("a", "Lyon"), ("c", "Alpha"), ("d", "1961-1962")))
 FREE = um(f("610", "0 ", a="Oyats")); PLACE = im(many("607", ("3", "33333333"), ("a", "Bretagne")))
 THESIS = um(f("328", " 0", b="Thèse de doctorat", c="Lettres", e="Lyon 2", d="1987")); PLAIN = um(f("300", a="Papier vergé à grandes marges"))
+AUD = im(f("369", a="Adolescents - À partir de 13 ans", _2="Electre")); OWNER = im(many("700", ("3", "13891733"), ("a", "Boulanger"), ("m", "Nadia"), ("4", "4010"), ("4", "0320")))
+HELD = '<location><holdingSimple><copyInformation><note type="ownership">%s</note></copyInformation></holdingSimple></location>'
+CRITIC = im(f("833", a="Un manuel clair et complet.")); SUMMARY = um(f("330", a="Un pêcheur rentre au port.")); PAPER = im(many("285", ("g", "pap")))
+DOUBTFUL = um(many("702", ("3", "12075877"), ("a", "Rochefort"), ("b", "Charles de"), ("4", "330"))); WHO = '<name type="personal"><namePart>Rochefort, Charles de</namePart><role><roleTerm type="text">%s</roleTerm></role></name>'
+ATARI = im(IMPRINT(("a", "Paris"), ("c", "Alpha"), ("c", "distribuido por Atari"), ("d", "1987")))
+DIST = lambda v: la(events=[("F30", "Alpha", "Paris", "1987"), ("E7", "Zzz", None, None)]).replace("Zzz", v)
 FORM = [
  ("a year before our era, in Dublin Core, as of ours", "im", COIN, "dc", dc(date="0475-0470", language="grc"), OURS, F), ("the same, in words", "im", COIN, "dc", dc(date="475-470 av. J.-C.", language="grc"), None, F),
  ("a year before our era, w3cdtf 0475", "im", COIN, "mods", mods(BETWEEN("0475", "0470")).replace(">fre<", ">grc<"), OURS, F), ("the same, -0474 (ISO 8601 has a year 0)", "im", COIN, "mods", mods(BETWEEN("-0474", "-0469", "iso8601")).replace(">fre<", ">grc<"), None, F),
@@ -39,6 +45,14 @@ FORM = [
  ("a place as a place", "im", PLACE, "mods", mods("<subject><geographic>Bretagne</geographic></subject>"), None, F), ("a place as a topic", "im", PLACE, "mods", mods("<subject><topic>Bretagne</topic></subject>"), "", F),
  ("the note of a thesis", "um", THESIS, "marc21", marc(f("502", a="Thèse de doctorat : Lettres : Lyon 2 : 1987")), None, F), ("any note given as that of a thesis", "um", PLAIN, "marc21", marc(f("502", a="Papier vergé à grandes marges")), "note of a kind", F),
  ("the title said to be in French", "um", um(), "dc", dc().replace("<dc:title>", '<dc:title xml:lang="fr">'), None, F), ("the title said to be in German", "um", um(), "dc", dc().replace("<dc:title>", '<dc:title xml:lang="de">'), "a language given to a text", F),
+ ("an audience of Electre (369 $a)", "im", AUD, "mods", mods("<targetAudience>Adolescents - À partir de 13 ans</targetAudience>"), None, F), ("any note given as an audience", "um", PLAIN, "mods", mods("<targetAudience>Papier vergé à grandes marges</targetAudience>"), "an audience that the source", F),
+ ("numbering of a serial without words", "um", um(f("207", " 0", a="[...]")), "mods", mods('<note type="date/sequential designation">[...]</note>'), None, F), ("numbering that the source does not have", "um", PLAIN, "mods", mods('<note type="date/sequential designation">[...]</note>'), "note of a kind", F),
+ ("two functions toward a copy, one name", "im", OWNER, "mods", mods(HELD % "Ancien possesseur, Destinataire de lettres : Boulanger, Nadia"), None, F),
+ ("includes translations, UNIMARC 101 2", "um", um(lang=("101", "2 ", [("a", "fre"), ("a", "ara")])), "marc21", marc(("041", "1 ", [("a", "fre"), ("a", "ara")])), None, F),
+ ("a review, so called", "im", CRITIC, "mods", mods('<abstract displayLabel="Review">Un manuel clair et complet.</abstract>'), None, F), ("a summary called a review", "um", SUMMARY, "mods", mods('<abstract displayLabel="Review">Un pêcheur rentre au port.</abstract>'), "a summary called a review", F),
+ ("the word of the code pap", "im", PAPER, "dc", dc(description="Technique et support : papier"), None, F), ("another word for it", "im", PAPER, "dc", dc(description="Technique et support : verre"), "", F),
+ ("UNIMARC 330, presumed or claimed", "um", DOUBTFUL, "mods", mods(WHO % "Auteur présumé ou prétendu"), None, F), ("UNIMARC 330, said to be certain", "um", DOUBTFUL, "mods", mods(WHO % "Auteur du texte"), "wrong function", F), ("UNIMARC 330, called a continuer", "um", DOUBTFUL, "mods", mods(WHO % "Continuateur"), "wrong function", F),
+ ("the distributor of the activity, in words", "im", ATARI, "linked-art", DIST("Atari"), None, F), ("the publisher of it as its distributor, in words", "im", ATARI, "linked-art", DIST("Alpha"), "", F),
 ]
 # (what, source format, record, target, output, how many raw codes it shows as words: rawcodes.py)
 PRINT = im(many("285", ("f", "estampe"), ("g", "pap"))); DUBBED = im(many("041", ("a", "fre"), ("e", "por"))); CITY = im(many("641", ("a", "payur")))

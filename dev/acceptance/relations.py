@@ -112,7 +112,7 @@ _LABELS = {
 LABELS = {k: v for ks, v in _LABELS.items() for k in ks.split("|")}
 def meant(rec, label):
     """The facts of which a label is true."""
-    return [f for p in LABELS[label][rec.fmt == "um"].split("|") for p, _, only in [p.partition("$")] for f in (rec.get(p[1:]) if p[0] == "=" else [Fact("labelled", v, t, n, c, k) for t, i, s, n in rec.fields if re.fullmatch(p, t + i) for k, (c, v) in enumerate(s) if c not in T.SKIP[rec.fmt] and (not only or c in only)])]
+    return [f for p in LABELS[label][rec.fmt == "um"].split("|") for p, _, only in [p.partition("$")] for f in (rec.get(p[1:]) if p[0] == "=" else [Fact("labelled", x, t, n, c, k) for t, i, s, n in rec.fields if re.fullmatch(p, t + i) for k, (c, v) in enumerate(s) for x in dict.fromkeys([v] + [w for _, w in rec.fmt == "im" and T.spelled(t, c, v) or ()]) if c not in T.SKIP[rec.fmt] and (not only or c in only)])]
 def label(rec, c, name, value, add, src, std=""):
     """A value and the label that the output gives to it. -> False when the label is not known here. The words must be those of one field."""
     k = said(name)

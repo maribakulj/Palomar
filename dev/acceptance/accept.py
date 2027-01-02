@@ -7,7 +7,7 @@
 its format, or loses a value that the converter's own report does not count."""
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import argparse, glob, json, re, time
+import argparse, glob, json, multiprocessing, re, time
 from collections import Counter, defaultdict
 from lxml import etree
 import source, outputs, marc21, linkedart, rdf, form_graph, checks, compare, lost, report, schemas, rawcodes
@@ -151,10 +151,41 @@ def check_source(run, work, src, targets):
             continue
         r = run.check_file(recs, fmt, t, p, os.path.join(work, "out", b + "." + t + ".report.json"))
         if t == "ntriples": nt = r
+BASE = None        # the Run that the processes start from: its schemas are read once
+def one_source(job):
+    import copy
+    work, src, targets = job; r = copy.copy(BASE)
+    r.find, r.miss, r.docs, r.recs, r.n, r.raw, r.other, r.undeclared, r.example, r.where = [], Counter(), {}, {}, Counter(), defaultdict(list), {}, Counter(), {}, {}
+    check_source(r, work, src, targets); return {k: getattr(r, k) for k in ("find", "miss", "docs", "recs", "n", "raw", "other", "undeclared", "example", "where", "by_record")}
+def check_all(run, work, pages, targets, jobs=None):
+    """Every file, several at once: each in a process of its own, and the results put together in the order of the files."""
+    global BASE
+    BASE = run; jobs = min(len(pages), jobs or processors())
+    if jobs < 2:
+        for src in pages: check_source(run, work, src, targets)
+        return
+    with multiprocessing.get_context("fork").Pool(jobs, maxtasksperchild=4) as pool:
+        for x in pool.imap(one_source, [(work, src, targets) for src in pages], 1): merged(run, x)
+def merged(run, x):
+    run.find += x["find"]; run.by_record = run.by_record and x["by_record"]
+    for k in ("miss", "n", "undeclared"): getattr(run, k).update(x[k])
+    for k in ("docs", "recs"):
+        for a, d in x[k].items(): getattr(run, k).setdefault(a, {}).update(d)
+    for k, v in x["raw"].items(): run.raw[k] += v
+    for k, v in x["example"].items():
+        for a, e in v.items(): run.example.setdefault(k, {}).setdefault(a, e)
+    for k, v in x["where"].items(): run.where.setdefault(k, v)
+    for k, by in x["other"].items():
+        for t, (gone, n, a) in by.items(): y = run.other.setdefault(k, {}).setdefault(t, [0, 0, None]); y[0] += gone; y[1] += n; y[2] = y[2] or a
+def processors():
+    """One for each processor, where the memory allows 1 GB for each."""
+    try: free = int(re.search(r"MemAvailable:\s+(\d+)", open("/proc/meminfo").read()).group(1)) // 2 ** 20
+    except (OSError, AttributeError): free = 2
+    return max(1, min(os.cpu_count() or 1, free))
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("workdir"); ap.add_argument("--vocab"); ap.add_argument("--bnf-dc"); ap.add_argument("--report"); ap.add_argument("--targets", default=",".join(TARGETS))
     o = ap.parse_args(); t0 = time.time(); run = Run(o.vocab, o.bnf_dc, loaded(o.workdir))
-    for src in sorted(glob.glob(os.path.join(o.workdir, "in", "*.xml"))): check_source(run, o.workdir, src, o.targets.split(","))
+    check_all(run, o.workdir, sorted(glob.glob(os.path.join(o.workdir, "in", "*.xml"))), o.targets.split(","))
     run.cross(); report.write(run, o.report or os.path.join(o.workdir, "report"), time.time() - t0)
     c = Counter(f["level"] for f in run.find); u = sum(run.undeclared.values())
     print("%d false, %d breaches of a format, %d losses not declared, %d elements kept less than asked, %d to read, %d contradictions of the sources, %.0f s" % (c["false"], c["breach"], u, len(report.below(run)), c["read"], c["source"], time.time() - t0)); sys.exit(1 if c["false"] or c["breach"] or u else 0)
