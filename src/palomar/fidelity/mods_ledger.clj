@@ -776,7 +776,9 @@
                               [(agents/subject o) (:name o)]))
         ;; each `identifier` says what one of the fields the number was read
         ;; from says it is, and each of those fields is said, where the number
-        ;; is written as often; written once, it has a type if one gives it
+        ;; is written as often; written less often, it has a type if one gives
+        ;; it, and that of each publisher's number a field says it is
+        publisher-types (fn [f] (into #{} (comp (map #(number-type fmt %)) (filter #{"issue number" "matrix number" "music plate" "music publisher" "videorecording identifier"})) (keep locs (source f))))
         numbers? (fn [f at]
                    (let [at  (remove #(= "part/text" (:code %)) at)
                          as  (map (comp :attrs peek :chain leaf) at)
@@ -784,6 +786,7 @@
                          ok? (fn [l a] (number-ok? fmt l (nth f 2) a))]
                      (if (seq ls)
                        (and (every? (fn [a] (some #(ok? % a) ls)) as)
+                            (every? #(contains? (into #{} (map (fn [a] (a "type"))) as) %) (publisher-types f))
                             (if (< (count at) (count ls))
                               (or (some #(% "type") as) (not-any? (fn [l] (some-> (number-type fmt l) (formed? (nth f 2)))) ls))
                               (every? (fn [l] (some #(ok? l %) as)) ls)))
@@ -831,7 +834,7 @@
               {:class (if (every? (fn [[p l]] (and (contains? #{"identifier" "relatedItem"} (:tag p)) (la/word-in? (:value l) value) (qualifier? p l))) (map vector at ls)) :present :misplaced)}
 
               ;; written more often than the record states it
-              (and (< (times f 1) (count (distinct (map el-of at)))) (not (again-ok? f)))
+              (and (< (max (times f 1) (if (= :canon/identifier predicate) (count (distinct (map #(number-type fmt %) (keep locs (source f))))) 1)) (count (distinct (map el-of at)))) (not (again-ok? f)))
               {:class :misread}
 
               ;; written, and said not to be

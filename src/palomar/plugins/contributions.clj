@@ -92,14 +92,17 @@
   "The E55 Type of function `code` of format `fmt`: the code its source gives
    identifies it; its label is the list's own (`vocab/functions.edn`), if it
    is known here. A MARC 21 code is the Library of Congress's own node; a term
-   (`$e`) is a type of that name."
+   (`$e`) is a type of that name. The relator of the Library of Congress that says the
+   same as a code of no label is its `:equivalent`, `{:iri :label}`."
   [fmt code]
   (let [label (get-in @functions [:labels fmt code])
         iri   (when (and (= :marc21 fmt) label) (str "http://id.loc.gov/vocabulary/relators/" code))
         code? (or label (not= :marc21 fmt) (re-matches #"[a-z]{3}" code))
-        k     (or iri ["function" (name fmt) code])]
+        k     (or iri ["function" (name fmt) code])
+        [relator term] (get-in @functions [:equivalents fmt code])]
     (cond-> {:id (model/mint-entity-id :crm/E55_Type k) :kind :crm/E55_Type :key k :iri iri :label (or label (when-not code? code))}
-      code? (assoc :identifiers [code]))))
+      code? (assoc :identifiers [code])
+      (and relator (nil? label)) (assoc :equivalent {:iri (str "http://id.loc.gov/vocabulary/relators/" relator) :label term}))))
 
 (defn- function-codes
   "The functions occurrence `m` states, as `[code relator]`: each code or

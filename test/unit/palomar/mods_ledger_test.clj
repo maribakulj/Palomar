@@ -342,4 +342,12 @@
 (deftest a-matrix-number-that-is-another-of-the-publisher-s-is-in-a-field-for-each
   (let [r (mxc/record :unimarc ["200" "1 " "a" "Disque"] ["071" "11" "a" "4953" "b" "Brunswick"] ["071" "01" "b" "Brunswick" "a" "4953" "c" "Pochette"])]
     (is (= ["1" "0"] (map second (re-seq #"tag=\"028\" ind1=\"(.)\"" (:output (convert/export-records :marc21 [r] {}))))))
-    (is (= {} (mxc/faults r)))))
+    (is (= {} (mxc/faults r)))
+    (testing "and in an identifier for each"
+      (let [[matrix issue :as both] (for [t ["matrix number" "issue number"]] (str "<identifier type=\"" t "\" displayLabel=\"Pochette\">4953</identifier>"))]
+        (is (every? #(str/includes? (output r) %) both))
+        (are [from to] (= :flagged (written-as r #(str/replace % from to)))
+          issue  ""
+          matrix ""
+          issue  (str issue issue)
+          issue  (str/replace issue "issue number" "music plate"))))))

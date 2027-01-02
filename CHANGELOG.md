@@ -19,7 +19,8 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 ### Added
 
 - **A code is never shown as a word** (ADR 0310): `Langue de l'original : hébreu`, not `heb`; `Italie`, not
-  `IT`. A code with no name is left out, and declared.
+  `IT`. A code with no name is left out, and declared; that of a function classifies its agent in Linked
+  Art by the MARC relator that says the same (`2080`, costume designer), or as an identifier.
 - **An agent assigned to a resource in Linked Art is classified by its function** (ADR 0311). **Breaking:**
   `assigned_property` no longer holds the function.
 - **The number of a multimedia item without sound is no sound recording's, and a 490 with its 830 says it
@@ -273,7 +274,7 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   several, and every label of a variant title (ADR 0300).
 - **MODS gives each printer of a field its own `originInfo`**, as it does each publisher, and a
   number given both as a barcode and as a publisher's of no stated kind the type of the barcode; MARC 21 has it
-  in a 024 and in its 028 (ADR 0300).
+  in a 024 and in its 028; one that is a matrix number and an issue number is both in each (ADR 0300).
 - **Two losses nobody declared are declared**, in every target (ADR 0300): a subfield of a
   UNIMARC 610 or a MARC 21 653 other than `$a`, and the control subfield `$w` of an
   INTERMARC 723.

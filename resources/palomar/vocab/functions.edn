@@ -24,8 +24,14 @@
 ;; the BnF converts each to; and a code of medium of performance, or another of
 ;; UNIMARC's that no comment names, that of the INTERMARC code of which it is the
 ;; conversion in the BnF's records served in both formats. MARC 21: the terms of the MARC Code List for
-;; Relators. A code with no label here is the identifier of its function in the graph, and is
-;; declared lost in Linked Art (ADR 0310).
+;; Relators. A code with no label here is the identifier of its function, in the graph and in
+;; Linked Art (ADR 0310).
+;;
+;; `:equivalents`: for a code no list names here, the MARC relator of the function that the BnF's own
+;; records put in words before the name of its agent, and its term: 2080 `costumes`, 2090 `décors`,
+;; 2140 and 2145 `lumières`, `éclairage`, 2280 `scénographie`. The others stand for several
+;; functions there (2300, sound and stage management), or for one no relator is (2020, 3200: the
+;; head of the theatre a performance was given in), or are too few to tell.
 {:id :palomar/functions
  :makes
  [;; an author's functions: the part of one who is not the main author
@@ -59,6 +65,9 @@
  :distributes  {:intermarc ["3210"] :unimarc ["310"] :marc21 ["dst"]}
  :copies       {:unimarc ["110" "320" "390"] :marc21 ["bnd" "dnr" "fmo"]}
  :manufactures {:intermarc ["3060"] :unimarc ["610"] :marc21 ["prt"]}
+ :equivalents
+ {:intermarc {"2080" ["cst" "costume designer"] "2090" ["std" "set designer"] "2140" ["lgd" "lighting designer"]
+              "2145" ["lgd" "lighting designer"] "2280" ["std" "set designer"]}}
  :labels
  {:intermarc
  {

@@ -48,16 +48,27 @@
     (is (contains? (into #{} (map first) (x/lost :linked-art r)) :unimarc/f101_a))
     (is (= {} (x/faults r)))))
 
-(deftest a-function-of-no-known-name-is-declared
+(deftest a-function-of-no-known-name-has-its-relator-or-its-code
   (let [r    (fn [code] (x/record :intermarc ["245" "1 " "a" "Vue"] ["702" "  " "a" "Petit" "m" "Jean" "4" code]))
         type (fn [code] (let [a (first (get (json/read-str (x/out :linked-art (r code))) "attributed_by"))] [(get a "_label") (map #(dissoc % "id") (get a "classified_as"))]))]
     (is (= ["Producteur" [{"type" "Type" "_label" "Producteur"}]] (type "3150")))
-    (is (= [nil []] (type "3200")))
-    (is (contains? (into #{} (map first) (x/lost :linked-art (r "3200"))) :intermarc/f702_4))
-    (is (= {} (x/faults (r "3200"))))
-    (testing "beside a named function, it is not said"
+    (testing "by a code no list names, which identifies its type and is no label"
+      (is (= [nil [{"type" "Type" "identified_by" [{"type" "Identifier" "content" "3200"}]}]] (type "3200")))
+      (is (not (contains? (into #{} (map first) (x/lost :linked-art (r "3200"))) :intermarc/f702_4)))
+      (is (= {} (x/faults (r "3200"))))
+      (is (= :flagged (x/verdict :linked-art (r "3200") #(str/replace % "\"content\":\"3200\"" "\"content\":\"2300\""))))
+      (is (= :flagged (x/verdict :linked-art (r "3200") #(str/replace % #"\"identified_by\":\[\{[^}]*\"3200\"\}\]" "\"_label\":\"3200\"")))))
+    (testing "by the MARC relator that says the same, with its term"
+      (doseq [[code relator term] [["2080" "cst" "costume designer"] ["2090" "std" "set designer"] ["2140" "lgd" "lighting designer"] ["2280" "std" "set designer"]]
+              :let [iri (str "http://id.loc.gov/vocabulary/relators/" relator) a (first (get (json/read-str (x/out :linked-art (r code))) "attributed_by"))]]
+        (is (= [{"id" iri "type" "Type" "_label" term}] (get a "classified_as")))
+        (is (= {} (x/faults (r code))))
+        (is (= :flagged (x/verdict :linked-art (r code) #(str/replace % (str "relators" "/" relator) "relators/prf"))) "the address of another relator")
+        (is (= :flagged (x/verdict :linked-art (r code) #(str/replace % term "stage director"))) "the term of another")
+        (is (= :flagged (x/verdict :linked-art (r code) #(str/replace % (re-pattern (str "\"classified_as\":\\[\\{[^\\[\\]]*" term "[^\\[\\]]*\\],?")) ""))) "no function")))
+    (testing "beside a named function, both are said"
       (let [two (x/record :intermarc ["245" "1 " "a" "Vue"] ["702" "  " "a" "Petit" "m" "Jean" "4" "3200" "4" "3150"])]
-        (is (= ["Producteur"] (map #(get % "_label") (get (json/read-str (x/out :linked-art two)) "attributed_by"))))
+        (is (= #{nil "Producteur"} (set (map #(get % "_label") (get (json/read-str (x/out :linked-art two)) "attributed_by")))))
         (is (= {} (x/faults two)))))
     (testing "beside one of a copy, the agent is"
       (let [owner (x/record :unimarc ["200" "1 " "a" "Vue"] ["702" " |" "a" "Opperman" "b" "Karl Ivanovič" "4" "570" "4" "390"])]

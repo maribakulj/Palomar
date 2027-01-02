@@ -62,7 +62,8 @@ when they were thought honest. One ran two printers of a field together, which
 are now told apart as publishers are; in two a number given as a barcode and as a
 publisher's of no stated kind had no type, and has the barcode's. MARC 21, which
 has a field for each, gives such a number in both, its 028 with its label, and so
-one that is both a matrix number and another of the publisher's. Two more
+one that is both a matrix number and another of the publisher's, which MODS gives
+in an `identifier` of each type. Two more
 corrections show in none of these records: several class marks of one field each
 have the edition that follows them, and the several labels of a variant title are
 all written.

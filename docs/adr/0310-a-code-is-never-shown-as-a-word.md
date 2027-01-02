@@ -20,8 +20,14 @@ countries, and the country codes of the Library of Congress for MARC 21.
   `dc:language`, `languageTerm type="code"`, 041, the IRI of a Language.
 - The label of a Language or of a country in the graph and in Linked Art is its name.
 - A code of no known name is left out of a text, and declared lost. So is the
-  language (`xxx`) or the function of an agent (`3200`) in Linked Art, where a reference has a
-  label and no place for a code. The graph has the code as an identifier.
+  language (`xxx`) in Linked Art, where a reference to one has a label and no place for a code.
+- A function of no known name classifies its agent in Linked Art by the MARC relator
+  that says the same, with its address and its term, when the BnF's own records put that
+  function in words before the agent's name: 2080 (`costumes`) is `cst`, 2090 (`décors`) and 2280
+  (`scénographie`) are `std`, 2140 and 2145 (`lumières`) are `lgd`. Any other (`3200`) is a Type that
+  has the code as an Identifier and no label, as the graph has it: a concept that
+  classifies may be identified. 3200 is no producer: in the records it is the head of the
+  theatre a performance was given in.
 - Fourteen more functions of INTERMARC have a name: the BnF's own in its Dublin Core of the same
   record, or that of the UNIMARC code to which it converts them (`3150`, Producteur).
 - A form or a genre that is a code of frTICO (five lower-case letters, `payur`) has no

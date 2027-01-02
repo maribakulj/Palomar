@@ -681,17 +681,22 @@
     (assoc m "referred_to_by" [(statement name aat-brief-text "Brief Text")])))
 
 (defn- function-ref
-  "The Type of a function, by its name; nil of none, or of a code no list names, which a
-   reference has no place for (ADR 0310)."
+  "The Type of a function, by its name; of a code no list names, that of the MARC relator
+   that says the same, or one the code identifies, which is no label (ADR 0310). Nil of none."
   [{:keys [type]}]
-  (when (:label type) {"id" (or (:iri type) (export/entity-iri (:id type))) "type" "Type" "_label" (:label type)}))
+  (when type
+    (let [{:keys [iri label]} (if (:label type) type (:equivalent type))]
+      (if label
+        {"id" (or iri (export/entity-iri (:id type))) "type" "Type" "_label" label}
+        {"id" (export/entity-iri (:id type)) "type" "Type"
+         "identified_by" (vec (for [c (:identifiers type)] {"type" "Identifier" "content" c}))}))))
 
 (defn- assignment
   "The AttributeAssignment of an agent by the function of reference `f`, which classifies
    it, or by none. `assigned_property` names a relationship of Linked Art, and no such
    function is one: it is left out (ADR 0311)."
   [f]
-  (cond-> {"type" "AttributeAssignment"} f (assoc "classified_as" [f] "_label" (get f "_label"))))
+  (cond-> {"type" "AttributeAssignment"} f (assoc "classified_as" [f]) (get f "_label") (assoc "_label" (get f "_label"))))
 
 (defn- agent-objs
   "The functions of `record`'s agents its events do not write (ADR 0199):
@@ -701,14 +706,12 @@
    relation is an assignment of the agent, classified by its function
    (`assignment`). An agent of no
    function that the Creation or an event (`agents`, names) already says is
-   not said to be related as well, nor one of a named function in another that no list
-   names, unless the named one is of a copy, and said elsewhere."
+   not said to be related as well."
   [record creators agents]
   (let [ids   (set (keep #(get % "id") creators))
         names (set (keep #(when-not (get % "type") (cov/twin-text (get % "_label"))) creators))
         said  (into #{} (map cov/twin-text) (concat (map #(get % "_label") creators) agents))
-        named (fn [us] (or (seq (filter #(and (:label (:type %)) (not= :copy (:in %))) us)) us))
-        uses  (for [{n :name node :node us :uses} (contributions/occurrences record) u (named us)]
+        uses  (for [{n :name node :node us :uses} (contributions/occurrences record) u us]
                 [(actor-ref record node n) u])
         made? (fn [{:keys [iri type name]} {:keys [in status]}]
                 (or (= :creation in)
@@ -1857,8 +1860,6 @@
   (let [{:keys [links frags]} (written-subjects record)
         strs    (delay (str/join "\n" all))
         ;; a code is written as the language or the place it names
-        ;; a function of a code no list names is not said
-        unnamed (into #{} (comp (mapcat :uses) (filter #(and (:type %) (nil? (:label (:type %))))) (mapcat (juxt :code :relator))) (contributions/occurrences record))
         code?   (fn [{:keys [predicate value]}]
                   (let [k (if (string? value)
                             (let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name predicate))]
@@ -1873,9 +1874,7 @@
                     (or (not (string? t)) (code? a) (str/includes? @strs (cov/twin-text t)))))
         stated? (some-fn (comp (description/told record) ledger/fact) (every-pred (description/written? record :linked-art) held?))
         agent?  (let [dates (contributions/written? record) other (contributions/written? record {:dates? false})]
-                  (fn [{:keys [predicate value] :as a}]
-                    (and (or (other a) (and (dates a) (held? a)))
-                         (not (and (contains? unnamed value) (or (= :canon/relator predicate) (re-matches #"f\d{3}_4" (name predicate))))))))
+                  (fn [a] (or (other a) (and (dates a) (held? a)))))
         canon? (fn [{:keys [subject predicate value] :as a}]
                  (or (contains? links a) (stated? a) (agent? a)
                      (and (subject-preds predicate) (contains? frags subject))

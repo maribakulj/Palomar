@@ -819,7 +819,8 @@
 (defn- identifier-elements
   "An element for each of `record`'s identifiers, with the `@type`
    its MARC field states (`identifiers/occurrences`); one of no stated kind,
-   the record's own number, or of another source than MARC has none. One that
+   the record's own number, or of another source than MARC has none; one that two
+   fields say is two of a publisher's numbers has an element for each. One that
    has not the form of its kind is of that type and `@invalid`; what its source
    says it is the number of (a binding, a container) is its `@displayLabel`.
    The number of a part of the resource is in a `relatedItem` of type
@@ -827,14 +828,15 @@
    resource's own."
   [record]
   (let [fmt (marc-fields/source-format record)]
-    (for [{:keys [value kind leading misfit qualifier qualifies part? fact locator] :as i} (remove :none? (identifiers/occurrences record))
-          :let [type  (when (marc-source? i)
+    (for [{:keys [value kind leading misfit qualifier qualifies part? fact locator published] :as i} (remove :none? (identifiers/occurrences record))
+          :let [own   (when (marc-source? i)
                         (case (or kind leading misfit)
                           (:isbn :issn :ismn :isrc :ean :lccn) (name (or kind leading misfit))
                           :publisher-number              (number-types (identifiers/number-type fmt locator))
-                          nil))
-                part? (and part? (marc-source? i))
-                id    (el "identifier" [["type" type] ["invalid" (when (and type misfit) "yes")]
+                          nil))]
+          type (distinct (cons own (keep #(number-types (identifiers/number-type fmt %)) published)))
+          :let [part? (and part? (marc-source? i))
+                id    (el "identifier" [["type" type] ["invalid" (when (and type misfit (= type own)) "yes")]
                                         ["displayLabel" (when (and (seq qualifies) (not part?)) qualifier) qualifies]]
                           (txt value [fact]))]]
       (if part?
