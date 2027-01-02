@@ -61,3 +61,28 @@
           to [:dc :mods :marc21 :linked-art :ntriples]]
     (testing [ind2 to]
       (is (= :faithful (fid/verdict (fid/audit {:from :intermarc :to to :source (mxc ind2)})))))))
+
+(defn- imprint
+  "The places of the publication of a record whose imprint field `tag` has `subfields`, in N-Triples."
+  [from tag subfields]
+  (let [src (str "<mxc:record xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\" id=\"ark:/12148/cb1\" type=\"Bibliographic\">"
+                 "<mxc:leader>00531cam  22000272  45  </mxc:leader><mxc:controlfield tag=\"001\">FRBNF1</mxc:controlfield>"
+                 "<mxc:datafield tag=\"" (if (= :unimarc from) "200" "245") "\" ind1=\"1\" ind2=\" \"><mxc:subfield code=\"a\">Blue sky</mxc:subfield></mxc:datafield>"
+                 "<mxc:datafield tag=\"" tag "\" ind1=\" \" ind2=\" \">"
+                 (str/join (for [[c v] subfields] (str "<mxc:subfield code=\"" c "\">" v "</mxc:subfield>")))
+                 "</mxc:datafield></mxc:record>")
+        triples (map #(rest (re-matches #"(\S+) (\S+) (.*) \." %)) (str/split-lines (out from :ntriples src)))
+        objects (fn [s p] (for [[s' p' o] triples :when (and (= s s') (str/includes? p' p))] o))]
+    (set (for [[e p o] triples :when (and (str/includes? p "rdf-syntax-ns#type") (str/includes? o "F30_"))
+               place (objects e "P7_took_place_at") name (objects place "P1_is_identified_by") text (objects name "P190")]
+           text))))
+
+(deftest the-town-of-a-publisher-is-his-though-his-distributor-has-it-too
+  (testing "BnF cb38564274n: the two places are one text, and two places of the field"
+    (doseq [[from tag] [[:intermarc "260"] [:unimarc "210"]]]
+      (is (= #{"\"Boulogne-Billancourt\""}
+             (imprint from tag [["a" "Boulogne-Billancourt"] ["c" "Gaumont [éd.]"] ["a" "Boulogne-Billancourt"] ["c" "Gaumont [distrib.]"] ["d" "2001"]])))))
+  (testing "another town of the distributor is still his alone"
+    (is (= #{"\"Paris\""} (imprint :intermarc "260" [["a" "Paris"] ["c" "Gaumont [éd.]"] ["a" "Lyon"] ["c" "Pathé [distrib.]"] ["d" "2001"]]))))
+  (testing "a subfield that is not read takes no rank"
+    (is (= #{"\"Paris\""} (imprint :intermarc "260" [["a" " : "] ["a" "Paris"] ["c" "Gaumont [éd.]"] ["a" "Lyon"] ["c" "Pathé [distrib.]"] ["d" "2001"]])))))
