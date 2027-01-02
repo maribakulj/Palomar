@@ -47,6 +47,11 @@ strings, which name no fact.
 8. A text, an attribute, an element or a second record that no fact claims is
    invented, and so is the absence of the record's own identifier.
 
+An element that two fields say is written once (ADR 0313), and its ledger names
+the facts of both: each statement with a part there must explain the whole of it.
+The country a performance's record codes is in its note by its name (ADR 0310),
+and the audit looks for that name there, and for the code in a `placeTerm`.
+
 ## Consequences
 
 Against the exporter it replaces, the document is the same, byte for byte, for
@@ -55,7 +60,10 @@ the fixtures, and for 7 976 of 7 979 records of the BnF not used to write this.
 The three that differ are corrected, and the audit found them: it flagged them
 when they were thought honest. One ran two printers of a field together, which
 are now told apart as publishers are; in two a number given as a barcode and as a
-publisher's of no stated kind had no type, and has the barcode's. Two more
+publisher's of no stated kind had no type, and has the barcode's. MARC 21, which
+has a field for each, gives such a number in both, its 028 with its label, and so
+one that is both a matrix number and another of the publisher's, which MODS gives
+in an `identifier` of each type. Two more
 corrections show in none of these records: several class marks of one field each
 have the edition that follows them, and the several labels of a variant title are
 all written.

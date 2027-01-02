@@ -194,18 +194,35 @@
                             "by for in at to from with printed published pub sold made distributed engraved street road "
                             "von bei durch fur aus gedruckt verlegt druck strasse vertrieb "
                             "por para con impreso publicado distribuido vendido calle da per presso stampato pubblicato venduto impresso via "
-                            "apud ex typis sumptibus impensis excudebat auteur author autor autore verfasser etc") #" ")))
+                            "apud ex typis typ typogr literis litteris sumptibus sumtibus sumptib impensis excudebat excud excu venundantur appresso bey ches auteur author autor autore verfasser etc "
+                            "nakladem nakładem naładem naklad lith imprint печатне печатнѣ типографіи у въ") #" ")))
 
 (defn- unaccented [s] (str/replace (java.text.Normalizer/normalize (.toLowerCase (str s) java.util.Locale/ROOT) java.text.Normalizer$Form/NFD) #"\p{M}" ""))
 
 (defn- phrase?
   "Whether `s`, given as the name of a `kind` (`:place`, `:agent`) of an imprint, is a phrase: it
-   holds a figure, a sign that sets parts apart, a word of `no-word-of-a-name` that no hyphen
-   joins to the next, or, a place, a word in lower case that is no article or preposition of a
-   town's name."
+   holds a figure of an address or of a year, a sign that sets parts apart, a word of
+   `no-word-of-a-name` that no hyphen joins to the next and no common word follows
+   (`Regard en marche`), or, a place, a long word in lower case that is no article or
+   preposition of a town's name."
   [kind s]
   (let [bare  (str/trim (str/replace (str s) #"[\[\]]|[\s:;,/=]+$" ""))
         ;; `Impr. Coueslant`: a printing house, not what was printed
+        ;; the number of a French department (`59-Roubaix`)
+        bare  (if (= :place kind) (str/replace bare #"^\d{2,3}-(?=\p{Lu})" "") bare)
+        ;; `Garland Pub.`, `Via Music`, `Pen in hand`, `Bund Naturschutz in Bayern`
+        bare  (if (= :agent kind)
+                (-> bare
+                    ;; the address of a site is its name: `Publie.net`
+                    (str/replace #"^\p{L}[\p{L}\p{N}-]+\.\p{Ll}{2,5}$" "")
+                    (str/replace #"(?<=\p{L}[.]?) Pub\.(?! (?:by|for)\b)" "")
+                    (str/replace #"^Via (?=\p{Lu})" "")
+                    (str/replace #"(?u)(?<=\p{L}) (?:in|en|dans|au|a|à) (?=(?:(?:le|la|les|the) |l')?[\p{Ll}])" " ")
+                    (str/replace #"(?u)^((?:Bund|Centr|Institut|Universit|Societ|Books)\p{L}* .*)\b(?:in|en|on|a) (?=\p{Lu})" "$1"))
+                ;; `Bei jing`, `Tai bei`
+                (str/replace bare #"^Bei (?=\p{Ll}+$)|(?<=^\p{Lu}\p{Ll}{1,5}) bei$" ""))
+        ;; a syllable of a romanized name: `Da zheng`, `Tochiri In`
+        bare  (if (= :agent kind) (str/replace bare #"^Da (?=\p{Ll})| In$" "") bare)
         bare  (if (= :agent kind) (str/replace bare #"(?u)\bImpr?\.(?!\s+(?:en|de|des|du)\s)|\bimpr?\.(?=\s+\p{Lu}|\s*$)" "") bare)
         in    (fn [s] (re-seq #"(?<![\p{L}\p{M}\p{N}'’ʼ-])[\p{L}\p{N}][\p{L}\p{M}\p{N}]+(?![\p{L}\p{M}\p{N}-])" s))
         ws    (in bare)
@@ -220,12 +237,16 @@
                                                                      ;; `Reinbeck bei Hamburg`
                                                              (if (re-find #"^\p{Lu}[\p{L}-]+ bei \p{Lu}[\p{L}-]+$" bare) (remove #{"bei"} ws) ws))))
         ;; a purpose is of the name of a body: `Institut für Zeitgeschichte`
-        words (if (and (= :agent kind) (not (no-word-of-a-name (first words)))) (remove (if (some #{"for"} words) #{"for" "in"} #{"fur" "pour" "para" "per"}) words) words)]
+        words (if (and (= :agent kind) (or (re-find #"^\p{Lu}\p{Ll}+-" bare) (not (no-word-of-a-name (first words))))) (remove (if (some #{"for"} words) #{"for" "in"} #{"fur" "pour" "para" "per"}) words) words)]
     (boolean
-     (or (re-find #"[;=?@]|\s:\s|(?<![\p{L}\d])\d+(?![\p{L}\d])" bare)
+     (or (re-find #"[;=?@]|\s:\s" bare)
+         (re-find (if (= :agent kind) #"(?<![\p{L}\d])\d{3,}(?![\p{L}\d]|$)|\d.*(?iu:\b(?:rue|street|avenue|box|road)\b)|^\d+$" #"(?<![\p{L}\d])\d+(?![\p{L}\d])") bare)
+         (re-find #"(?iu)^s\.?\s?[nl]\.?$|^(?:publisher|place) not |, (?:printers?|imprimeurs?|[eé]diteurs?)\b|\bein (?:imprint|verlag)\b" bare)
          (some no-word-of-a-name words)
          (when (= :place kind)
-           (some #(and (re-matches #"[\p{Ll}\p{M}]+" %) (not (re-matches #"(?:city|park|beach|bei|de|du|des|la|le|les|l|d|sur|sous|lès|lez|of|the|der|den|am|an|im|ob|upon|on|ad|do|da|di|del|el|s|etc)" %)))
+           (re-find #"(?u)^(?:À|A|En|In|Te|V|Ἐν) \p{Lu}|, \p{Lu}\. ?\p{Lu}\p{Ll}" bare))
+         (when (= :place kind)
+           (some #(and (re-matches #"[\p{Ll}\p{M}]{6,}|et|und|and|y|puis" %) (not (re-matches #"(?:city|park|beach|bei|de|du|des|la|le|les|l|d|sur|sous|lès|lez|of|the|der|den|am|an|im|ob|upon|on|ad|do|da|di|del|el|s|etc)" %)))
                  ;; but of what qualifies a town: `St Denis (île de la Réunion)`
                  (in (str/replace bare #"(?<=\S)\s*\([^()]*\)$" ""))))))))
 
@@ -280,6 +301,30 @@
                              ;; a formula that says there is none, and a name its function is taken from
                              (not (re-find #"(?iu)^[\[(\s]*(?:s\.?\s?[lnd]\.?\b|n\.\s?p\.|sine |sans |lieu |place |publisher |[eé]diteur )|n(?:o|ot|on|icht) (?:identifi|ermittel)|^[^\p{L}]*$|distrib|diff|prod|vertrieb" v)))]
               {:predicate f :value v :reason :unidentified-undeclared}))))))))
+
+(defn- untold-errors
+  "What the Linked Art `output` does not give of the imprints of `record`, and no loss names
+   (`lost`): the distribution a field is of (INTERMARC 260, UNIMARC 214, MARC 21 264, second
+   indicator 2), as an activity; a name of a place of which it gives another form."
+  [fmt record output lost]
+  (when lost
+    (let [nfc    #(java.text.Normalizer/normalize (str %) java.text.Normalizer$Form/NFC)
+          nodes  (for [d (documents output) m (tree-seq coll? seq d) :when (map? m)] m)
+          labels (places :linked-art output)
+          exact  (into #{} (map (comp letters nfc)) labels)
+          folded (into #{} (map (comp letters unaccented)) labels)]
+      (distinct
+       (for [l (fields record) :let [[ps as i2] (get-in imprints [fmt (:tag l)])] :when ps
+             e (concat
+                (when (and i2 (= "2" (str (:ind2 l))) (some (fn [[c v]] (and (as c) (seq (letters v)))) (:subfields l))
+                           (not-any? (fn [m] (and (= "Activity" (get m "type")) (some #(= "Distributing" (get % "_label")) (get m "classified_as")))) nodes)
+                           (not (lost :crm/P16_used_specific_object)))
+                  [{:predicate :crm/P16_used_specific_object :value (:tag l) :reason :distribution-undeclared}])
+                (for [[c v] (:subfields l)
+                      :when (and (ps c) (seq (letters v)) (not (exact (letters (nfc v)))) (folded (letters (unaccented v)))
+                                 (not (lost (keyword (name fmt) (str "f" (:tag l) "_" c)))))]
+                  {:predicate :crm/P190_has_symbolic_content :value (str v) :reason :name-undeclared}))]
+         e)))))
 
 (defn- publishers
   "The names MARC 21 or MODS `output` gives under the event of a publication."
@@ -413,6 +458,7 @@
     (when-not (str/blank? output)
       (concat
        (imprint-errors fmt record to output lost)
+       (when (= :linked-art to) (untold-errors fmt record output lost))
        (when-not (= :marc21 fmt)
          (concat (title-errors fmt record to output)
                  (number-errors fmt record to output)

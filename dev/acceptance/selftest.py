@@ -5,7 +5,7 @@ findings, are tested on the count of what is missing.      python3 -I selftest.p
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re, tempfile
-import accept, cases, cases_broad, cases_entity, cases_form, cases_links, cases_lots, cases_model, cases_notes, cases_words, lot, outputs, fixtures as X, inject, lost, rawcodes, reading, source, tables as T
+import accept, cases, cases_broad, cases_codes, cases_entity, cases_form, cases_links, cases_lots, cases_model, cases_notes, cases_words, lot, outputs, fixtures as X, inject, lost, rawcodes, reading, source, tables as T
 from fixtures import BOOK, CORP, FILM, SHOW, TWO, COPY
 
 def sub(a, b, n=1):
@@ -241,7 +241,7 @@ def tell(what, fs, fam, lv):
     print("%-8s %-70s %s" % (("FALSE ALARM" if fam is None else "MISSED") if bad else "accepted" if fam is None else "seen", what, "; ".join(sorted({f["level"] + " " + f["family"] for f in (hit if fam else fs)})) or "-")); return bad
 def patterns(b):
     """The patterns of cases.py: the right output accepted, the wrong one seen."""
-    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL + cases_links.LINKS + cases_words.WORDS + cases_lots.LOTS + cases_broad.BROAD + cases_notes.NOTES + cases_entity.ENTITIES + cases_form.FORM)
+    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL + cases_links.LINKS + cases_words.WORDS + cases_lots.LOTS + cases_broad.BROAD + cases_codes.CODES + cases_notes.NOTES + cases_entity.ENTITIES + cases_form.FORM)
     bad += sum(tell("im→marc21 " + what, b.run("im", "marc21", out, b.source("im", cases.im()), loaded=when).find, fam, lv) for what, when, out, fam, lv in cases_links.TIME)
     bad += sum(tell(what, b.run("im", "ntriples", out, b.source("im", *recs)).find, fam, F) for what, recs, out, fam in cases.SHARED)
     for what, a, outa, u, outu, ref, fam, lv in cases.CROSS:
@@ -252,7 +252,7 @@ def patterns(b):
     gone = X.GOOD["im", "dc"]; gone = re.sub(r"<metadata><dc:title>Annuaire.*?</metadata>", "", gone, flags=re.S)
     bad += tell("a record left out, and reported", b.run("im", "dc", gone, said="incomplete: 4 of 5 records written; refused 1").find, None, F)
     bad += tell("two records left out, one reported", b.run("im", "dc", re.sub(r"<metadata>\s*<dc:title>Volte.*?</metadata>", "", gone, flags=re.S), said="incomplete: 4 of 5 records written; refused 1").find, "does not say so", B)
-    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases_links.LINKS) + len(cases_words.WORDS) + len(cases_lots.LOTS) + len(cases_broad.BROAD) + len(cases_notes.NOTES) + len(cases_entity.ENTITIES + cases_form.FORM) + len(cases_links.TIME) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
+    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases_links.LINKS) + len(cases_words.WORDS) + len(cases_lots.LOTS) + len(cases_broad.BROAD) + len(cases_codes.CODES) + len(cases_notes.NOTES) + len(cases_entity.ENTITIES + cases_form.FORM) + len(cases_links.TIME) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
 # what inject.py changes in the correct outputs and the records of fixtures.py cannot show: the other value is there too, or there is one record
 NOT_HERE = {"um mods dateIssued point=end": "the one date of its field", "im marc21 240 ind2 4": "The is an article", "um marc21 245 ind2 4, no article": "Les is one", "im marc21 260 $c given as $g": "the years of publication and of printing are both there",
             "marc21 500 given as 504": "the note has a bibliography", "marc21 008/07-10 a year later": "1988 and 1962 are in the source", "linked-art statement Description given as Provenance Statement": "one record has such a note",
@@ -270,11 +270,11 @@ def counted(b):
     for fmt, what, t, m, el in LOST:
         ok = n(b.run(fmt, t, m(X.GOOD[(fmt, t)])), el) == n(b.run(fmt, t, X.GOOD[(fmt, t)]), el) + 1; bad += not ok
         print("%-7s %s→%-10s %s" % ("counted" if ok else "MISSED", fmt, t, what))
-    for what, fmt, rec, t, out, el, n in cases_words.LOST + cases_lots.LOST + cases_broad.LOST:        # with a loss report that declares nothing
+    for what, fmt, rec, t, out, el, n in cases_words.LOST + cases_lots.LOST + cases_broad.LOST + cases_entity.LOST + cases_codes.LOST:        # with a loss report that declares nothing
         recs = b.source(fmt, rec); doc = b.run(fmt, t, out, recs).docs[(fmt, t)][BOOK]; r = next(iter(recs.values()))
         gone = sum(name == el and st in ("missing", "as text", "truncated") for name, _, _, st in lost.missing(r, doc, t)) + sum(k for (name, _), k in lost.silent(r, doc, {}, t).items() if name == el); ok = gone == n; bad += not ok
         print("%-7s %s→%-10s %s%s" % ("counted" if ok else "MISSED", fmt, t, what, "" if ok else ": %d, not %d" % (gone, n)))
-    k = len(LOST) + len(cases_words.LOST) + len(cases_lots.LOST) + len(cases_broad.LOST); print("%d losses, %d counted as expected" % (k, k - bad))
+    k = len(LOST) + len(cases_words.LOST) + len(cases_lots.LOST) + len(cases_broad.LOST) + len(cases_entity.LOST) + len(cases_codes.LOST); print("%d losses, %d counted as expected" % (k, k - bad))
     short = lost.undeclared({("publisher", "f260_c"): 2, ("language", "f041_a"): 1}, {"intermarc/f260_c": 1, "intermarc/f041_a": 1}, "im")     # a report that counts one of two lost publishers
     if short != {"publisher": 1}: print("MISSED  a loss the converter's report does not count: %s" % dict(short)); bad += 1
     one = lost.unsaid({("publisher", "f260_c"): 2, ("language", "f041_a"): 1, ("subtitle", "f245_e"): 1}, {"intermarc/f260_c": 1, "canon/title": 1}, "im")      # the report of one record: a field is named, or it is not
@@ -291,9 +291,10 @@ def rules(b):
     """What the criteria add to the findings: raw codes, small populations, the draw of the records to read, the sheet of the reader."""
     bad = 0
     def ask(what, got, want): nonlocal bad; bad += got != want; print("%-7s %s%s" % ("as asked" if got == want else "MISSED", what, "" if got == want else ": %r, not %r" % (got, want)))
-    for what, fmt, rec, t, out, n in cases_form.RAW: r = b.run(fmt, t, out, b.source(fmt, rec)); ask("raw code: " + what, sum(map(len, r.raw.values())), n)
+    for what, fmt, rec, t, out, n in cases_form.RAW + cases_codes.RAW: r = b.run(fmt, t, out, b.source(fmt, rec)); ask("raw code: " + what, sum(map(len, r.raw.values())), n)
     for name, k, n, ok in (("title proper", 98, 99, False), ("publisher", 10, 11, True), ("publisher", 9, 11, False), ("publisher", 0, 1, False), ("publisher", 98, 100, False), ("publisher", 990, 1000, True), ("dimensions", 1, 2, True), ("dimensions", 90, 100, True), ("dimensions", 89, 100, False)): ask("%s kept %d/%d" % (name, k, n), lost.enough(name, k, n), ok)
     by = {k: ["%s%02d" % (k, i) for i in range(40)] for k in "aceghv"}; x = reading.draw(by); ask("25 records to read, of each kind", (len(set(x)), sorted({k for k, _ in x}), x == reading.draw({k: v[::-1] for k, v in by.items()})), (25, list("aceghv"), True))
+    reading.TURN = 2; y = reading.draw(by); reading.TURN = 1; ask("the second 25, none of the first", (len(set(y)), set(x) & set(y)), (25, set()))
     os.makedirs(os.path.join(b.d, "reading"), exist_ok=True); b.file("reading/reading.tsv", "ark\tkind\tread\tmiss\na00\tx\tyes\t\na01\tx\tyes\twrong place\na02\tx\t\t\n"); ask("the sheet of the reader", reading.result(b.d, [("a", "a00"), ("a", "a01"), ("a", "a02")]), (2, ["a01: wrong place"])); return bad
 def main():
     vocab = sys.argv[sys.argv.index("--vocab") + 1] if "--vocab" in sys.argv else None

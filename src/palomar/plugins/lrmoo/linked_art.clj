@@ -63,6 +63,7 @@
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.authorship :as authorship]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.content :as content]
             [palomar.plugins.contributions :as contributions]
             [palomar.plugins.events :as events]
@@ -319,6 +320,12 @@
       (seq dates)  (assoc "timespan" {"type" "TimeSpan"
                                       "identified_by" (mapv (fn [d] {"type" "Name" "content" d}) dates)}))))
 
+(defn- address-uri?
+  "Whether `s` is an absolute URI: the only thing an `access_point` names. A number of the
+   catalogue's own, or a path, is the address of nothing."
+  [s]
+  (boolean (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:\S" (str s))))
+
 (defn- digital-obj
   "The `VisualItem` an image shows, digitally shown by the image; the rights of
    that image alone (`:canon/image-rights`), when given, are a rights statement
@@ -386,7 +393,8 @@
   "The `representation` of `record`'s images, one per distinct image, each with
    the rights of that image (its own, its Canvas's)."
   [record]
-  (vec (for [[url occs] (by-value record :canon/digital-object [:canon/image-rights :canon/canvas-rights])]
+  (vec (for [[url occs] (by-value record :canon/digital-object [:canon/image-rights :canon/canvas-rights])
+             :when (address-uri? url)]
          (digital-obj url (distinct (keep identity (mapcat (juxt :canon/image-rights :canon/canvas-rights) occs)))))))
 
 (defn- link-objs
@@ -397,6 +405,7 @@
    link alone are a statement about its DigitalObject."
   [record]
   (vec (for [[url occs] (by-value record :canon/digital-object [:canon/image-rights :canon/canvas-rights])
+             :when (address-uri? url)
              :let [rights (distinct (keep identity (mapcat (juxt :canon/image-rights :canon/canvas-rights) occs)))]]
          {"type" "LinguisticObject"
           "digitally_carried_by" [(cond-> {"type" "DigitalObject" "access_point" [{"id" url "type" "DigitalObject"}]}
@@ -434,11 +443,18 @@
 (defn- node-iri [record id] (or (:iri (view/entity-by-id record id)) (export/entity-iri id)))
 
 (defn- node-label
-  "What names node `id` of `record`: its string, else the code that identifies
-   it (a country, a function no list here names)."
+  "What names node `id` of `record`: its string, else what the code that identifies
+   it stands for (a language, a country), else that code (a function no list here
+   names)."
   [record id]
   (or (first (filter string? (objects record id :crm/P190_has_symbolic_content)))
-      (first (:identifiers (view/entity-by-id record id)))))
+      (let [{:keys [kind identifiers]} (view/entity-by-id record id) code (first identifiers)
+            lang (code-names/catalogue-language record)]
+        (or (when code (case kind
+                         :crm/E56_Language (code-names/language code lang)
+                         :crm/E53_Place    (code-names/country code lang)
+                         nil))
+            code))))
 
 (defn- types-of
   "The `Type` references of node `id` of `record`, by property `p`."
@@ -551,7 +567,7 @@
    statements of its description, whose texts are `said`, do not: the country
    and the date its codes give."
   [record events said]
-  (let [country? (fn [[_ n _]] (some #(= n %) (mapcat #(statements/texts % :iso-3166 :marc) (statements/of-area record :country))))
+  (let [country? (fn [[_ n _]] (some #(= n (code-names/country % (code-names/catalogue-language record))) (mapcat #(statements/texts % :iso-3166 :marc) (statements/of-area record :country))))
         coded    (into #{} (keep #(:text (statements/coded-period %))) (statements/of-area record :coded-date))
         ;; by a statement of the date itself, or by the date a field transcribes
         dates    (mapcat #(statements/texts % :date :manufacture-date) (statements/of-area record :publication))
@@ -664,16 +680,31 @@
     (assoc m k [{"id" iri "type" type "_label" name}])
     (assoc m "referred_to_by" [(statement name aat-brief-text "Brief Text")])))
 
-(defn- function-ref [{:keys [type code]}]
-  (when type {"id" (or (:iri type) (export/entity-iri (:id type))) "type" "Type" "_label" (or (:label type) code)}))
+(defn- function-ref
+  "The Type of a function, by its name; of a code no list names, that of the MARC relator
+   that says the same, or one the code identifies, which is no label (ADR 0310). Nil of none."
+  [{:keys [type]}]
+  (when type
+    (let [{:keys [iri label]} (if (:label type) type (:equivalent type))]
+      (if label
+        {"id" (or iri (export/entity-iri (:id type))) "type" "Type" "_label" label}
+        {"id" (export/entity-iri (:id type)) "type" "Type"
+         "identified_by" (vec (for [c (:identifiers type)] {"type" "Identifier" "content" c}))}))))
+
+(defn- assignment
+  "The AttributeAssignment of an agent by the function of reference `f`, which classifies
+   it, or by none. `assigned_property` names a relationship of Linked Art, and no such
+   function is one: it is left out (ADR 0311)."
+  [f]
+  (cond-> {"type" "AttributeAssignment"} f (assoc "classified_as" [f]) (get f "_label") (assoc "_label" (get f "_label"))))
 
 (defn- agent-objs
   "The functions of `record`'s agents its events do not write (ADR 0199):
    `{:parts [Creation ..] :assigned [AttributeAssignment ..]}`. A function of
    making the content is a part of its Creation, and so is an author's when
    the Creation is carried out by the author (`creators`, actor references); any other
-   relation is an assignment of the agent by its function: `assigned_property`
-   names the function's own type, as the RDF view's P177. An agent of no
+   relation is an assignment of the agent, classified by its function
+   (`assignment`). An agent of no
    function that the Creation or an event (`agents`, names) already says is
    not said to be related as well."
   [record creators agents]
@@ -687,19 +718,17 @@
                     (and (= :author in) (not= :proposed status)
                          (or (contains? ids iri) (and (nil? type) (contains? names (cov/twin-text name)))))))]
     {:parts    (vec (distinct (for [[a u] uses :when (and (made? a u) (:type u))]
-                                (done-by {"type" "Creation" "classified_as" [(function-ref u)]} "carried_out_by" a))))
+                                (done-by (if-let [f (function-ref u)] {"type" "Creation" "classified_as" [f]} {"type" "Creation"}) "carried_out_by" a))))
      :assigned (vec (distinct (for [[a u] uses :when (and (#{:author :related :performance} (:in u)) (not (made? a u))
                                                           (or (:type u) (not (said (cov/twin-text (:name a))))))
                                     :let [f (function-ref u)]]
-                                (done-by (cond-> {"type" "AttributeAssignment"}
-                                           f (assoc "assigned_property" (get f "id") "_label" (get f "_label")))
-                                         "assigned" a))))}))
+                                (done-by (assignment f) "assigned" a))))}))
 
 (defn- description-objs
   "What the statements of the description say of the text `manif`, of
    Expression `expr` (ADR 0198): `{:statements :types :languages}`, texts that
    refer to it, the designations of its medium, the languages of its text as
-   `Language` references."
+   `Language` references, by name: one whose code no list names is not said (ADR 0310)."
   [record manif expr]
   (let [;; a form the record states is a classification (`subject-refs`), not a
         ;; statement or a designation of the medium
@@ -713,8 +742,9 @@
                             :let [t (first (objects record n :crm/P190_has_symbolic_content))] :when t]
                         {"type" "LinguisticObject" "content" t "classified_as" (types-of record n :crm/P2_has_type)}))
      :types      (types-of record manif :crm/P2_has_type)
-     :languages  (vec (for [l (distinct (targets record expr :crm/P72_has_language))]
-                        {"id" (node-iri record l) "type" "Language" "_label" (node-label record l)}))}))
+     :languages  (vec (for [l (distinct (targets record expr :crm/P72_has_language))
+                            :let [n (node-label record l)] :when (not= n (first (:identifiers (view/entity-by-id record l))))]
+                        {"id" (node-iri record l) "type" "Language" "_label" n}))}))
 
 (defn- event-assignments
   "The agents the `events` of a document that has no `used_for` name by function
@@ -722,8 +752,7 @@
    other relation (`agent-objs`)."
   [events]
   (for [e events f (function-types e) [id n k] (:agents e)]
-    (done-by {"type" "AttributeAssignment" "assigned_property" (get f "id") "_label" (get f "_label")}
-             "assigned" {:type (actor-type k) :iri id :name n})))
+    (done-by (assignment f) "assigned" {:type (actor-type k) :iri id :name n})))
 
 (defn- relation
   "The `attributed_by` that relates a resource to `refs` by `property`, one its
@@ -791,7 +820,7 @@
                                      (typed-statement p :publication)))))
                          ;; only a text has a language: of anything else the
                          ;; record's code for it is a statement
-                         (into (when-not text? (map #(statement (get % "_label") aat-language "Language Statement") languages)))
+                         (into (when-not text? (for [n (keep #(get % "_label") languages)] (statement n aat-language "Language Statement"))))
                          (into (note-objs record))
                          (into (map rights-statement (remove right? rights)))))
         links      (when record-fields? (link-objs record))
@@ -1184,7 +1213,7 @@
                    (assoc "current_custodian" (vec (for [{n :name i :uri} keepers :when i] {"id" i "type" "Group" "_label" n})))
                    (seq (concat notes prov)) (assoc "referred_to_by" (vec (concat notes prov)))
                    (seq (flds :lido/resource))
-                   (assoc "representation" (vec (distinct (map #(digital-obj (:url %)) (filter #(re-find #"(?i)image" (str (:format %))) (flds :lido/resource))))))
+                   (assoc "representation" (vec (distinct (map #(digital-obj (:url %)) (filter #(and (address-uri? (:url %)) (re-find #"(?i)image" (str (:format %)))) (flds :lido/resource))))))
                    visual? (assoc "shows" [{"id" (visual-iri record) "type" "VisualItem"}]))
         depicted (set (for [a (:assertions record)
                             :when (and (= :crm/P62_depicts (:predicate a)) (= :asserted (:status a)) (model/reference-value? (:value a)))]
@@ -1332,6 +1361,12 @@
       (into (mapv #(with-life-dates record (text-doc record % (= 1 (count ts)))) ts)
             (map #(item-doc record %) (view/items record))))))
 
+(defn- said-once
+  "Document `d` without what its lists of statements and of events say again in the same
+   words (ADR 0313). Two agents of one name its Creation states are two (ADR 0118)."
+  [d]
+  (reduce (fn [d k] (cond-> d (get d k) (update k (comp vec distinct)))) d ["referred_to_by" "used_for"]))
+
 (defn documents
   "The Linked Art JSON-LD documents for `record`'s WEMI view: one per
    Manifestation, of its class (`manifestation-class`), then one `HumanMadeObject` per F5 Item. The record-level
@@ -1345,7 +1380,7 @@
         eqs  (equivalents record)
         docs (documents* record)
         amb  (if (seq eqs) (unclear-names record docs) #{})]
-    (mapv #(with-equivalents % eqs amb) docs)))
+    (mapv #(said-once (with-equivalents % eqs amb)) docs)))
 
 (defn- written-equivalents
   "The ids of `record`'s identity claims its documents write as an
@@ -1452,6 +1487,35 @@
   (for [o (qualified/occurrences record :canon/rights [:canon/rights-scope]) :when (:canon/rights-scope o)]
     (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/rights :value (:value o)
               :message (str "rights " (pr-str (:value o)) " hold for a digital surrogate, not for the resource; not written on its document")})))
+
+(defn- address-losses
+  "One `:dropped` loss per address of a digital object of `record` that is no URI (`address-uri?`)."
+  [record]
+  (for [[p v fields] (concat (for [[url] (by-value record :canon/digital-object [])] [:canon/digital-object url])
+                             (for [r (native-fields record :lido/resource) :when (:url r)] [:lido/resource (:url r) [:url]]))
+        :when (not (address-uri? v))]
+    (dx/loss (cond-> {:category :dropped :subject (:id record) :edge :export :source-field p :value v
+                      :message (str (pr-str v) " is no URI: no access_point names it")}
+               fields (assoc :fields fields)))))
+
+(defn- other-name-losses
+  "One `:dropped` loss per name of a place or of an agent of the events of `record`'s text
+   that its reference, which has one label (`node-label`), does not give: `Thessaloniki`
+   where the same place is `Thessaloníkī` in another imprint. Its source field is the one
+   that transcribes it."
+  [record]
+  (let [record  (indexed record)
+        imprint (for [a (:assertions record)
+                      :when (and (string? (:value a)) (re-matches #"f2(?:[67]\d|1[04])_[a-g]" (name (:predicate a))))] a)]
+    (for [{:keys [manif]} (texts record)
+          [f kind] [[:places events/place-name] [:agents events/agent-name]]
+          [id label] (distinct (for [e (events-of record (:id manif)) node (:nodes e)
+                                     :let [l (node-label record node)] :when (some #(= l (second %)) (f e))] [node l]))
+          n (distinct (filter string? (mapcat #(objects record % :crm/P190_has_symbolic_content) (cons id (targets record id :crm/P1_is_identified_by)))))
+          :when (not= n label)]
+      (dx/loss {:category :dropped :subject (:id record) :edge :export :value n
+                :source-field (or (some #(when (= n (kind (:value %))) (:predicate %)) imprint) :crm/P190_has_symbolic_content)
+                :message (str (pr-str n) " is another name of " (pr-str label) ", whose reference has one label: it is in the statement alone")}))))
 
 (defn- structure-losses
   "Losses of the WEMI → Linked Art structure: each Expression folded into its
@@ -1628,7 +1692,7 @@
                    :message (str "materials " (pr-str (:value a)) " of another event than the production are not the object's: not written")})))
      ;; a resource that is no image (a IIIF manifest, a web page) is no
      ;; representation of the object
-     (for [r (native-fields record :lido/resource) :when (not (re-find #"(?i)image" (str (:format r))))
+     (for [r (native-fields record :lido/resource) :when (and (address-uri? (:url r)) (not (re-find #"(?i)image" (str (:format r)))))
            [p v] [[:lido/resource r] [:canon/digital-object (:url r)]]]
        ;; its url: its format and type are reported with every resource's
        (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p :value v :fields (when (= p :lido/resource) [:url])
@@ -1720,7 +1784,7 @@
       (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p :aspect :class
                 :message (str (pr-str p) ": the record names a natural object, and Linked Art has no class but HumanMadeObject: not exported")}))
     (object? record)
-    (cond-> (vec (object-losses record))
+    (cond-> (into (vec (object-losses record)) (address-losses record))
       (not (lido/human-made? record))
       (conj (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :lido/object :aspect :class
                       :message "the record does not say the object was made: written as a HumanMadeObject, Linked Art's only class for a physical object"})))
@@ -1797,11 +1861,14 @@
         strs    (delay (str/join "\n" all))
         ;; a code is written as the language or the place it names
         code?   (fn [{:keys [predicate value]}]
-                  (contains? #{:text :sung :iso-3166 :marc}
-                             (if (string? value)
-                               (let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name predicate))]
-                                 (statements/kind-of (keyword (namespace predicate)) tag code))
-                               (get-in value [:value/fields :kind]))))
+                  (let [k (if (string? value)
+                            (let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name predicate))]
+                              (statements/kind-of (keyword (namespace predicate)) tag code))
+                            (get-in value [:value/fields :kind]))]
+                    (case k
+                      (:text :sung)     (some? (code-names/language (if (string? value) value (get-in value [:value/fields :text])) :fr))
+                      (:iso-3166 :marc) true
+                      false)))
         held?   (fn [{:keys [value] :as a}]
                   (let [t (if (string? value) value (get-in value [:value/fields :text]))]
                     (or (not (string? t)) (code? a) (str/includes? @strs (cov/twin-text t)))))
@@ -1848,12 +1915,13 @@
         ls       (non-object-losses* record strings)
         reported (into #{} (map (juxt :subject dx/loss-source-field)) ls)
         written  (every-written record (cov/through-fragments record (written-in-document record reported strings)))]
-    (into [] (remove #(and (= :dropped (dx/loss-category %))
-                           (= :export (dx/loss-edge %))
-                           (let [p (dx/loss-source-field %)]
-                             (and (keyword? p)
-                                  (or (not= "canon" (namespace p)) (value-by-value p))
-                                  (contains? written [(:subject %) p])))))
+    (into (if (manifest? record) [] (vec (other-name-losses record)))
+          (remove #(and (= :dropped (dx/loss-category %))
+                        (= :export (dx/loss-edge %))
+                        (let [p (dx/loss-source-field %)]
+                          (and (keyword? p)
+                               (or (not= "canon" (namespace p)) (value-by-value p))
+                               (contains? written [(:subject %) p])))))
           (concat ls (description/identity-losses record)))))
 
 (def ^:private written-of-a-node
@@ -1881,8 +1949,10 @@
                     ts)
         nodes (into nodes (when (= "HumanMadeObject" class) (mapcat #(mapcat :nodes (makings record (:id (:manif %)))) ts)))
         said  (when one (into (set (targets record manif :crm/P67i_is_referred_to_by)) (targets record (:expr one) :crm/P72_has_language)))
+        ;; an event the class has no property for is told by its statement alone
+        untold (into #{} (comp (mapcat #(events-of record (:id (:manif %)))) (remove #(or (activity? record class %) (seq (function-types %)))) (mapcat (fn [e] (cons (:id e) (:nodes e))))) ts)
         did   (when one (into #{} (comp (filter #(#{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :crm/E7_Activity :crm/E13_Attribute_Assignment} (:kind %)))
-                                        (map :id))
+                                        (map :id) (remove untold))
                               (:entities record)))
         links #{:crm/P14_carried_out_by :crm/P141_assigned :crm/P177_assigned_property_of_type :crm/P2_has_type}
         reach (into (into nodes said) (concat did (for [a (:assertions record)
@@ -1929,6 +1999,7 @@
                              :cause        :unimplemented
                              :message      (str (pr-str p) " not expressed in the Linked Art profile (V1)")}))))
       (into (if (manifest? record) (manifest-losses record) (concat (unwritten-agent-losses record (:actors strings)) (surrogate-rights-losses record))))
+      (into (address-losses record))
       (into (let [{:keys [frags]} (written-subjects record)]
               (subjects/unwritten-coords record "Linked Art" #(if (contains? frags (:fragment %)) (la-read-back %) %))))
       (into (when-not (manifest? record) (structure-losses record)))

@@ -102,10 +102,10 @@ def assignment(d, x):
     for a in x.get("assigned", []):
         if p in RELATION: RELATION[p](d, a)
         elif a.get("type") in ACTORS:
-            agent(d, a, "attributed_by", None, False, [x["_label"]] if x.get("_label") else [])
+            agent(d, a, "attributed_by", None, False, list(dict.fromkeys(labels(x) or ([x["_label"]] if x.get("_label") else []))))
             if p and ":" in p: d.notes.append(("assigned_property names a term of the converter, not a relationship of the Linked Art context", p))
         else: rest(d, "attributed_by", {"assigned": a}, set())
-    lives(d, x, "attributed_by"); rest(d, "attributed_by", x, {"referred_to_by", "assigned", "assigned_property", "type", "id", "_label"})
+    lives(d, x, "attributed_by"); rest(d, "attributed_by", x, {"referred_to_by", "assigned", "assigned_property", "classified_as", "type", "id", "_label"})
 def statement(d, x):
     aat(d, x); ls = labels(x)
     if "Life Dates Statement" in ls: d.add("life", x.get("content"), "referred_to_by")

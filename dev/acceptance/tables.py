@@ -10,7 +10,7 @@ IM = {
  "015": {"a": "natbib"}, "017": {"a": "extid"}, "020": {"a": "isbn", "b": "qualif", "d": "price", "z": "badid"},
  "022": {"a": "issn", "c": "issnl", "d": "price", "z": "badid"}, "030": {"a": "extid"}, "890": {"*": "note"}, "023": {"a": "pubno", "e": "label"}, "024": {"a": "ismn", "b": "qualif", "d": "price", "z": "badid"},
  "027": {"m": "pubno", "a": "pubno", "e": "label"}, "028": {"a": "pubno", "e": "label", "*": "qualif"}, "038": {"a": "ean", "b": "qualif"},
- "041": {"a": "lang", "c": "lang_orig", "*": "lang_other"},
+ "040": {"a": "country"}, "041": {"a": "lang", "c": "lang_orig", "*": "lang_other"},
  "042": {"*": "mathcode"}, "044": {"*": "codeddate"}, "051": {"a": "content"}, "072": {"*": "code"},
  "140": {"*": "form_title"}, "141": {"*": "uniform"}, "142": {"a": "orig_title", "m": "lang_name", "*": "orig_title"},
  "143": {"*": "form_title"}, "144": {"*": "uniform"}, "145": {"*": "uniform"},
@@ -74,12 +74,16 @@ def _terms():
     rows = [l.rstrip("\n").split("\t") for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "terms.tsv"), encoding="utf-8") if l[0] != "#"]
     return {(t, c, v): term for t, c, v, _, term in rows}
 TERMS = _terms()
+# the codes of three letters of INTERMARC 285 and 286 whose word other fields of the same records give: "1 photogr. nég. sur verre" and $g ver (6 records of 6), "dess. sur calque", "buis et
+# bois", "plume, gouache et aquarelle"; pap: "papier albuminé", "papier salé" are the only words in $g that it begins. pal, cyn, pav, msa: not known.
+MATERIAL = {"pap": "papier", "ver": "verre", "cal": "calque", "boi": "bois", "aqr": "aquarelle", "gou": "gouache", "plu": "plume", "reh": "rehauts"}
 LEVER = {"aa": "Lever topographique", "ad": "Lever photogrammétrique ou stéréographique", "ac": "Photographie aérienne verticale", "az": "Date de création", "bb": "Dessin cartographique", "ba": "Minute"}      # INTERMARC 044 $a, $b, by the letter of the date: 315 of the BnF's UNIMARC
 def spelled(tag, c, v):
     """What an INTERMARC code says, in the words of the BnF's UNIMARC of the same records: [(role, value)]. None: v is no code."""
     if tag in ("640", "645") or tag == "833" and c in "lmn":
         t = TERMS.get((tag, c, v)); return [] if not t else [({"m": "audience", "n": "review"}.get(c, "genre") if tag == "833" else "genre", t)]
     if tag == "044" and c + v[:1] in LEVER: return [("note", "%s : %s" % (LEVER[c + v[:1]], v[1:])), ("date_other", v[1:])]
+    if tag in ("285", "286") and v in MATERIAL: return [("technique", MATERIAL[v])]
     if tag == "369" and c == "d" and v.isdigit(): return [("audience", "À partir de %s ans" % v)]
     return None
 # The word by which the BnF's own UNIMARC and Dublin Core introduce a coded INTERMARC note: (tag, first indicator or None for any) -> word.
@@ -102,6 +106,7 @@ IM_SUBJ = {"600": "person", "601": "title", "602": "title", "603": "title", "605
 KIND_615 = {"0": "person", "1": "corp", "2": "corp", "5": "title", "6": "topic", "7": "geo"}     # INTERMARC 615, heading of another list ($2): its second indicator says of what, as the last figure of 60X
 UM_SUBJ = {"600": "person", "601": "corp", "602": "family", "604": "nametitle", "605": "title", "606": "topic", "607": "geo", "608": "genre",
            "610": "free", "615": "topic", "616": "corp"}
+IM745 = {"3": "link_id", "k": "note", "*": "uniform"}        # $k: the number of the print in a printed catalogue (Hennin, 8088)
 LINKS = {"im": {"410", "421", "422", "423", "430", "431", "432", "433", "440", "450", "451", "452", "455", "460", "461", "470", "480", "490", "763", "765", "770", "772", "775", "780", "785", "787", "790"},
          "um": {str(t) for t in range(410, 489)} - {"423", "454", "464"}}
 
@@ -186,6 +191,14 @@ Sculpteur|710 Secrétaire|721 Chanteur|730 Traducteur|390 Ancien possesseur|320 
 # instruments and voices of UNIMARC (three letters), the label of the INTERMARC function of the same heading.
 _MORE = {"im": """0010 Adaptateur|0020 Agence de publicité (création)|0030 Agence photographique (commanditaire)|0040 Notes éditoriales|0050 Arrangeur|0060 Rédaction d'une notice descriptive|0070 Auteur du texte|0071 Auteur présumé du texte|0072 Auteur adapté|0073 Auteur prétendu du texte|0080 Auteur de l'argument|0090 Auteur de l'animation|0100 Auteur de l'idée originale|0110 Auteur de lettres|0120 Auteur du commentaire|0123 Auteur prétendu du commentaire|0150 Cartographe|0152 Cartographe du modèle|0160 Chorégraphe|0170 Collaborateur|0180 Collecteur|0190 Commanditaire du contenu|0200 Commissaire d'exposition|0210 Compilateur|0220 Compositeur|0221 Compositeur présumé|0230 Concepteur|0250 Conseiller scientifique|0260 Continuateur|0290 Dédicataire|0300 Dédicateur|0310 Dessinateur|0311 Dessinateur présumé|0312 Dessinateur du modèle|0314 Dessinateur de l'oeuvre reproduite|0320 Destinataire de lettres|0321 Destinataire de lettres présumé|0330 Directeur de publication|0340 Dialoguiste|0350 Dramaturge|0360 Éditeur scientifique|0365 Expert|0370 Autorité émettrice de monnaie|0371 Autorité émettrice de monnaie présumée|0373 Autorité émettrice de monnaie prétendue|0375 Émetteur|0376 Émetteur présumé|0377 Émetteur prétendu|0380 Graphiste|0410 Graveur|0412 Graveur du modèle|0420 Graveur en lettres|0422 Graveur en lettres du modèle|0430 Harmonisateur|0440 Illustrateur|0450 Interviewer|0470 Librettiste|0485 Sérigraphe|0490 Médailleur|0500 Metteur en scène|0505 Assistant metteur en scène|0510 Parolier|0520 Peintre|0522 Peintre du modèle|0530 Photographe|0534 Photographe de l'oeuvre reproduite|0540 Postfacier|0550 Préfacier|0560 Présentateur|0570 Producteur artistique|0580 Producteur d'un fonds d'archives|0590 Développeur|0600 Programmeur|0610 Réalisateur|0620 Rédacteur|0630 Scénariste|0640 Sculpteur|0642 Sculpteur du modèle|0650 Signataire|0660 Technicien graphique|0680 Traducteur|0690 Créateur de spectacle|0700 Auteur de la collation|0730 Transcripteur|0740 Monétaire|0745 Atelier monétaire|0748 Magistrat monétaire|0750 Orfèvre|0790 Auteur de la réduction musicale|0810 Directeur d'atelier|0870 Fondateur de la publication|0880 Créateur de l'objet|0891 Plasticien|0900 Programmateur|0920 Participant|0930 Vidéaste|0980 Auteur ou responsable intellectuel (autre)|0990 Auteur ou responsable intellectuel|0BE0 Créateur de l'estampe / Créatrice de l'estampe|0BE0 Graveur (Manifestation)|1010 Acteur|1017 Humoriste|1030 Chant|1040 Direction d'orchestre|1050 Marionnettiste|1050 Metteur en scène|1060 Danse|1080 Direction de choeur|1110 Voix parlée|1120 Soprano|1130 Mezzo-soprano|1140 Alto (voix)|1150 Ténor|1160 Baryton (voix)|1170 Baryton-basse|1180 Basse (voix)|1210 Violon|1230 Violoncelle|1240 Contrebasse|1280 Guitare|1299 Guitare basse électrique|1350 Banjo|1360 Cithare|1420 Clarinette|1450 Saxophone|1460 Basson|1470 Trompette|1490 Cornet à pistons|1520 Trombone|1550 Harmonica|1560 Piano|1630 Accordéon|1650 Batterie|1667 Percussions|1700 Vibraphone|1760 Synthétiseur|1767 Instrument électronique|1780 Orchestre|1790 Ensemble instrumental|1797 Groupe instrumental|1800 Choeur mixte|1807 Choeur à voix égales|1810 Ensemble vocal|1817 Groupe vocal|1820 Ensemble vocal et instrumental|1827 Groupe vocal et instrumental|1840 Bruitages|1850 Disc jockey|1860 Remixeur|1950 Performeur|1980 Interprète (autre)|1990 Interprète""",
  "um": """018 Auteur de l'animation|090 Dialoguiste|330 Auteur présumé|410 Technicien graphique|bco Cornet à pistons|btb Trombone|btr Trompette|cmi Choeur mixte|cve Groupe vocal|czz Choeur à voix égales|esy Synthétiseur|eun Instrument électronique|kac Accordéon|kpf Piano|mha Harmonica|oie Groupe instrumental|oun Orchestre|pds Batterie|pvi Vibraphone|sdb Contrebasse|svc Violoncelle|svl Violon|tbj Banjo|tgu Guitare|tzi Cithare|vbr Baryton-basse|vbs Basse (voix)|vms Mezzo-soprano|vre Voix parlée|vso Soprano|vte Ténor|wba Basson|wcl Clarinette|wsa Saxophone"""}
+# the same, read on the lots of 2027-01: UNIMARC functions by the label of the BnF's Dublin Core. 330 is there for INTERMARC 0071 (présumé) and 0073 (prétendu): UNIMARC does not say which, a label
+# that names both is true. 365, "Expert" in Appendix C, stands for INTERMARC 0060.
+_MORE["um"] += """|070 Auteur du texte|075 Postfacier|080 Préfacier|195 Direction de choeur|207 Humoriste|250 Direction d'orchestre|257 Continuateur|275 Danse|300 Réalisateur|330 Auteur présumé ou prétendu|330 Auteur présumé du texte|365 Expert|365 Rédaction
+d'une notice descriptive|460 Participant|560 Commanditaire du contenu|605 Présentateur|630 Producteur artistique|635 Développeur|710 Rédacteur|721 Chant"""
+_MORE["im"] += """|3150 Producteur|3160 Producteur|3170 Producteur|3310 Graveur|0030 Agence photographique|0071 Auteur du texte (incertain)|0120 Auteur du commentaire (audiovisuel)|0220 Compositeur de l'oeuvre adaptée|0312 Créateur de l'oeuvre source (Dessinateur)|0360 Éditeur intellectuel|0522 Créateur de l'oeuvre source (Peintre)|0990 Créateur de l'oeuvre"""
+def words_of(t):
+    """A label and, as the BnF writes some since 2024, its feminine: "Traducteur / Traductrice"."""
+    return label_key(t.split(" / ")[0]) if " / " in t else label_key(t)
 for _f, _t in _MORE.items():
     for _k, _v in _labels(_t).items(): LABEL[_f][_k] = LABEL[_f].get(_k, set()) | _v
 

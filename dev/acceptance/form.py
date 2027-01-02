@@ -83,7 +83,7 @@ def mods(rec, doc, say):
         if L(e) in DATE_OF or L(e) == "dateModified": dated(rec, e, say)
         if L(e) in HEAD_KIND and L(e.getparent()) == "subject": k = heading_kind(rec, e.getparent(), e, HEAD_KIND[L(e)]); k and say.false("E an element of a heading given as another kind", "subject/" + L(e), words(e), k[0], "the source: " + k[1])
         if L(e.getparent()) == "recordInfo" and e.getparent().getparent() is m: admin(rec, e, say)
-        if L(e) == "targetAudience" and not near(rec, words(e), "audience"): say.false("R an audience that the source does not state as one", "targetAudience", words(e), of(rec, words(e)))
+        if L(e) == "targetAudience" and not near(rec, words(e), "audience") and not any(f.tag in ("333", "369") for f in near(rec, words(e), "note")): say.false("R an audience that the source does not state as one", "targetAudience", words(e), of(rec, words(e)))
         if L(e) == "form" and e.getparent().getparent() is m and of(rec, words(e), "genre") and not of(rec, words(e), "gmd", "technique", "carrier", "content", "media"): say.false("R a genre given as the form of the carrier", "physicalDescription/form", words(e), of(rec, words(e), "genre"))
         if L(e) == "languageTerm" and L(e.getparent()) == "language" and e.getparent().getparent() is m and e.getparent().get("objectPart") is None and not of(rec, words(e), "lang") and of(rec, words(e), "lang_other", "lang_orig"): say.false("R the language of a part given as that of the text", "language", words(e), of(rec, words(e)))
         if L(e) == "genre" and e.getparent() is m: as_genre(rec, say, "genre", words(e))
@@ -194,8 +194,8 @@ def noted(rec, e, v, m):
     if v not in NOTE_ROLE: return "R note of a kind that the source does not state", near(rec, x)[:2]
     fs = near(rec, x) or [f for f in rec.facts if f.n >= 0 and len(set(toks(f.value)) & set(toks(x))) >= 2]
     if v == "bibliography" and re.search(r"ibliogr|filmogr|discogr|référenc", x, re.I): return None
-    if v in ("acquisition", "ownership"): return None if x.partition(" :")[0].lower() in COPY_WORDS and ("acqui" in v) == bool(re.search(r"don|vend|acqu|prove", x.partition(" :")[0], re.I)) or any(f.tag in ("316", "317", "318", "345", "940", "941") for f in fs) else ("R note of a kind that the source does not state", fs[:2])
-    if NOTE_ROLE[v]: return None if any(f.role in NOTE_ROLE[v] for f in fs) else ("R note of a kind that the source does not state", fs[:2])
+    if v in ("acquisition", "ownership"): return None if any(w.strip().lower() in COPY_WORDS for w in x.partition(" :")[0].split(",")) and ("acqui" in v) == bool(re.search(r"don|vend|acqu|prove", x.partition(" :")[0], re.I)) or any(f.tag in ("316", "317", "318", "345", "940", "941") for f in fs) else ("R note of a kind that the source does not state", fs[:2])
+    if NOTE_ROLE[v]: return None if any(f.role in NOTE_ROLE[v] for f in fs) or not toks(x) and any(norm(f.value) == x for f in rec.get(*NOTE_ROLE[v])) else ("R note of a kind that the source does not state", fs[:2])
     return None if any(f.tag in NOTE_TAG[v] for f in fs) else ("R note of a kind that the source does not state", fs[:2])
 COPY_WORDS = {"ancien possesseur", "ancien détenteur", "donateur", "vendeur", "relieur", "dédicataire", "dédicateur", "annotateur", "commanditaire de la reliure", "ancien propriétaire", "provenance", "auteur de l'envoi", "destinataire de l'envoi", "signataire", "commissaire-priseur", "destinataire de lettres", "expéditeur de lettres", "auteur de l'ex-dono", "enlumineur", "marbreur", "doreur", "personne honorée", "organisateur de vente"}
 def collection(rec, e, v, m): return None if (rec.leader[7:8] == "c" if rec.fmt == "um" else rec.leader[8:9] == "c") else ("R said to be a collection, and the source is no collection", ())
@@ -232,6 +232,9 @@ def supplied(rec, e, v, m): return None if L(e) != "place" or "[" in words(e) or
 def edition_list(rec, e, v, m): return None
 def level(rec, e, v, m):
     f = [i for t, i, s, n in rec.fields if rec.fmt == "um" and t[:2] in ("60", "61") for x in [1] if i[0] == "1" and any(toks(w) and set(toks(w)) <= set(toks(words(e))) for c, w in s if c == "a")]; return None if f else ("R said to be the principal one, and not the first of the source", ())
+def reviewed(rec, e, v, m):
+    """The label of an abstract: a review is what a critic says (INTERMARC 833, UNIMARC 329), and 330 is not one."""
+    crit = bool(near(rec, words(e), "review")); says = bool(re.search("review|critique", v, re.I)); return None if says == crit or re.match("summary|abstract|résumé", v, re.I) and not crit else ("R a summary called a review" if says else "R a review called a summary", near(rec, words(e)))
 def cite(rec, e, v, m): return ("R something said of a digital copy that the source does not state", ())
 def genre_list(rec, e, v, m):
     """The list of a genre, as the source names it ($2)."""
@@ -244,7 +247,7 @@ ATTR = {("titleInfo", "type"): label, ("titleInfo", "otherType"): label, ("title
  ("roleTerm", "type"): code_or_text, ("roleTerm", "authority"): label, ("typeOfResource", "collection"): collection, ("typeOfResource", "manuscript"): manuscript, ("typeOfResource", "usage"): first, ("genre", "authority"): genre_list, ("originInfo", "eventType"): label, ("place", "supplied"): supplied, ("placeTerm", "type"): code_or_text, ("placeTerm", "authority"): place_list,
  ("language", "objectPart"): label, ("language", "usage"): first, ("languageTerm", "type"): code_or_text, ("languageTerm", "authority"): tongue_list, ("form", "authority"): marcform, ("form", "type"): technique, ("note", "type"): noted, ("note", "displayLabel"): label, ("subject", "authority"): label, ("name", "authority"): label, ("topic", "authority"): label, ("geographic", "authority"): label, ("subject", "usage"): level,
  ("classification", "authority"): label, ("classification", "edition"): label, ("classification", "displayLabel"): label, ("relatedItem", "type"): label, ("relatedItem", "otherType"): label, ("relatedItem", "displayLabel"): label, ("identifier", "type"): numbered, ("identifier", "displayLabel"): label, ("identifier", "invalid"): invalid, ("accessCondition", "type"): lambda r, e, v, m: None if v == "restriction on access" else ("R a condition of another kind than that of the source", near(r, words(e))),
- ("abstract", "type"): lambda r, e, v, m: None if not re.search("review|critique", v, re.I) or near(r, words(e), "review") else ("R a summary called a review", near(r, words(e))), ("recordIdentifier", "source"): lambda r, e, v, m: None if v in ("FrPBN", "FR-751131015", "BnF", "ark") else ("E said of the record itself, and not true", ()), ("url", "displayLabel"): label,
+ ("abstract", "displayLabel"): reviewed, ("abstract", "type"): lambda r, e, v, m: None if not re.search("review|critique", v, re.I) or near(r, words(e), "review") else ("R a summary called a review", near(r, words(e))), ("recordIdentifier", "source"): lambda r, e, v, m: None if v in ("FrPBN", "FR-751131015", "BnF", "ark") else ("E said of the record itself, and not true", ()), ("url", "displayLabel"): label,
  **{(None, k): (lambda r, e, v, m: None) for k in ("space", "authority_")}, **{(d, k): f for d in ("dateIssued", "dateCreated", "copyrightDate", "dateOther", "dateCaptured", "dateValid", "dateModified") for k, f in (("encoding", encoded), ("qualifier", qualified), ("point", bound), ("keyDate", key), ("type", label))}, ("dateOther", "type"): lambda r, e, v, m: other_date(r, e, v)}
 OTHER = {"distribution": ("dist_date",), "manufacture": ("print_date",), "production": ("prod_date",), "performance": ("perf_date", "codeddate", "date8")}
 def other_date(rec, e, v):

@@ -106,6 +106,7 @@
    "710" [#{"0" "1" "2"} #{" " "2"}]
    "711" [#{"0" "1" "2"} #{" " "2"}]
    "720" [#{" " "1" "2"} #{" "}]
+   "130" [digits #{" "}]
    "240" [#{"0" "1"} digits]
    "245" [#{"0" "1"} digits]
    "246" [#{"0" "1" "2" "3"} (into #{" "} (map str "012345678"))]
@@ -165,3 +166,11 @@
                                  (when-let [w (what [tag pos])] (str ", " w ","))
                                  " is written " (if (= " " v) "blank" (pr-str v))
                                  ", a value MARC 21 does not define: the source does not state it, and no value is guessed")})))
+
+(defn access
+  "The access method, first indicator of an 856, of address `v`: the one the source field
+   at `loc` states, else HTTP (4) of an address that says so, else none."
+  [loc v]
+  (cond (and (= "856" (:tag loc)) (re-matches #"[0-4]" (str (:ind1 loc)))) (str (:ind1 loc))
+        (re-find #"(?i)^https?:" (str v))                                   "4"
+        :else                                                               " "))

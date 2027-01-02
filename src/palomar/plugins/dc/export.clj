@@ -42,10 +42,10 @@
    `:exporter` slot to avoid a require cycle — wiring is a later assembly step."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
-            [palomar.mentions :as mentions]
             [palomar.plugins.dc :as dc]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.asides :as asides]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.content :as content]
             [palomar.plugins.credits :as credits]
             [palomar.plugins.events :as events]
@@ -132,7 +132,8 @@
 
 (defn- unsayable
   "Why a part of statement `s` would be read as what it is not, or nil: the code
-   of an undetermined language, the number of a series whose title the field
+   of an undetermined language, or of one whose name no list has where a reader
+   expects a name, the number of a series whose title the field
    does not give."
   [{:keys [area event parts] :as s} {:keys [kind text] :as p}]
   (cond
@@ -142,6 +143,8 @@
     {:cause :inexpressible :why "its field names no scheme, without which a dc:subject would be read as a term"}
     (and (= :language area) (= "und" text))
     {:cause :inexpressible :why "it codes that the language is not known, and names none"}
+    (and (= :language area) (not (#{:text :sung} kind)) (nil? (code-names/language text :fr)))
+    {:cause :inexpressible :why "the list of languages has no name for its code, which is no word"}
     (and (#{:series :series-entry} area) (not-any? #(#{:title :parallel} (:kind %)) parts))
     {:cause :inexpressible :why "its field gives no title of the series, whose name it would be read as"}))
 
@@ -180,10 +183,10 @@
       ["title" (cond-> t (and t (statements/supplied? s)) statements/bracketed)])))
 
 (defn- statement-values
-  "Element -> the values the statements `ss` (`placed`) of a source of format
-   `fmt` give it, in order."
-  [ss fmt]
-  (let [lang-words (language-words (if (#{:intermarc :unimarc} fmt) :fr :en))
+  "Element -> the values the statements `ss` (`placed`) give it, in order, the language
+   of another text by its name in `lang`."
+  [ss lang]
+  (let [lang-words (language-words lang)
         year-range (fn [s] (str/join "-" (map :text (se/written s "date"))))]
     (reduce (fn [m [el v]] (if (str/blank? v) m (update m el (fnil conj []) v)))
             {}
@@ -201,7 +204,7 @@
                                            (for [p (se/written s) :when (= :url (:kind p))] ["relation" (:text p)])))
                       :classification (let [scheme (or (some #(when (= :scheme (:kind %)) (:text %)) (:parts s)) (statements/event-label area (:event s)))]
                                         (for [p (se/written s) :when (= :number (:kind p))] ["subject" (str scheme " : " (:text p))]))
-                      :language    (for [{:keys [at kind text]} (se/written s)] [at (if (= "description" at) (str (lang-words kind) " : " text) text)])
+                      :language    (for [{:keys [at kind text]} (se/written s)] [at (if (= "description" at) (str (lang-words kind) " : " (code-names/language text lang)) text)])
                       :physical    [["format" (se/compose area (se/written s))]]
                       (:series :series-entry) (when-let [v (se/compose area (se/written s))] [["description" (str (series-label s) v)]])
                       (for [p (se/written s)] [(:at p) (:text p)]))]
@@ -280,9 +283,10 @@
 
 (defn ->dc-xml
   "Render `record`'s canonical content as a Dublin Core XML `<metadata>` document,
-   or `nil` if it carries no exportable canonical field."
+   or `nil` if it carries no exportable canonical field. An element is written once (ADR
+   0313): two fields of one value are one element."
   [record]
-  (let [stated (statement-values (sort-by #(not= :title (:area %)) (placed record)) (mentions/source-format record))
+  (let [stated (statement-values (sort-by #(not= :title (:area %)) (placed record)) (code-names/catalogue-language record))
         rest-  (se/uncovered record)
         line   (fn [el] (for [v (stated el)] (dc-line el {:value v})))
         lines  (concat
@@ -298,7 +302,7 @@
                 (when (empty? (stated "type")) (for [n (content/type-names record)] (dc-line "type" {:value n}))))]
     (when (seq lines)
       (str "<metadata xmlns:dc=\"" dc/dc-uri "\">\n"
-           (str/join "\n" lines)
+           (str/join "\n" (distinct lines))
            "\n</metadata>"))))
 
 (defn- subject-read-back

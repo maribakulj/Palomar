@@ -13,11 +13,18 @@ found others, as the rule was a list of phrases to refuse, and such a list has n
 
 ## Decision
 
-- **The rule is inverted.** A text is a Place or an actor only when it is certainly a
-  plain name (`palomar.plugins.imprint-names`): words with a capital, or words known to join two
-  others in a name, or to be of the name of a body (`vocab/iso/imprint-words.edn`); no
-  figure, no street, no sign that sets a part apart, no word that says what was done,
-  for whom or where; no comma but before the country or the state of a town.
+- **A text is a Place or an actor only when it is a plain name**
+  (`palomar.plugins.imprint-names`). ISBD gives each its own subfield, so what stands there
+  is a name unless something says that it is not: a word that says what was done, for whom
+  or where, in any language met (`act`, `vocab/iso/imprint-words.edn`, and
+  `unlettered-phrase` for the scripts with no capitals); a street, a year, a sign that sets
+  a part apart; somebody who is not named. A comma is of a name only before the country
+  or the state of a town, between partners, before a part of a body, or before a
+  forename (`:forenames`).
+- **An unknown word in lower case, or a script with no capitals, is no such evidence**:
+  `Iwanami shoten`, `Droit de cité`, `Đà nẵng`, `双葉社`, `서울` are names. A preposition is
+  of a name before a common word (`le Clou dans le fer`) or in the name of a body
+  (`Centre for Policy Studies`), and of a phrase before another name (`Gedruckt in Leipzig`).
 - **Anything else is transcribed only**, and the loss on its own subfield says that it
   identifies nobody, or no place. That is not false, and it is not silent.
 - **A field's indicator wins over words.** `Distributed Art Publishers` in a 214 `#0`, and a
@@ -28,6 +35,7 @@ found others, as the rule was a list of phrases to refuse, and such a list has n
 
 ## Consequences
 
-Some true names are transcribed only: those with an unknown word in lower case, in a script
-with no capitals, two towns in one subfield, an inverted name, `Books on Demand`. The
-names of the graph's places and actors are fewer.
+Some true names are transcribed only: two towns in one subfield, a firm of two names
+(`Longmans, Green`), a name that has the words of a phrase (`Theiss in Herder`, `au
+Ménestrel`), an abbreviated printing house in lower case (`impr. Lahure`). A phrase of a language not met
+yet, with none of the words listed and no sign, would be taken for a name.

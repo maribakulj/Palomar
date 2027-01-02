@@ -62,6 +62,7 @@
             [palomar.retention :as retention]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.content :as content]
             [palomar.plugins.authorship :as authorship]
             [palomar.plugins.events :as events]
@@ -1020,11 +1021,13 @@
             ;; read back only as another of its occurrences (a contributor's
             ;; name, dropped, still the publisher's) is not written (ADR 0142),
             ;; unless the output writes as many occurrences of it in its field
-            ;; as the record states (a heading and a keyword of one string, ADR 0144)
+            ;; as the record states (a heading and a keyword of one string, ADR 0144), or the
+            ;; one element that Dublin Core has for both, but for an agent (ADR 0313)
             n-mine     (occurrences (filter *stated?* (:assertions record)))
             n-got      (occurrences (mapcat :assertions (:records back)))
             role-free? (fn [f v] (or (some (fn [[g q w :as x]] (and (= g f) (= w v) (or (nil? q) (= q (unstated-role to)) (not (contains? mine x))))) got)
-                                     (>= (get n-got [f v] 0) (get n-mine [f v] 0) 2)))
+                                     (>= (get n-got [f v] 0) (get n-mine [f v] 0) 2)
+                                     (and (= :dc to) (not= :canon/agent f) (<= 2 (get n-mine [f v] 0)) (pos? (get n-got [f v] 0)))))
             ;; an agent occurrence is written, where the re-import merges
             ;; two occurrences of one name (two 720s of one string), when the
             ;; relators it alone attests among that name's occurrences are
@@ -2077,6 +2080,17 @@
                                             (if (re-matches #"-?\d{4}-\d{2}-\d{2}" v) "(?=T|(?![\\p{L}\\p{N}]))" "(?![\\p{L}\\p{N}])")))
                         ev (when (contains? (:predicates scopes) predicate) (or (:event whole) (:index whole)))]
                     (some #(re-find re %) (if ev (map norm (get-in scopes [:strings ev])) @normed))))
+          ;; the code of a language or a country, said by its name (ADR 0310)
+        lang    (code-names/catalogue-language record)
+        named?  (fn [{:keys [predicate value whole]}]
+                  (let [kind (or (:kind whole)
+                                 (when-let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name predicate))]
+                                   (statements/kind-of (keyword (namespace predicate)) tag code)))
+                        name-of (cond (#{:iso-3166 :marc} kind)                                          #(code-names/country % lang)
+                                      (contains? (:language statements/part-kinds) kind) #(code-names/language % lang))]
+                    (and name-of (string? value)
+                         (every? #(when-let [n (name-of %)] (contains? seen (norm n)))
+                                 (if (re-matches #"(?:[a-z]{3}){2,}" value) (re-seq #"[a-z]{3}" value) [value])))))
            ;; a IIIF attribution is present only as one requiredStatement
            ;; holding its label and its value together, not as two strings
            ;; written anywhere (M1 review)
@@ -2093,19 +2107,19 @@
         klass   (group-by #(cond (judged %) (:class (judged %))
                                  (and (echo? %) (not (la-said? %))) (if (reported? all (:id record) %) :reported :unaccounted)
                                  (if (paired? %) (contains? pairs (attribs (:subject %)))
-                                     (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %) (said? %) (code? %)) (or (present? seen (:predicate %) (:value %))
+                                     (if (:part? %) (or (part-in %) (named? %)) (if rdf? (or (here? %) (twin? %) (said? %) (code? %) (named? %)) (or (named? %) (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
-                                                                                                                          (contains? seen (bare (:value %)))
-                                                                                                                          (contains? seen (norm (unmarked (:value %))))
+                                                                                                                                                     (contains? seen (bare (:value %)))
+                                                                                                                                                     (contains? seen (norm (unmarked (:value %))))
                                                                                           ;; a qualifier that opens a parenthesis it does not close
-                                                                                                                          (and (contains? cov/combined-natives (:predicate %)) (re-matches #"\([^)]+" (str (:value %)))
-                                                                                                                               (present? seen (:predicate %) (subs (:value %) 1)))
+                                                                                                                                                     (and (contains? cov/combined-natives (:predicate %)) (re-matches #"\([^)]+" (str (:value %)))
+                                                                                                                                                          (present? seen (:predicate %) (subs (:value %) 1)))
                                                                                           ;; a name or place an event writes as the events
                                                                                           ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
-                                                                                                                          (cleaned-seen? seen %)
+                                                                                                                                                     (cleaned-seen? seen %)
                                                                                                                           ;; a title the cataloguer made, in brackets
-                                                                                                                          (and (#{:canon/title :intermarc/f243_a} (:predicate %)) (contains? seen (norm (str "[" (:value %) "]"))))
-                                                                                                                          (la-said? %))))) :present
+                                                                                                                                                     (and (#{:canon/title :intermarc/f243_a} (:predicate %)) (contains? seen (norm (str "[" (:value %) "]"))))
+                                                                                                                                                     (la-said? %))))) :present
                                  (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                  (placed? %)                                                  :unaccounted
                                  (reported? all (:id record) %)                               :reported

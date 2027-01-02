@@ -17,7 +17,7 @@ Needs Python 3, `lxml`, `rdflib` (Turtle only), and `clojure` for `convert.py`. 
     python3 -I inject.py $D/lot-N --vocab $D/vocab                   # what would the checker let pass? faults put in copies of the outputs; some minutes (--targets, --only)
     python3 -I selftest.py --vocab $D/vocab                          # correct outputs must pass, injected errors must be seen: run it after every change here
 
-**`lot.py` is the command for a lot.** It converts in one JVM (`convert.clj`; `--palomar DIR` for another copy of the converter than this
+**`lot.py` is the command for a lot.** It converts in one JVM, as many files at once as the machine has processors and memory for (`--jobs`, `--heap` to decide; `convert.clj`; `--palomar DIR` for another copy of the converter than this
 repository's), runs the self-test and the checks, and writes `report/verdict.md`: one line for each source format and target, one
 column for each criterion of CRITERIA.md. Exit code 0 when every criterion that a machine can measure is met, 1 when one is not, 2 when the
 lot could not be converted. It also asks for the converter's loss report of **each record alone**, so that a loss is checked where it
@@ -59,6 +59,7 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `terms.tsv` | the term of each INTERMARC code of 640, 645 and 833, learned from the 608, 329 and 333 that the BnF's UNIMARC gives to the same records: no term comes from the converter |
 | `outputs.py` (Dublin Core, MODS), `marc21.py`, `linkedart.py`, `rdf.py` | each output as claims: a value and the meaning the target gives it |
 | `text.py`, `checks.py` | is a value the source's, and in a role of its own? titles, notes, dates, coded fields |
+| `isonames.py`, `languages.tsv` | a language (ISO 639-2, French names) or a country (ISO 3166) shown by its name is given back its code, then judged as the code |
 | `entity.py` | a place or an actor of an imprint is a plain name, not the phrase around it |
 | `form.py` (Dublin Core, MODS), `form_marc.py`, `form_graph.py` (Linked Art, RDF) | what an output says otherwise than by text: attributes, indicators, coded positions, classes, links, language tags. Each has a rule; what has none is left "to read", never passed over |
 | `rawcodes.py` | codes of the source shown as words (criterion 11) |
@@ -72,7 +73,7 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `lost.py` | what is missing, and whether it is declared |
 | `marcformat.py`, `schemas.py` | the formats themselves; `marcformat.py` and `codes.py` are generated from the loc.gov pages of MARC 21 |
 | `fixtures.py`, `selftest.py` | invented records with their correct outputs, and the errors injected in them |
-| `cases.py`, `cases_model.py`, `cases_links.py`, `cases_words.py`, `cases_lots.py`, `cases_broad.py`, `cases_notes.py`, `cases_entity.py`, `cases_form.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
+| `cases.py`, `cases_model.py`, `cases_links.py`, `cases_words.py`, `cases_lots.py`, `cases_broad.py`, `cases_notes.py`, `cases_entity.py`, `cases_form.py`, `cases_codes.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
 | `draw.py`, `broad.plan` | draws a lot; with the plan, a broad one for development: every century, script and kind of record; `fetch.py`, `convert.py`, `pair.py` prepare and compare a corpus |
 
 ## What it cannot see

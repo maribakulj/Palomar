@@ -6,6 +6,7 @@
             [palomar.convert :as convert]
             [palomar.fidelity :as fid]
             [palomar.ledger :as ledger]
+            [palomar.mxc :as mxc]
             [palomar.plugins.mods.export]))
 
 (defn- df [tag ind & sfs]
@@ -285,3 +286,68 @@
     (is (str/includes? (output r) "invalid=\"yes\">9780877790014<"))
     (is (= :faithful (verdict r)))
     (is (= :flagged (written-as r #(str/replace % " invalid=\"yes\"" ""))))))
+
+(deftest an-element-two-fields-say-is-written-once-for-both
+  (doseq [[named r element]
+          [["two notes" (rec :unimarc (df "200" "1 " "a" "T") (df "300" "  " "a" "Une note") (df "300" "  " "a" "Une note")) #"<note>Une note</note>"]
+           ["two editions" (rec :marc21 (df "245" "00" "a" "T") (df "250" "  " "a" "2e éd.") (df "250" "  " "a" "2e éd.")) #"<originInfo><edition>2e éd.</edition></originInfo>"]
+           ["two classes of a scheme only the field says" (rec :intermarc (df "245" "1 " "a" "T") (df "680" "  " "a" "840") (df "680" "  " "a" "840")) #"<classification [^>]*>840</classification>"]
+           ["two numbers" (rec :marc21 (df "245" "00" "a" "T") (df "020" "  " "a" "0877790019" "q" "pbk") (df "020" "  " "a" "0877790019" "q" "pbk")) #"<identifier type=\"isbn\"[^>]*>0877790019</identifier>"]
+           ["two subjects" (rec :marc21 (df "245" "00" "a" "T") (df "650" " 0" "a" "Cats") (df "650" " 0" "a" "Cats")) #"<subject [^>]*><topic>Cats</topic></subject>"]
+           ["two trade marks" (rec :intermarc (df "245" "1 " "a" "T") (df "723" "  " "a" "Alia vox") (df "723" "  " "a" "Alia vox")) #"<note type=\"trade mark\">Alia vox</note>"]]]
+    (testing named
+      (is (= 1 (count (re-seq element (output r)))))
+      (is (= :faithful (verdict r)))
+      (is (= :flagged (written-as r #(str/replace % element "$0$0"))) "said twice")
+      (is (= :flagged (written-as r #(str/replace % element ""))) "not said")
+      (is (= :flagged (broken r {'elements (partial remove (fn [e] (re-find element (#'palomar.plugins.mods.export/render e))))})) "nor by the exporter, whose ledger follows")
+      (is (= :flagged (broken r {'elements (again (second (re-find #"^<(\w+)" (str element))) identity)})) "twice by the exporter"))))
+
+(deftest a-field-that-says-it-twice-is-written-once
+  (doseq [r [(rec :unimarc (df "101" "0 " "a" "fre" "a" "fre") (df "102" "  " "a" "FR" "a" "FR") (df "200" "1 " "a" "T" "f" "Hugo" "c" "T" "f" "Hugo"))
+             (rec :unimarc (df "200" "1 " "a" "T") (df "210" "  " "a" "Paris" "c" "A" "a" "[Paris]" "c" "B" "d" "1998"))]]
+    (is (= :faithful (verdict r)) (output r))
+    (is (= :flagged (written-as r #(str/replace % #"<(titleInfo|originInfo)>.*?</\1>" "$0$0")))))
+  (testing "two places are two publications"
+    (let [r (rec :unimarc (df "200" "1 " "a" "T") (df "210" "  " "a" "Paris" "c" "A" "a" "Lyon" "c" "B"))]
+      (is (= :faithful (verdict r)))
+      (is (= :flagged (written-as r #(str/replace % #"</originInfo>\s*<originInfo[^>]*>" "")))))))
+
+(deftest the-country-of-a-performance-is-said-by-its-name
+  (let [r (mxc/record-of :intermarc "00842c0 m 22000272  45v " ["008" "850214s 1985                 itita"] ["245" "1 " "a" "Coriolan"] ["265" "  " "a" "Roma"])
+        n "<note displayLabel=\"Country of publication or production\">Italie</note>"]
+    (is (str/includes? (output r) n))
+    (is (= :faithful (verdict r)))
+    (are [to] (= :flagged (written-as r #(str/replace % n to)))
+      (str/replace n "Italie" "it")
+      (str/replace n "Italie" "IT")
+      (str/replace n "Italie" "Irlande")
+      (str/replace n "Country of publication or production" "Country")
+      "<note>Italie</note>"
+      (str n n)
+      "")))
+
+(deftest a-barcode-that-is-the-publisher-s-number-is-in-the-field-of-each
+  (let [r   (mxc/record :intermarc ["245" "1 " "a" "Outside"] ["028" "  " "e" "Atlantic" "a" "075678598890" "c" "pochette"] ["038" "  " "a" "075678598890"])
+        out (fn [f] (with-redefs [convert/exporters (update-in (var-get #'convert/exporters) [:marc21 :render] #(comp f %))] (fid/verdict (fid/audit-record :marc21 r))))
+        doc (:output (convert/export-records :marc21 [r] {}))
+        [ean own :as fs] (map #(re-find % doc) [#"(?s)<datafield tag=\"024\" ind1=\"3\".*?</datafield>" #"(?s)<datafield tag=\"028\".*?</datafield>"])]
+    (is (every? #(str/includes? % "075678598890") fs))
+    (is (str/includes? own "<subfield code=\"b\">Atlantic</subfield>"))
+    (is (str/includes? (output r) "<identifier type=\"ean\" displayLabel=\"pochette\">075678598890</identifier>"))
+    (is (= [:faithful :faithful] [(verdict r) (out identity)]))
+    (is (= :flagged (out #(str/replace % own ""))))
+    (is (= :flagged (out #(str/replace % ean (str ean ean)))))))
+
+(deftest a-matrix-number-that-is-another-of-the-publisher-s-is-in-a-field-for-each
+  (let [r (mxc/record :unimarc ["200" "1 " "a" "Disque"] ["071" "11" "a" "4953" "b" "Brunswick"] ["071" "01" "b" "Brunswick" "a" "4953" "c" "Pochette"])]
+    (is (= ["1" "0"] (map second (re-seq #"tag=\"028\" ind1=\"(.)\"" (:output (convert/export-records :marc21 [r] {}))))))
+    (is (= {} (mxc/faults r)))
+    (testing "and in an identifier for each"
+      (let [[matrix issue :as both] (for [t ["matrix number" "issue number"]] (str "<identifier type=\"" t "\" displayLabel=\"Pochette\">4953</identifier>"))]
+        (is (every? #(str/includes? (output r) %) both))
+        (are [from to] (= :flagged (written-as r #(str/replace % from to)))
+          issue  ""
+          matrix ""
+          issue  (str issue issue)
+          issue  (str/replace issue "issue number" "music plate"))))))

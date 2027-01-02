@@ -18,10 +18,23 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
-- **A phrase of an imprint is no name** (ADR 0295): only a text that is certainly a plain name is a
-  Place or an actor of the graph and of Linked Art. `impr. en Espagne` and `Lyon chez Brunet`
-  are transcribed, and declared. **Breaking:** the graph has fewer places and actors of
-  imprints.
+- **A code is never shown as a word** (ADR 0310): `Langue de l'original : hébreu`, not `heb`; `Italie`, not
+  `IT`. A code with no name is left out, and declared; that of a function classifies its agent in Linked
+  Art by the MARC relator that says the same (`2080`, costume designer), or as an identifier.
+- **An agent assigned to a resource in Linked Art is classified by its function** (ADR 0311). **Breaking:**
+  `assigned_property` no longer holds the function.
+- **The number of a multimedia item without sound is no sound recording's, and a 490 with its 830 says it
+  is traced** (ADR 0312).
+- **An element is written once** (ADR 0313) in Dublin Core, MODS, MARC 21 and Linked Art.
+- **A phrase of an imprint is no name** (ADR 0295): `impr. en Espagne` and `Lyon chez Brunet` are
+  transcribed, and declared; a plain name, in lower case or in any script (`Iwanami shoten`, `서울`), is a
+  Place or an actor of the graph and of Linked Art. **Breaking:** the graph has other places
+  and actors of imprints.
+- **A uniform title is the main entry where no name is** (ADR 0312): **Breaking:** MARC 21 has a 130, and a 245
+  with first indicator 1, where it had a 240. An arrangement is `$o`; an 856 has the access
+  method of its source.
+- **An access point of Linked Art is a URI** (ADR 0311); a thing the record calls an object is a
+  `HumanMadeObject`, whatever it bears (ADR 0271).
 - **A code says what its list says** (ADR 0296): the surveys of a map, the review of a book (520 with first
   indicator 1), the type of a date, the list of a genre, a technique, and 37 more functions
   by name.
@@ -260,7 +273,8 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 - **MODS gives each class mark the edition and the scheme that follow it**, when one field has
   several, and every label of a variant title (ADR 0300).
 - **MODS gives each printer of a field its own `originInfo`**, as it does each publisher, and a
-  number given both as a barcode and as a publisher's of no stated kind the type of the barcode (ADR 0300).
+  number given both as a barcode and as a publisher's of no stated kind the type of the barcode; MARC 21 has it
+  in a 024 and in its 028; one that is a matrix number and an issue number is both in each (ADR 0300).
 - **Two losses nobody declared are declared**, in every target (ADR 0300): a subfield of a
   UNIMARC 610 or a MARC 21 653 other than `$a`, and the control subfield `$w` of an
   INTERMARC 723.

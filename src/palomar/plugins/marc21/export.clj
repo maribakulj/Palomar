@@ -42,6 +42,7 @@
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.asides :as asides]
+            [palomar.plugins.content :as content]
             [palomar.plugins.credits :as credits]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.identifiers :as identifiers]
@@ -803,12 +804,14 @@
 (defn- publisher-number-indicators
   "The indicators of the 028 of a publisher's number read at `loc`: the first,
    its type, what its field says (`identifiers/number-type`); an INTERMARC
-   028's by the `type` of the record it is of, as the BnF converts it: an issue number (0) of a sound recording or
-   of a multimedia item, a video's (4), another (5); the second, whether a
+   028's by the `type` of the record it is of and its `contents`: an issue number (0) of a sound recording or
+   of a multimedia item that holds one, a video's (4), another (5), which is that of what
+   `quals` say is a book; the second, whether a
    note or an added entry is made of it: none (0)."
-  [fmt loc type]
+  [fmt loc type contents quals]
   [(or (identifiers/number-type fmt loc)
-       (case type ("i" "j" "o") "0" "g" "4" ("c" "d") "3" "5"))
+       (when (some #(re-find #"(?iu)^(?:livre|livret|brochure|partition|cahier|manuel)\b" (:value %)) quals) "5")
+       (case type ("i" "j") "0" "o" (if (some contents [:prm :spw :snd]) "0" "5") "g" "4" ("c" "d") "3" "5"))
    "0"])
 
 (def ^:private source-codes
@@ -844,7 +847,8 @@
 (defn- identifier-fields
   "A field for each identifier of `record` (ADR 0196): a MARC 21 source's in
    its own field, its indicators and the source of its number; any other
-   by its kind (`kind-fields`), a publisher's number in an 028 with its label.
+   by its kind (`kind-fields`), a publisher's number in an 028 with its label, also
+   when another field gives it as a number of another kind.
    What a number is the number of is its `$q`, the prices of it one `$c`
    (`prices-of`); one that has not the form of its
    kind is in the field of its kind, as invalid (`malformed-codes`)."
@@ -855,7 +859,13 @@
                                  :when (and (= c x) (tx/strip-space v))]
                              [(tx/strip-space v) [[(:id record) (keyword (name fmt) (str "f" (:tag loc) "_" c)) v]]]))
         ids    (identifiers/occurrences record)
-        quals  (fn [{:keys [qualifies]}] (for [[_ _ v :as f] qualifies] (piece "q" (tx/strip-space v) [f])))]
+        quals  (fn [{:keys [qualifies]}] (for [[_ _ v :as f] qualifies] (piece "q" (tx/strip-space v) [f])))
+        publisher (fn [{:keys [value fact] :as id} loc]
+                    (field "028"
+                           (into [(piece "a" value [fact])]
+                                 (concat (when-let [[l fs] (some->> (label-codes [fmt (:tag loc)]) (native loc) first)] [(piece "b" l fs)])
+                                         (quals id)))
+                           (publisher-number-indicators fmt loc type (content/types record) (quals id))))]
     (if (= :marc21 fmt)
       (for [[loc os] (in-groups :locator ids)
             :let [{:keys [tag ind1 ind2 subfields]} loc]]
@@ -871,18 +881,17 @@
                                   [[] os] subfields))
                    [(str (or ind1 " ")) (str (or ind2 " "))]))))
       (merge-same
-       (for [{:keys [value kind misfit locator fact] :as id} ids
+       (for [{:keys [value kind misfit locator published fact] :as id} ids
              ;; the number of a record: its own is the 001, and its persistent
              ;; one an 024 (`palomar.plugins.marc21.source`)
              :let  [n (when (and (= :record-number kind) (not (own-number? record id))) (source/authority-number record value))]
-             :when (or n (not= :record-number kind))]
+             :when (or n (not= :record-number kind))
+             ;; a barcode, or a matrix number, that is another number of the
+             ;; publisher's too is in the field of each
+             loc   (cons locator published)]
          (cond
-           (= :publisher-number kind)
-           (field "028"
-                  (into [(piece "a" value [fact])]
-                        (concat (when-let [[l fs] (some->> (label-codes [fmt (:tag locator)]) (native locator) first)] [(piece "b" l fs)])
-                                (quals id)))
-                  (publisher-number-indicators fmt locator type))
+           (or (= :publisher-number kind) (not (identical? loc locator)))
+           (publisher id loc)
            n
            (field "035" [(piece "a" n [fact])] [" " " "])
            :else
@@ -959,39 +968,48 @@
     (when (= :title (ffirst ps))
       (let [dot (fn [t] (if (re-find #"[.…?!]$" t) t (str t ".")))]
         (reduce (fn [sfs [kind t]]
-                  (let [c (uniform-title-places kind) i (when (contains? #{"a" "f" "l" "r"} c) (first (keep-indexed (fn [i [d]] (when (= c d) i)) sfs)))]
+                  ;; an arrangement is no form subheading
+                  (let [c (if (and (= :form kind) (re-find #"(?i)^arr(?:\.|angement\b|\b)" t)) "o" (uniform-title-places kind)) i (when (contains? #{"a" "f" "l" "o" "r"} c) (first (keep-indexed (fn [i [d]] (when (= c d) i)) sfs)))]
                     (cond (empty? sfs) [[c t]]
                           i            (update-in sfs [i 1] #(str (dot %) " " t))
                           :else        (conj (update-in sfs [(dec (count sfs)) 1] dot) [c t]))))
                 [] ps)))))
 
+(defn- main-uniform-title
+  "The uniform title of `record` that is the one of its main entry, of several: the one a
+   UNIMARC (500, second indicator 1) or an INTERMARC (141, 144 or 145) source says it is;
+   nil when it says it of none."
+  [record]
+  (let [locs   (native-locators record :canon/uniform-title :value)
+        titles (literals record :canon/uniform-title)]
+    (if (= 1 (count titles))
+      (ffirst titles)
+      (some (fn [[v]] (let [l (locs v)] (when (or (and (= "500" (:tag l)) (= "1" (str (:ind2 l)))) (#{"141" "144" "145"} (:tag l))) v))) titles))))
+
 (defn- uniform-title-fields
   "A field for each of `record`'s uniform titles, each element of its access
-   point in its own subfield (`own-uniform-title`, `laid-uniform-title`): the 240, the
-   one MARC 21 has for the title of the main entry, and, when a UNIMARC or an
-   INTERMARC source has several, a 730 for each but the one it says is the main one
-   (UNIMARC 500, second indicator 1; INTERMARC 141, 144 or 145); for all, when it says it of none. A
+   point in its own subfield (`own-uniform-title`, `laid-uniform-title`). The main one
+   (`main-uniform-title`) is the 240, the title of the work of the main entry, when a name is
+   that entry (`named?`), else the main entry itself, a 130; any other is a 730. A
    MARC21 source's 240 gives its own indicators. Else printed or displayed (1),
    and its nonfiling characters (`indicators/filing`)."
-  [record]
+  [record named?]
   (let [marc21? (= :marc21 (f/source-format record))
         locs    (native-locators record :canon/uniform-title :value)
         titles  (literals record :canon/uniform-title)
-        main    (if (or marc21? (= 1 (count titles)))
-                  (constantly true)
-                  #{(some (fn [[v]] (let [l (locs v)] (when (or (and (= "500" (:tag l)) (= "1" (str (:ind2 l)))) (#{"141" "144" "145"} (:tag l))) v))) titles)})]
+        main    (if marc21? (constantly true) #{(main-uniform-title record)})]
     (for [[v facts] titles
           :let [loc (locs v) main? (main v)]]
-      (field (if main? "240" "730")
+      (field (cond (not main?) "730" (or marc21? named?) "240" :else "130")
              (for [[c x] (or (if marc21? (own-uniform-title v loc) (laid-uniform-title loc)) [["a" v]])] (piece c x facts))
              (cond (and marc21? (= "240" (:tag loc))) [(:ind1 loc) (:ind2 loc)]
-                   main?                              ["1" (:digit (ind/filing v))]
+                   (and main? (or marc21? named?))    ["1" (:digit (ind/filing v))]
                    :else                              [(:digit (ind/filing v)) nil])))))
 
 (defn- filing-losses
   "The losses of the titles of `record` written here whose nonfiling
    characters no source states (`indicators/filing-loss`): a 245 no statement
-   writes, a 240, a 730, a 630."
+   writes, a 130, a 240, a 730, a 630."
   [record fields]
   (when-not (= :marc21 (f/source-format record))
     (distinct
@@ -999,7 +1017,7 @@
            :let [[what v] (case tag
                             "245" (when-not (some #(= :canon/statement-part (second %)) (mapcat :facts subfields)) ["a 245" (:value (first subfields))])
                             "240" ["a 240" (:value (first subfields))]
-                            "730" ["a 730" (:value (first subfields))]
+                            ("130" "730") [(str "a " tag) (:value (first subfields))]
                             "630" ["a 630" (:value (first subfields))]
                             nil)
                  l (when v (ind/filing-loss (:id record) what v))]
@@ -1050,14 +1068,16 @@
   (into #{} (comp (mapcat #(concat (:facts %) (mapcat :facts (:subfields %))))) fields))
 
 (defn- areas
-  "`{:fields :losses :main?}`: the fields of `record`'s description and of its
+  "`{:fields :losses :main? :named?}`: the fields of `record`'s description and of its
    coded languages and countries, and what they do not say
-   (`palomar.plugins.marc21.description`, `.coded`)."
+   (`palomar.plugins.marc21.description`, `.coded`); `:named?` says that a name is its main
+   entry (100, 110, 111), `:main?` that a name or a uniform title is."
   [record]
-  (let [main? (boolean (some #(contains? #{"100" "110" "111"} (:tag %)) (agent-fields record (constantly true))))
-        d     (description/fields record main?)
-        c     (coded/fields record)]
-    {:main? main? :fields (concat (:fields d) (:fields c)) :losses (concat (:losses d) (:losses c))}))
+  (let [named? (boolean (some #(contains? #{"100" "110" "111"} (:tag %)) (agent-fields record (constantly true))))
+        main?  (or named? (and (not= :marc21 (f/source-format record)) (some? (main-uniform-title record))))
+        d      (description/fields record main?)
+        c      (coded/fields record)]
+    {:main? main? :named? named? :fields (concat (:fields d) (:fields c)) :losses (concat (:losses d) (:losses c))}))
 
 (defn- datafields
   "The fields (`palomar.plugins.marc21.fields`) of `record`, sorted by tag
@@ -1066,19 +1086,20 @@
    publication statement holds make one imprint field, 260 or 264; a subject
    field states its indicators (`subject-field`)."
   [record]
-  (let [{own :fields main? :main?} (areas record)
+  (let [{own :fields :keys [main? named?]} (areas record)
         written? (written-facts own)
         fmt    (f/source-format record)
         slocs  (native-locators record :canon/subject :subject)
         fields (for [[p tag code] canon->marc
                      f (case p
                          :canon/title (title-fields record written? (some #(= "245" (:tag %)) own) main?)
-                         :canon/uniform-title (uniform-title-fields record)
+                         :canon/uniform-title (uniform-title-fields record named?)
                          :canon/agent (concat (agent-fields record written?) (copy-agent-fields record))
                          :canon/note  (concat (note-fields record) (mark-fields record))
                          :canon/date  (date-fields record written?)
                          :canon/rights (rights-fields record)
-                         :canon/digital-object (for [[v facts] (literals record p) :when (address? record v)] (field tag [(piece code v facts)]))
+                         :canon/digital-object (let [locs (native-locators record :canon/digital-object :value)]
+                                                 (for [[v facts] (literals record p) :when (address? record v)] (field tag [(piece code v facts)] [(ind/access (locs v) v) nil])))
                          :canon/identifier (concat (identifier-fields record) (wrong-number-fields record))
                          (for [[v facts] (literals record p)] (field tag [(piece code v facts)])))]
                  f)
@@ -1101,14 +1122,16 @@
    record it is, whose, and of when (`palomar.plugins.marc21.source`); `008` from the coded data
    (`coded/field-008`). A record whose type of record is
    not known (`record-type`) is not written: MARCXML requires a leader, and
-   its Leader/06 has no code for an unknown type (ADR 0081)."
+   its Leader/06 has no code for an unknown type (ADR 0081). A field is written once,
+   but for the instruments of 048, whose repetition is their number (ADR 0313)."
   [record]
   (let [rtype (coded/record-type record)
         ctrl  (source/control-fields record)
         lines (when rtype
                 (concat (for [{:keys [tag value]} (concat ctrl [(coded/field-008 record)])]
                           (str "  <controlfield tag=\"" tag "\">" (xml-escape value) "</controlfield>"))
-                        (map datafield-line (datafields record))))]
+                        (let [fs (datafields record) counted (set (map datafield-line (filter #(= "048" (:tag %)) fs)))]
+                          (reduce (fn [ls l] (if (and (some #{l} ls) (not (counted l))) ls (conj ls l))) [] (map datafield-line fs)))))]
     (when (and rtype (or (seq ctrl) (seq (:assertions record))))
       (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\">\n"
            "  <leader>" (coded/leader record rtype) "</leader>\n"

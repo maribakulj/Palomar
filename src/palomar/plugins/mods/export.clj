@@ -43,6 +43,7 @@
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.asides :as asides]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.content :as content]
             [palomar.plugins.credits :as credits]
             [palomar.plugins.export-coverage :as cov]
@@ -103,7 +104,7 @@
   [[e :as es]]
   (if (:tag e)
     (assoc e
-           :attrs (apply mapv (fn [& as] [(ffirst as) (second (first as)) (when-let [fs (seq (mapcat #(nth % 2 nil) as))] (vec (distinct fs)))]) (map :attrs es))
+           :attrs (apply mapv (fn [& as] [(ffirst as) (second (first as)) (when (some #(nth % 2 nil) as) (vec (distinct (mapcat #(nth % 2 nil) as))))]) (map :attrs es))
            :content (if (seq (:content e)) (apply mapv (fn [& cs] (union-facts cs)) (map :content es)) []))
     (assoc e :facts (vec (distinct (mapcat :facts es))))))
 
@@ -421,8 +422,9 @@
   "Country of publication or production")
 
 (defn- statement-elements
-  "The MODS elements of statement `s` (`statement-export/placed`)."
-  [{:keys [area] :as s}]
+  "The MODS elements of statement `s` (`statement-export/placed`), a country in a note by
+   its name in `lang`."
+  [lang {:keys [area] :as s}]
   (remove nil?
           (case area
             :title       (title-elements s)
@@ -435,7 +437,7 @@
                               (el "originInfo" nil (el "edition" nil t)))])
             :country     (for [p (se/written s)]
                            (if (= "country note" (:at p))
-                             (el "note" [["displayLabel" country-label]] (part-text s p (:text p)))
+                             (el "note" [["displayLabel" country-label]] (part-text s p (or (code-names/country (:text p) lang) (:text p))))
                              (el "originInfo" nil
                                  (el "place" nil
                                      (el "placeTerm" [["type" "code"] ["authority" (if (= :marc (:kind p)) "marccountry" "iso3166")]] (part-text s p (:text p)))))))
@@ -817,7 +819,8 @@
 (defn- identifier-elements
   "An element for each of `record`'s identifiers, with the `@type`
    its MARC field states (`identifiers/occurrences`); one of no stated kind,
-   the record's own number, or of another source than MARC has none. One that
+   the record's own number, or of another source than MARC has none; one that two
+   fields say is two of a publisher's numbers has an element for each. One that
    has not the form of its kind is of that type and `@invalid`; what its source
    says it is the number of (a binding, a container) is its `@displayLabel`.
    The number of a part of the resource is in a `relatedItem` of type
@@ -825,14 +828,15 @@
    resource's own."
   [record]
   (let [fmt (marc-fields/source-format record)]
-    (for [{:keys [value kind leading misfit qualifier qualifies part? fact locator] :as i} (remove :none? (identifiers/occurrences record))
-          :let [type  (when (marc-source? i)
+    (for [{:keys [value kind leading misfit qualifier qualifies part? fact locator published] :as i} (remove :none? (identifiers/occurrences record))
+          :let [own   (when (marc-source? i)
                         (case (or kind leading misfit)
                           (:isbn :issn :ismn :isrc :ean :lccn) (name (or kind leading misfit))
                           :publisher-number              (number-types (identifiers/number-type fmt locator))
-                          nil))
-                part? (and part? (marc-source? i))
-                id    (el "identifier" [["type" type] ["invalid" (when (and type misfit) "yes")]
+                          nil))]
+          type (distinct (cons own (keep #(number-types (identifiers/number-type fmt %)) published)))
+          :let [part? (and part? (marc-source? i))
+                id    (el "identifier" [["type" type] ["invalid" (when (and type misfit (= type own)) "yes")]
                                         ["displayLabel" (when (and (seq qualifies) (not part?)) qualifier) qualifies]]
                           (txt value [fact]))]]
       (if part?
@@ -867,14 +871,15 @@
     :wrong-number (el "identifier" [["type" (name (:kind number))] ["invalid" "yes"] ["displayLabel" (:qualifier number) facts]] (txt (:value number) facts))
     (el "note" [["type" "trade mark"]] (txt text facts))))
 
-(defn- elements
-  "The top-level elements of `record`'s MODS document, in document order, but
-   its `recordInfo`. MODS is nested, so each value is in a small element tree;
+(defn- all-elements
+  "The top-level elements `record` is written with, in document order, one for
+   each thing it says, also where two say the same (`elements`), and but its
+   `recordInfo`. MODS is nested, so each value is in a small element tree;
    agents are placed by role (`agent-elements`), notes by kind
    (`note-elements`)."
   [record]
   (let [;; what a statement says is written from it, in its own elements
-        said (mapcat statement-elements (beside (placed record)))
+        said (mapcat (partial statement-elements (code-names/catalogue-language record)) (beside (placed record)))
         rest (se/uncovered record)]
     (concat
      said
@@ -890,6 +895,12 @@
      (map aside-element (asides/occurrences rest :mods))
      (map (partial subject-element rest) (subjects/occurrences rest)))))
 
+(defn- elements
+  "The top-level elements of `record`'s MODS document but its `recordInfo`: each
+   is written once, and writes the facts of all that say the same (ADR 0313)."
+  [record]
+  (merge-same (all-elements record)))
+
 (defn- still-lost
   "`losses` of the predicates of `record` the export does not write, each
    naming only the facts no element writes after all (what an identifier is
@@ -901,7 +912,7 @@
         from   (fn [fs]
                  (let [own (filter #(contains? #{:canon/identifier :canon/agent} (second %)) fs)]
                    (if (seq own) (into #{} (mapcat source) own) (reduce set/intersection (map #(set (source %)) fs)))))
-        said   (reduce (fn [m e] (let [fs (distinct (mapcat peek (leaves e)))] (if (seq fs) (let [fr (from fs)] (reduce (fn [m f] (update m f (fnil into #{}) fr)) m fs)) m))) {} (elements record))
+        said   (reduce (fn [m e] (let [fs (distinct (mapcat peek (leaves e)))] (if (seq fs) (let [fr (from fs)] (reduce (fn [m f] (update m f (fnil into #{}) fr)) m fs)) m))) {} (all-elements record))
         told   (fn [f] (when-let [fr (said f)] (or (= "canon" (namespace (second f))) (every? fr (source f)))))]
     (keep (fn [l]
             (let [fs (ledger/facts-of l)]
@@ -913,7 +924,8 @@
 (defn ->mods-xml
   "Render `record`'s canonical content as a MODS v3 `<mods>` document, or `nil` if
    it carries nothing exportable. `recordInfo/recordIdentifier` comes from `:source`
-   (the original record id) for an id-stable round-trip."
+   (the original record id) for an id-stable round-trip. An element of `<mods>` is
+   written once (ADR 0313)."
   [record]
   (let [rid   (record-id/source-identifier record)
         lines (cond-> (vec (elements record))

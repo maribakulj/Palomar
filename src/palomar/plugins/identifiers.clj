@@ -158,8 +158,10 @@
    :none? :locator}`. `:kind` is nil when the field states none or the value has not
    its form; `:misfit` is then the kind whose form it lacks, unless a number of
    that form begins it (a MARC 21 020 `$a` with its qualifier in
-   parentheses), and `:leading` the kind of that number; `:wrong?`, when it is an ISBN that is none (`no-isbn?`): the resource bears
-   it, and it identifies nothing. `:qualifier` is what the source says the number is of, in its
+   parentheses), and `:leading` the kind of that number; `:wrong?`, when it is
+   an ISBN that is none (`no-isbn?`): the resource bears it, and it identifies
+   nothing. `:published` are the other fields that give it as a publisher's
+   number, of another kind than `:locator` says. `:qualifier` is what the source says the number is of, in its
    words, and `:qualifies` the facts that say it; `:part?` is true when that is
    a numbered part and the record does not describe the part of that number;
    `:none?`, when the value says that there is no number (`no-number?`)."
@@ -192,7 +194,8 @@
        :qualifier q :qualifies (vec (native-facts record fam from qs))
        :none? (no-number? v)
        :part? (boolean (and n (not (contains? @own (first (digits n))))))
-       :fact (ledger/fact a) :locator loc})))
+       :fact (ledger/fact a) :locator loc
+       :published (remove #(or (not= :publisher-number (of %)) (and (= :publisher-number k) (= (number-type (keyword fam) loc) (number-type (keyword fam) %)))) locs)})))
 
 (defn wrong-numbers
   "The numbers `record` gives as wrong ones (`wrong-codes`), in order: `{:value

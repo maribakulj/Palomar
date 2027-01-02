@@ -33,6 +33,7 @@
             [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.content :as content]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.record-id :as record-id]
@@ -212,6 +213,12 @@
                (str (when (and (pos? i) (= "nonSort" (:tag (peek (:chain (nth leaves (dec i))))))) (:value (nth leaves (dec i)))) value))
         bare (fn [s] (-> (la/norm (str s)) (str/replace #"^[\s/:;=,+.\-–—|]+" "") (str/replace #"(\s*[/:;=,]|\s+\+)\s*$" "") str/trim))]
     (str/includes? (la/norm text) (bare t))))
+
+(defn- part-words
+  "The text the leaf `l` has for the part `p` of statement `s`: in a note, the
+   name in `lang` of the country `p` codes; elsewhere that of `p` as it is."
+  [lang {:keys [chain]} {:keys [area]} {:keys [text]}]
+  (or (when (= [:country "note"] [area (:tag (first chain))]) (code-names/country text lang)) text))
 
 (defn- title-starts
   "The orders of the parts of a title or series statement that start a title."
@@ -633,7 +640,7 @@
    all of one event, are in an `originInfo` for each publisher: each holds
    parts that follow one another, a place and the agent after it in the same one; the
    date that closes the field is in each; and none holds two publishers of two
-   places."
+   places (`[Paris]` is `Paris`)."
   [ws]
   (let [ws     (vec ws)
         dates  (filter #(= :date (:kind (first %))) ws)
@@ -642,7 +649,7 @@
         kind   (fn [[p]] (case (:kind p) (:place :manufacture-place) :place (:agent :manufacturer) :agent :other))
         runs   (fn [ks] (->> ks (remove #(= :other (kind %))) (partition-by kind) (partition-all 2)
                              (filter (fn [[a b]] (and b (= :place (kind (first a))))))
-                             (map (fn [[a _]] (set (map #(la/norm (bare (:text (first %)))) a))))))]
+                             (map (fn [[a _]] (set (map #(la/norm (str/replace (bare (:text (first %))) #"[\[\]]" "")) a))))))]
     (and (every? (fn [[_ es :as w]] (if (close? w) (= es els) (= 1 (count es)))) ws)
          (every? (fn [[a b]] (or (not= [:place :agent] [(kind a) (kind b)]) (not= (inc (:order (first a))) (:order (first b))) (= (second a) (second b)))) (partition 2 1 ws))
          (every? (fn [el]
@@ -695,6 +702,7 @@
         context (la/contexts (:assertions record))
         fmt     (some #(#{:marc21 :unimarc :intermarc} (some-> (:predicate %) namespace keyword)) (:assertions record))
         locs    (into {} (map (juxt :id :locator)) (:fragments record))
+        lang    (code-names/catalogue-language record)
         org     (md/organization fmt (vals locs) (record-id/source-identifier record))
         asked   {:show? (content/performance? record)
                  :own-title? (some (fn [s] (and (= :title (:area s)) (not= "243" (:tag (:locator s))) (some (comp #{:proper} :kind) (:parts s)))) (statements/occurrences record))}
@@ -711,25 +719,32 @@
         placed   (reduce (fn [m [f {:keys [at]}]] (if-let [[s p] (when (seq at) (parts f))] (update m (:fragment s) (fnil conj []) [s p (set (map el-of at))]) m)) {} entries)
         ;; the parts of one unit are in one element (`apart?`)
         whole?   (memoize (fn [fragment] (let [ps (placed fragment)] (units-ok? (ffirst ps) (map (comp vec rest) ps)))))
-        ;; an element that holds a statement holds one, and its claimed parts
-        ;; explain every leaf of it
+        ;; whether the parts `fs` of one statement explain every leaf of the
+        ;; element at `place`; a field that says it several times does each time
+        explains?
+        (fn [place fs]
+          (let [s     (first (parts (first fs)))
+                e     (get-in fields [place :element])
+                ls    (get-in fields [place :leaves])
+                order (comp :order second parts)
+                held  (for [[i gs] (by-leaf place) f (filter (set fs) gs)] [i f])
+                told? (fn [left]
+                        (let [got (sa/explain lang e (sa/mods-leaves e) s (into #{} (comp (map :order) (remove left)) (:parts s)))]
+                          (when (and got (some left got) (every? (set (map order fs)) got)) (set got))))]
+            (and (whole? (:fragment s))
+                 (loop [left (set (map order fs))]
+                   (or (empty? left)
+                       (when-let [got (told? left)]
+                         (and (one-title-each? s (for [[i f] held :when (got (order f))] [(nth ls i) (second (parts f))]))
+                              (recur (reduce disj left got))))))
+                 (every? (fn [[i f]] (and (apply title-told? (nth ls i) (parts f)) (whole-in? ls i (part-words lang (nth ls i) s (second (parts f)))))) held))))
+        ;; an element is written once: each statement with parts in it explains
+        ;; the whole of it
         explained?
         (memoize
          (fn [place]
-           (let [fs (facts-in place) sps (map parts fs)]
-             (boolean
-              (and (every? some? sps) (= 1 (count (distinct (map (comp :fragment first) sps)))) (whole? (:fragment (ffirst sps)))
-                   (let [s    (ffirst sps)
-                         mine (into #{} (map (comp :order second)) sps)
-                         e    (get-in fields [place :element])
-                         got  (sa/explain e (sa/mods-leaves e) s (into #{} (comp (map :order) (remove mine)) (:parts s)))]
-                     (and got (= mine (set got))))
-                   (every? (fn [[i fs]]
-                             (let [l (get-in fields [place :leaves i])]
-                               (and (every? #(apply title-told? l (parts %)) fs)
-                                    (every? #(whole-in? (get-in fields [place :leaves]) i (:text (second (parts %)))) fs))))
-                           (by-leaf place))
-                   (one-title-each? (ffirst sps) (for [[i fs] (by-leaf place) f fs] [(get-in fields [place :leaves i]) (second (parts f))])))))))
+           (let [by (vals (group-by (comp :fragment first parts) (filter parts (facts-in place))))]
+             (boolean (and (seq by) (every? (partial explains? place) by))))))
         ;; what an element of no statement says in words (`aside-ok?`)
         aside   (memoize (fn [place] (let [held (by-leaf place)] (when (seq held) (aside-ok? fmt #(keep locs (source %)) source (get-in fields [place :leaves]) held)))))
         ;; a uniform title whose field tells its elements apart, each in its own
@@ -761,7 +776,9 @@
                               [(agents/subject o) (:name o)]))
         ;; each `identifier` says what one of the fields the number was read
         ;; from says it is, and each of those fields is said, where the number
-        ;; is written as often; written once, it has a type if one gives it
+        ;; is written as often; written less often, it has a type if one gives
+        ;; it, and that of each publisher's number a field says it is
+        publisher-types (fn [f] (into #{} (comp (map #(number-type fmt %)) (filter #{"issue number" "matrix number" "music plate" "music publisher" "videorecording identifier"})) (keep locs (source f))))
         numbers? (fn [f at]
                    (let [at  (remove #(= "part/text" (:code %)) at)
                          as  (map (comp :attrs peek :chain leaf) at)
@@ -769,6 +786,7 @@
                          ok? (fn [l a] (number-ok? fmt l (nth f 2) a))]
                      (if (seq ls)
                        (and (every? (fn [a] (some #(ok? % a) ls)) as)
+                            (every? #(contains? (into #{} (map (fn [a] (a "type"))) as) %) (publisher-types f))
                             (if (< (count at) (count ls))
                               (or (some #(% "type") as) (not-any? (fn [l] (some-> (number-type fmt l) (formed? (nth f 2)))) ls))
                               (every? (fn [l] (some #(ok? l %) as)) ls)))
@@ -816,7 +834,7 @@
               {:class (if (every? (fn [[p l]] (and (contains? #{"identifier" "relatedItem"} (:tag p)) (la/word-in? (:value l) value) (qualifier? p l))) (map vector at ls)) :present :misplaced)}
 
               ;; written more often than the record states it
-              (and (< (times f 1) (count (distinct (map el-of at)))) (not (again-ok? f)))
+              (and (< (max (times f 1) (if (= :canon/identifier predicate) (count (distinct (map #(number-type fmt %) (keep locs (source f))))) 1)) (count (distinct (map el-of at)))) (not (again-ok? f)))
               {:class :misread}
 
               ;; written, and said not to be

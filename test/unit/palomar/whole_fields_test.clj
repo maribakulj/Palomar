@@ -124,9 +124,10 @@
       (clean? r))))
 
 (deftest the-instruments-of-a-piece-are-the-048
-  (let [im (x/record-of :intermarc "00527c0 m 2200027   45c " ["048" "  " "a" "oa01" "b" "va02" "b" "vz01" "a" "ka"] ["245" "1 " "a" "T"])
+  (let [im (x/record-of :intermarc "00527c0 m 2200027   45c " ["048" "  " "a" "oa01" "b" "va02" "b" "vz01" "b" "qq01" "a" "ka"] ["245" "1 " "a" "T"])
         um (x/record-of :unimarc "     ccm  22        450 " ["128" "  " "a" "sg" "b" "oa01" "c" "va02"] ["200" "1 " "a" "T"])]
-    (is (= ["__ $aoa01$bva02$aka"] (x/marc (x/out :marc21 im) "048")) "a code of the MARC list alone")
+    (is (= ["__ $aoa01$bva02$bvu01$aka"] (x/marc (x/out :marc21 im) "048")) "another voice is unspecified, a code of the MARC list alone")
+    (is (= :flagged (x/verdict :marc21 im #(str/replace % "vu01" "va01"))))
     (is (= ["__ $aoa01$bva02"] (x/marc (x/out :marc21 um) "048")))
     (is (contains? (into #{} (map first) (x/lost :marc21 im)) :intermarc/f048_b) "and the other declared")
     (clean? im) (clean? um)

@@ -357,13 +357,14 @@
 (defn- instruments
   "The 048 of the coded instruments and voices of a piece of music: an INTERMARC 048,
    which has MARC 21's subfields, or a UNIMARC 128, whose `$b` are the performers of an
-   ensemble and `$c` the soloists, as the Library of Congress converts them. A code of
+   ensemble and `$c` the soloists, as the Library of Congress converts them. INTERMARC's
+   `vz`, another voice, is the unspecified voice `vu`, as the BnF converts it. A code of
    another list is not written."
   [record fmt]
   (when-let [[tag cs] ({:intermarc ["048" {"a" "a" "b" "b"}] :unimarc ["128" {"b" "a" "c" "b"}]} fmt)]
     (for [{loc :locator} (:fragments record) :when (= tag (:tag loc))
-          :let [ps (for [[c v] (:subfields loc) :let [v (str/trim (str v))] :when (and (cs c) (instrument? v))]
-                     (piece (cs c) v [[(:id record) (keyword (name fmt) (str "f" tag "_" c)) v]]))]
+          :let [ps (for [[c v] (:subfields loc) :let [v (str/trim (str v)) w (cond-> v (= :intermarc fmt) (str/replace #"^vz" "vu"))] :when (and (cs c) (instrument? w))]
+                     (piece (cs c) w [[(:id record) (keyword (name fmt) (str "f" tag "_" c)) v]]))]
           :when (seq ps)]
       (field "048" ps))))
 

@@ -124,7 +124,7 @@
 
 (deftest the-name-of-an-actor-is-its-name
   (doseq [[s n] {"[distrib. Abeille musique]" "Abeille musique" "Téléota [prod. délégué]" "Téléota" "X [éd., distrib.]" "X"
-                 "distributed [...] by Softgold" "Softgold" "distrib. by Bandai" "Bandai" "Belin [diff.]" "Belin" "[Arrow films [distrib.]]" "Arrow films" "[20th century-Fox [prod.]]" nil "[A] [B]" "A B" "X (prod., diff.)" "X"
+                 "distributed [...] by Softgold" "Softgold" "distrib. by Bandai" "Bandai" "Belin [diff.]" "Belin" "[Arrow films [distrib.]]" "Arrow films" "[20th century-Fox [prod.]]" "20th century-Fox" "[A] [B]" "A B" "X (prod., diff.)" "X"
                  "Les Films du losange [prod.]" "Les Films du losange" "Grasset :" "Grasset" "[S.n.]" nil
                  ;; words of a name
                  "Éd. Fleurus" "Éd. Fleurus" "Diffusion generale de librairie" nil
@@ -202,7 +202,7 @@
     (is (re-find #"P82_at_some_time_within> \"1884-1944\"" nt))
     (is (re-find #"F30_Manifestation_Creation[^>]*> <[^>]*P7_took_place_at> <[^>]*E53_Place" nt))
     (is (= "Publishing" (get-in doc ["used_for" 0 "classified_as" 0 "_label"])) "a printed text is published")
-    (is (= "FR" (get-in doc ["used_for" 0 "took_place_at" 0 "_label"])))
+    (is (= "France" (get-in doc ["used_for" 0 "took_place_at" 0 "_label"])))
     (faithful? r)))
 
 (deftest a-transcribed-date-is-the-one-stated
@@ -229,7 +229,7 @@
     (let [r (record :intermarc "00360n64c 2200027   45i " ["008" "030729s 1985                 frund     b      "] ["051" "  " "a" "sti"] ["245" "1 " "a" "Photographies"])
           doc (document r) ss (into {} (for [s (get doc "referred_to_by")] [(get-in s ["classified_as" 0 "_label"]) (get s "content")]))]
       (is (nil? (get doc "used_for")))
-      (is (= "FR" (ss "Country of Publication or Production")))
+      (is (= "France" (ss "Country of Publication or Production")))
       (is (= "1985" (ss "Date of Publication or Production")))
       (faithful? r)))
   (testing "a manuscript is produced"
@@ -260,7 +260,7 @@
     (is (every? (lost-fields :dc r) [:intermarc/f245_f :intermarc/f250_a :intermarc/f256_a :intermarc/f260_a :intermarc/f008]))
     (is (every? (lost-fields :dc u) [:unimarc/f200_f :unimarc/f207_a :unimarc/f102_a]))
     (testing "the language of the original is said (ADR 0272)"
-      (is (str/includes? (out :dc r) "<dc:description>Langue de l'original : eng</dc:description>"))
+      (is (str/includes? (out :dc r) "<dc:description>Langue de l'original : anglais</dc:description>"))
       (is (not-any? :intermarc/f041_c (map #(lost-fields % r) [:dc :mods]))))))
 
 (deftest the-authority-number-of-an-element-is-lost-under-its-own-field

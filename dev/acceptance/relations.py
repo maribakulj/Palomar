@@ -46,7 +46,9 @@ def linked(rec):
     item without a collective title, are those of what was issued with it (UNIMARC 423; INTERMARC 748)."""
     out = []
     for tag, ind, subs, n in rec.fields:
-        fs = [Fact("link", v, tag, n, c, p) for p, (c, v) in enumerate(subs)]; names = relation(rec.fmt, tag, ind)
+        if rec.fmt == "im" and tag in ("744", "745") and not rec.performance and not (tag == "744" and rec.content & {"prm", "snd", "spw"}): names = {"titled"}        # a uniform title; on a disc, 744 is a work that is performed there
+        else: names = relation(rec.fmt, tag, ind)
+        fs = [Fact("link", v, tag, n, c, p) for p, (c, v) in enumerate(subs)]
         if names: out.append((tag, n, names, fs))
         elif any(f.role in ("title_same", "title_diff") for f in rec.fbyn.get(n, ())): out.append((tag, n, {"with", "part"}, fs))
         elif tag in T.LINKS[rec.fmt]: out.append((tag, n, {"unknown"}, fs))
@@ -112,7 +114,7 @@ _LABELS = {
 LABELS = {k: v for ks, v in _LABELS.items() for k in ks.split("|")}
 def meant(rec, label):
     """The facts of which a label is true."""
-    return [f for p in LABELS[label][rec.fmt == "um"].split("|") for p, _, only in [p.partition("$")] for f in (rec.get(p[1:]) if p[0] == "=" else [Fact("labelled", v, t, n, c, k) for t, i, s, n in rec.fields if re.fullmatch(p, t + i) for k, (c, v) in enumerate(s) if c not in T.SKIP[rec.fmt] and (not only or c in only)])]
+    return [f for p in LABELS[label][rec.fmt == "um"].split("|") for p, _, only in [p.partition("$")] for f in (rec.get(p[1:]) if p[0] == "=" else [Fact("labelled", x, t, n, c, k) for t, i, s, n in rec.fields if re.fullmatch(p, t + i) for k, (c, v) in enumerate(s) for x in dict.fromkeys([v] + [w for _, w in rec.fmt == "im" and T.spelled(t, c, v) or ()]) if c not in T.SKIP[rec.fmt] and (not only or c in only)])]
 def label(rec, c, name, value, add, src, std=""):
     """A value and the label that the output gives to it. -> False when the label is not known here. The words must be those of one field."""
     k = said(name)

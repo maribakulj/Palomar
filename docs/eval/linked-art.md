@@ -46,7 +46,7 @@ identifiers) cannot be attributed to one of them and are reported, not guessed.
 | ARK / `:canon/identifier` | `identified_by` → `Identifier` | `aat:300435704` System-Assigned Number |
 | creator (`:canon/agent`, role `:creator` or unstated) | `created_by` → `Creation` → `carried_out_by` → `Person` | — |
 | publisher (`:canon/agent`, role `:publisher`) | `used_for` → `Activity` (Publishing) → `carried_out_by` → `Group` | `aat:300054686` Publishing |
-| another agent, in its function (ADR 0199) | `created_by.part` → `Creation`, or `attributed_by` → `AttributeAssignment` with `assigned_property` the function | — |
+| another agent, in its function (ADR 0199) | `created_by.part` → `Creation`, or `attributed_by` → `AttributeAssignment` with `classified_as` the function (ADR 0311) | — |
 | language of a text | `language` → `Language` | — |
 | edition, extent, other areas of the description (ADR 0198) | `referred_to_by` → `LinguisticObject` | `aat:300435435` Edition Statement, `aat:300435452` Physical Statement, `aat:300435433` Language Statement; the others have no AAT term |
 | note (`:canon/note`) | `referred_to_by` → `LinguisticObject` | `aat:300435416` Description / `aat:300418049` Brief Text |

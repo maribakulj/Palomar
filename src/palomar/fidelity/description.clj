@@ -12,6 +12,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [palomar.mentions :as mentions]
+            [palomar.plugins.code-names :as code-names]
             [palomar.plugins.content :as content]
             [palomar.plugins.events :as events]
             [palomar.plugins.lrmoo.export :as export]
@@ -75,20 +76,21 @@
 (defn- stated?
   "Whether a floor statement of `ss`, or a term of `terms`, `[relation
    heading]`, or a text of `marks`, each under the label of its type, says the text `t` of a statement of
-   type `label`. A statement of responsibility is made of its own parts only."
-  [ss terms marks label t]
+   type `label`, a language and a country by its name in `lang`. A statement of responsibility is made of its own parts only."
+  [ss terms marks lang label t]
   (if-let [relation (term-labels label)]
     (contains? terms [relation (text/norm t)])
-    (case label
-      ("Trade Mark" "Provenance Statement" "Number of a Part" "Canceled or Invalid Number" "Uniform Title") (contains? marks [label (text/norm t)])
-      "Electronic Location" (contains? marks [label t])
-      "Language Statement" (boolean (some #(and (= :language (:area %)) (some #{t} (statements/texts % :text :sung))) ss))
-      (if-let [kind (other-languages label)]
-        (boolean (some #(and (= :language (:area %)) (some #{t} (statements/texts % kind))) ss))
-        (when-let [[area evs] (statement-areas label)]
-          (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (statement-export/nature s)))
-                             (composed-of? (if (= :related area) (unlabelled t) t) (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
-                ss))))))
+    (let [named #(code-names/language % lang)] (case label
+                                                 ("Trade Mark" "Provenance Statement" "Number of a Part" "Canceled or Invalid Number" "Uniform Title") (contains? marks [label (text/norm t)])
+                                                 "Electronic Location" (contains? marks [label t])
+                                                 "Language Statement" (boolean (some #(and (= :language (:area %)) (some #{t} (map named (statements/texts % :text :sung)))) ss))
+                                                 "Country of Publication or Production" (boolean (some #(and (= :country (:area %)) (some #{t} (map (fn [c] (code-names/country c lang)) (statements/texts % :iso-3166 :marc)))) ss))
+                                                 (if-let [kind (other-languages label)]
+                                                   (boolean (some #(and (= :language (:area %)) (some #{t} (map named (statements/texts % kind)))) ss))
+                                                   (when-let [[area evs] (statement-areas label)]
+                                                     (some (fn [s] (and (= area (:area s)) (or (nil? evs) (contains? evs (statement-export/nature s)))
+                                                                        (composed-of? (if (= :related area) (unlabelled t) t) (if (= :title area) (statements/texts s :responsibility) (map :text (:parts s))))))
+                                                           ss)))))))
 
 (defn- text-languages
   "The codes `record`'s floor gives the language of its text."
@@ -106,17 +108,33 @@
   "Format -> function code -> the label its list gives it."
   (delay (:labels (edn/read-string (slurp (io/resource "palomar/vocab/functions.edn"))))))
 
+(def ^:private equivalents
+  "Format -> function code of no label -> the MARC relator that says the same, and
+   its term."
+  (delay (:equivalents (edn/read-string (slurp (io/resource "palomar/vocab/functions.edn"))))))
+
+(defn- function-words
+  "What an output may say of function `c` of format `fmt`: the code, its label, or
+   the term of its relator."
+  [fmt c]
+  (remove nil? [c (get-in @labels [fmt c]) (when-not (get-in @labels [fmt c]) (second (get-in @equivalents [fmt c])))]))
+
+(defn- of-a-copy
+  "Whether function code `c` is of a copy: a former owner, a donor (UNIMARC), or any of
+   INTERMARC's fourth series."
+  [c]
+  (boolean (re-matches #"390|320|4\d{3}" (str c))))
+
 (defn- functions
   "`#{[name function]}`: the functions `record`'s source gives each agent it
-   names, each by its code and by its label, nil for one it gives none; and
+   names, each by its code and by its name, nil for one it gives none, or none but of a copy; and
    `#{[name dates]}`."
   [record]
   (let [ms     (filter #(= :agent (:type %)) (mentions/mentions record))
-        labels (get @labels (mentions/source-format record))]
+        fmt    (mentions/source-format record)]
     {:functions (into #{} (for [m ms
-                                c (or (seq (map str/trim (concat (:relators m) (:roles m) (mentions/attested-relators m)))) [nil])
-                                f (distinct [c (get labels c)])
-                                :when (or f (nil? c))]
+                                :let [cs (map str/trim (concat (:relators m) (:roles m) (mentions/attested-relators m)))]
+                                f (distinct (concat (when (every? of-a-copy cs) [nil]) (mapcat (partial function-words fmt) cs)))]
                             [(plain (mentions/full-name record m)) (some-> f text/norm)]))
      :dates     (into #{} (for [m ms :when (:dates m)] [(plain (mentions/full-name record m)) (spaced (get-in m [:dates :text]))]))}))
 
@@ -127,8 +145,9 @@
    :statements [[label text]..] :functions [[name code]..] :dates [[name
    text]..]}`: a language that is not of the record's own Expression
    (`own?`) or not the record's; a statement no area of the record says; an
-   agent in a function its source does not give it; dates of another person."
-  [record {:keys [languages dates] ss :statements fs :functions}]
+   agent in a function its source does not give it; dates of another person. The
+   languages are codes, or names when `named?`."
+  [record {:keys [languages dates named?] ss :statements fs :functions}]
   (let [floor (cond->> (statements/occurrences record)
                 ;; the imprint of a made thing states that it was made
                 (content/object? record)
@@ -137,12 +156,13 @@
         marks (into #{} (map (fn [a] [(case (:kind a) :provenance "Provenance Statement" :part-number "Number of a Part" :wrong-number "Canceled or Invalid Number" :uniform-title "Uniform Title" "Trade Mark") (text/norm (:text a))]))
                     (asides/occurrences record :graph))
         marks (into marks (keep #(when (= :canon/digital-object (:predicate %)) ["Electronic Location" (:value %)])) (:assertions record))
-        langs (text-languages record)
+        lang  (code-names/catalogue-language record)
+        langs (cond->> (text-languages record) named? (into #{} (map #(or (code-names/language % lang) %))))
         src   (functions record)]
     (distinct
      (concat
       (for [[own? c] languages :when (not (and own? (langs c)))] (error :crm/P72_has_language c :language-of-text))
-      (for [[label t] ss :when (not (stated? floor terms marks label t))] (error :crm/P67i_is_referred_to_by t :statement))
+      (for [[label t] ss :when (not (stated? floor terms marks lang label t))] (error :crm/P67i_is_referred_to_by t :statement))
       (for [[n c] fs :when (not ((:functions src) [(plain n) (some-> c text/norm)]))]
         (error :crm/P14_carried_out_by (str n (when c (str " (" c ")"))) :function))
       (for [[n d] dates :when (not ((:dates src) [(plain n) (spaced d)]))] (error :crm/P98i_was_born (str n ", " d) :life-dates))))))
@@ -257,6 +277,11 @@
 
 (defn- type-labels [m] (keep #(get % "_label") (get m "classified_as")))
 
+(defn- type-names
+  "The labels of the types of `m`, or what identifies one of no label."
+  [m]
+  (mapcat #(if-let [l (get % "_label")] [l] (map (fn [i] (get i "content")) (get % "identified_by"))) (get m "classified_as")))
+
 (defn- actor-names
   "The agents `m` says, by property `k` or as statements of it, but the one that gives
    the dates of a life."
@@ -280,9 +305,9 @@
      :dates      (for [x (tree-seq coll? seq (select-keys d ["created_by" "used_for" "attributed_by" "produced_by"]))
                        :when (map? x) s (get x "referred_to_by") :when (some #{"Life Dates Statement"} (type-labels s))]
                    (or (next (re-matches #"(?s)(.*) \(([^()]*)\)" (str (get s "content")))) [(get s "content") nil]))
-     :functions  (concat (for [p (get-in d ["created_by" "part"]) n (actor-names p "carried_out_by") l (or (seq (type-labels p)) [nil])] [n l])
+     :functions  (concat (for [p (get-in d ["created_by" "part"]) n (actor-names p "carried_out_by") l (or (seq (type-names p)) [nil])] [n l])
                          (for [e (get d "used_for") l (remove activity-kinds (type-labels e)) n (actor-names e "carried_out_by")] [n l])
-                         (for [a (get d "attributed_by") :when (not (relation? a)) n (actor-names a "assigned")] [n (get a "_label")]))}))
+                         (for [a (get d "attributed_by") :when (not (relation? a)) n (actor-names a "assigned") l (or (seq (type-names a)) [nil])] [n l]))}))
 
 (defn- displaced
   "The agents and places an activity of document `d` puts together, of which
@@ -321,6 +346,25 @@
              :when (not (or (events/undated? t) (span (letters t))))]
          (error :crm/P4_has_time-span t :date-of-performance))))))
 
+(defn- code-errors
+  "The codes of a language or of a country that `record` has and Linked Art document
+   `d` gives a reader for a name."
+  [record d]
+  (let [codes (into #{} (mapcat (fn [{:keys [area parts]}] (when (#{:language :country} area) (map :text parts)))) (statements/occurrences record))]
+    (for [m (tree-seq coll? seq d) :when (and (map? m) (not= "Identifier" (get m "type")))
+          t (distinct (keep #(get m %) ["_label" "content"])) :when (codes t)]
+      (error :canon/statement-part t :code-for-a-name))))
+
+(defn- function-code-errors
+  "The codes of a function that Linked Art document `d` gives a reader for its name, and
+   the terms it gives a MARC relator that is another's."
+  [d]
+  (let [terms (into (get @labels :marc21) (mapcat vals) (vals @equivalents))]
+    (for [m (tree-seq coll? seq (select-keys d ["created_by" "attributed_by" "used_for"])) :when (and (map? m) (#{"Type" "AttributeAssignment"} (get m "type")))
+          :let [t (get m "_label") [_ relator] (re-matches #"http://id\.loc\.gov/vocabulary/relators/(.*)" (str (get m "id")))]
+          :when (or (and t (re-matches #"[0-4][0-9A-Z]\d{2}" t)) (and relator (not= t (terms relator))))]
+      (error :canon/relator (str (or t relator)) :code-for-a-name))))
+
 (defn linked-art-errors
   "The errors (see the ns doc) of the Linked Art `output` of MARC-family
    `record`: those `check` finds; a class its contents do not fit
@@ -331,13 +375,15 @@
   (when-let [contents (content/types record)]
     (distinct
      (for [d (resource-docs record output)
-           e (concat (check record (update (linked-art-claims d) :languages
+           e (concat (check record (update (assoc (linked-art-claims d) :named? true) :languages
                                            (partial map (fn [[own? c]] [own? (or (some->> (get d "language") (some #(when (str/ends-with? (str (get % "id")) (str c)) (get % "_label")))) c)]))))
                      (when-not (class-fits? record (get d "type") contents)
                        [(error :rdf/type (get d "type") :resource-class)])
                      (for [[n p] (displaced (publication-groups record) d)]
                        (error :crm/P7_took_place_at (str n ", " p) :place-of-another))
                      (performance-errors record d)
+                     (code-errors record d)
+                     (function-code-errors d)
                      (let [es (when-let [p (get d "produced_by")] (cons p (get p "part")))]
                        (making-errors record
                                       {:dates  (mapcat #(map (fn [n] (get n "content")) (get-in % ["timespan" "identified_by"])) es)
@@ -378,7 +424,7 @@
                                (filter string?)) docs)
         holds? (words-in strs)
         said   (into #{} (comp (mapcat (comp :functions linked-art-claims)) (map (fn [[n f]] [(plain n) (some-> f text/norm)]))) docs)
-        labels (get @labels (mentions/source-format record))
+        fmt    (mentions/source-format record)
         ;; function, by code, term or relator -> the labels that say it of an
         ;; agent that has it
         by-fn  (reduce (fn [m [k v]] (update m k (fnil conj #{}) v)) {}
@@ -388,7 +434,7 @@
                              c      (map str/trim cs)
                              ;; the relators this one function attests, not its agent's others
                              :let [fs (cons c (mentions/attested-relators (assoc (assoc m :relators [] :roles []) k [c])))]
-                             f fs l (or (seq (distinct (keep #(get labels %) fs))) [c])]
+                             f fs l (let [ws (distinct (mapcat #(rest (function-words fmt %)) fs))] (or (seq ws) [c]))]
                          [(text/norm f) [n (text/norm l)]]))]
     (fn [{:keys [value]}]
       (let [v (text/norm (str value))]

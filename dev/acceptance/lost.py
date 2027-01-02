@@ -4,7 +4,8 @@ import re
 from collections import Counter, defaultdict
 from source import toks, fold, bare
 from text import find
-from checks import is_object
+import entity
+from checks import is_object, ENTITY, no_place, no_name
 from subjects import identified, period, same_list, LIST_NAMES
 from idents import strip_id, isbn13, NONE
 import codes
@@ -81,7 +82,7 @@ def missing(rec, doc, target=None):
     for f in t[:1]: out.append(("title proper", f.value, key(f), said.state(f.value, TT[:3] if f.role == "title" else TT) or "kept"))
     if doc and t and t[0].tag == "243" and target not in BRACKETED:
         out.append((SUPPLIED, t[0].value, "f243", "kept" if any("[" in (c.a.get("raw") or "") or c.a.get("supplied") == "yes" for e in TT for c in said.claims if c.el == e) else "missing"))
-    values(rec, said, ELEMENT, out); agents(rec, said, out); values(rec, said, ELEMENT2, out); dates(rec, said, out); making(rec, doc, out, target); coded(rec, said, out); numbers(rec, said, out); subjects(rec, said, out, target); values(rec, said, ELEMENT3, out); return out
+    values(rec, said, ELEMENT, out); agents(rec, said, out); values(rec, said, ELEMENT2, out); dates(rec, said, out); making(rec, doc, out, target); imprint(rec, doc, out, target); coded(rec, said, out); numbers(rec, said, out); subjects(rec, said, out, target); values(rec, said, ELEMENT3, out); return out
 def values(rec, said, elements, out, but=()):
     for name, roles, els, only in elements:
         for v, f in {f.value: f for f in reversed(rec.get(*roles)) if (not only or f.code in only) and f.tag not in but and not unknown(f.value) and (name != "link to digital copy" or ADDRESS.match(f.value))}.items():
@@ -128,6 +129,15 @@ def making(rec, doc, out, target):
     statement are not a date that one can search."""
     d = [f for f in rec.get("date", "prod_date") if re.search(r"\d{3}", f.value)]
     if target in ("ntriples", "linked-art") and is_object(rec) and d: out.append((MAKING, d[0].value, key(d[0]), "kept" if doc and any(e["kind"] == "thing" and e.get("date") for e in doc.events) else "as text"))
+NAMED_PLACE, NAMED_ACTOR = "plain place name of an imprint, as an entity", "plain name of a publisher, printer or distributor, as an entity"
+def imprint(rec, doc, out, target):
+    """RDF and Linked Art: a name that is nothing but a name (entity.bare_name) can be a Place or an actor, which a program searches and links;
+    in the words of a statement alone it cannot. Linked Art gives a PropositionalObject no activity (used_for): there the statement is all."""
+    if target not in ("ntriples", "linked-art") or rec.performance or not doc or any(c.el == "la_type" and c.value == "PropositionalObject" for c in doc.claims): return
+    low = lambda v: tuple(x.lower() for x in toks(v)); named = {low(c.value) for c in doc.claims if c.el in ENTITY and (c.a.get("node") or c.a.get("stated"))}
+    for name, kind, roles in ((NAMED_PLACE, "place", ("place", "print_place", "dist_place", "prod_place")), (NAMED_ACTOR, "actor", ("publisher", "printer", "distributor", "producer"))):
+        for v, f in {f.value: f for f in reversed(rec.get(*roles)) if low(f.value) and not no_place(f.value) and not no_name(f.value) and not unknown(f.value) and entity.bare_name(rec, f.value, kind)}.items():
+            out.append((name, v, key(f), "kept" if low(v) in named else "as text"))
 def coded(rec, said, out):
     for r, nm, els in (("lang", "language", ("lang",)), ("lang_orig", "language of the original", ("lang_orig", "lang_other")), ("country", "country", ("country", "country21"))):
         told = {f.value.lower() for f in rec.get(r) if f.tag == "041" and f.code == "a"} if r == "lang" else set()         # 041 $a says another language than 008: two sources, and the field decides
@@ -155,13 +165,15 @@ def subjects(rec, said, out, target=None):
     values(rec, said, [("genre (640s)", ("genre",), ("genre", "subject", "type", "st:Genre or Form Term"), "")] if rec.fmt == "im" else [], out, ("608",))
 
 # the lists that have a code for MARC 21 6XX $2: loc.gov/standards/sourcelist subject.html, and classification.html, whose codes serve for subjects too (frtav)
+# 655 $2 has a list of its own, Genre/Form Code and Term Source Codes: frTAV, a classification scheme there, has no code in it, and the indicator 4 is right
+MARC_GENRE = {"lcgft", "rvmgf", "aat", "fast", "facetedapplicationofsubjectterminology", "artarchitecturethesaurus"}
 MARC_LIST = {"rameau", "ram", "frtav", "lcsh", "cdcng", "afnornfz44081", "bnfram", "fast", "facetedapplicationofsubjectterminology", "mesh", "sears", "searslistofsubjectheadings", "gnd", "gemeinsamenormdatei", "swd", "schlagwortnormdatei", "idsbb", "thesaurusidsbaselbern", "lcgft"} | {fold(x) for k, v in LIST_NAMES.items() for x in (k, v)}      # lcgft: genre-form.html
 MARKS = {fold(x) for x in ("frTCP", "frTICO", "source non spécifiée", "Electre", "éditeur", "GMB_BNU", "SGE_OM", "Springer", "CNLJ", "ALS", "BnF Cartes et plans")}        # the department, the supplier or the publisher that gave the word: no list that anyone can open and search
 def listed(rec, said, tag, n, kind, vals, ids, voc, out, target):
     """The number of a genre heading, and the list ($2) that a heading comes from: UNIMARC 608 $2 frTAV; INTERMARC names a list in 615 and 619 alone."""
     need = Counter(t for c, v in vals for t in toks(v)); own = [c for c in said.claims if c.el in ("subject", "subject_element", "genre", "type", "statement") and not need - Counter(toks(c.value))]
     if kind == "genre" and ids and any(not need - e for _, e in identified(rec, n)): out.append((GENRE_ID, ids[0], "f%s_3" % tag, "kept" if any(strip_id(i) in strip_id(x) for i in ids for c in own for x in c.a.get("ids", [])) else "missing"))
-    if voc and (target != "marc21" or fold(voc) in MARC_LIST): out.append((MARK if fold(voc) in MARKS else LIST, voc, "f%s_2" % tag, "kept" if any(same_list(x, voc) for c in own for x in [c.a.get("scheme") or ""] + (c.a.get("vocs") or [])) else "missing"))
+    if voc and (target != "marc21" or fold(voc) in (MARC_GENRE if kind == "genre" else MARC_LIST)): out.append((MARK if fold(voc) in MARKS else LIST, voc, "f%s_2" % tag, "kept" if any(same_list(x, voc) for c in own for x in [c.a.get("scheme") or ""] + (c.a.get("vocs") or [])) else "missing"))
 MEASURED = {"im": "1234wu", "um": "234567o"}        # function, numbers and lists have elements of their own, above; $w, $5, $6, $7 control the field
 NOTHING = re.compile(r"\W*(und|zxx|mul|xxx?|s\.? ?[nl]\.?|sans marque|marque (indéterminée|non identifiée))\W*", re.I)
 ADMIN = re.compile(r"9..|80.|0[01][1-9]|05[0-9]|[17]..0|1[0-8].u|69.")        # of the copy, of the record, coded data of UNIMARC: what a loss there means is not that of a description
@@ -173,11 +185,12 @@ def silent(rec, doc, fields, target, tally=None):
     for tag, _, subs, n in rec.fields:
         for c, v in subs:
             if c in MEASURED[rec.fmt] or len(fold(v)) < 3 or NOTHING.fullmatch(v) or NONE.fullmatch(v) or c == "u" and not ADDRESS.match(v): continue
-            if rec.fmt == "im" and T.spelled(tag, c, v): continue        # a code: its term is counted with the genres and the notes
+            term = T.spelled(tag, c, v) if rec.fmt == "im" else None
+            if term and tag not in ("285", "286"): continue        # a code: its term is counted with the genres and the notes
             named = pre + tag + "_" + c in fields or pre + tag in fields
             if named and tally is None: continue
             if every is None: every = fold(" ".join([c.value for c in doc.claims] + [str(x) for c in doc.claims for x in c.a.values()]))
-            gone = not any(fold(x) in every for x in {v, period(v), re.sub(r"^ISBN", "", v)}) and not any(len(p) and all(fold(y) in every for y in p) for p in [re.findall(r"\w{3,}", period(v))] if "+*" in v)
+            gone = not any(fold(x) in every for x in {v, period(v), re.sub(r"^ISBN", "", v)} | {x for _, x in term or ()}) and not any(len(p) and all(fold(y) in every for y in p) for p in [re.findall(r"\w{3,}", period(v))] if "+*" in v)
             if tally and not ADMIN.match(tag + ("u" if rec.fmt == "um" else "")): tally("%s $%s" % (tag, c), gone)
             if gone and not named and tag[0] != "9": out[("other value: %s $%s" % (tag, c), "f%s_%s" % (tag, c))] += 1
     return out

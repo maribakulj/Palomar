@@ -44,7 +44,7 @@ STATEMENT = {"Statement of Responsibility": ("resp",), "Publication Statement": 
              "Language Statement": ("lang",), "Language of the Original": ("lang_orig",), "Original Language Statement": ("lang_orig",), "Series Entry": SERIES, "Trade Mark": ("label",), "Imprint Statement": tuple(r for p in ("pub", "dist", "prod", "print") for r in imprint(p)) + ("copyright_date",), "Performance Statement": ("perf_place", "theatre", "perf_date", "perf_other"), "Classification": ("class",),
              "Host Publication Statement": ("link", "link_issn", "link_isbn"), "Genre or Form Term": ("genre", "form_title", "subject"), "Index Term": ("subject",),
              "Material Specific Statement": ("carto_math", "music_format", "numbering", "file_type")}
-OBJECT = {"prod_date": ("date",), "prod_place": ("place",), "made_date": ("date",), "made_place": ("place",)}       # of an object, INTERMARC 260 says where and when it was made (is_object)
+OBJECT = {"made_by": ("publisher",), "prod_date": ("date",), "prod_place": ("place",), "made_date": ("date",), "made_place": ("place",)}       # of an object, INTERMARC 260 says where and when it was made (is_object)
 def permitted(c, target, rec=None):
     p = PERM.get(c.el)
     if p and rec and c.el in OBJECT and unpublished(rec): p += OBJECT[c.el]
@@ -119,7 +119,9 @@ def la_type(rec, c, target, add, src):
     a thing: a coin, a costume, a game are made objects (E22)."""
     v = c.value; ct = rec.content
     if rec.performance: return          # its own rule: performance()
-    if not ct or v == "PropositionalObject" and ct != {"tdf"}: return
+    thing = "tdf" in ct and any(f.value.strip("[] .").lower() == "objet" for f in rec.get("gmd"))       # a fan, a screen with its picture and its words: one object
+    if not ct or v == "PropositionalObject" and ct != {"tdf"} and not thing: return
+    if thing and v != "HumanMadeObject": add("false", "E class %s for a content it does not describe" % v, c, src(rec.get("content", "gmd")), "CIDOC CRM 7.1 E22, E89; Linked Art 1.0", "the source calls the whole an object"); return
     if v not in {LA_CLASS.get(x) for x in ct}: add("read" if v == "DigitalObject" else "false", "E class %s for a content it does not describe" % v, c, src(rec.get("content")), "CIDOC CRM 7.1 E33, E36, E89, E22; Linked Art 1.0", "/".join(sorted(ct)))
 # MODS typeOfResource, a closed list: the contents (INTERMARC 051, UNIMARC 181) of which each term is true
 TYPE = {"text": "txt tct", "cartographic": "cri crm crd", "notated music": "ntm tcm", "sound recording": "prm spw snd", "sound recording-musical": "prm", "sound recording-nonmusical": "spw snd", "still image": "sti si3 cri", "moving image": "tdi",
@@ -138,6 +140,7 @@ def kind(rec, c, target, add, src):
 def country(rec, c, target, add, src):
     cs = [f.value.lower() for f in rec.get("country")]; v = c.value.lower()
     if v in cs and c.el == "country" or any(codes.COUNTRY.get(x) == v for x in cs): return
+    cs = [x for x in cs if x != "zz"] or cs        # zz: several countries, that 040 (102) names
     add("false" if cs and all(x in codes.COUNTRY for x in cs) else "read", "A country is not the source's", c, src(rec.get("country")), "LoC UNIMARC to MARC 21, table 1" if target == "marc21" else STD[target])
 KNOWN_041 = {"im": "acefhi", "um": "abcdefghij"}        # the subfields whose meaning is known here
 def language(rec, c, target, add, src):
@@ -242,6 +245,7 @@ def text_claim(rec, c, target, add, src):
         why = entity.place(rec, v) if el.endswith("place") else entity.actor(v)
         if why: add("false", "E a phrase of the imprint made a place" if el.endswith("place") else "E a phrase of the imprint made an actor", c, src([f for f in rec.facts if toks(f.value) == toks(v)][:2] or judge(v, perm, rec)[1]), "CIDOC CRM E53, E39, P1 E41; Linked Art Place, Group: the name of the entity. ISBD 4, RDA 2.8: the wording belongs to the statement", why); return
         if judge(v, perm, rec)[0] in ("truncated", "absent", "role") and entity.taken_out(rec, el, v): return
+    if c.a.get("stated") and el in ENTITY and judge(v, perm, rec)[0] in ("truncated", "absent", "role") and entity.taken_out(rec, el, v): return        # Linked Art gives the name as words of the activity
     if v.startswith("urn:") and el.startswith(("title", "uniform", "place", "subject")): add("false", "A internal identifier shown in place of a name or title", c, src(rec.get("title"))); return
     if re.fullmatch(r"\[no title in its source\]", v): untitled(rec, c, add, src); return
     said = re.match(r"(Collection) : (.+)", v) if el == "note" and target == "dc" else None
@@ -419,11 +423,13 @@ def further_titles(rec, c):
     lead = min(fs, key=lambda f: find(toks(c.value), toks(f.value)) % 10000)
     return lead.role == "resp" if c.path == "245$c" else lead.role != "resp" and first and not any(f.n == first[0].n and f.pos == first[0].pos for f in fs)
 # where MARC 21 240 and 130 put the subfields of UNIMARC 500 (LoC table, 500) and of INTERMARC 144, 145, 141 (the 500 that the BnF's UNIMARC makes of them)
-PARTS = {"um": {"a": "a", "h": "n", "i": "p", "k": "f", "l": "k", "m": "l", "n": "g", "q": "s", "r": "m", "s": "n", "t": "o", "u": "r"}, "im": {"a": "a", "h": "n", "i": "p", "m": "l", "d": "fg", "e": "g", "f": "fg", "q": "s", "b": "m", "k": "n", "n": "n", "p": "n", "l": "k", "j": "f"}}
+PARTS = {"um": {"a": "a", "h": "n", "i": "p", "k": "f", "l": "k", "m": "l", "n": "g", "q": "s", "r": "m", "s": "n", "t": "o", "u": "r", "w": "ok"}, "im": {"a": "a", "h": "n", "i": "p", "m": "l", "d": "fg", "e": "g", "f": "fg", "q": "s", "b": "m", "k": "n", "n": "n", "p": "n", "l": "k", "j": "f"}}
 def uniform_parts(rec, c, add, src):
     """Each part of a uniform title in the subfield that means it; $a holds the title alone."""
     code = c.path[-1]; where = PARTS[rec.fmt]; std = "MARC 21 240, 130, 730; LoC UNIMARC to MARC 21, field 500"
-    fs = [f for f in judge(c.value, ("uniform", "form_title", "orig_title"), rec)[1] if f.code in where and f.tag in ("140", "144", "145", "741", "500", "501")]
+    if code == "k" and re.match(r"arr(\.|ang)", c.value, re.I): add("false", "R part of the uniform title in the subfield of another", c, src(judge(c.value, ("uniform", "form_title"), rec)[1]), std, "an arrangement is $o, arranged statement for music; $k is a form (Selections)"); return
+    if code == "o" and re.match(r"arr(\.|ang)", c.value, re.I): return
+    fs = [f for f in judge(c.value, ("uniform", "form_title", "orig_title"), rec)[1] if f.code in where and f.tag in ("140", "144", "145", "741", "744", "745", "500", "501")]
     good = [f for f in rec.get("uniform", "form_title") if code in where.get(f.code, "")]
     fs = [f for f in fs if code not in where[f.code] and not any(find(toks(a.value), toks(f.value)) >= 0 for a in good)]
     if fs: add("false", "R language, form or part of the uniform title written in its $a" if code == "a" else "R part of the uniform title in the subfield of another", c, src(fs), std, "; ".join("%s belongs in $%s" % (f.value, "/".join(where[f.code])) for f in fs))
@@ -457,8 +463,8 @@ def stated_year(rec, c, target, add, src):
 CODED_KIND = {"Country of Publication or Production": stated_country, "Date of Publication or Production": stated_year}
 ADDRESS = re.compile(r"[a-z]+:\S|www\.|ark:", re.I)
 def is_object(rec):
-    """One object, a medal, a coin, a costume: INTERMARC 009/00 o or p, and 051 tdf alone. Its 260 says who made it, where and when: it was not published (RDA 2.7; CIDOC CRM E12)."""
-    return rec.content == {"tdf"} and (rec.cf.get("009", "")[:1] in ("o", "p") if rec.fmt == "im" else rec.leader[6:7] == "r")
+    """One object, a medal, a coin, a costume: INTERMARC 009/00 o or p, and 051 tdf, with the picture or the words that it bears (sti, txt: a fan, a hand screen). Its 260 says who made it, where and when: it was not published (RDA 2.7; CIDOC CRM E12)."""
+    return "tdf" in rec.content and rec.content <= {"tdf", "sti", "txt"} and (rec.cf.get("009", "")[:1] in ("o", "p") if rec.fmt == "im" else rec.leader[6:7] == "r")
 def unpublished(rec):
     """What was made and not published (RDA 2.7; MARC 21 264 second indicator 0): a single object, or a manuscript, whose INTERMARC 260 says where and when it was written.
     INTERMARC 009/00 t, and 009/01 d of printed music and maps; UNIMARC leader/06 b, d, f."""
@@ -542,7 +548,12 @@ def coded_years(rec, c, fs, ys, add, src):
 MARKED = re.compile(r"[?~/]|\.\.|\d\s*-\s*\d"); OPEN_END = re.compile(r"(\d{4}\]?)\s*-\s*(\[?\d\d\.\.\]?|[.\s]*)$")
 UNSURE = re.compile(r"\?|\.\.|\b(ca|circa|vers|env|avant|après|entre|ou|before|after|between)\b", re.I); CLOSED = re.compile(r"\d{4}\]?\s*-\s*\[?\d{2,4}")
 
-RULE = {"agent": agent, "id": lambda r, c, t, a, s: ident(r, c, a, s), "subject": subject, "pubno": lambda r, c, t, a, s: publisher_number(r, c, a, s), "genre": genre, "ldr06": ldr06, "ldr07": ldr07, "la_type": la_type, "type": kind, "country": country, "country21": country,
+def medium(rec, c, target, add, src):
+    """MARC 21 048, INTERMARC 048: the same codes, but that the voices of MARC 21 have no "other" (vz): theirs is vu, unknown, or vn, unspecified. The number of parts stays."""
+    v = str(c.value); own = {f.value for f in rec.get(c.el)}
+    if v[:2] in ("vu", "vn") and v not in own and "vz" + v[2:] in own: c.value = c.a["raw"] = "vz" + v[2:]
+    text_claim(rec, c, target, add, src)
+RULE = {"ensemble": medium, "soloist": medium, "agent": agent, "id": lambda r, c, t, a, s: ident(r, c, a, s), "subject": subject, "pubno": lambda r, c, t, a, s: publisher_number(r, c, a, s), "genre": genre, "ldr06": ldr06, "ldr07": ldr07, "la_type": la_type, "type": kind, "country": country, "country21": country,
         "lang": language, "lang_orig": language, "lang_other": language, "date008": date008, "date_bound": date_bound, "unknown": unknown, "qualifier": qualifier, "component": component, "related": related, "label": field_label, "statement": statement, "class": classification, "measure": measure, "object_maker": object_maker, "subject_element": element, "life": life_stated}
 RULE.update({k: RULE["id"] for k in ("isbn", "issn", "isbn_bad")})
 RULE.update({k: skip for k in ("admin", "issuance", "rdacontent", "place_subject")})

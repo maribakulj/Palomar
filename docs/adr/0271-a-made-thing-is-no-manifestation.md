@@ -16,7 +16,8 @@ made.
 
 1. **The record describes an E22 Human-Made Object**, `HumanMadeObject` in Linked
    Art, when its type of record is one for objects, its content is a
-   three-dimensional form alone, and it has no number of an edition
+   three-dimensional form, alone or, when the record calls it an "Objet", with the images
+   and the text it bears (a painted fan), and it has no number of an edition
    (`content/object?`). It has no F1, F2, F3, F28 or F30.
 2. **What the record says is said of that node**: its titles and identifiers,
    its statements (physical, imprint, responsibility), its country and coded date

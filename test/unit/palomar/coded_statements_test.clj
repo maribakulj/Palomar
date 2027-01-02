@@ -11,13 +11,13 @@
 
 (deftest the-language-of-another-text
   (let [r (x/record :intermarc title ["041" "1 " "a" "fre" "c" "eng"])]
-    (is (str/includes? (x/out :dc r) "<dc:description>Langue de l'original : eng</dc:description>"))
+    (is (str/includes? (x/out :dc r) "<dc:description>Langue de l'original : anglais</dc:description>"))
     (is (str/includes? (x/out :mods r) "<relatedItem type=\"original\"><language><languageTerm type=\"code\" authority=\"iso639-2b\">eng</languageTerm></language></relatedItem>"))
     (is (str/includes? (x/out :ntriples r) "\"Language of the Original\""))
     (is (str/includes? (x/out :linked-art r) "Language of the Original"))
     (is (empty? (x/faults r)))
     (testing "and the audits see it taken for the resource's own"
-      (is (not= :faithful (x/verdict :dc r #(str/replace % "<dc:description>Langue de l'original : eng</dc:description>" "<dc:language>eng</dc:language>"))))
+      (is (not= :faithful (x/verdict :dc r #(str/replace % "<dc:description>Langue de l'original : anglais</dc:description>" "<dc:language>eng</dc:language>"))))
       (is (not= :faithful (x/verdict :mods r #(str/replace % #"<relatedItem type=\"original\">(<language>.*?</language>)</relatedItem>" "$1"))))
       (is (not= :faithful (x/verdict :ntriples r #(str/replace % "Language of the Original" "Language of the Summary"))))))
   (testing "a MARC 21 record is described in English"
@@ -99,7 +99,7 @@
       (is (str/includes? (x/out :linked-art r) "Language Statement")))
     (testing "the country its field defines as a publication's, which is not where it was given"
       (is (str/includes? (x/out :ntriples r) "\"Country of Publication or Production\""))
-      (is (str/includes? (x/out :mods r) "<note displayLabel=\"Country of publication or production\">FR</note>")))
+      (is (str/includes? (x/out :mods r) "<note displayLabel=\"Country of publication or production\">France</note>")))
     (testing "the year of its day, in machine form"
       (is (str/includes? (x/out :mods r) "<dateOther type=\"performance\" encoding=\"w3cdtf\">1956</dateOther>")))
     (is (= {} (x/faults r)))

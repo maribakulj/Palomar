@@ -425,7 +425,7 @@
   (let [plain (fn [s] (str/replace (str s) #"[^\p{L}\p{N}]" ""))]
     (boolean (some (fn [{:keys [tag subfields]}]
                      (when-let [codes (uniform-codes tag)]
-                       (let [own (for [[c v] subfields :when (and (= code (codes c)) (seq (plain v)))] (plain v))]
+                       (let [own (for [[c v] subfields :when (and (= code (if (and (= "k" (codes c)) (re-find #"(?i)^arr\b" (str/trim (str v)))) "o" (codes c))) (seq (plain v)))] (plain v))]
                          (and (seq own) (str/includes? (apply str own) (plain value))))))
                    locs))))
 
@@ -548,7 +548,7 @@
        (re-find #"^f(042|123)_" src)      (and (= ["034" (subs src 5)] [tag code]) (= (str/trim (str v)) value)
                                                (= (str (:ind1 field)) (if (some #(= "b" (first %)) (:subfields field)) "1" "0")))
        ;; the instruments and voices of a piece, a code of the MARC list each
-       (re-find #"^f(048|128)_" src)      (and (= "048" tag) (= code ({"f048_a" "a" "f048_b" "b" "f128_b" "a" "f128_c" "b"} src)) (= (str/trim (str v)) value)
+       (re-find #"^f(048|128)_" src)      (and (= "048" tag) (= code ({"f048_a" "a" "f048_b" "b" "f128_b" "a" "f128_c" "b"} src)) (= (str/replace (str/trim (str v)) (if (re-find #"^f048" src) #"^vz" #"^$") (if (re-find #"^f048_[ab]" src) "vu" "")) value)
                                                (boolean (re-matches #"[a-z]{2}(\d{2})?" value)))
        (re-find #"^[167]00$" (str tag))   (and (= "d" code) (person-part-ok? fmt locs "d" value)
                                                (some (fn [l] (let [a (first (said-in l "a"))]
@@ -716,7 +716,7 @@
 (defn- indicator-faults
   "`[name value]` of each indicator of `fields` that says what the source, of
    format `fmt`, does not: `src` gives the source fields a field was written
-   from, `main?` that a 1XX is written."
+   from, `main?` that a main entry (1XX) is written."
   [fmt fields src main?]
   (when-not (= :marc21 fmt)
     (for [[[tag n] {:keys [ind1 ind2]}] (sort-by key fields)
@@ -735,6 +735,7 @@
                    ["f245_ind2" i2 (= i2 filing)]]
             "880" [["f880_ind2" i2 (= i2 filing)]]
             "830" [["f830_ind2" i2 (= i2 "0")]]
+            "130" [["f130_ind1" i1 (= i1 "0")] ["f130_ind2" i2 (= i2 " ")]]
             "240" [["f240_ind2" i2 (= i2 "0")]]
             "630" [["f630_ind1" i1 (= i1 "0")]]
             "041" [["f041_ind1" i1 (= i1 (get (if (= :unimarc fmt) {"0" "0" "1" "1" "2" "1"} {"0" "0" "1" "1"}) (str (:ind1 l)) " "))]

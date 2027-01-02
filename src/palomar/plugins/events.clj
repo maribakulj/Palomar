@@ -197,9 +197,9 @@
    (`l'auteur`, `éditeurs divers`). Words a firm's name begins with too (`Pour la
    science`, `Impr. Lussaud`) open a phrase in lower case only."
   (re-pattern (str "(?u)(?:impr?\\.|[Ii]mpr?\\. d[eu]s?\\b|(?i:imprim[eé]e?s? (?:par|chez)\\b|printed\\b|gedruckt\\b|t[yi]p\\.|typis\\b|litt?eris\\b|litt\\.|lith\\.|excud|ex (?:off|typ)|"
-                   "apud\\b|(?:impensis|sump?tibus|expensis)\\b|ap?presso\\b|nak[łl]adem\\b|na tipogr|en casa de\\b|a costa de\\b|aux? d[eé]pens\\b|"
+                   "apud\\b|(?:impensis|sump?tibus|expensis)\\b|ap?presso\\b|na[kł][łl]?adem\\b|na tipogr|en casa de\\b|a costa de\\b|aux? d[eé]pens\\b|"
                    "se (?:vend|trouve)|chez\\b|per\\b|por\\b|par\\b|bei\\b|bey\\b|distribu(?:[eé]|ted)e?s?(?!\\p{L})|diffus[eé]e?s?(?!\\p{L}))|(?:for|by|to|pour)\\b).*|"
-                   "(?i:(?:(?:l['’]|the |les? |der |el )?(?:auteurs?|authors?|artistes?|artists?|autor|verfasser)|(?:(?:noms|[eé]diteurs|libraires|publishers) )?divers|s\\.\\s?n\\.?\\s?,.*))")))
+                   "(?i:(?:(?:l['’]|the |les? |der |el )?(?:auteurs?|authors?|artistes?|artists?|autor|verfasser)|(?:(?:noms|[eé]diteurs|[eé]d\\.|libraires|publishers) )?divers|s\\.\\s?n\\.?\\s?(?:,.*)?|(?:publisher|[eé]diteur) n(?:ot|on) identifi\\w*))")))
 
 (defn agent-name
   "The name of the agent the transcribed publisher statement `s` names, clean
@@ -223,7 +223,8 @@
    street, a name with the rest of an imprint (`Paris : Diapofilm, 1979`). It is
    transcribed, and no place is identified by it (`unidentified`)."
   [s]
-  (let [n (clean s)] (when (and n (imprint-names/place? n)) n)))
+  ;; a word in brackets after the name is another form of it: `Mutinae [modènè]`
+  (let [n (clean s)] (when (and n (not (re-find #"\p{L}\s+\[\p{Ll}" (str s))) (imprint-names/place? n)) n)))
 
 (defn unidentified
   "Why the transcribed text `s` of `kind` (`:place`, `:agent`, and those of a manufacture,

@@ -123,7 +123,8 @@
   (testing "UNIMARC, by the Library of Congress's conversion table"
     (is (= ["aut" "cmp" "egr" "ill" "art" "trl" "pbl"] (read-as :unimarc "070" "230" "350" "440" "040" "730" "650"))))
   (testing "INTERMARC, by the BnF's label of the same UNIMARC code"
-    (is (= ["aut" "cmp" "egr" "ctg" "ill" "lbt" "trl"] (read-as :intermarc "0070" "0220" "0410" "0150" "0440" "0470" "0680"))))
+    (is (= ["aut" "cmp" "egr" "ctg" "ill" "lbt" "trl"] (read-as :intermarc "0070" "0220" "0410" "0150" "0440" "0470" "0680")))
+    (is (= ["egr"] (read-as :intermarc "3310")) "by the UNIMARC code the BnF converts it to"))
   (testing "a code whose equivalence the lists do not establish stays in its scheme"
     ;; 090: the LoC's aus is not the code's present meaning; 330: presumed
     ;; author; 0040: the BnF converts it to 212, not to the 020 of its label

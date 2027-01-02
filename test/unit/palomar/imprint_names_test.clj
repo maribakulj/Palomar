@@ -12,12 +12,15 @@
   ["impr. en Espagne" "Impr. en Italie" "puis Chicago" "puis (4, rue de Gramont, 75002)" "Paris, Masson" "Cahors, impr. Coueslant"
    "De l'imprimerie de Charles Chappelain, ruë des Carmes" "@c" "Printed in Italy" "Imprimé en Chine" "IMPRIMÉ EN CHINE" "Gedruckt in Leipzig"
    "Stampato in Italia" "Impreso en México" "Wydrukowano w Polsce" "Paris 75008" "Lieux divers" "In Venetia" "À Paris" "Paris et Bruxelles"
-   "Paris ?" "In's Graven-Hage" "Chicago, New York" "Publié par Gérard Jollain" "Londres : Nourse"])
+   "Paris ?" "S. l" "À Amsterdam" "Te Leyden" "Paris, R. Julliard" "Mutinae [modènè]" "In's Graven-Hage" "Chicago, New York" "Publié par Gérard Jollain" "Londres : Nourse"])
 
 (def ^:private phrases-of-agent
   ["Lyon chez Brunet" "Philippe Pigouchet pour Simon Vostre" "Published by D. Hale." "Pub. by the Society" "Druck von F. Feldhuss"
    "For the author" "Hachette : distributed by Tin Tin" "fait par Jean" "chez l'auteur" "impr. de L. Parent" "vendu par Jean Petit"
-   "Stampato da Giovanni" "se vend à Paris" "25 rue Surcouf" "Tipografia di X per conto dell'autore" "@" "Éditeurs divers"])
+   "Stampato da Giovanni" "se vend à Paris" "25 rue Surcouf" "Tipografia di X per conto dell'autore" "@" "Éditeurs divers"
+   "S.n." "publisher not identified" "apud C. Bilanconum" "venundantur ab Joanne Parvo" "nakładem Uniwersytetu Jagiellońskiego" "Juventa Verlag ein Imprint der Beltz Verlagsgruppe"
+   "Cambridge University Press in association with the Open University" "Warszawa, Kraków" "bey M. Hubert" "A. & G. Way, printers"
+   "Xin hua shu dian jing xiao" "宛委山堂藏板" "刻書者不詳" "въ Университетской типографіи, у Н. Новикова" "वितरक सूर्य प्रकाशन"])
 
 (deftest a-phrase-names-nothing
   (doseq [p phrases-of-place] (is (nil? (events/place-name p)) p))
@@ -25,11 +28,17 @@
 
 (deftest a-plain-name-is-one
   (doseq [p ["Paris" "[Paris]" "Aix-en-Provence" "New York" "Cambridge, Mass." "Cambridge (Mass.)" "Bruges (Belgique)" "Rothenburg ob der Tauber"
-             "L'Haÿ-les-Roses" "Saint-Denis" "St. Louis, Mo." "Washington, D.C." "Le Mans" "Αθήνα" "Łódź" "Noisy-sur-École" "Villeneuve d'Ascq"]]
+             "L'Haÿ-les-Roses" "Saint-Denis" "St. Louis, Mo." "Washington, D.C." "Le Mans" "Αθήνα" "Łódź" "Noisy-sur-École" "Villeneuve d'Ascq"
+             "서울" "دمشق" "南京" "ירושלים" "Đà nẵng" "He fei" "Bei jing" "Qui Nhon" "al-Kuwayt" "17-Saint-Jean-d'Angély" "59-Roubaix" "K. Polis" "Frankfurt/Main"
+             "Halle a. S." "College Station, Tex." "Šenov u Ostravy"]]
     (is (some? (events/place-name p)) p))
   (doseq [a ["Gallimard" "A. Colin" "Presses universitaires de France" "Hachette livre" "l'Harmattan" "les Belles lettres" "P.U.F."
              "Centre for Policy Studies" "Philipp von Zabern" "J. Ferenczi et fils" "Harvard university press" "Société française de photographie"
-             "W. Heinemann, ltd." "Impr. nationale" "Hachette diffusion" "Imprimerie Royale" "CBS (Europe)"]]
+             "W. Heinemann, ltd." "Impr. nationale" "Hachette diffusion" "Imprimerie Royale" "CBS (Europe)"
+             "Iwanami shoten" "Livraria Duas cidades" "Droit de cité" "SE-UNSA" "Издательство восточной литературы" "双葉社" "دار الآداب" "הוצאת עם עובד"
+             "Farrar, Straus & Giroux" "Gruner + Jahr" "CBS/FOX" "Antenne 2" "le Clou dans le fer" "Hội nhà văn" "BoD - Books on Demand" "Reclam, Philipp"
+             "Key Publishing s.r.o." "Königshausen u. Neumann" "C.H.Beck" "Publie.net" "Dept. of History, Ball State University" "Изд-во Уральского университета"
+             "Bund Naturschutz in Bayern" "Leibniz-Zentrum für Archäologie" "btb" "Garland Pub." "Springer-Verl." "libr. Gallimard"]]
     (is (some? (events/agent-name a)) a)))
 
 (defn- actors-and-places
@@ -66,7 +75,7 @@
       (is (= [] (s/flagged r))))))
 
 (deftest a-name-loses-nothing
-  (doseq [a ["Brunet" "Bartholomaeus von Unckel" "Aubin impr." "Impr. E. Lasserre" "Society for History in the Federal Government" "Impr. nationale" "Impr. les Ateliers de la Verrerie" "Road editions" "Academia portuguesa da história" "Auto. Imp. A. Broise & Courtier" "South Street Seaport Museum"] [from r fp fa] (sources "Lyon" a)]
+  (doseq [a ["Brunet" "Bartholomaeus von Unckel" "Aubin impr." "Impr. E. Lasserre" "Society for History in the Federal Government" "Impr. nationale" "Impr. les Ateliers de la Verrerie" "Road editions" "Academia portuguesa da história" "Auto. Imp. A. Broise & Courtier" "South Street Seaport Museum" "Iwanami shoten" "Droit de cité" "双葉社" "BoD - Books on Demand" "Regard en marche" "Antenne 2"] [from r fp fa] (sources "Lyon" a)]
     (testing (str from " " fp " " a)
       (is (every? (actors-and-places r) ["Lyon" a]))
       (doseq [to [:ntriples :linked-art] :let [l (s/lost to r)]]
@@ -98,7 +107,8 @@
 
 (deftest the-audit-sees-a-phrase-made-a-name
   (let [reasons (fn [to r] (into #{} (map :reason) (:misattributed (s/audit to r))))]
-    (doseq [[p a] [["impr. en Espagne" "Lyon chez Brunet"] ["puis Chicago" "For the author"] ["Paris 75008" "Druck von F. Feldhuss"]]
+    (doseq [[p a] [["impr. en Espagne" "Lyon chez Brunet"] ["puis Chicago" "For the author"] ["Paris 75008" "Druck von F. Feldhuss"]
+                   ["À Amsterdam" "apud C. Bilanconum"]]
             to [:ntriples :linked-art]]
       (with-redefs [imprint-names/place? (constantly true)]
         (doseq [[_ r] (sources p "Brunet")] (is (contains? (reasons to r) :no-name) (str to " " p))))
@@ -129,3 +139,9 @@
   (doseq [p ["[n.p.]" "[n. p.," "S.l."]
           :let [r (s/record :marc21 (s/marc21 ["24510" "a" "T"] ["260  " "a" p "b" "Brunet" "c" "1998"]))]]
     (is (= [] (s/flagged r)) p)))
+
+(deftest a-name-in-lower-case-or-of-another-script-is-stated
+  (doseq [p ["Đà nẵng" "서울" "He fei" "59-Roubaix"] [from r fp] (sources p "Brunet")]
+    (testing (str from " " fp " " p)
+      (is (contains? (actors-and-places r) p))
+      (is (= [] (s/flagged r))))))

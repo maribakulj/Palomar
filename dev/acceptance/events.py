@@ -1,5 +1,6 @@
 """Imprint statements: a publisher (distributor, printer…) keeps its own places and its own dates, in an event of its own kind."""
 import re
+import entity
 from source import toks, fold, bare, marked, segment
 LRM = "LRMoo 1.0 F30/F32"
 STD = {"originInfo": "MODS 3.7 originInfo", "260": "MARC 21 260", "260$e": "MARC 21 260", "264": "MARC 21 264", "F30": LRM, "F32": LRM, "E7": "CIDOC CRM E7", "E12": "CIDOC CRM E12"}
@@ -40,6 +41,7 @@ def joint(ev, groups, doc):
     said = [c.value for c in doc.claims if c.el == "statement" and set(c.a["kinds"]) & {"Publication Statement", "Manufacture Statement"}]
     return len({tuple(g.dates) for g in own}) == 1 and all(any(within(p, g.places, False, True) for g in own) for p in ev["place"]) and any(all(bare(n) in s for n in ev["name"]) for s in said)
 def events(rec, doc, target, add):
+    if target in ("ntriples", "linked-art"): displaced(rec, doc, add)
     for ev in doc.events:
         groups = [g for g in rec.groups if g.kind in KINDS.get("F30" if ev["path"] == "F30" else ev["kind"], {ev["kind"]})]
         if all(x in rec.dates8 for p in fields(ev) for x in p["date"]): groups = [g for g in groups if g.kind != "copyright"]         # the coded date of publication (008), beside a date of copyright alone
@@ -53,6 +55,16 @@ def events(rec, doc, target, add):
         if rec.performance and ev["kind"] != "production" and ev.get("issued", True): add("false", "E a performance stated as a publication", c, rec.raw("265", "260", "044"), std, "INTERMARC record type v")
         if ev.get("named", True) and (ev["kind"] == "publication" or ev["path"] == "F30"): distributor(c, names, groups, add, raw, std, "items" not in ev)
         if ev.get("named", True) and ev["kind"] == "distribution": undistributed(rec, c, names, add, raw, std, "items" not in ev)
+def displaced(rec, doc, add):
+    """Publisher and distributor in one town (260 $a Paris $c Lusafrica $a Paris $c distrib. Lusafrica): in a graph the place belongs to the
+    publication too, not to the distribution alone. Names that are more than a name stay in the statement, and are not asked for here."""
+    issue = [e for e in doc.events if e["kind"] == "publication" or e["path"] == "F30"]; out = [p for e in doc.events if e["kind"] == "distribution" for p in e["place"]]
+    for g in rec.groups:
+        if g.kind != "publication" or any(DISTRIBUTES.search(n) for n in g.names): continue
+        for e in issue:
+            if not any(within(n, g.names, False, True) for n in e["name"]): continue
+            for p in g.places:
+                if entity.bare_name(rec, p, "place") and within(p, out, False, True) and not any(within(p, x["place"], False, True) for x in issue): add("false", "G place of the publisher given to the distributor alone", Stated(e), rec.raw(g.n), STD.get(e["path"], "Linked Art 1.0 Activity"), p); return
 def distributor(c, names, groups, add, raw, std, entity=False):
     for n in names:
         said = [x for g in groups for x in g.names if within(n, [x], False, entity)]      # one company, two spellings of its name, one node

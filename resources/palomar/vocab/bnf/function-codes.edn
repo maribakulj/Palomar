@@ -176,6 +176,7 @@
    "3210" "dst"  ; Distributeur
    "3250" "pbl"  ; Éditeur commercial
    "3260" "bsl"  ; Libraire
+   "3310" "egr"  ; (UNIMARC 350, Graveur)
    "4010" "fmo"  ; Ancien possesseur
    "4040" "dnr"  ; Donateur
    "4140" "bnd"  ; Relieur

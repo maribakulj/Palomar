@@ -227,6 +227,36 @@
             :when (and v (other l) (not-any? #(str/starts-with? l %) own))]
         {:predicate :canon/subject-scheme :value v :reason :list-of-another}))))
 
+(def ^:private sounds
+  "The contents of a field 051 that are of sound."
+  #{"prm" "spw" "snd"})
+
+(defn- number-type-errors
+  "The numbers the MARC 21 `output` of INTERMARC `record` gives as those of a sound
+   recording (028, first indicator 0) where its source has no sound: neither its leader nor
+   a 051 says so."
+  [record output]
+  (let [fs    (fields record)
+        sound (or (= \g (get (str (some #(when (= :intermarc/leader (:predicate %)) (:value %)) (:assertions record))) 22))
+                  (some sounds (for [l fs :when (= "051" (:tag l)) [c v] (:subfields l) :when (= "a" c)] (str/trim (str v)))))
+        said  (some #(= "051" (:tag %)) fs)]
+    (when (and said (not sound))
+      (for [e (elements (document output)) :when (and (= "028" (attribute e :tag)) (= "0" (attribute e :ind1)))]
+        {:predicate :marc21/f028_ind1 :value "0" :reason :kind-of-number}))))
+
+(defn- tracing-errors
+  "The series statements of the MARC 21 `output` that say they have no added entry
+   (490, first indicator 0) though an 830 of their number has a title that begins with theirs."
+  [output]
+  (let [of (fn [e c] (letters (some (fn [[k v]] (when (= c k) v)) (subfields e))))
+        es (elements (document output))
+        entries (for [e es :when (= "830" (attribute e :tag))] [(of e "a") (of e "v")])]
+    (for [e es :when (and (= "490" (attribute e :tag)) (= "0" (attribute e :ind1)))
+          :let [v (of e "v")
+                a (letters (some->> (some (fn [[k v]] (when (= "a" k) v)) (subfields e)) (re-find #"^[^/.:;]*")))]
+          :when (and (seq a) (seq v) (some (fn [[t n]] (and (= v n) (str/starts-with? t a))) entries))]
+      {:predicate :marc21/f490_ind1 :value "0" :reason :traced})))
+
 (def ^:private codes (delay (edn/read-string (slurp (io/resource "palomar/vocab/loc/marc-codes.edn")))))
 
 (defn- genre-list-errors
@@ -248,6 +278,12 @@
    "born" #{"Birth"} "died" #{"Death"} "formed_by" #{"Formation"} "dissolved_by" #{"Dissolution"}
    "made_of" #{"Material"} "dimension" #{"Dimension"} "unit" #{"MeasurementUnit" "Currency"} "digitally_carried_by" #{"DigitalObject"}})
 
+(def ^:private relationships
+  "The properties of the Linked Art context that an `assigned_property` may name of a
+   resource."
+  #{"about" "conceptually_part_of" "part_of" "member_of" "carried_out_by" "created_by" "produced_by" "influenced_by" "referred_to_by" "subject_of"
+    "classified_as" "identified_by" "made_of" "represents" "shows" "used_for"})
+
 (defn- range-errors
   "What the Linked Art `output` leads to by a property that asks for another class."
   [output]
@@ -258,6 +294,65 @@
          x (if (sequential? v) v [v]) :when (and (map? x) (get x "type") (not (classes (get x "type"))))]
      {:predicate (keyword "linked-art" p) :value (get x "type") :reason :class})))
 
+(defn- relationship-errors
+  "The `assigned_property` of the Linked Art `output` that is no property of it."
+  [output]
+  (distinct
+   (for [l (str/split-lines output) :when (not (str/blank? l))
+         m (tree-seq coll? seq (json/read-str l)) :when (map? m)
+         :let [p (get m "assigned_property")] :when (and p (not (relationships p)))]
+     {:predicate :linked-art/assigned_property :value p :reason :no-relationship})))
+
+(defn- entry-errors
+  "The uniform titles that the MARC 21 `output` gives as that of the work of a main entry
+   (240) where no name is that entry (100, 110, 111): it is the entry itself (130)."
+  [output]
+  (let [tags (into #{} (map #(attribute % :tag)) (elements (document output)))]
+    (when (and (tags "240") (not-any? tags ["100" "110" "111"])) [{:predicate :marc21/f240 :value "240" :reason :main-entry}])))
+
+(defn- address-errors
+  "The addresses of a digital object that the Linked Art `output` gives, and that are no URI."
+  [output]
+  (distinct
+   (for [l (str/split-lines output) :when (not (str/blank? l))
+         m (tree-seq coll? seq (json/read-str l)) :when (map? m)
+         a (get m "access_point") :let [id (get a "id")] :when (not (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:\S" (str id)))]
+     {:predicate :linked-art/access_point :value id :reason :no-uri})))
+
+(defn- object-errors
+  "The class the Linked Art `output` gives to the resource of an INTERMARC `record` of objects
+   (leader, position 22) that its title field calls `Objet`, when it is not that of a made
+   thing and no number says that it was published."
+  [record output]
+  (let [ls (fields record)
+        ty (some (fn [a] (when (and (= :intermarc/leader (:predicate a)) (< 22 (count (str (:value a))))) (nth (:value a) 22))) (:assertions record))]
+    (when (and (#{\o \p} ty)
+               (some (fn [l] (and (#{"243" "245"} (:tag l)) (some (fn [[c v]] (and (= "d" c) (re-matches #"(?iu)objet" (str/trim (str v))))) (:subfields l)))) ls)
+               (some (fn [l] (and (= "051" (:tag l)) (some (fn [[c v]] (and (= "a" c) (= "tdf" (str/trim (str v))))) (:subfields l)))) ls)
+               (not-any? #(#{"020" "028" "038"} (:tag %)) ls))
+      (for [l (str/split-lines output) :when (not (str/blank? l))
+            :let [t (get (json/read-str l) "type")] :when (#{"LinguisticObject" "VisualItem" "PropositionalObject" "DigitalObject"} t)]
+        {:predicate :rdf/type :value t :reason :made-thing}))))
+
+(defn- repeated
+  "The members of `xs` that are there twice."
+  [xs]
+  (for [[x n] (frequencies xs) :when (< 1 n)] x))
+
+(defn- repetition-errors
+  "The elements the `output` `to` says twice in the same words: the children of its
+   records, the instruments of a 048 apart, and the statements and events of a document
+   of Linked Art (ADR 0313)."
+  [to output]
+  (if (= :linked-art to)
+    (for [l (str/split-lines output) :when (not (str/blank? l))
+          :let [d (json/read-str l)]
+          p ["referred_to_by" "used_for"] x (repeated (get d p))]
+      {:predicate (keyword "linked-art" p) :value (or (get x "content") (get x "_label")) :reason :twice})
+    (for [e (elements (document output)) :when (#{"metadata" "mods" "record"} (name (:tag e)))
+          x (repeated (remove #(or (string? %) (= "048" (attribute % :tag))) (:content e)))]
+      {:predicate (keyword (name to) (name (:tag x))) :value (str/join " " (remove str/blank? (map str (filter string? (tree-seq :content :content x))))) :reason :twice})))
+
 (defn errors
   "The errors (see the ns doc) of the `output` of `record` to `to`: of its classes whatever the
    source, and of its kinds when the source is of a MARC format."
@@ -265,10 +360,12 @@
   (when-not (str/blank? output)
     (let [fmt (source-format record) bnf? (#{:unimarc :intermarc} fmt)]
       (concat
-       (when (= :linked-art to) (range-errors output))
+       (when (#{:dc :mods :marc21 :linked-art} to) (repetition-errors to output))
+       (when (= :linked-art to) (concat (range-errors output) (relationship-errors output) (address-errors output)))
        (when (and fmt (= :mods to))
          (concat (note-errors record output) (name-errors fmt record output) (title-errors fmt record output)))
        (when (and bnf? (#{:marc21 :mods} to)) (review-errors fmt record to output))
-       (when (and bnf? (= :marc21 to)) (concat (linkage-errors fmt record output) (genre-list-errors output)))
+       (when (and bnf? (= :marc21 to)) (concat (linkage-errors fmt record output) (genre-list-errors output) (tracing-errors output) (entry-errors output) (when (= :intermarc fmt) (number-type-errors record output))))
        (when (and bnf? (= :dc to)) (main-errors fmt record output))
+       (when (and (= :intermarc fmt) (= :linked-art to)) (object-errors record output))
        (when (= :intermarc fmt) (concat (survey-errors record output) (heading-list-errors record to output)))))))
