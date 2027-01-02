@@ -194,8 +194,8 @@
     (is (every? (lost (dc/export-losses r)) [[:edition "2e éd."] [:scale "1:80 000"] [:numbering "N° 1 (1900)-"] [:iso-3166 "FR"]]))))
 
 (deftest a-standard-number-has-its-type
-  (let [m (mods/->mods-xml (record :unimarc ["010" "  " "a" "2-07-010001-1"] ["011" "  " "a" "1284-151X"] ["073" " 0" "a" "9782070100019"] ["200" "  " "a" "T"]))]
-    (is (has? m "<identifier type=\"isbn\">2-07-010001-1</identifier>"))
+  (let [m (mods/->mods-xml (record :unimarc ["010" "  " "a" "2-07-010001-4"] ["011" "  " "a" "1284-151X"] ["073" " 0" "a" "9782070100019"] ["200" "  " "a" "T"]))]
+    (is (has? m "<identifier type=\"isbn\">2-07-010001-4</identifier>"))
     (is (has? m "<identifier type=\"issn\">1284-151X</identifier>"))
     (is (has? m "<identifier type=\"ean\">9782070100019</identifier>"))
     (is (has? m "<identifier>FRBNF1</identifier>") "a number of no list has none")))

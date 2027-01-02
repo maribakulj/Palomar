@@ -440,10 +440,17 @@
   (wrap "location" "" [(wrap "holdingSimple" "" [(wrap "copyInformation" "" [(el "note" (str (attr "type" type)) text)])])]))
 
 (defn- note-elements
-  "`[open close value]` for each of `record`'s notes, by `:canon/note-kind`."
+  "`[open close value]` for each of `record`'s notes, by `:canon/note-kind`; an abstract that is
+   a review (`marcxml/review?`) is labelled one, as the Library of Congress maps a 520."
   [record open close]
-  (for [{:keys [value coord]} (qualified/values record :canon/note :canon/note-kind)]
-    (let [[o c] (get note-kind->element coord [open close])] [o c value])))
+  (let [fmt     (mentions/source-format record)
+        fields  (into {} (map (juxt :id :locator)) (:fragments record))
+        reviews (into #{} (for [a (:assertions record)
+                                :when (and (= :canon/note (:predicate a)) (some #(marcxml/review? fmt (fields %)) (keep :fragment (model/evidence-of a))))]
+                            (:subject a)))]
+    (for [{:keys [value coord] :as n} (qualified/values record :canon/note :canon/note-kind)]
+      (let [[o c] (get note-kind->element coord [open close])]
+        [(if (and (= :abstract coord) (reviews (qualified/subject n))) "<abstract displayLabel=\"Review\">" o) c value]))))
 
 (def ^:private creator-role
   "The role a creator's `<name>` is written with: the MARC relator term the

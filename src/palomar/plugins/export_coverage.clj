@@ -79,7 +79,7 @@
    words: a year of a map's 044 (`intermarc/survey-text`), a code that stands for a
    term (`coded-terms/native-term`)."
   [predicate v]
-  (or (when (#{:intermarc/f044_a :intermarc/f044_b} predicate) (intermarc/survey-text v))
+  (or (when-let [code ({:intermarc/f044_a "a" :intermarc/f044_b "b"} predicate)] (intermarc/survey-text code v))
       (coded-terms/native-term predicate v)
       v))
 

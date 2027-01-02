@@ -22,8 +22,19 @@
     "650 _7 $a Games $2 sears"      ["615 6" "a" "Games" "2" "Sears list of subject headings"]
     "650 _7 $a Spiele $2 idsbb"     ["615 6" "a" "Spiele" "2" "Thesaurus IDS Basel Bern"]
     "650 _2 $a Play"                ["615 6" "a" "Play" "2" "mesh"])
-  (is (= ["655 _7 $a fiction $2 frtav"] (ms/written (um ["608  " "a" "fiction" "2" "frTAV"]) "655")))
+  (testing "a list of classification sources is none of genres: bd655 $2"
+    (let [r (um ["608  " "a" "fiction" "2" "frTAV"])]
+      (is (= ["655 _4 $a fiction"] (ms/written r "655")))
+      (is (contains? (ms/lost :marc21 r) "frTAV"))
+      (is (ms/refused? :marc21 r #(str/replace % "ind2=\"4\"><subfield code=\"a\">fiction</subfield>" "ind2=\"7\"><subfield code=\"a\">fiction</subfield><subfield code=\"2\">frtav</subfield>")))))
+  (is (= ["655 _7 $a Factum $2 ram"] (ms/written (um ["608  " "a" "Factum" "2" "rameau"]) "655")) "one of subject headings serves for genres too")
   (is (= ["650 _7 $a Photographie $2 frtav"] (ms/written (um ["615  " "a" "Photographie" "2" "frTAV"]) "650")))
+  (testing "the list a heading names itself is its own, whatever its field implies"
+    (let [r (im ["606  " "a" "Europe" "2" "fast"] ["607  " "a" "Lyon" "2" "lcsh"] ["606  " "a" "Asie"])]
+      (is (= ["650 _7 $a Europe $2 fast" "650 _7 $a Asie $2 ram" "651 _0 $a Lyon"] (sort-by #(subs % 0 3) (ms/written r "650" "651"))))
+      (is (= [] (ms/flagged r)))
+      (is (not (contains? (ms/lost :mods r) :intermarc/f606_2)))
+      (is (ms/refused? :marc21 r #(str/replace % "code=\"2\">fast" "code=\"2\">ram")))))
   (testing "a list with no code is not named, and its loss says so"
     (let [r (um ["608  " "a" "fiction" "2" "frTCP"])]
       (is (= ["655 _4 $a fiction"] (ms/written r "655")))

@@ -295,7 +295,7 @@
                    ;; with it (ADR 0167)
                    :parts (cond
                             (or fixed? (not (gives? sfs a nm))) [["a" nm]]
-                            (= :marc21 fmt) (cons ["a" a] (for [[c v] sfs :when (contains? part c)] [(if meeting? c "b") v]))
+                            (= :marc21 fmt) (cons ["a" a] (for [[c v] sfs :when (contains? part c)] (if meeting? [c v c v] ["b" v])))
                             :else           (body-parts fmt (or meeting? (mentions/meeting-of-a-body? m)) sfs))})
         ;; a person's numeration, titles and dates in their own subfields
         ;; (ADR 0147, 0249)
@@ -390,12 +390,14 @@
         said-by (fn [o] [[(agents/subject o) :canon/agent (:name o)]])
         entry (fn [main? o post]
                 (let [m (of o)
-                      {:keys [tag ind1 parts]} (heading record ctx m (and m (mentions/meeting? record m)) main? o)
-                      ;; the dates are their source field's: the name has none
+                      meeting? (and m (mentions/meeting? record m))
+                      {:keys [tag ind1 parts]} (heading record ctx m meeting? main? o)
+                      ;; the dates are their source field's: the name has none; a meeting's
+                      ;; number and place are of both, and a person's titles of the name
                       facts (fn [c from raw]
-                              (if (and (= "d" c) from)
-                                [[(:id record) (keyword (name (get-in m [:source :format])) (str "f" (get-in m [:source :field]) "_" from)) raw]]
-                                (said-by o)))]
+                              (let [own (when (and from (or (= "d" c) (and meeting? (#{"n" "c"} c))))
+                                          [[(:id record) (keyword (name (get-in m [:source :format])) (str "f" (get-in m [:source :field]) "_" from)) raw]])]
+                                (if (= "d" c) (or own (said-by o)) (concat own (said-by o)))))]
                   (field tag (concat (for [[c v from raw] parts] (piece c v (facts c from raw))) post) [ind1 nil])))
         mo    (first (filter main? occs))
         mainf (when main (entry true mo (relator-subfields record mo)))
@@ -500,7 +502,10 @@
           :let [tag  (get note-kind->tag coord "500")
                 loc  (locs (qualified/subject o))
                 own  (when (= tag (:tag loc)) (let [i (str (:ind1 loc))] (when (contains? (first (ind/defined tag)) i) i)))
-                ind1 (or own (note-indicators tag))]]
+                ind1 (or own
+                         ;; a review is no summary (bd520)
+                         (when (and (= "520" tag) (marcxml/review? fmt (all (qualified/subject o)))) "1")
+                         (note-indicators tag))]]
       (field tag (cond-> [(piece "a" value [[(qualified/subject o) :canon/note value]])]
                    (= :holding coord) (conj (piece "5" (source/organization record) nil))
                    (= "520" tag)      (into (by o)))
@@ -681,12 +686,12 @@
    is a term the source does not state (ADR 0145)."
   ([s] (subject-field s nil))
   ([{:keys [kind relation scheme id source subdivisions] :as s} {:keys [fmt loc record]}]
-   (let [term (some->> scheme (coded/term-source fmt))
-         ind2 (cond (nil? term) "4" (scheme->ind2 term) (scheme->ind2 term) :else "7")
-         tag  (cond (= :form relation) "655"
+   (let [tag  (cond (= :form relation) "655"
                     ;; a MARC 21 name and title stays in its name's field (ADR 0148)
                     (and (= :marc21 fmt) (= :work kind) (contains? #{"600" "610" "611"} (:tag loc))) (:tag loc)
                     :else (subject-kind->tag kind "650"))
+         term (when scheme (coded/term-source fmt scheme (= "655" tag)))
+         ind2 (cond (nil? term) "4" (scheme->ind2 term) (scheme->ind2 term) :else "7")
          main (subjects/main-part s)
          ;; the first indicator the source states (ADR 0124): a MARC21
          ;; field's own, when it is the field written; of a name, the form
@@ -723,7 +728,7 @@
                          (when (= "7" (second inds)) [[[fragment :canon/subject-scheme scheme]]])
                          (when id [[[fragment :canon/subject-id stated]]])
                          (when source [[[fragment :canon/subject-source source]]])))
-        main   (cond-> [whole] (and scheme (not plain?) (scheme->ind2 (coded/term-source fmt scheme))) (conj [fragment :canon/subject-scheme scheme]))
+        main   (cond-> [whole] (and scheme (not plain?) (scheme->ind2 (coded/term-source fmt scheme (= "655" tag)))) (conj [fragment :canon/subject-scheme scheme]))
         facts  (concat (repeat n-main main) (map-indexed (fn [i fs] (cond->> fs (< i (count subs)) (cons whole))) tail))]
     (field tag (map (fn [[c v] fs] (piece c v fs)) sfs facts) inds)))
 
@@ -778,15 +783,6 @@
    incorrect ISSN (`$y`)."
   {"020" "z" "022" "y" "024" "z"})
 
-(defn- isbn?
-  "Whether `ds`, without hyphens, is an ISBN: ten digits, or thirteen that begin
-   with 978 or 979, the last
-   the check digit of the others."
-  [ds]
-  (let [n (fn [c] (if (#{\X \x} c) 10 (Character/digit (char c) 10)))]
-    (boolean (cond (re-matches #"\d{9}[\dXx]" ds) (zero? (mod (reduce + (map * (range 10 0 -1) (map n ds))) 11))
-                   (re-matches #"97[89]\d{10}" ds) (zero? (mod (reduce + (map * (cycle [1 3]) (map n ds))) 10))))))
-
 (defn- standard-number
   "`[value valid?]`: how MARC 21 writes identifier `id` of `kind-fields`. Of an
    ISBN, an ISMN, an ISRC and an EAN the hyphens and the spaces are not carried, nor the
@@ -797,7 +793,7 @@
   (let [ds (str/replace (str value) #"[\s\p{Pd}]" "")]
     (case (or kind misfit)
       :isbn        (let [n (str/replace ds #"(?i)^ISBN:?" "")]
-                     (cond (isbn? n)                                 [n true]
+                     (cond (identifiers/isbn? n)                                 [n true]
                            ;; a number with its qualifier is as it is
                            (and kind (re-find #"[()]" ds))           [value true]
                            :else                                     [value false]))
@@ -1027,7 +1023,7 @@
           (assoc :kind (if form? :genre (if (subject-kind->tag kind) kind :topic))
                  :relation (if form? :form :about)
                  :lang nil
-                 :scheme (when (some->> scheme (coded/term-source fmt)) scheme))
+                 :scheme (when (and scheme (coded/term-source fmt scheme form?)) scheme))
           (update :subdivisions (partial mapv #(update % :kind (fn [k] (if (subdivision-code k) k :topic)))))))))
 
 (defn- xml-escape [s]

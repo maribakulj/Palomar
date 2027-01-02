@@ -235,7 +235,10 @@
       ;; what a note is displayed after, which its MARC 21 source says: of any
       ;; other, no display constant
       ("505" "511" "520" "521")      (let [[defined none] (note-constants tag)]
-                                       [(or (not-empty (into #{} (filter defined) (of :ind1))) none) blank])
+                                       [(or (not-empty (into #{} (filter defined) (of :ind1)))
+                                            ;; what a critic says is displayed as a review
+                                            (when (and (= "520" tag) (some #(= ({:intermarc "833" :unimarc "329"} fmt) (:tag %)) locs)) #{"1"})
+                                            none) blank])
       ("500" "504" "506" "508" "310" "538" "540") [blank blank]
       ;; the address of a reproduction is that of a version of the resource
       "856"                          (if (some #(= :canon/statement-part (second %)) facts) [#{" " "4"} #{"1"}] [blank blank])

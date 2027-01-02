@@ -62,7 +62,8 @@
       (is (not (str/includes? output "data.bnf.fr"))))
     (testing "export-edge loss is reported for the dropped native predicates (ADR 0015)"
       (is (seq diagnostics))
-      (is (every? #(= :loss/dropped (:code %)) diagnostics))
+      (is (every? #(or (= :loss/dropped (:code %)) (= [:loss/under-specified :relation] [(:code %) (get-in % [:detail :loss/aspect])])) diagnostics)
+          "a publisher that is no plain name is transcribed, and its relation alone is lost (ADR 0295)")
       (is (every? #(= :export (get-in % [:detail :loss/edge])) diagnostics))
       (is (contains? (set (map #(get-in % [:detail :loss/source-field]) diagnostics))
                      :intermarc/f245_a)))))

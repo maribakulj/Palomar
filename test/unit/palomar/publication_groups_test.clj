@@ -23,7 +23,7 @@
     (is (= k (events/date-nature s)) s)))
 
 (deftest the-parts-of-one-field-are-of-their-groups
-  (let [p (fn [& kvs] (events/part-events (for [[k t] (partition 2 kvs)] {:kind k :text t})))]
+  (let [p (fn [& kvs] (events/part-events (for [[k t] (partition 2 kvs)] {:kind k :text t}) nil))]
     (is (= [nil nil :distribution :distribution :copyright]
            (p :place "Villars" :agent "Alia vox" :place "France" :agent "[distrib. Abeille musique]" :date "P 2005")))
     (is (= [nil nil nil nil nil] (p :place "Detroit" :agent "A" :place "Warren" :agent "B" :date "1978-1993")))

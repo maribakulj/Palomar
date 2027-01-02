@@ -26,7 +26,7 @@ declared lost though the Library of Congress gives each a code.
   not each heading made of them. The loss says so, and names the `$2`.
 - MARC 21: a 6XX `$2` is the code the Library of Congress's Source Codes give a
   list, by its code, by the title they print, in any case, or by the BnF's own name
-  of it; those of its list of classification sources too (`frtav`). A list it codes
+  of it; those of its list of classification sources too (`frtav`), but in a 655 (ADR 0296). A list it codes
   in no list (`frTCP`) is declared.
 - The undated `$z` of an INTERMARC 619 is the mark of a former catalogue
   (`Factums FN`): it follows the heading in parentheses, as in the UNIMARC 610 the

@@ -421,10 +421,11 @@
   "Format -> field -> where its coded data stand: the type of date, the two
    dates, the country (its code list and positions) and the language. In
    INTERMARC the type is the 008's position 6, as MARC 21's; its language
-   and country are at 31 and 29."
+   and country are at 31 and 29, and a minus sign before a date, at 7 and 12, says
+   that it is of before our era (`:eras`)."
   {:marc21    {"008" {:type [6 7] :first [7 11] :second [11 15] :country [:marc 15 18] :language [35 38]}}
    :unimarc   {"100" {:type [8 9] :first [9 13] :second [13 17]}}
-   :intermarc {"008" {:type [6 7] :first [8 12] :second [13 17] :country [:iso-3166 29 31] :language [31 34]}}})
+   :intermarc {"008" {:type [6 7] :eras [7 12] :first [8 12] :second [13 17] :country [:iso-3166 29 31] :language [31 34]}}})
 
 (def ^:private no-language
   "Codes of a coded field that say nothing of the resource's language:
@@ -434,9 +435,11 @@
 
 (defn- coded-statements
   "The statements of the coded field `s`, read by `spec` (`coded-positions`);
-   `own-language?` says a language field states the languages."
-  [{:keys [type first second country language]} s own-language?]
-  (let [part  (fn [k [a b]] (when-let [v (some-> (at s a b) text)] (when-not (re-matches #"[|#^]+" v) [k v])))
+   `own-language?` says a language field states the languages. Years before our era
+   (`:eras`) are not read: their four digits, without the sign, would be years of ours."
+  [{:keys [type eras first second country language]} s own-language?]
+  (let [[type first second] (when-not (some #(= "-" (at s % (inc %))) eras) [type first second])
+        part  (fn [k [a b]] (when-let [v (some-> (at s a b) text)] (when-not (re-matches #"[|#^]+" v) [k v])))
         dates (keep identity [(when type (part :type type)) (when first (part :first first)) (when second (part :second second))])
         [list from to] country
         ctry  (when country (some-> (at s from to) text text/lower))

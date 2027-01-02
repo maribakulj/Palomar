@@ -40,7 +40,7 @@
 
 (deftest an-isbn-has-the-form-of-one
   (is (= [["9781856979252" ["ISBN"]]] (isbn-kinds "9781856979252")))
-  (is (= [["2-07-036024-8" ["ISBN"]]] (isbn-kinds "2-07-036024-8")))
+  (is (= [["2-07-036024-5" ["ISBN"]]] (isbn-kinds "2-07-036024-5")))
   (testing "a qualifier and ISBD punctuation: no ISBN"
     (is (= [["1856979253 (lib. bdg.) :" []]] (isbn-kinds "1856979253 (lib. bdg.) :")))
     (is (= [["9060775996 :" []]] (isbn-kinds "9060775996 :"))))

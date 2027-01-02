@@ -57,6 +57,18 @@
     (is (= :flagged (x/verdict :marc21 numbered #(str/replace % "<subfield code=\"q\">br.</subfield>" ""))))
     (is (= :flagged (x/verdict :mods numbered #(str/replace % "displayLabel=\"rectifié, br.\"" "displayLabel=\"rectifié\""))))))
 
+(deftest an-isbn-whose-check-digit-is-wrong-is-none
+  (doseq [[fmt tag] {:intermarc "020" :unimarc "010"}
+          :let [r (x/record fmt [tag "  " "a" "2-01-234567-9" "b" "(ebook)"] ["200" "1 " "a" "Titre"] ["245" "1 " "a" "Titre"])]]
+    (is (= ["__ $z2-01-234567-9$q(ebook)"] (x/marc (x/out :marc21 r) "020")))
+    (is (str/includes? (x/out :mods r) "<identifier type=\"isbn\" invalid=\"yes\" displayLabel=\"(ebook)\">2-01-234567-9</identifier>"))
+    (is (str/includes? (x/out :dc r) "<dc:description>ISBN erroné : 2-01-234567-9 (ebook)</dc:description>") "in the parentheses it has")
+    (doseq [to [:ntriples :linked-art]] (is (str/includes? (x/plain to r) "\"ISBN erroné : 2-01-234567-9 (ebook)\"") to))
+    (is (not (str/includes? (x/out :dc r) "<dc:identifier>2-01")))
+    (is (= {} (x/faults r)))
+    (is (= :flagged (x/verdict :mods r #(str/replace % " invalid=\"yes\"" ""))))
+    (is (= :flagged (x/verdict :dc r #(str/replace % #"<dc:description>ISBN.*?</dc:description>" "<dc:identifier>2-01-234567-9</dc:identifier>"))))))
+
 (deftest a-number-with-no-form-of-an-isbn-is-none
   (let [r (x/record :intermarc ["020" "  " "a" "3133093372222"] ["245" "1 " "a" "Titre"])]
     (is (= ["__ $z3133093372222"] (x/marc (x/out :marc21 r) "020")))
@@ -87,8 +99,11 @@
       (is (str/includes? (x/plain :ntriples r) (str "\"" n "\"")))
       (is (str/includes? (x/out :mods r) "<originInfo eventType=\"distribution\"><place><placeTerm type=\"text\">New York"))
       (is (= {} (x/faults r)))))
-  (testing "a firm's name may begin with such a word"
-    (is (str/includes? (x/plain :ntriples (imprint "a" "Paris" "c" "Pour la science" "d" "1990")) "\"Pour la science\"")))
+  (testing "a firm's name may begin with such a word, which is not told from a phrase: it is transcribed, and its loss declared"
+    (let [r (imprint "a" "Paris" "c" "Pour la science" "d" "1990")]
+      (is (str/includes? (x/plain :ntriples r) "Paris : Pour la science, 1990"))
+      (is (not (str/includes? (x/plain :ntriples r) "\"Pour la science\"")))
+      (is (contains? (set (map first (x/lost :ntriples r))) :intermarc/f260_c))))
   (testing "the audit reads the words too"
     (let [r (imprint "a" "Paris" "c" "Hetzel" "d" "1863")]
       (is (= :flagged (x/verdict :ntriples r #(str/replace % "\"Hetzel\"" "\"imp. de Hetzel\"")))))))

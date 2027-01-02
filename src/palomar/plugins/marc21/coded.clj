@@ -33,12 +33,15 @@
 (defn term-source
   "What a 6XX `$2` holds for `scheme`, of a source of format `fmt`: a MARC 21
    one's own; else its code in the LoC's lists (`term-names`, or the code it
-   is), or nil when they have none: `$2` holds no other value."
-  [fmt scheme]
+   is), or nil when they have none: `$2` holds no other value. The code of a
+   classification (`:class-sources`) serves for the source of a subject heading, as
+   the LoC's list of them says, and not for that of a `genre?` (655, bd655 `$2`: its
+   own list, and that of subject headings)."
+  [fmt scheme genre?]
   (if (= :marc21 fmt)
     scheme
     (let [s (str/trim (str scheme)) c (get @term-names (text/lower s) s)]
-      (when (or (contains? (:term-sources @codes) c) (contains? (:class-sources @codes) c)) c))))
+      (when (or (contains? (:term-sources @codes) c) (and (not genre?) (contains? (:class-sources @codes) c))) c))))
 
 ;; --- the type of record ------------------------------------------------------
 
@@ -103,9 +106,11 @@
 
 (def ^:private unimarc-contents
   "UNIMARC 181 `$c`, an RDA content type code -> the type of record of a resource of
-   that content, in MARC 21: for a record label that leaves its position 6 blank."
-  (into {} (for [[ty cs] {"a" ["txt" "tct"] "c" ["ntm" "tcm"] "e" ["cri" "crm" "crt" "crn" "crf" "crc"] "g" ["tdi" "tdm"] "k" ["sti" "tci"]
-                          "j" ["prm"] "i" ["spw" "snd"] "m" ["cop" "cod" "crd"] "r" ["tdf" "tcf"]}
+   that content, in MARC 21: for a record label that leaves its position 6 blank. A
+   cartographic data set (`crd`) is cartographic material (`e`), not a computer file
+   (`m`) for being data."
+  (into {} (for [[ty cs] {"a" ["txt" "tct"] "c" ["ntm" "tcm"] "e" ["cri" "crm" "crt" "crn" "crf" "crc" "crd"] "g" ["tdi" "tdm"] "k" ["sti" "tci"]
+                          "j" ["prm"] "i" ["spw" "snd"] "m" ["cop" "cod"] "r" ["tdf" "tcf"]}
                  c cs]
              [c ty])))
 
@@ -186,29 +191,32 @@
    uncertain year, a questionable one. The `d` of a resource that is no serial
    nor an integrating resource (a map in sheets, issued from 1874 to 1968), is a
    monograph's multiple dates too: MARC 21 keeps `c`, `d` and `u` for continuing
-   resources, its levels `s` and `i`. What of no such resource has an unknown
-   status is `:unknown`, which its dates decide (`undecided`)."
+   resources, its levels `s` and `i`. An unknown
+   date or status is `:unknown`, which its dates decide (`undecided`)."
   [fmt level code]
   (case fmt
     :marc21    (when (re-matches #"[bcdeikmnpqrstu]" code) code)
-    :unimarc   (let [t (unimarc-date-types code)] (if (#{"s" "i"} level) t (case t "d" "m" "u" :unknown t)))
+    :unimarc   (let [t (unimarc-date-types code)] (cond (#{"n" "u"} t) :unknown (#{"s" "i"} level) t (= "d" t) "m" :else t))
     :intermarc (case code
                  ("s" "q" "m") code
                  "d" (if (#{"s" "i"} level) "d" "m")
                  "c" (if (#{"s" "i"} level) "c" "m")
                  "p" "q"
-                 "n" (if (#{"s" "i"} level) "u" :unknown)
+                 "n" :unknown
                  nil)
     nil))
 
 (defn- undecided
-  "The 008/06 of a resource that is not continuing and whose type of date is
-   unknown, by its first and second years `y1` and `y2`: one year is a single date
-   (`s`), no year, unknown dates (`n`); of two, nothing says what they are, and it is
-   nil."
-  [y1 y2]
-  (cond (and y1 (not= "uuuu" y1)) (when (or (nil? y2) (= "uuuu" y2)) "s")
-        (or (nil? y2) (= "uuuu" y2)) "n"))
+  "The 008/06 of a resource of bibliographic `level` whose date or status is unknown,
+   by its first and second years `y1` and `y2`: no year at all is unknown dates (`n`),
+   which a known year denies; one year is the start of a continuing resource of unknown
+   status (`u`, whose second date is `uuuu`), and the single date (`s`) of any other;
+   of two, nothing says what they are, and it is nil."
+  [level y1 y2]
+  (let [known? #(and % (not= "uuuu" %))]
+    (cond (known? y2) nil
+          (known? y1) (if (#{"s" "i"} level) "u" "s")
+          :else       "n")))
 
 (defn- year
   "A coded date `s`, its four positions, as MARC 21 writes it: its digits, and
@@ -273,7 +281,7 @@
                               (when (<= b (count v)) (subs v a b))))
         at      (case fmt :unimarc {:first [9 13] :second [13 17]} :intermarc {:first [8 12] :second [13 17]} {:first [7 11] :second [11 15]})
         coded   (fn [d k] (some-> d :text (as-> v (year (or (raw (k at)) v)))))
-        dtype   (if (= :unknown typed) (undecided (coded d1 :first) (coded d2 :second)) typed)
+        dtype   (if (= :unknown typed) (undecided level (coded d1 :first) (coded d2 :second)) typed)
         y1      (or (coded d1 :first) (when (= "n" dtype) "uuuu"))
         ;; of a type whose definition gives its second date, that one
         ;; a single date (s) has no second

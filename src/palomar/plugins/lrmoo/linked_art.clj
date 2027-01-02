@@ -1854,7 +1854,7 @@
                              (and (keyword? p)
                                   (or (not= "canon" (namespace p)) (value-by-value p))
                                   (contains? written [(:subject %) p])))))
-          ls)))
+          (concat ls (description/identity-losses record)))))
 
 (def ^:private written-of-a-node
   "The predicates a document writes of a node it writes (`written-claims`)."

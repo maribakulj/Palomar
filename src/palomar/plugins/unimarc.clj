@@ -67,18 +67,32 @@
    function named."
   #{"110" "120" "320" "390" "570" "753"})
 
+(def ^:private work-functions
+  "The UNIMARC function codes of who makes the work, its expression or its edition and
+   can have done so to no single copy: an actor, an author, a composer, a publisher,
+   a director, a translator. An annotator, an illuminator, a calligrapher, a
+   dedicator or a signer, whose hand may be on one copy, is in none."
+  #{"005" "010" "018" "030" "070" "072" "075" "080" "090" "180" "200" "205" "212" "220" "230" "245" "250" "273" "275"
+    "300" "330" "340" "370" "440" "460" "470" "480" "520" "545" "550" "590" "600" "605" "630" "635" "650" "651" "670"
+    "673" "677" "690" "695" "721" "727" "730" "755" "770"})
+
 (defn of-copy?
   "Whether the heading `tag` of function codes `codes` is that of a provenance
-   field (703, 713, 723) that names someone of one copy: by a function of a copy, or
-   by none. Of another function (a scenarist) it is an agent of the resource."
+   field (703, 713, 723), which names someone of one copy, unless its functions say it
+   makes the resource: one of them is of the work (`work-functions`) and none of a
+   copy (`copy-functions`)."
   [tag codes]
-  (boolean (and (#{"703" "713" "723"} tag) (or (empty? codes) (some copy-functions codes)))))
+  (boolean (and (#{"703" "713" "723"} tag) (or (some copy-functions codes) (not-any? work-functions codes)))))
 
 (defn- locate
-  "A UNIMARC datafield locator's own key: `:copy \"copy\"` when it names someone of
-   a copy (`of-copy?`), which the agent mappings leave out."
+  "A UNIMARC datafield locator's own keys: `:copy \"copy\"` when it names someone of
+   a copy (`of-copy?`), which the agent mappings leave out; `:author \"author\"` when it is
+   a 711 of a body that drew a map (`$4 180`) with the one of its 710 (`:mapped`)."
   [{:keys [tag subfields] :as loc}]
-  (cond-> loc (of-copy? tag (for [[c v] subfields :when (and (= "4" c) v)] (str/trim (str v)))) (assoc :copy "copy")))
+  (let [f4 (for [[c v] subfields :when (and (= "4" c) v)] (str/trim (str v)))]
+    (cond-> loc
+      (of-copy? tag f4)                                        (assoc :copy "copy")
+      (and (:mapped loc) (= "711" tag) (some #{"180"} f4)) (assoc :author "author"))))
 
 (defn- policies
   "The MARCXChange family policies for the UNIMARC spoke (shared by `ingest`/`stream`);
@@ -93,7 +107,11 @@
                                   (cond-> nil
                                     (and l (> (count l) 6) (manuscript-types (subs l 6 7))) (assoc :unpublished "unpublished")
                                     (and (tags "540") (not (tags "200")))                    (assoc :untitled "540")
-                                    (and l (> (count l) 8) (or (tags "462") (tags "463")))   (assoc :level (level l e)))))))
+                                    (and l (> (count l) 8) (or (tags "462") (tags "463")))   (assoc :level (level l e))
+                                    ;; a map whose main responsibility is the body that drew it
+                                    (some (fn [f] (and (map? f) (= "710" (marcxml/attr f "tag"))
+                                                       (some #(and (map? %) (= "4" (marcxml/attr % "code")) (= ["180"] (map str/trim (filter string? (:content %))))) (:content f))))
+                                          (:content e))                                      (assoc :mapped "mapped"))))))
 
 (defn ingest
   "Parse a UNIMARC MARCXChange `xml-string` into a vector of Records with native
@@ -206,8 +224,14 @@
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-711 :mapping/from (body-name "711") :mapping/to :canon/agent
     :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/where {:author [:not #{"author"}]}
     :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/unimarc-main-body-711 :mapping/from (body-name "711") :mapping/to :canon/agent
+    :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/where {:author #{"author"}}
+    :mapping/transform [:trim :named]
+    :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/unimarc-corporate-712 :mapping/from (body-name "712") :mapping/to :canon/agent
     :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim :named]
@@ -307,7 +331,7 @@
    {:mapping/id :map/unimarc-abstract-329 :mapping/from :unimarc/f329_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :abstract :as :canon/note-kind}
-    :mapping/doc "329, a field of the BnF's own beside 330: a summary of the publisher's."}
+    :mapping/doc "329 $a, a field of the BnF's own: what a critic says of the resource (`marcxml/review?`), its INTERMARC 833."}
    {:mapping/id :map/unimarc-incipit-036 :mapping/label "Incipit : "
     :mapping/from [:unimarc/f036_t :unimarc/f036_q] :mapping/to :canon/note
     :mapping/combine ["" [" (" ")"]] :mapping/combine-within :field :mapping/combine-repeated {:unimarc/f036_t " ; "}

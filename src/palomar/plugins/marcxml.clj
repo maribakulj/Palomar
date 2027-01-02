@@ -258,6 +258,12 @@
   (when-let [kinds (uniform-title-elements tag)]
     (not-empty (vec (for [[c v] subfields :let [k (kinds c) t (some-> v str str/trim not-empty)] :when (and k t)] [k t])))))
 
+(defn review?
+  "Whether the field at `loc`, of a record of format `fmt`, holds what a critic says of the
+   resource: the BnF's 833 and UNIMARC 329, and a MARC 21 520 of first indicator 1."
+  [fmt {:keys [tag ind1]}]
+  (case fmt :intermarc (= "833" tag) :unimarc (= "329" tag) :marc21 (and (= "520" tag) (= "1" (str ind1))) false))
+
 (def ^:private work-codes
   "Per uniform-title field, the codes of the elements that name the work,
    and the separator the mapping joins them by: its title, the number and

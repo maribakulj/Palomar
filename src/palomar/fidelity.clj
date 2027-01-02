@@ -46,6 +46,7 @@
             [palomar.curate :as curate]
             [palomar.diagnostics :as dx]
             [palomar.fidelity.description :as description]
+            [palomar.fidelity.kinds :as kinds]
             [palomar.fidelity.ledger-audit :as ledger-audit]
             [palomar.fidelity.rdf-standard :as rdf-standard]
             [palomar.fidelity.standard :as standard]
@@ -2135,7 +2136,8 @@
     (let [{:keys [output loss]} (convert/export-records to [given] export-opts)
           named  (into #{} (mapcat ledger/facts-of) loss)
           silent (for [a withheld :when (not (named (ledger/fact a)))] (select-keys a [:subject :predicate :value]))
-          misread (concat (wording/errors to record output) (reading/errors to record output))
+          misread (concat (wording/errors to record output) (reading/errors to record output (into #{} (mapcat dx/loss-source-fields) loss))
+                          (kinds/errors to record output))
           ;; what the output says that the source's own fields contradict
           denied (standard/errors record (standard/claims to output (= "marc21" (some-> (:kind record) namespace))))]
       (cond-> (if-let [ledger (convert/ledger-of to)]

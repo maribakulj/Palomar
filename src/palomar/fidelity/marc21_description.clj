@@ -129,7 +129,7 @@
 (def ^:private date-types
   "The MARC 21 008/06 codes that say what a type of date of each source format
    says. MARC 21's own are its own."
-  {:unimarc   {"a" "c" "b" "dm" "c" "usn" "d" "s" "e" "r" "f" "q" "g" "m" "h" "t" "i" "p" "j" "e" "u" "n"}
+  {:unimarc   {"a" "c" "b" "dm" "c" "usn" "d" "s" "e" "r" "f" "q" "g" "m" "h" "t" "i" "p" "j" "e" "u" "usn"}
    ;; its `c`, still published: a serial's; of any other, dates that go on;
    ;; and `d`, one that has ceased; an unknown status is a serial's, and of any
    ;; other one date or none (`palomar.fidelity.wording` holds each to the level of
@@ -159,7 +159,7 @@
                   (= text code)
                   (let [says (get-in date-types [fmt text] "")]
                     (and (str/includes? (if (and alone? (= "q" says)) "s" says) code)
-                         (case code "s" (= "    " (at 11 15)) "n" (or (= "n" says) (= "uuuuuuuu" (at 7 15))) true))))
+                         (case code "s" (= "    " (at 11 15)) "n" (= "uuuuuuuu" (at 7 15)) "u" (= "uuuu" (at 11 15)) true))))
       :first    (same-year? (at 7 11) text)
       :second   (same-year? (at 11 15) text)
       :iso-3166 (= (some-> (at 15 18) str/trim) (get-in @codes [:countries text]))
@@ -256,21 +256,26 @@
   {:intermarc {"4010" "fmo" "4030" "fmo" "4040" "dnr" "4140" "bnd"}
    :unimarc   {"390" "fmo" "320" "dnr" "110" "bnd"}})
 
-(def ^:private provenance-functions
-  "The UNIMARC functions under which a provenance field names who owned, bound, gave
-   or sold one copy, or says nothing."
-  (into #{"120" "570" "753"} (keys (:unimarc copy-functions))))
+(defn- makes-the-resource?
+  "Whether the functions `fs` of a UNIMARC provenance field name who makes the
+   resource: one is that of who writes, plays, edits or makes it, and none is of a copy."
+  [fs]
+  (boolean (and (some #{"010" "018" "070" "072" "075" "080" "090" "180" "205" "212" "220" "245" "330" "340" "440" "470" "480" "520" "690" "695" "727" "730" ; writes
+                        "005" "200" "230" "250" "275" "545" "550" "590" "605" "721" "755" "770"                                                                ; plays
+                        "030" "273" "300" "370" "460" "600" "630" "635" "650" "651" "670" "673" "677"}                                                         ; films, records, publishes
+                      fs)
+                (not-any? #{"110" "120" "320" "390" "570" "753"} fs))))
 
 (defn- of-copy?
   "Whether the field `loc` of format `fmt` names who did something to one copy: a
-   provenance field, of no participant and of no function that makes the resource, or an
+   provenance field, unless its functions make the resource (`makes-the-resource?`), or an
    agent's whose every function is one."
   [fmt {:keys [tag] :as loc}]
   (let [fs (said-in loc "4")]
     (case fmt
       :intermarc (or (and (re-matches #"7[01]3" (str tag)) (or (empty? fs) (re-matches #"4\d{3}" (str (first fs)))))
                      (boolean (and (re-matches #"[17][01]0" (str tag)) (re-matches #"4\d{3}" (str (first fs))))))
-      :unimarc   (or (boolean (and (re-matches #"7[012]3" (str tag)) (or (empty? fs) (some provenance-functions fs))))
+      :unimarc   (or (boolean (and (re-matches #"7[012]3" (str tag)) (not (makes-the-resource? fs))))
                      (boolean (and (re-matches #"7[012][012]" (str tag)) (seq fs) (every? (copy-functions :unimarc) fs))))
       false)))
 
@@ -648,7 +653,7 @@
               [f ok?]
               (loop [ps (if (= :publication area)
                                    ;; what the words of a part say it is of
-                          (map (fn [p e] (cond-> p (and event (= :distribution e)) (assoc :event e))) parts (events/part-events parts))
+                          (map (fn [p e] (cond-> p (and event (= :distribution e)) (assoc :event e))) parts (events/part-events parts event))
                           parts)
                      from nil out []]
                 (if-let [{:keys [kind text fact] :as p} (first ps)]

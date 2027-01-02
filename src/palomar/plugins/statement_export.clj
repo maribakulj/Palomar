@@ -41,7 +41,7 @@
   ([s] (nature s nil))
   ([{:keys [event locator parts]} p]
    (let [{:keys [tag ind2 unpublished]} locator
-         own (when p (some (fn [[q e]] (when (= (:order p) (:order q)) e)) (map vector parts (events/part-events parts))))]
+         own (when p (some (fn [[q e]] (when (= (:order p) (:order q)) e)) (map vector parts (events/part-events parts event))))]
      (cond
        (and p (str/starts-with? (name (:kind p)) "manufacture"))        :manufacture
        own                                                              own
@@ -154,7 +154,13 @@
   [fmt {:keys [locator]} {:keys [kind text]}]
   (let [{:keys [tag subfields]} locator
         squash (fn [v] (str/replace (str v) #"\s+" " "))
-        code   (some (fn [[c v]] (when (and (= kind (statements/kind-of fmt tag c)) (str/includes? (squash v) (squash text))) c)) subfields)]
+        of?    (fn [c] (= kind (statements/kind-of fmt tag c)))
+        is?    (fn [v] (= (str/trim (squash v)) (str/trim (squash text))))
+        holds? (fn [v] (and (not (str/blank? text)) (str/includes? (squash v) (squash text))))
+        code   (some (fn [[code? text?]] (some (fn [[c v]] (when (and (code? c) (text? v)) c)) subfields))
+                     ;; the one that is it, before one that names it among others; then a subfield read
+                     ;; for more than one thing (INTERMARC 260 `$i`, a date of copyright)
+                     [[of? is?] [of? holds?] [any? is?] [any? holds?]])]
     (cond
       (or (nil? fmt) (nil? tag)) :canon/statement-part
       code                       (keyword (name fmt) (str "f" tag "_" code))

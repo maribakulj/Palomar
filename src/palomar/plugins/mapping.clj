@@ -99,7 +99,10 @@
    another or again; and a map under `:mapping/combine-repeated` gives each
    predicate it names the separator between two of its values in a row (a
    configuration's `$k : $a ; $a. $k : $a`), or, as a map itself, after each of
-   the predicates it lists (the second place of an imprint, after a publisher). `:mapping/label` is a text set
+   the predicates it lists (the second place of an imprint, after a publisher).
+   `:mapping/combine-part` names a transform each value goes through before it is
+   joined (a code beside words); one it has no value for is no part, and is
+   declared lost. `:mapping/label` is a text set
    before the value, for a field whose tag or indicators say what its
    subfields do not (\"Enregistrement : \", ADR 0233). `:mapping/numerals`
    names the predicates that hold no forename, where a Roman numeral is a
@@ -124,6 +127,7 @@
     [:mapping/combine-anchor {:optional true} [:enum :first :any]]
     [:mapping/label      {:optional true} :string]
     [:mapping/combine-order {:optional true} [:enum :source]]
+    [:mapping/combine-part {:optional true} :keyword]
     [:mapping/numerals {:optional true} [:set :keyword]]
     [:mapping/transform  {:optional true} [:vector :keyword]]
     [:mapping/qualifier  {:optional true} Qualifier]
@@ -392,6 +396,7 @@
         chain      (get mapping-rule :mapping/transform [])
         transform  (tx/compose transforms-stdlib chain)
         lossy?     (boolean (some tx/lossy? chain))
+        part       (some->> (:mapping/combine-part mapping-rule) vector (tx/compose transforms-stdlib))
         on-empty   (get mapping-rule :mapping/on-empty :skip)
         ;; a score only when the mapping states one (L2)
         confidence (get mapping-rule :mapping/confidence)
@@ -545,6 +550,14 @@
                                  at    (into #{} (map (fn [[_ p v]] (plain (code p) v))) held)]
                              (concat held (remove (fn [[_ p v]] (at (plain (code p) v))) found)))
                            found)
+                  read   (if part (map (fn [[s2 p v :as t]] (if-let [v' (part v)] [t [s2 p v']] [t nil])) found) (map #(vector % %) found))
+                  unread (for [[[_ p v] r] read :when (nil? r)]
+                           {:kind :diagnostic
+                            :value (dx/loss {:category :dropped :subject s :edge :import :source-field p :value (str v)
+                                             :message (str (pr-str p) " " (pr-str v) " is a code of no known meaning: " rule-id " does not read it")
+                                             :provenance (normalize-provenance rule-id)})})
+                  found  (keep first (filter second read))
+                  texts  (keep second read)
                   ;; a separator per predicate, the one before its part
                   ;; (ADR 0147), or one for all
                   sep-of (cond (not (vector? sep))                       (constantly sep)
@@ -560,20 +573,22 @@
                                          (cond-> (str v) (vector? sep) (-> tx/strip-space (or "")) on (unopened open))
                                          close)
                                (contains? numerals p) close on]))
-                          (map vector (cons nil found) found))
+                          (map vector (cons nil texts) texts))
                   ev     (mapcat evidence-of found)
                   joined (when (seq parts) (str label (join-parts sep parts)))]
-              (when joined
-                (let [v' (if (empty? chain) joined (transform joined))]
-                  (if (some? v')
-                    (cond-> (place rid s idx v' ev)
-                      (and lossy? (not= v' joined))
-                      (conj (coerced-production
-                             {:subject s :from (first from-preds) :chain chain :rule-id rule-id})))
-                    [(diagnostic-production
-                      {:severity :info :code :transform-failed
-                       :subject s :rule-id rule-id
-                       :message (transform-failed-message chain joined)})]))))))
+              (into
+               (vec unread)
+               (when joined
+                 (let [v' (if (empty? chain) joined (transform joined))]
+                   (if (some? v')
+                     (cond-> (place rid s idx v' ev)
+                       (and lossy? (not= v' joined))
+                       (conj (coerced-production
+                              {:subject s :from (first from-preds) :chain chain :rule-id rule-id})))
+                     [(diagnostic-production
+                       {:severity :info :code :transform-failed
+                        :subject s :rule-id rule-id
+                        :message (transform-failed-message chain joined)})])))))))
 
         runner
         (fn run [record]
