@@ -747,11 +747,13 @@
   ["300" "302" "306" "307" "310" "317" "323" "333" "338" "350" "351" "352" "353" "354"])
 
 (def mapping
-  "`field-mappings`, and one general note per field of `note-fields`."
-  (into field-mappings
-        (for [t note-fields]
-          {:mapping/id (keyword "map" (str "intermarc-note-" t)) :mapping/from (keyword "intermarc" (str "f" t "_a")) :mapping/to :canon/note
-           :mapping/transform [:trim]})))
+  "`field-mappings`, and one general note per field of `note-fields`, each
+   reading the fields whole (`:mapping/read`, ADR 0320)."
+  (mapv #(assoc % :mapping/read :occurrence)
+        (into field-mappings
+              (for [t note-fields]
+                {:mapping/id (keyword "map" (str "intermarc-note-" t)) :mapping/from (keyword "intermarc" (str "f" t "_a")) :mapping/to :canon/note
+                 :mapping/transform [:trim]}))))
 
 (def plugin
   "The INTERMARC-SRU importer plugin (ADR 0007). Ships `:mapping` (used to populate

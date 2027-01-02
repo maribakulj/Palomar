@@ -34,6 +34,7 @@
             [malli.core :as m]
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
+            [palomar.plugins.fields :as fields]
             [palomar.plugins.transforms :as tx]
             [palomar.rules :as rules]))
 
@@ -115,7 +116,12 @@
    of a set is satisfied by a locator whose value at that key is none of them,
    or which has none (`{:materials [:not #{\"digital reproduction\"}]}`);
    `:absent` by a locator which has none at that key (`{:materials :absent}`,
-   a MARC field with no `$3`, ADR 0121)."
+   a MARC field with no `$3`, ADR 0121).
+
+   `:mapping/read :occurrence` reads the fields the record keeps whole
+   (`palomar.plugins.fields`), each on its own, and not the flat values, which
+   are grouped again by what attests them: two fields of one value are two, and
+   a value a field says twice is there twice."
   [:and
    [:map {:closed true}
     [:mapping/id         :keyword]
@@ -129,6 +135,7 @@
     [:mapping/combine-order {:optional true} [:enum :source]]
     [:mapping/combine-part {:optional true} :keyword]
     [:mapping/numerals {:optional true} [:set :keyword]]
+    [:mapping/read {:optional true} [:enum :occurrence]]
     [:mapping/transform  {:optional true} [:vector :keyword]]
     [:mapping/qualifier  {:optional true} Qualifier]
     [:mapping/on-empty   {:optional true} [:enum :skip :diagnostic :default]]
@@ -153,6 +160,13 @@
     (fn [m]
       (or (not (vector? (:mapping/combine m)))
           (contains? #{(count (:mapping/from m)) (dec (count (:mapping/from m)))} (count (:mapping/combine m)))))]
+   [:fn {:error/message
+         ":mapping/read :occurrence joins within a field, and takes no qualifier :from"}
+    (fn [m]
+      (or (not (:mapping/read m))
+          (and (not (contains? (:mapping/qualifier m) :from))
+               (or (keyword? (:mapping/from m)) (= :field (:mapping/combine-within m)))
+               (every? fields/address (if (keyword? (:mapping/from m)) [(:mapping/from m)] (:mapping/from m))))))]
    [:fn {:error/message
          ":mapping/qualifier :from requires a single-keyword :mapping/from (it cannot qualify a combine)"}
     (fn [m]
@@ -372,6 +386,14 @@
                        (if (contains? seen k) [acc seen] [(conj acc m) (conj seen k)])))
                    [[] #{}] matches))))
 
+(defn- where-holds?
+  "Whether the field at locator `loc` is one `where` (`:mapping/where`) takes."
+  [where loc]
+  (every? (fn [[k vs]] (cond (= :absent vs) (nil? (get loc k))
+                             (vector? vs)   (not (contains? (second vs) (get loc k)))
+                             :else          (contains? vs (get loc k))))
+          where))
+
 (defn- compile-mapping-rule
   "Compile one mapping rule into a single compiled rule whose runner
    handles both the flat-rename case and, when `:mapping/qualifier` is
@@ -411,6 +433,7 @@
         anchor     (first from-preds)
         any-anchor? (= :any (:mapping/combine-anchor mapping-rule))
         where      (:mapping/where mapping-rule)
+        by-field?  (= :occurrence (:mapping/read mapping-rule))
 
         assert-at  (fn assert-at
                      ([s p v] (assert-at s p v nil))
@@ -434,7 +457,9 @@
              [(assert-at s to v ev)]
 
              (= s rid)
-             (let [fid (model/mint-fragment-id s [anchor idx q-as 0])]
+             ;; `idx`, a rank, or an occurrence and the rank of the value in it
+             (let [[idx n] (if (vector? idx) idx [idx 0])
+                   fid (model/mint-fragment-id s [anchor idx q-as n])]
                [{:kind :fragment :value (model/fragment {:id fid :source [:normalize anchor idx]})}
                 (assert-at s to (model/reference fid))
                 (assert-at fid to v ev)
@@ -449,18 +474,18 @@
         ;; value — lowercasing already-lowercase text — discarded nothing, so it
         ;; is no loss; reporting one anyway over-counts coercion.
         emit-rename-match
-        (fn [rid evidence-of idx [s p v]]
+        (fn [rid evidence-of idx [s _ v :as t]]
           (cond
             (nil? v)
             []
 
             (or (empty? chain) (not (model/primitive-value? v)))
-            (place rid s idx v (evidence-of [s p v]))
+            (place rid s idx v (evidence-of t))
 
             :else
             (let [v' (transform v)]
               (if (some? v')
-                (cond-> (place rid s idx v' (evidence-of [s p v]))
+                (cond-> (place rid s idx v' (evidence-of t))
                   (and lossy? (not= v' v))
                   (conj (coerced-production
                          {:subject s :from from :chain chain :rule-id rule-id})))
@@ -521,6 +546,55 @@
                                                      " not said, so none is read")
                                   :provenance   (normalize-provenance rule-id)})}))))
 
+        ;; The value the triples `found` of subject `s` make, in order: `:joined`,
+        ;; and `:read`, those it is made of, with a loss (`:unread`) for each of
+        ;; a code that `:mapping/combine-part` has no term for.
+        join-found
+        (fn [s found]
+          (let [read   (if part (map (fn [[s2 p v :as t]] (if-let [v' (part v)] [t [s2 p v']] [t nil])) found) (map #(vector % %) found))
+                unread (for [[[_ p v] r] read :when (nil? r)]
+                         {:kind :diagnostic
+                          :value (dx/loss {:category :dropped :subject s :edge :import :source-field p :value (str v)
+                                           :message (str (pr-str p) " " (pr-str v) " is a code of no known meaning: " rule-id " does not read it")
+                                           :provenance (normalize-provenance rule-id)})})
+                found  (keep first (filter second read))
+                texts  (keep second read)
+                ;; a separator per predicate, the one before its part
+                ;; (ADR 0147), or one for all
+                sep-of (cond (not (vector? sep))                       (constantly sep)
+                             (= (count sep) (count from-preds)) (zipmap from-preds sep)
+                             :else                              (zipmap from-preds (cons (first sep) sep)))
+                ;; a part's own spaces are no part of the name
+                ;; ("J.-N. " before ", copiste")
+                parts  (map-indexed
+                        (fn [i [prev [_ p v]]]
+                          (let [[open close on] (let [a (get again p)
+                                                      x (or (if (map? a) (a (second prev)) (when (= p (second prev)) a)) (sep-of p))] (if (vector? x) x [x ""]))]
+                            [open (str (when (zero? i) (when (seq close) (str/triml open)))
+                                       (cond-> (str v) (vector? sep) (-> tx/strip-space (or "")) on (unopened open))
+                                       close)
+                             (contains? numerals p) close on]))
+                        (map vector (cons nil texts) texts))
+                joined (when (seq parts) (str label (join-parts sep parts)))]
+            {:unread unread :read found :joined joined}))
+
+        ;; The claim of a joined value, its losses with it.
+        state-joined
+        (fn [rid s idx joined unread ev]
+          (into
+           (vec unread)
+           (when joined
+             (let [v' (if (empty? chain) joined (transform joined))]
+               (if (some? v')
+                 (cond-> (place rid s idx v' ev)
+                   (and lossy? (not= v' joined))
+                   (conj (coerced-production
+                          {:subject s :from (first from-preds) :chain chain :rule-id rule-id})))
+                 [(diagnostic-production
+                   {:severity :info :code :transform-failed
+                    :subject s :rule-id rule-id
+                    :message (transform-failed-message chain joined)})])))))
+
         emit-combine
         (fn [rid evidence-of locs idx s triples]
           (if-let [lost (ambiguous s triples evidence-of)]
@@ -550,45 +624,56 @@
                                  at    (into #{} (map (fn [[_ p v]] (plain (code p) v))) held)]
                              (concat held (remove (fn [[_ p v]] (at (plain (code p) v))) found)))
                            found)
-                  read   (if part (map (fn [[s2 p v :as t]] (if-let [v' (part v)] [t [s2 p v']] [t nil])) found) (map #(vector % %) found))
-                  unread (for [[[_ p v] r] read :when (nil? r)]
-                           {:kind :diagnostic
-                            :value (dx/loss {:category :dropped :subject s :edge :import :source-field p :value (str v)
-                                             :message (str (pr-str p) " " (pr-str v) " is a code of no known meaning: " rule-id " does not read it")
-                                             :provenance (normalize-provenance rule-id)})})
-                  found  (keep first (filter second read))
-                  texts  (keep second read)
-                  ;; a separator per predicate, the one before its part
-                  ;; (ADR 0147), or one for all
-                  sep-of (cond (not (vector? sep))                       (constantly sep)
-                               (= (count sep) (count from-preds)) (zipmap from-preds sep)
-                               :else                              (zipmap from-preds (cons (first sep) sep)))
-                  ;; a part's own spaces are no part of the name
-                  ;; ("J.-N. " before ", copiste")
-                  parts  (map-indexed
-                          (fn [i [prev [_ p v]]]
-                            (let [[open close on] (let [a (get again p)
-                                                        x (or (if (map? a) (a (second prev)) (when (= p (second prev)) a)) (sep-of p))] (if (vector? x) x [x ""]))]
-                              [open (str (when (zero? i) (when (seq close) (str/triml open)))
-                                         (cond-> (str v) (vector? sep) (-> tx/strip-space (or "")) on (unopened open))
-                                         close)
-                               (contains? numerals p) close on]))
-                          (map vector (cons nil texts) texts))
-                  ev     (mapcat evidence-of found)
-                  joined (when (seq parts) (str label (join-parts sep parts)))]
-              (into
-               (vec unread)
-               (when joined
-                 (let [v' (if (empty? chain) joined (transform joined))]
-                   (if (some? v')
-                     (cond-> (place rid s idx v' ev)
-                       (and lossy? (not= v' joined))
-                       (conj (coerced-production
-                              {:subject s :from (first from-preds) :chain chain :rule-id rule-id})))
-                     [(diagnostic-production
-                       {:severity :info :code :transform-failed
-                        :subject s :rule-id rule-id
-                        :message (transform-failed-message chain joined)})])))))))
+                  {:keys [unread read joined]} (join-found s found)]
+              (state-joined rid s idx joined unread (mapcat evidence-of read)))))
+
+        ;; `:mapping/read :occurrence`: the rule reads each field as it stands, its
+        ;; subfields in order, and never finds again which values stood together
+        place-of
+        (when by-field? (into {} (map (fn [p] [(fields/address p) p])) from-preds))
+
+        ambiguous-in
+        (fn [rid vs]
+          (when (some (fn [[p ts]] (and (not (and join-repeated (join-repeated p))) (< 1 (count (into #{} (map #(nth % 2)) ts))))) (group-by second vs))
+            (for [[_ p v] vs]
+              {:kind  :diagnostic
+               :value (dx/loss {:category     :dropped
+                                :subject      rid
+                                :edge         :import
+                                :source-field p
+                                :value        (str v)
+                                :message      (str (pr-str p) " " (pr-str v) " is one of several values of a field "
+                                                   rule-id " joins with others, one each: which joins with which is"
+                                                   " not said, so none is read")
+                                :provenance   (normalize-provenance rule-id)})})))
+
+        read-field
+        (fn [rid {:keys [occurrence subfields] :as field}]
+          (let [cite (fn [[_ _ _ i]] [(fields/evidence field i)])
+                vs   (for [{:keys [i code value]} subfields
+                           :let [p (place-of [(:tag field) code])]
+                           :when (and p (some? value))]
+                       [rid p value i])]
+            (if multi?
+              (let [vs     (remove (fn [[_ _ v]] (str/blank? v)) vs)
+                    ;; a value said twice is a part twice where the field's order
+                    ;; makes the text (`Direction. Bureau. Direction`), and where
+                    ;; it does not, once (a technique coded for each piece)
+                    first-at (reduce (fn [m [_ p v i]] (update m [p v] #(or % i))) {} vs)
+                    vs     (filter (fn [[_ p v i]] (or (= i (first-at [p v])) (and in-source-order? join-repeated (join-repeated p)))) vs)
+                    named? (if any-anchor? (seq vs) (some #(= anchor (second %)) vs))]
+                (when named?
+                  (or (seq (ambiguous-in rid vs))
+                      (let [{:keys [unread read joined]} (join-found rid (if in-source-order? vs (mapcat (fn [p] (filter #(= p (second %)) vs)) from-preds)))]
+                        (state-joined rid rid occurrence joined unread (mapcat cite read))))))
+              (apply concat (map-indexed (fn [n t] (emit-rename-match rid cite [occurrence n] t)) vs)))))
+
+        occurrence-runner
+        (fn [record]
+          (let [tags (into #{} (map first) (keys place-of))
+                ps   (into [] (mapcat #(read-field (:id record) %))
+                           (filter #(and (tags (:tag %)) (where-holds? where (:locator %))) (fields/occurrences record)))]
+            (if (seq ps) ps (emit-on-empty (:id record)))))
 
         runner
         (fn run [record]
@@ -608,11 +693,7 @@
                 ;; the fragment it was read in has, at each named locator key, one
                 ;; of the listed values (a MARC field's indicators)
                 locs    (into {} (map (juxt :id :locator)) (:fragments record))
-                ev-ok?  (fn [e] (let [loc (locs (:fragment e))]
-                                  (every? (fn [[k vs]] (cond (= :absent vs) (nil? (get loc k))
-                                                             (vector? vs)   (not (contains? (second vs) (get loc k)))
-                                                             :else          (contains? vs (get loc k))))
-                                          where)))
+                ev-ok?  (fn [e] (where-holds? where (locs (:fragment e))))
                 ;; what attests the value where this rule reads it: one value
                 ;; stands in two fields, of which `where` may take one only
                 taken   (if where (fn [t] (filter ev-ok? (ev-of t))) ev-of)
@@ -672,7 +753,7 @@
                         qual-matches (filterv (fn [[s p _]] (and (= p q-from) (carriers s))) triples)]
                     (into base-prods (keep emit-qualifier-match) qual-matches))
                   base-prods)))))]
-    (rules/compiled-rule {:id rule-id :phase :normalize :doc doc :runner runner})))
+    (rules/compiled-rule {:id rule-id :phase :normalize :doc doc :runner (if by-field? occurrence-runner runner)})))
 
 ;; ---------------------------------------------------------------------------
 ;; Public compiler
