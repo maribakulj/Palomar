@@ -25,6 +25,7 @@ def broken(path, f):
     s = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), open(path, encoding="utf-8").read()); ps = pieces(f)
     if ASPECTS[f.aspect][1] in ("number", "valid"): return re.sub(r"[-\s]?".join(re.sub(r"[^0-9X]", "", f.value)), "0", s)      # with its hyphens or without
     for w in ps: s = re.sub(r"(?<![^\W_])%s(?![^\W_])" % re.escape(w), lambda m: "9" * len(w) if w.isdigit() else "Qzx", s)
+    if f.zones["im"] == "008": s = re.sub(r'(?<=tag="008">)[^<]*', lambda m: m.group(0).replace(f.value, "9999"), s)      # its dates stand side by side
     return s
 def spared(f, t):
     """Where taking the words away proves nothing: the value is a code, or a type said by the kind of the element."""

@@ -13,4 +13,5 @@ dit | collection | 596 | 295 $v | 225 $v
 dit | notice liée | Germany: report on... / Foreign office. | 460 $t | 461 $t
 dit | dimensions | 24 cm | 280 $d | 215 $d
 jamais | langue | eng | 008 | 101 $a | | La langue est codée « xxx », non précisée. L'affirmer serait la deviner.
-question | La langue est codée « xxx » et le pays « xx », alors que le livre est publié à Londres et titré en anglais. La notice est-elle à corriger ?
+jamais | langue | xxx | 008 | 101 $a | | Valeur de remplissage, absente de la liste des langues.
+question | Langue codée « xxx » et pays « xx » pour un livre de Londres titré en anglais : faut-il coder eng et gb ?

@@ -19,4 +19,4 @@ dit | étendue | 40 objets | 280 $a | 215 $a
 dit | note | À partir de 3 ans | 300 $a | 300 $a
 dit | sujet | Animaux Sons | 606 $a | 606 $a
 jamais | auteur principal | * | 1XX | 7XX
-question | Le coffret réunit un livre, des planches, un disque et des jetons. Quel type de ressource faut-il donner à l'ensemble ?
+question | Le coffret a-t-il un vrai ISBN ? La notice n'a que le code-barres, saisi comme un ISBN.

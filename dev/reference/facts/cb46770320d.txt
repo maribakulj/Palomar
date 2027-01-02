@@ -16,3 +16,5 @@ dit | notice liée | Premières informations et Premières synthèses | 470 $t |
 dit | notice liée | 1253-1545 | 470 $x | 461 $x
 jamais | ISSN | 1253-1545 | 470 $x | 461 $x | | C'est l'ISSN de la revue qui contient l'étude, pas celui de l'étude.
 dit | langue | fre | 008 | 101 $a
+jamais | éditeur | Paris, Institut National de la Statistique et des Études Économiques | 017 $o | 035 $a | | Réservoir d'où vient la notice, pas éditeur.
+question | Le document de 1990 (n° 159) relève-t-il bien du périodique lié sous le titre fusionné « Premières informations et Premières synthèses » ?

@@ -16,9 +16,10 @@ The two audits of 2026-12 and 2027-01 both ask for records checked by hand that 
 2. The facts expected of a conversion are written from the raw record and the published documentation of the formats, never from an output.
    A fact is stated (`dit`), never stated (`jamais`), stated with its doubt (`doute`), or stated somewhere or declared lost (`signale`).
 3. A record is *proposed* until a named person accepts each of its facts. The validation bears the digest of the facts and of the raw record:
-   a change to either makes it a proposal again, and the check fails until that is settled. No program may write a validation of its own.
+   a change to either makes it a proposal again, and the check fails until that is settled. No program may write a validation of its own:
+   a second reading by a model is recorded apart (`reread.tsv`), and counts as none.
 4. The facts that Palomar does not respect today are listed in `known-failures.tsv`. CI fails on a failure that is not listed, and on a listed
-   one that is mended, so that the list only shrinks. An expectation is not changed to let a change pass: a wrong one is corrected for a reason found
+   one that is mended, so that the list only shrinks while the facts stay the same. An expectation is not changed to let a change pass: a wrong one is corrected for a reason found
    in the record or in a standard, which the commit gives.
 5. The outputs are read by the readers of `dev/acceptance`, which share no code with Palomar.
 

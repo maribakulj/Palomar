@@ -5,6 +5,8 @@ CI converts them to Dublin Core, MODS, MARC 21, the LRMoo graph and Linked Art, 
 
 **These facts were proposed by a program. No person has validated any of them yet.** `validated.tsv` names those that someone has; `check.py` prints the count.
 
+A model has read them a second time, blind, then corrected them (`reread.tsv`, `docs/eval/reference-second-reading-2027-01.md`). It is the same model as their author: this is no validation.
+
 `sheets.clj` is another, older tool (see `docs/eval/v5-protocole-reference.md`): it lists what Palomar says, for a person to judge.
 
 ## Run it
@@ -16,7 +18,7 @@ python3 -I dev/reference/selftest.py target/reference        # breaks every fact
 ```
 
 `check.py` exits 1 on a regression, or when a known failure is mended: run it again with `--update` and commit `known-failures.tsv`, **which may
-only get shorter**. It exits 2 when the reference itself is at fault: a fact that is not in the field it cites, or a validation of facts that have changed since.
+only get shorter** unless facts are added. It exits 2 when the reference itself is at fault: a fact that is not in the field it cites, or a validation of facts that have changed since.
 
 ## Have it validated
 
@@ -25,7 +27,7 @@ python3 -I dev/reference/review.py target/review.html                   # one pa
 python3 -I dev/reference/review.py --import answers.json                # what the person copied from it
 ```
 
-The page is in French. It shows each fact beside the raw record and asks for agreement; it does not show what Palomar writes. A record is validated when a
+The page is in French. It opens on the questions that nothing published settles, then shows each fact beside the raw record and asks for agreement; it does not show what Palomar writes. A record is validated when a
 person who gives a name or a function accepts each of its facts and misses none. Objections are printed, and settled in `facts/`.
 
 ## The records
@@ -53,7 +55,7 @@ No record comes from a lot kept to measure Palomar on what it has never seen. `r
 
 ## What was changed after an output was read
 
-The facts were committed before any output was read (c842c59). Five were then changed, each for a reason in the record or a standard:
+The facts were committed before any output was read (c842c59). Five were then changed by their author, and others by the second reading, each for a reason in the record or a standard:
 
 - cb36818346v: `mul`, several languages, is no language; a graph may leave it out if it says so.
 - cb46770320d: "1 ressource électronique" (257) may be said in any element, or declared lost.

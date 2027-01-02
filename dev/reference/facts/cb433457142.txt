@@ -12,3 +12,4 @@ doute | date | [1907] | 260 $d | 210 $d | | Date restituée par le catalogueur.
 dit | étendue | In-fol. | 280 $a | 215 $a
 dit | note | Partition (4 p.) et partie | 300 $a | 300 $a
 jamais | langue | fre | 008 | - | | L'INTERMARC ne code aucune langue. L'UNIMARC publié donne « fre » par défaut : on ne juge pas cette version.
+question | La notice 990 doute de la dérivation (« nombre de partie différente ») : combien de parties a l'exemplaire ?

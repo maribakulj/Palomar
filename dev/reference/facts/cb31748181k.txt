@@ -11,4 +11,5 @@ dit | langue | fre | 008 | 101 $a
 dit | type | texte | 051 $a | 181 $c
 dit | étendue | In-16, I-II-307 p., portrait de Jérôme Bonaparte | 280 $a | 215 $a
 dit | note | 2e édition | 300 $a | 300 $a
-question | Faut-il découper « Paris, Plon-Nourrit et Cie » en un lieu et un éditeur, ou garder la mention telle quelle ? La proposition accepte les deux.
+jamais | date d'édition | 1812-1871 | 245 $a | 200 $a | | Période racontée, dans le titre.
+question | L'exemplaire Régnier est dit « édition originale » (930 $v) et la notice « 2e édition » : est-il bien rattaché à cette notice ?

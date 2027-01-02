@@ -9,7 +9,7 @@ dit | éditeur | Secrétariat de la RILEM | 260 $c | 210 $c
 dit | éditeur | Société de diffusion des techniques du bâtiment et des travaux publics | 260 $c | 210 $c
 jamais | éditeur | 12 rue Brancion, 75015 | 260 $b | 210 $b | | C'est une adresse postale.
 dit | lieu d'édition | Paris | 260 $a | 210 $a
-dit | date d'édition | 1968-1996 | 260 $d | 210 $d
+signale | date d'édition | 1968-1996 | 260 $d | 210 $d | | La zone codée et le dernier numéro disent 1986 : à citer, non à affirmer.
 dit | ISSN | 0025-5432 | 022 $a | 011 $a
 jamais | ISSN | 1359-5997 | 785 $x | 440 $x | | C'est l'ISSN de la revue qui lui succède.
 dit | numérotation | N ° 1 (1968, janv./févr.) | 255 $a | 207 $a
@@ -18,4 +18,6 @@ dit | notice liée | Bulletin RILEM | 780 $t | 430 $t
 dit | langue | fre | 041 $a | 101 $a
 dit | langue | eng | 041 $a | 101 $a
 dit | classement | 690 | 676 $i | 676 $a
-question | L'adresse donne 1968-1996, la numérotation et la zone codée s'arrêtent à 1986. Laquelle est juste ?
+dit | date d'édition | 1986 | 008 | 100 $a | | Fin de la publication.
+dit | notice liée | Materials and structures | 785 $t | 440 $t | | Titre qui lui succède. En MARC 21, 440 était une collection.
+dit | éditeur | Dunod-Gauthier-Villars | 263 $c | 210 $c | | Dernier éditeur (210, premier indicateur 1).

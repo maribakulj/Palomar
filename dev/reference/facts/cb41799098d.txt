@@ -16,4 +16,6 @@ dit | sujet | Numismatique grecque | 606 $a | -
 signale | note | 3.39 g | 280 $p | -
 signale | note | bronze | 286 $g | -
 signale | note | Fouilles de Bard-è Néchandeh | 317 $d | -
-question | Le code 0371 dit que l'autorité émettrice est « présumée ». Peut-on alors donner ces rois comme auteurs (« creator ») de la monnaie ?
+dit | intervenant | Atelier monétaire antique : Monétaire | 710 $4 0740 | - | | Atelier de Suse.
+question | 0371 dit l'autorité émettrice « présumée » : peut-on donner ces rois comme « creator » de la monnaie, et avec quelle marque de doute ?
+question | Le titre ne nomme que Kamnaskirès IV : V et VI sont-ils des attributions concurrentes ?

@@ -9,14 +9,17 @@ dit | intervenant | Maugendre, David : Illustrateur | 700 $4 0440 | 702 $4 440
 dit | éditeur | Inventaire général, Région Occitanie | 260 $c | 210 $c
 dit | éditeur | Abbaye de Fontfroide | 260 $c | 210 $c
 dit | lieu d'édition | Toulouse | 260 $a | 210 $a
-dit | date d'édition | 2026 | 260 $i | -
+dit | date | 2026 | 260 $i | - | | Date de copyright ; la zone codée dit 2025.
 dit | ISBN | 979-10-93747-32-3 | 020 $a | 010 $a
 dit | sujet | Fayet, Gustave | 600 $a | 600 $a
 dit | sujet | Expositions artistiques | 606 $a | 606 $a
 dit | sujet | Fontfroide | 606 $y | 606 $y
-dit | sujet | Aude, France | 606 $yy | - | | La sous-zone $yy précise Fontfroide. L'UNIMARC publié porte ici une coquille (« yAude, France ») : on ne juge pas cette version.
 dit | sujet | Abbaye de Fontfroide | 610 $a | 601 $a
 jamais | auteur principal | Fayet, Gustave | 600 | 600
 dit | collection | Images du patrimoine | 295 $a | 225 $a
 dit | classement | 708.009 2 | 676 $i | 676 $a
 dit | langue | fre | 041 $a | 101 $a
+dit | date d'édition | 2025 | 008 | 100 $a | | Date codée ; la seule de l'UNIMARC.
+dit | sujet | Aude, France | 606 $yy | - | | La sous-zone $yy précise Fontfroide. L'UNIMARC publié porte ici une coquille (« yAude, France ») : on ne juge pas cette version.
+question | Date d'édition : 2025 (008) ou 2026 (copyright, 260 $i) ?
+question | David Maugendre est codé illustrateur, la page dit « photographies » : faut-il le coder photographe (0530) ?

@@ -17,3 +17,5 @@ dit | ISMN | M-2601-0342-9 | 024 $a | 013 $a
 dit | type | musique notée | 051 $a | 181 $c
 dit | genre | Suites | 608 $a | 608 $a
 dit | collection | Souborné kritické vydání | 290 $a | 225 $a
+jamais | langue | fre | 008 | - | | L'INTERMARC ne code aucune langue ; rien n'est en français.
+question | Aucune langue en INTERMARC, « fre » en UNIMARC : quel code mettre pour cette partition tchèque (zxx, ou cze avec ger et eng pour la notice) ?

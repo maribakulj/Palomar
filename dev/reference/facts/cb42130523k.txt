@@ -17,3 +17,4 @@ dit | résumé | Coopérative intellectuelle, lieu de débat et atelier du savoi
 dit | autre titre | Laviedesidées.fr | 750 $a | 517 $a
 dit | note | Mise à jour en continu | 326 $a | 326 $a
 dit | langue | fre | 008 | 101 $a
+jamais | ISSN | 2676-0038 | 321 $x | 321 $x | | ISSN de Mir@bel, qui signale le site ; de même 2310-9173 pour ROAD.

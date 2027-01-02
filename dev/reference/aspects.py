@@ -33,11 +33,12 @@ ASPECTS = {
 # What a target has no element for, by its standard: there the fact must be said in some other words, or declared lost. Dublin Core: DCMES 1.1.
 NO_ELEMENT = {"dc": {"lieu d'édition", "adresse transcrite", "publié par", "distribué par", "imprimeur", "lieu d'impression", "responsabilité", "mention d'édition", "numérotation", "échelle", "langue originale", "ancien possesseur", "classement"}}
 # Where one target says the same thing by a wider element. DCMES: publisher is "an entity responsible for making the resource available", description "may include an
-# abstract, a table of contents", relation names any related resource, and an identifier has no type. MODS publisher and MARC 21 260 $b name distributors too; MODS form
+# abstract, a table of contents", relation names any related resource, and an identifier has no type. MODS publisher and MARC 21 260 $b name distributors too; MARC 21 gives a date that the source codes in 008/07-14, which makes up for no date of the imprint. MODS form
 # and MARC 21 256 hold the kind of an electronic file. CIDOC CRM P3 and the Getty's Description are notes of any kind. CIDOC CRM E42 and Linked Art Identifier may have no type.
 UNTYPED = {(t, a): ("id",) for t in ("dc", "ntriples", "linked-art") for a in ("ISBN", "ISSN")}
 WIDER = {**UNTYPED, **{(t, "résumé"): ("note",) for t in ("dc", "ntriples", "linked-art")}, **{(t, "distributeur"): ("publisher",) for t in ("dc", "mods", "marc21")}, ("dc", "étendue"): ("note",), ("dc", "référence commerciale"): ("note",),
-         ("dc", "collection"): ("note",), ("dc", "adresse web"): ("id", "related"), ("dc", "titre uniforme"): ("note",), ("mods", "étendue"): ("form",)}
+         ("dc", "collection"): ("note",), ("dc", "adresse web"): ("id", "related"), ("dc", "titre uniforme"): ("note",), ("mods", "étendue"): ("form",),
+         **{("marc21", a): ("date008",) for a in ("date d'édition", "date")}, **{(t, "date d'édition"): ("st:Date of Publication or Production",) for t in ("ntriples", "linked-art")}}
 GRAPH = ("ntriples", "linked-art")
 
 # ---------------------------------------------------------------- the type of the resource, in the terms of each target
@@ -58,7 +59,7 @@ def typed(doc, kind, target):
 TONGUE = {"fre": "fra fre français french", "eng": "eng anglais english", "ger": "deu ger allemand german", "ara": "ara arabe arabic", "jpn": "jpn japonais japanese", "ita": "ita italien italian", "pol": "pol polonais polish", "lat": "lat latin", "mul": "mul multilingue multiple languages plusieurs langues"}
 def language(value, want):
     v = value.lower().rsplit("/", 1)[-1]
-    return v in TONGUE[want].split() or toks(v) and set(toks(v)) <= set(TONGUE[want].split())
+    known = TONGUE.get(want, want).split(); return v in known or toks(v) and set(toks(v)) <= set(known)
 
 # ---------------------------------------------------------------- agents
 def named(c, name):
@@ -83,8 +84,8 @@ def pool(doc, f, target):
     if els is None: return list(doc.claims)
     els += WIDER.get((target, f.aspect), ()) if f.kind != "jamais" or (target, f.aspect) in UNTYPED else ()
     kinds = [e[3:] for e in els if e.startswith("st:")]
-    if f.kind == "jamais" and f.aspect in ("éditeur", "lieu d'édition", "imprimeur", "lieu d'impression", "distributeur"): kinds = []      # a statement transcribes the words of the document, whatever they are: it names nobody
-    return [c for c in doc.claims if c.el in els or kinds and set(c.a.get("kinds") or ()) & set(kinds)]
+    if f.kind == "jamais" and f.aspect in ("éditeur", "date d'édition", "lieu d'édition", "imprimeur", "lieu d'impression", "distributeur"): kinds = []      # a statement transcribes the words of the document, whatever they are: it names nobody
+    return [c for c in doc.claims if c.el in els and not (c.el == "date008" and f.kind == "dit" and "008" not in f.zones["im"]) or kinds and set(c.a.get("kinds") or ()) & set(kinds)]
 def given(doc):
     """What is said of the performance that the record describes: a place or a date of it, or words opened by "Représentation"."""
     return [c for c in doc.claims if c.el in ("perf_place", "perf_date", "place", "date_other") or c.el in ("note", "statement", "date") and (re.match(r"représentations?\b", c.value, re.I) or "Performance Statement" in (c.a.get("kinds") or ()) or c.el == "date")]
@@ -117,7 +118,8 @@ def hits(f, fmt, target, doc):
         whole = lambda c: f.kind == "jamais" or target in GRAPH and c.el != "statement"
         return [c for c in cs if (toks(c.value) == t if whole(c) else find(toks(c.value), t) >= 0)]
     if how == "words": return [c for c in cs if not Counter(t) - Counter(toks(c.value))]
-    return [c for c in cs if find(toks(c.value), t) >= 0]
+    if re.fullmatch(r"\d{4}-?\d\d-?\d\d", v): return [c for c in cs if v.replace("-", "") in re.sub(r"(?<=\d)-(?=\d\d)", "", str(c.value))]      # a full date, with its hyphens or without
+    return [c for c in cs if (v in (c.value[1:5], c.value[5:9]) if c.el == "date008" else find(toks(c.value), t) >= 0)]
 def bare_year(s, year, el):
     """This year, with nothing that says it is before our era."""
     if re.search(r"av\.|a\. ?J|B\.?C|avant", s, re.I): return False

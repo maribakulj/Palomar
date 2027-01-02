@@ -1,5 +1,5 @@
 notice: cb41185487n
-intitulé: Manga traduit, avec résumé et avis critique
+intitulé: Manuel pour dessiner des mangas, traduit
 famille: une critique présentée comme un résumé ; la langue de l'original ; un numéro donné comme adresse web
 dit | titre | Dessinez votre manga | 245 $a | 200 $a
 dit | complément du titre | au-delà des bases | 245 $e | 200 $e
@@ -19,3 +19,5 @@ jamais | résumé | Parmi tous les manuels de dessin sur le manga | 833 $a | 329
 signale | note | Parmi tous les manuels de dessin sur le manga | 833 $a | 329 $a
 dit | sujet | Mangas Technique | 606 $a | 606 $a
 jamais | adresse web | 161141 | 950 $a | 856 $u | | C'est le numéro interne d'une image de couverture, pas une adresse.
+jamais | ISSN | 0398-8384 | - | 321 $x | | ISSN de la revue qui a publié la critique.
+question | Le livre porte « Nagamoto », l'autorité « Nagatomo » : erreur de l'édition ou de la transcription ?

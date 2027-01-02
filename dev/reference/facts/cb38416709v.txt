@@ -2,7 +2,7 @@ notice: cb38416709v
 intitulé: CD-ROM de connexion à Internet, 1998
 famille: notice ordinaire, tirée au sort
 dit | titre | Jusqu'à 650 heures gratuites | 245 $a | 200 $a
-dit | type | ressource électronique | 051 $a | 181 $c
+dit | type | ressource électronique | 245 $d | 200 $b
 dit | mention d'édition | V3.0.4 | 250 $a | 205 $a
 dit | éditeur | CompuServe | 260 $c | 210 $c
 dit | lieu d'édition | La Défence | 260 $a | 210 $a
@@ -16,3 +16,4 @@ dit | sujet | Internet | 606 $a | 606 $a
 dit | classement | 004.678 | 676 $i | 676 $a
 dit | langue | fre | 008 | 101 $a
 jamais | référence commerciale | Pochette en carton | 028 $c | -
+doute | éditeur | [CompuServe] | 260 $c | 210 $c | mods marc21 | Adresse entièrement restituée (premier indicateur 2), à afficher entre crochets.

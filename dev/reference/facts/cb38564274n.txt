@@ -14,10 +14,12 @@ dit | langue originale | eng | 041 $c | 101 $c
 dit | intervenant | Richardson, Tony : Réalisateur | 700 $4 0610 | 702 $4 300
 dit | intervenant | Nitzsche, Jack : Compositeur | 700 $4 0220 | 702 $4 230
 dit | intervenant | Lange, Jessica : Acteur | 701 $4 1010 | 702 $4 005
-jamais | auteur principal | * | 700 | 702 | | Aucune vedette principale : le film n'a pas d'auteur unique.
+jamais | auteur principal | * | 700 | 702 | dc mods marc21 | Aucune vedette principale. Le graphe peut dire, avec leur fonction, ceux qui ont créé l'œuvre.
 dit | intervenant | Orion pictures : Producteur | 736 $4 3170 | 712 $4 630
 jamais | éditeur | Orion pictures | 736 | 712
 dit | référence commerciale | E12827 | 028 $a | 071 $a
 dit | EAN | 3333297128278 | 038 $a | 073 $a
 dit | étendue | 1 DVD vidéo monoface zone 2 (1 h 37 min) | 280 $a | 215 $a
 dit | note | Exemplaire réservé à la vente | 300 $a | 300 $a
+jamais | date d'édition | 1991 | 044 $f | 300 $a | | Copyright du film, pas du DVD.
+doute | éditeur | [Gaumont Columbia Tristar home vidéo] | 260 $c | 210 $c | mods marc21 | Adresse restituée (premier indicateur 2) : les crochets, ou une marque équivalente, doivent rester. La fonction « [éd.] » peut suivre le nom.

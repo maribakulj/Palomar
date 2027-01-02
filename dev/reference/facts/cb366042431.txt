@@ -16,4 +16,5 @@ dit | collection | Collection Échos | 295 $a | 225 $a
 dit | classement | 940.1 | 676 $i | 676 $a
 dit | dimensions | 18 cm | 280 $d | 215 $d
 dit | note | Index | 300 $a | 300 $a
-question | La notice porte un classement du comité de lecture jeunesse, « Documentaires : sciences humaines » (INTERMARC 833, UNIMARC 608 $2 CNLJ). Peut-on le donner comme genre du livre ?
+jamais | ISSN | 0757-7672 | 295 $x | 225 $x | | ISSN de la collection, pas du livre.
+jamais | éditeur | Brodard et Taupin | 270 $c | 210 $g | | C'est l'imprimeur.

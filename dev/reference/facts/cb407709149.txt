@@ -14,3 +14,6 @@ dit | genre | Carte | 647 $a | 608 $a
 dit | étendue | 1 flle | 280 $a | 215 $a
 dit | dimensions | 16 x 19 cm | 280 $d | 215 $d
 jamais | auteur principal | * | 1XX | 7XX
+signale | sujet | 3.. av. J.C.-2.. ap. J.C. | 617 $d | 607 $a | | Période antique représentée : des siècles, pas les années 3 et 2.
+question | Le titre porte « europae ae » : faut-il lire « europaeae » ?
+question | La carte est [S.l.] mais le pays codé est la France : sur quoi repose ce code ?

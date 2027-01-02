@@ -18,3 +18,5 @@ dit | sujet | France | 606 $y | 606 $y
 dit | sujet | 1945-1990 | 606 $z | 606 $z
 dit | note | Bibliogr. p. 185-186 | 300 $a | 300 $a
 dit | collection | Notre temps | 295 $a | 225 $a
+jamais | texte affiché | +* 1945......- 1990......+:1945-1990: | 606 $z | - | | Forme codée de la période : seul 1945-1990 se lit.
+question | Richard Michel, qui a « réalisé l'entretien », est codé collaborateur (0170) : faut-il le coder intervieweur ?

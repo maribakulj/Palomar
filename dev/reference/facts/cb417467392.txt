@@ -15,3 +15,5 @@ dit | sujet | Numismatique grecque | 606 $a | -
 dit | dimensions | 9 mm | 280 $d | -
 signale | note | argent | 286 $g | -
 signale | note | Carré creux à "bandes larges" | 545 $l | -
+dit | intervenant | Atelier monétaire antique : Monétaire | 710 $4 0740 | - | | Atelier d'Égine, qui a frappé la monnaie.
+signale | note | 0.97 g | 280 $p | - | | Poids.

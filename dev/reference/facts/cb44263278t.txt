@@ -17,3 +17,5 @@ dit | genre | Carte postale | 646 $a | 608 $a
 dit | note | Oeuvre d'un atelier rémois du dernier tiers du XIIIe siecle | 300 $a | 300 $a
 dit | intervenant | Réunion des musées nationaux : Éditeur commercial | 730 $4 3250 | 712 $4 650
 dit | notice liée | [Louvre la nuit] | 460 $t | 461 $t
+jamais | éditeur | Arthaud | 300 $a | 300 $a | | Éditeur des livres où la photographie a paru.
+jamais | date d'édition | 1937 | 460 $d | 300 $a | | Date de la série et d'un livre cité, pas de la carte.

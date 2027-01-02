@@ -15,3 +15,5 @@ dit | étendue | 178 ff. multigr. | 280 $a | 215 $a
 dit | note | Réalisation : Jean Kerchbron | 300 $a | 300 $a
 signale | note | Télévision française | 316 $a | 300 $a
 dit | langue | fre | 008 | 101 $a
+jamais | date d'édition | 19680912 | 316 $d | 300 $a | | Première diffusion du téléfilm, pas une édition du scénario.
+question | Les codes scénariste et dialoguiste (0630, 0340) sont sur Pierre Benoit, alors que le titre donne scénario et dialogues à Lanoux : sont-ils sur la mauvaise personne ?

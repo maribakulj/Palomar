@@ -11,8 +11,12 @@ dit | intervenant | Dupain-Triel : Graveur | 700 $4 0410 | 722 $4 350
 jamais | personne | Dupain-Triel | 700 $e | 722 $a | mods marc21 ntriples linked-art | La notice dit « famille » : c'est un groupe, pas un individu.
 dit | intervenant | Aubert : Imprimeur | 727 $4 3060 | 702 $4 610
 dit | intervenant | France. Dépôt de la guerre : Éditeur commercial | 730 $4 3250 | 712 $4 650
-jamais | auteur principal | * | 700 | 702
+jamais | auteur principal | * | 700 | 702 | dc mods marc21 | Aucune vedette principale. Le graphe peut dire, avec leur fonction, ceux qui ont créé l'œuvre.
 dit | sujet | Limoges | 617 $a | 607 $a
 dit | collection | Carte générale de la France | 290 $a | 225 $a
 dit | dimensions | 59 x 90 cm, pliée 20 x 13,5 cm | 280 $d | 215 $d
 dit | genre | Carte topographique | 647 $a | 608 $a
+dit | échelle | 86 400 | 256 $a | 206 $b | | 1:86 400, que la zone codée confirme.
+jamais | date d'édition | 1762 | 044 $a | 315 $a | | Date du lever topographique.
+question | Miquel cadet est cartographe en INTERMARC, cartographe et graveur en UNIMARC : a-t-il aussi gravé ?
+question | Le Dépôt de la guerre est-il l'éditeur de la feuille de 1763-1776, ou d'un tirage plus tardif ?

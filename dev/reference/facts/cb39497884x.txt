@@ -16,3 +16,4 @@ signale | note | Fous de théâtre | 751 $a | -
 jamais | éditeur | * | 265 | -
 jamais | lieu d'édition | Avignon | 265 | - | mods
 dit | langue | fre | 008 | -
+question | « Fous de théâtre » est-il une variante du titre (751), ou le nom du cadre où le spectacle fut donné (note 300) ?

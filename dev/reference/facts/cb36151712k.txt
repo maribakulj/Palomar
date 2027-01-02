@@ -18,3 +18,5 @@ dit | sujet | Industrie | 606 $a | 606 $a
 dit | sujet | Brésil | 606 $y | 606 $y
 dit | ISBN | 2-86561-125-6 | 020 $a | 010 $a
 dit | collection | Série Thèses | 295 $a | 225 $a
+jamais | ISSN | 1158-4610 | 295 $x | 225 $x | | ISSN de la collection, pas du livre.
+question | L'IREPD, dit « [publ. par l'] », n'a que la fonction d'éditeur scientifique (0360) : faut-il ajouter celle d'éditeur commercial ?

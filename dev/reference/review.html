@@ -13,6 +13,8 @@ h1{font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:800;margin:0 0 12
 header p{margin:0 0 10px;max-width:72ch}
 header b{background:#ffe98a;color:#17151f;padding:2px 8px;border-radius:3px}
 main,footer{padding:20px max(4vw,16px)}
+.views{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}.views [aria-pressed=true]{background:var(--act);color:var(--bg)}
+#list>div{border-bottom:1px solid var(--line);padding:16px 0;max-width:80ch}#list .z button{min-height:44px;border:0;padding:0;text-decoration:underline;background:none}
 .pick{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:20px}
 .pick label{flex:1 1 300px}
 label{font-weight:600;display:block}
@@ -44,11 +46,14 @@ footer{background:var(--tint);padding-block:28px}footer .row{display:grid;grid-t
 </style></head><body>
 <header><h1>Notices BnF à relire</h1>
 <p><b>Proposé par un programme, à valider par une personne</b></p>
+<p>Un second modèle du même type a relu les notices sans voir les premières réponses. Il peut partager les mêmes erreurs : sa relecture ne vaut pas validation. Commencez par les questions qu'il n'a pas pu trancher.</p>
 <p>Chaque notice vient avec les faits qu'une conversion vers un autre format doit dire, ne doit jamais dire, ou doit signaler. Répondez d'après la notice brute seule : êtes-vous d'accord avec ce qui est demandé à la conversion ? Une notice est validée quand vous êtes d'accord avec chacun de ses faits et que rien ne manque.</p>
 <p id="sum" role="status"></p></header>
-<main><div class="pick"><label>Notice<select id="rec"></select></label><button id="prev">Précédente</button><button id="next">Suivante</button></div>
+<main><div class="views"><button id="ask"></button><button id="all">Relire toutes les notices</button></div>
+<div id="asks"><p>La notice et les documentations publiées ne permettent pas de répondre à ces questions. Une réponse courte suffit. Laissez vide ce que vous ne savez pas.</p><div id="list"></div></div>
+<div id="one"><div class="pick"><label>Notice<select id="rec"></select></label><button id="prev">Précédente</button><button id="next">Suivante</button></div>
 <h2 id="t"></h2><p class="soft" id="why"></p><p class="soft"><a id="link" target="_blank" rel="noopener">Voir la notice au catalogue général</a></p><p id="state"></p>
-<div class="two"><section id="facts"></section><aside class="raw" aria-label="Notice brute"><div class="tabs"><button id="im">INTERMARC</button><button id="um">UNIMARC</button></div><div id="raw"></div></aside></div></main>
+<div class="two"><section id="facts"></section><aside class="raw" aria-label="Notice brute"><div class="tabs"><button id="im">INTERMARC</button><button id="um">UNIMARC</button></div><div id="raw"></div></aside></div></div></main>
 <footer><h2>Rendre vos réponses</h2><p>Vos réponses restent dans ce navigateur tant que vous ne les copiez pas. Vous pouvez en rendre une partie seulement.</p>
 <div class="row"><label>Votre nom, ou votre fonction<input id="name" autocomplete="name"></label><label>Établissement (facultatif)<input id="org" autocomplete="organization"></label></div>
 <p class="soft">Ce que vous écrivez ici sera publié dans le dépôt public de Palomar, à côté des notices validées.</p>
@@ -78,7 +83,7 @@ function raw(r,tag,code){if(!r.raw[fmt])fmt='im';for(const k of['im','um']){$(k)
 function area(id,lab,val,put){const l=el('label','',lab),t=el('textarea');t.id=id;t.rows=2;t.value=val||'';t.oninput=()=>put(t.value);l.append(t);return l}
 function show(i){cur=(i+R.length)%R.length;const r=R[cur],a=A(r);$('rec').value=cur;$('t').textContent=r.title;
  $('why').textContent='Pourquoi cette notice : '+r.family+'.'+(r.no?' Sans objet pour '+r.no+'.':'');$('link').href='https://catalogue.bnf.fr/ark:/12148/'+r.ark;
- $('state').textContent=r.by?'Validée par '+r.by:'Proposée, non validée';
+ $('state').textContent=r.by?'Validée par '+r.by:(r.re?'Proposée et relue par un modèle ('+r.re+'), non validée par une personne':'Proposée, non validée');
  const box=$('facts');box.replaceChildren();
  for(const k of ORDER){const fs=r.facts.map((f,n)=>[f,n]).filter(([f])=>f.k===k);if(!fs.length)continue;box.append(el('h3','',D.says[k]));
   for(const[f,n]of fs){const d=el('div','fact'),l=el('div');l.append(el('div','',f.a[0].toUpperCase()+f.a.slice(1)),el('div','v',f.v));if(f.w)l.append(el('div','w',f.w));
@@ -91,13 +96,18 @@ function show(i){cur=(i+R.length)%R.length;const r=R[cur],a=A(r);$('rec').value=
    d.append(l,q,note);box.append(d)}}
  if(r.questions.length){box.append(el('h3','','Questions auxquelles la proposition ne répond pas'));r.questions.forEach((q,n)=>box.append(area('q-'+r.ark+'-'+n,q,a.q[n],v=>save(r,x=>{x.q[n]=v}))))}
  box.append(el('h3','','Un fait important manque-t-il ?'),area('m-'+r.ark,'Laissez vide si rien ne manque',a.m,v=>save(r,x=>{x.m=v})));raw(r)}
+const total=R.reduce((n,r)=>n+r.questions.length,0);
+function view(v){S.view=v;$('asks').hidden=v!=='ask';$('one').hidden=v!=='all';for(const k of['ask','all'])$(k).setAttribute('aria-pressed',k===v);
+ if(v==='all')return show(cur);$('facts').replaceChildren();const box=$('list');box.replaceChildren();R.forEach((r,i)=>r.questions.forEach((q,n)=>{const d=el('div'),z=el('div','z'),b=el('button','','Voir la notice : '+r.title);b.onclick=()=>{cur=i;view('all');save();document.querySelector('main').scrollIntoView()};z.append(b);
+  d.append(area('q-'+r.ark+'-'+n,q,A(r).q[n],v=>save(r,x=>{x.q[n]=v})),z);box.append(d)}))}
+$('ask').textContent='Répondre aux '+total+' questions ouvertes';for(const k of['ask','all'])$(k).onclick=()=>{view(k);save()};
 R.forEach((r,i)=>{const o=el('option');o.value=i;$('rec').append(o)});
 $('rec').onchange=e=>show(+e.target.value);const go=d=>{show(cur+d);document.querySelector('main').scrollIntoView()};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
 for(const k of['im','um'])$(k).onclick=()=>{fmt=k;raw(R[cur])};
 for(const k of['name','org'])$(k).oninput=e=>{S[k]=e.target.value;save()};
 $('copy').onclick=async()=>{if(!S.name.trim()){$('said').textContent='Indiquez d’abord votre nom ou votre fonction.';$('name').focus();return}$('out').value=answers();
  try{await navigator.clipboard.writeText($('out').value);$('said').textContent='Copié. Collez ce texte dans votre réponse.'}catch{$('out').select();$('said').textContent='Copiez le texte sélectionné ci-dessous.'}};
-const start=d=>{try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}if(d&&d.S){S=d.S;cur=d.cur||0}$('name').value=S.name;$('org').value=S.org;tally();show(cur)};
+const start=d=>{try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}if(d&&d.S){S=d.S;cur=d.cur||0}$('name').value=S.name;$('org').value=S.org;tally();view(S.view==='all'||!total?'all':'ask')};
 window.claude?.hot?.snapshot?.(()=>({S,cur}));
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
 }</script></body></html>

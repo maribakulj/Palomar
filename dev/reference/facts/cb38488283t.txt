@@ -17,3 +17,5 @@ dit | sujet | Photographie Philosophie | 606 $a | 606 $a
 dit | étendue | 1 cass. vidéo (VHS) (1 h 14 min) | 280 $a | 215 $a
 dit | langue | fre | 008 | 101 $a
 dit | note | Support de création : 1 film : 16 mm, coul. | 300 $a | 300 $a
+jamais | date d'édition | 1988 | 260 $d | 210 $d | graphe | Année de production du film ; la cassette n'est pas datée.
+question | La langue originale n'est pas codée ; le titre original est allemand : peut-on coder ger ?

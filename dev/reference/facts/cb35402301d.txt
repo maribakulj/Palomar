@@ -14,4 +14,4 @@ dit | type | texte | 051 $a | 181 $c
 dit | étendue | 112 p. | 280 $a | 215 $a
 dit | dimensions | 22 cm | 280 $d | 215 $d
 dit | notice liée | Słownik etymologiczny je̡zyka polskiego... | 460 $t | 461 $t
-question | « nakładem Towarzystwa… » veut dire « aux frais de la Société… ». Une conversion peut-elle donner cette formule comme nom d'éditeur ?
+jamais | ISBN | 57105312 | 015 $a | 020 $b | | Numéro de bibliographie nationale : le 020 UNIMARC n'est pas le 020 MARC 21.

@@ -13,3 +13,4 @@ jamais | éditeur | * | 260 | 210
 jamais | lieu d'édition | * | 260 | 210
 dit | dimensions | 27 x 21 cm | 280 $d | 215 $d
 signale | note | Coriolan : drame / mise en scène de Vera Korène | 440 $t | 300 $a
+jamais | date de fabrication | 1953-07-04 | 440 $d | 300 $a | | Date du spectacle, pas du dessin.

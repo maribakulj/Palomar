@@ -24,11 +24,11 @@ def row(r, f):
     what, value = phrase(f); only = [NAME[t] for t in f.targets] if len(f.targets) < len(r.targets) else []
     return {"k": f.kind, "a": what, "v": value, "im": f.zones["im"], "um": f.zones["um"] if "um" in r.formats else "", "t": ", ".join(only), "w": f.why}
 def raw(ark, fmt): return [[t, i, [list(s) for s in subs]] for t, i, subs in F.fields(ark, fmt)]
-def data(valid):
-    return [{"ark": r.ark, "title": r.title, "family": r.family, "digest": r.digest, "by": " le ".join(valid[r.ark]) if r.ark in valid else "", "no": ", ".join(NAME[t] for t in F.TARGETS if t not in r.targets),
+def data(valid, reread):
+    return [{"ark": r.ark, "title": r.title, "family": r.family, "digest": r.digest, "by": " le ".join(valid[r.ark]) if r.ark in valid else "", "re": " le ".join(reread[r.ark]) if r.ark in reread else "", "no": ", ".join(NAME[t] for t in F.TARGETS if t not in r.targets),
              "facts": [row(r, f) for f in r.facts], "questions": r.questions, "raw": {f: raw(r.ark, f) for f in r.formats}} for r in F.records()]
 def write(path):
-    page = open(os.path.join(F.HERE, "review.html"), encoding="utf-8").read(); d = {"says": SAYS, "records": data(check.validations(F.records())[0])}
+    page = open(os.path.join(F.HERE, "review.html"), encoding="utf-8").read(); d = {"says": SAYS, "records": data(check.validations(F.records())[0], check.validations(F.records(), check.REREAD)[0])}
     open(path, "w", encoding="utf-8").write(page.replace("/*DATA*/null", json.dumps(d, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")))
     print("%s: %d records, %d facts" % (path, len(d["records"]), sum(len(r["facts"]) for r in d["records"])))
 

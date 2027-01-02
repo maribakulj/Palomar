@@ -15,3 +15,6 @@ dit | dimensions | 25 cm | 280 $d | 215 $d
 dit | langue | fre | 041 $a | 101 $a
 dit | note | Interprète restitué après écoute | 350 $a | 304 $a
 signale | note | Université de Paris | 723 $a | 716 $a
+signale | note | [Roger Dévigne], collect. | 245 $f | 200 $f | | Collecteur, connu par cette seule mention ; l'interprète Hugette Godin aussi (245 $j, 200 $g).
+jamais | date | 1934-09-00 | 314 $d | 620 $f | | 00 = jour inconnu : septembre 1934.
+question | Huguette ou Hugette Godin ? La notice écrit les deux.

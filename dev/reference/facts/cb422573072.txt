@@ -6,8 +6,11 @@ dit | complément du titre | Marrakech | 245 $e | 200 $e
 dit | type | son parlé | 051 $a | 181 $c
 jamais | éditeur | [S.n.] | 260 $c | 210 $c | graphe
 jamais | lieu d'édition | [S.l.] | 260 $a | 210 $a | graphe
-jamais | date d'édition | 2001 | 008 | 100 $a | | 2001 est la date de la copie conservée à la BnF, pas celle d'une édition.
+jamais | date d'édition | 2001 | 008 | 100 $a | | L'adresse dit [S.d.] ; 2001 est sans doute l'année de la copie conservée à la BnF. À confirmer : voir la question.
 dit | étendue | 1 disque compact enregistrable | 280 $a | 215 $a
 signale | note | 1 bde magn. | 324 $g | -
 jamais | auteur principal | * | 1XX | 7XX
-question | La zone codée donne « rs 2001 » et l'adresse « [S.d.] ». La proposition lit : copie de 2001, original sans date. Est-ce juste ?
+jamais | étendue | 1 bde magn. | 324 $g | - | | Collation de l'original reproduit.
+jamais | langue | fre | 008 | - | | L'INTERMARC ne code aucune langue.
+question | 2001 (« rs 2001 » en INTERMARC, seconde date d'un « e » en UNIMARC) : année de la copie sur CD-R, ou de l'enregistrement original ?
+question | En quelle langue est l'enregistrement ? (rien en INTERMARC, « fre » en UNIMARC)

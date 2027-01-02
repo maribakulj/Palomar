@@ -12,9 +12,11 @@ dit | ISBN | 978-2-09-252-961-4 | 020 $a | 010 $a
 dit | ISBN | 978-2-09-251-602-7 | 020 $a | 010 $a
 jamais | ISBN valide | 978-2-09-252-951-2 | 020 $z | 010 $z | | La notice le donne comme erroné (sous-zone $z).
 signale | identifiant | 978-2-09-252-951-2 | 020 $z | 010 $z
-doute | collection | Dokeo + | 295 $a | 225 $a | | Le signe « + » fait partie du nom de la collection.
+dit | collection | Dokeo + | 295 $a | 225 $a | | Le signe « + » fait partie du nom de la collection.
 dit | sujet | Sciences | 606 $a | 606 $a
 dit | sujet | Technologie | 606 $a | 606 $a
 dit | genre | Ouvrages pour la jeunesse | 608 $a | 608 $a
 dit | note | Glossaire | 300 $a | 300 $a
 dit | étendue | 14 objets (cartes à jouer) | 280 $a | 215 $a
+dit | ISBN | 978-2-09-252-950-8 | 020 $a | 010 $a | | ISBN valide des cartes LABO 1, à distinguer de celui des cartes LABO 2, erroné.
+question | L'ISBN des cartes LABO 2 est donné comme erroné, mais le même numéro figure sans réserve comme EAN 9782092529512 : le bon finit-il par 5 (clé calculée) ?
