@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """One whole lot, from the records to the verdict: convert, check, report, and say whether CRITERIA.md is met.
 
-  python3 -I lot.py <workdir> [--im DIR… --um DIR…] [--vocab DIR] [--bnf-dc DIR] [--report DIR] [--palomar DIR] [--chunk 425] [--checked]
+  python3 -I lot.py <workdir> [--im DIR… --um DIR…] [--vocab DIR] [--bnf-dc DIR] [--report DIR] [--palomar DIR] [--chunk 425] [--checked] [--jobs N] [--heap 6g]
 
-<workdir> holds in/<im|um>-NNN.xml, or is filled from --im and --um. --checked: the outputs are there, do not convert again.
+<workdir> holds in/<im|um>-NNN.xml, or is filled from --im and --um. --checked: the outputs are there, do not convert again. --jobs, --heap: conversions at once and
+memory of the JVM, otherwise what the machine has free.
 Exit code: 0 every criterion that a machine can measure is met by every target; 1 not met; 2 the lot could not be converted or checked.
 The report is <workdir>/report/report.md; the verdict, criterion by criterion, is <workdir>/report/verdict.md;
 <workdir>/report/reading/index.html, the 25 records that a cataloguer reads, source beside outputs, and reading.tsv beside it, the sheet to fill."""
@@ -26,10 +27,14 @@ def singles(work):
             if not m: continue
             root = etree.Element(MXC + "collection", nsmap={"mxc": MXC.strip("{}")}); r.tail = None; root.append(r)
             etree.ElementTree(root).write(os.path.join(d, m.group(1) + ".xml"), xml_declaration=True, encoding="UTF-8")
-def converted(work, palomar, heap):
-    """Palomar's command line, in one JVM. -> True when it ran to its end"""
+def means(jobs=None, heap=None):
+    """(conversions at once, heap of the JVM): one for each processor, as far as 1.5 GB for each are free; 2 GB are left to the machine."""
+    free = accept.free_memory() - 2; n = jobs or max(1, min(os.cpu_count() or 1, int(free / 1.5))); return n, heap or "%dg" % max(2, min(free, 2 * n))
+def converted(work, palomar, heap, jobs):
+    """Palomar's command line, in one JVM, several conversions at once. -> True when it ran to its end"""
+    jobs, heap = means(jobs, heap); print("converting: %d at once, heap %s" % (jobs, heap), file=sys.stderr)
     singles(work); cmd = ["clojure", "-J-Xmx" + heap, "-M:sandbox:dev", os.path.join(HERE, "convert.clj"), os.path.abspath(work)]
-    return subprocess.run(cmd, cwd=palomar).returncode == 0
+    return subprocess.run(cmd, cwd=palomar, env={**os.environ, "LOT_JOBS": str(jobs)}).returncode == 0
 
 # ------------------------------------------------------------ the criteria, each for one source format and one target
 def count(run, fmt, target, level, family=""):
@@ -61,23 +66,26 @@ def page(run, vs, trusted, read=(0, [], 0)):
           "- Conversions that meet every criterion measured here: %s." % (", ".join("%s → %s" % (FMT[f], HEAD[t]) for f, t in fit) or "none"), "- A version is fit when this holds on two lots in a row, never seen before.", ""]
     return "\n".join(L)
 def trusted(vocab):
-    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "selftest.py")] + (["--vocab", vocab] if vocab else []), capture_output=True, text=True)
-    if r.returncode: print("\n".join(l for l in r.stdout.splitlines() if l.startswith(("MISSED", "FALSE ALARM"))), r.stderr[-2000:], file=sys.stderr)
-    return r.returncode == 0
+    """The self-test, in a process of its own beside the checks. -> a function that waits for its result"""
+    r = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "selftest.py")] + (["--vocab", vocab] if vocab else []), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    def result():
+        out, err = r.communicate()
+        if r.returncode: print("\n".join(l for l in out.splitlines() if l.startswith(("MISSED", "FALSE ALARM"))), err[-2000:], file=sys.stderr)
+        return r.returncode == 0
+    return result
 def fill(work, im, um, chunk):
     ims = convert.records(im); ums = {k: v for k, v in convert.records(um).items() if not ims or k in ims}
     for key, recs in (("im", ims), ("um", ums)): convert.merge(recs, work, key, chunk)
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("workdir"); ap.add_argument("--im", action="append", default=[]); ap.add_argument("--um", action="append", default=[])
-    ap.add_argument("--vocab"); ap.add_argument("--bnf-dc"); ap.add_argument("--report"); ap.add_argument("--palomar", default=os.path.dirname(os.path.dirname(HERE))); ap.add_argument("--chunk", type=int, default=425); ap.add_argument("--heap", default="6g"); ap.add_argument("--checked", action="store_true")
+    ap.add_argument("--vocab"); ap.add_argument("--bnf-dc"); ap.add_argument("--report"); ap.add_argument("--palomar", default=os.path.dirname(os.path.dirname(HERE))); ap.add_argument("--chunk", type=int, default=425); ap.add_argument("--heap"); ap.add_argument("--jobs", type=int); ap.add_argument("--checked", action="store_true")
     o = ap.parse_args(); t0 = time.time(); work = os.path.abspath(o.workdir); out = o.report or os.path.join(work, "report")
     if o.im or o.um: fill(work, o.im, o.um, o.chunk)
     pages = sorted(glob.glob(os.path.join(work, "in", "*.xml")))
     if not pages: print("no records in", os.path.join(work, "in"), file=sys.stderr); sys.exit(2)
-    if not o.checked and not converted(work, o.palomar, o.heap): print("the conversion did not run to its end", file=sys.stderr); sys.exit(2)
-    t1 = time.time(); ok = trusted(o.vocab); run = accept.Run(o.vocab, o.bnf_dc, accept.loaded(work))
-    for src in pages: accept.check_source(run, work, src, accept.TARGETS)
-    run.cross(); report.write(run, out, time.time() - t1); vs = verdicts(run); picked = reading.write(run, work, out); text = page(run, vs, ok, (*reading.result(out, picked), len(picked)))
+    if not o.checked and not converted(work, o.palomar, o.heap, o.jobs): print("the conversion did not run to its end", file=sys.stderr); sys.exit(2)
+    t1 = time.time(); tested = trusted(o.vocab); run = accept.Run(o.vocab, o.bnf_dc, accept.loaded(work))
+    accept.check_all(run, work, pages, accept.TARGETS, max(1, accept.processors() - 1)); ok = tested(); run.cross(); report.write(run, out, time.time() - t1); vs = verdicts(run); picked = reading.write(run, work, out); text = page(run, vs, ok, (*reading.result(out, picked), len(picked)))
     with open(os.path.join(out, "verdict.md"), "w", encoding="utf-8") as f: f.write(text)
     print(text); print("conversion %.0f s, check %.0f s, %d MB" % (t1 - t0, time.time() - t1, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024))
     sys.exit(0 if ok and vs and not reading.result(out, picked)[1] and not any(any(v.values()) for v in vs.values()) else 1)
