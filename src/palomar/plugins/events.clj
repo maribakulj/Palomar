@@ -386,21 +386,37 @@
   [spec {:keys [ind2 unpublished]}]
   (let [k (when-not (and unpublished (contains? spec :unpublished)) (:kind spec))] (when (map? k) (get k ind2))))
 
+(defn- rank-of
+  "The rank evidence `ev` gives its subfield among those of its code in the field,
+   from 1: the last index of its XPath (`palomar.plugins.marcxml`)."
+  [ev]
+  (or (some->> ev :selector :value (re-find #"\[(\d+)\]$") second parse-long) 1))
+
+(defn- ranked
+  "`subfields`, `[[code value] ..]`, as `[code value rank]`, the rank `rank-of`
+   reads: one that is not read has none."
+  [subfields]
+  (first (reduce (fn [[acc seen] [c v]]
+                   (let [n (when (some? v) (inc (get seen c 0)))]
+                     [(conj acc [c v n]) (cond-> seen n (assoc c n))]))
+                 [[] {}] subfields)))
+
 (defn- own-parts
   "Field occurrence `occ` with the subfields that are of the event its field
-   states (`part-events`); `:distributed?`, whether its every name is a
+   states (`part-events`), each known by its place in the field and not by its
+   text: the town of a publisher is often that of his distributor too; `:distributed?`, whether its every name is a
    distributor's; and `:groups`, those parts group by group when the field tells
    several publishers apart (`part-groups`)."
   [{:keys [spec locator] :as occ}]
   (let [event  (stated-event spec locator)
         kinds  (into {} (for [k [:place :agent :date] :when (get spec k)] [(get spec k) k]))
-        parts  (for [[c v] (:subfields locator) :let [k (kinds c)] :when k] {:kind k :code c :text (str/trim (str v))})
+        parts  (for [[c v n] (ranked (:subfields locator)) :let [k (kinds c)] :when k] {:kind k :code c :rank n :text (str/trim (str v))})
         said   (map (fn [p e] (assoc p :of e)) parts (part-events parts event))
-        others (into #{} (comp (filter :of) (map (juxt :code :text))) said)]
+        others (into #{} (comp (filter :of) (map (juxt :code :rank))) said)]
     (-> occ
         (assoc :distributed? (let [as (filter #(= :agent (:kind %)) parts)] (boolean (and (not= :publication event) (seq as) (every? #(distributor? (:text %)) as))))
                :groups       (part-groups (remove :of said)))
-        (update :subfields (fn [m] (into {} (for [[c vs] m] [c (vec (remove #(others [c (str/trim (first %))]) vs))])))))))
+        (update :subfields (fn [m] (into {} (for [[c vs] m] [c (vec (remove #(others [c (rank-of (second %))]) vs))])))))))
 
 (defn field-kind
   "The event kind field spec `spec` (`field-events`) states for second
@@ -481,7 +497,7 @@
                (let [pkey  [event "publisher" n]
                      part  (model/mint-entity-id :crm/E7_Activity pkey)
                      pairs (fn [k] (for [p g :when (= k (:kind p))
-                                         [v ev] (of k) :when (= (:text p) (str/trim v))] [v ev]))]
+                                         [v ev] (of k) :when (= (:rank p) (rank-of ev))] [v ev]))]
                  (concat [(entity part :crm/E7_Activity pkey)
                           (claim event :crm/P9_consists_of (model/reference part) nil)]
                          (place part (pairs :place))

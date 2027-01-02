@@ -845,6 +845,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The town of a publisher is his when his distributor has it too**: of `$a Paris $c X [éd.] $a Paris $c X
+  [distrib.]`, the graph and Linked Art gave the place to the distribution alone. A subfield is known
+  there by its place in the field, and no longer by its text (`docs/eval/field-occurrence-counter-check-2027-01.md`).
 - **The name of an actor held its function** ("distrib. Abeille musique",
   "Téléota prod. délégué"): it is the name alone. The ids of those actors
   change (ADR 0244).
