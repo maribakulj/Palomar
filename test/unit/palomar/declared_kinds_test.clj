@@ -6,7 +6,8 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.mxc :as x]
-            [palomar.plugins.content :as content]))
+            [palomar.plugins.content :as content]
+            [palomar.plugins.lrmoo.linked-art :as linked-art]))
 
 (defn- kit
   "A multimedia item of the contents `codes` with a publisher's number."
@@ -105,3 +106,17 @@
     (testing "the audit does not take the converter's word for it"
       (with-redefs [content/object? (constantly false)]
         (is (= :flagged (x/verdict :linked-art (thing "Objet"))))))))
+
+(deftest what-an-imprint-says-and-linked-art-has-no-place-for-is-declared
+  (testing "a distribution, of a resource of a class with no activities"
+    (let [r (x/record-of :intermarc "00964n3 m 22000271e 45g " ["051" "  " "a" "prm" "b" "s"] ["245" "1 " "a" "Un disque"]
+                         ["260" " 2" "a" "[France]" "c" "Idol" "d" "2019"])]
+      (is (contains? (into #{} (map first) (x/lost :linked-art r)) :crm/P16_used_specific_object))
+      (is (= {} (x/faults r)))
+      (is (= :flagged (x/verdict :linked-art r #(str/replace % "Distribution Statement" "Publication Statement"))))))
+  (testing "another name of a place"
+    (let [r (x/record :intermarc ["245" "1 " "a" "Un livre"] ["260" "  " "a" "Thessaloníkī" "c" "Panepistimio" "d" "2019"] ["260" "  " "a" "Thessaloniki" "c" "University studio press" "d" "2019"])]
+      (is (contains? (x/lost :linked-art r) [:intermarc/f260_a "Thessaloniki"]))
+      (is (= {} (x/faults r)))
+      (with-redefs-fn {#'linked-art/other-name-losses (constantly nil)}
+        #(is (= :flagged (x/verdict :linked-art r)))))))

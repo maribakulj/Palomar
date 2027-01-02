@@ -320,7 +320,7 @@
       (seq dates)  (assoc "timespan" {"type" "TimeSpan"
                                       "identified_by" (mapv (fn [d] {"type" "Name" "content" d}) dates)}))))
 
-(defn- uri?
+(defn- address-uri?
   "Whether `s` is an absolute URI: the only thing an `access_point` names. A number of the
    catalogue's own, or a path, is the address of nothing."
   [s]
@@ -394,7 +394,7 @@
    the rights of that image (its own, its Canvas's)."
   [record]
   (vec (for [[url occs] (by-value record :canon/digital-object [:canon/image-rights :canon/canvas-rights])
-             :when (uri? url)]
+             :when (address-uri? url)]
          (digital-obj url (distinct (keep identity (mapcat (juxt :canon/image-rights :canon/canvas-rights) occs)))))))
 
 (defn- link-objs
@@ -405,7 +405,7 @@
    link alone are a statement about its DigitalObject."
   [record]
   (vec (for [[url occs] (by-value record :canon/digital-object [:canon/image-rights :canon/canvas-rights])
-             :when (uri? url)
+             :when (address-uri? url)
              :let [rights (distinct (keep identity (mapcat (juxt :canon/image-rights :canon/canvas-rights) occs)))]]
          {"type" "LinguisticObject"
           "digitally_carried_by" [(cond-> {"type" "DigitalObject" "access_point" [{"id" url "type" "DigitalObject"}]}
@@ -1210,7 +1210,7 @@
                    (assoc "current_custodian" (vec (for [{n :name i :uri} keepers :when i] {"id" i "type" "Group" "_label" n})))
                    (seq (concat notes prov)) (assoc "referred_to_by" (vec (concat notes prov)))
                    (seq (flds :lido/resource))
-                   (assoc "representation" (vec (distinct (map #(digital-obj (:url %)) (filter #(and (uri? (:url %)) (re-find #"(?i)image" (str (:format %)))) (flds :lido/resource))))))
+                   (assoc "representation" (vec (distinct (map #(digital-obj (:url %)) (filter #(and (address-uri? (:url %)) (re-find #"(?i)image" (str (:format %)))) (flds :lido/resource))))))
                    visual? (assoc "shows" [{"id" (visual-iri record) "type" "VisualItem"}]))
         depicted (set (for [a (:assertions record)
                             :when (and (= :crm/P62_depicts (:predicate a)) (= :asserted (:status a)) (model/reference-value? (:value a)))]
@@ -1486,14 +1486,33 @@
               :message (str "rights " (pr-str (:value o)) " hold for a digital surrogate, not for the resource; not written on its document")})))
 
 (defn- address-losses
-  "One `:dropped` loss per address of a digital object of `record` that is no URI (`uri?`)."
+  "One `:dropped` loss per address of a digital object of `record` that is no URI (`address-uri?`)."
   [record]
   (for [[p v fields] (concat (for [[url] (by-value record :canon/digital-object [])] [:canon/digital-object url])
                              (for [r (native-fields record :lido/resource) :when (:url r)] [:lido/resource (:url r) [:url]]))
-        :when (not (uri? v))]
+        :when (not (address-uri? v))]
     (dx/loss (cond-> {:category :dropped :subject (:id record) :edge :export :source-field p :value v
                       :message (str (pr-str v) " is no URI: no access_point names it")}
                fields (assoc :fields fields)))))
+
+(defn- other-name-losses
+  "One `:dropped` loss per name of a place or of an agent of the events of `record`'s text
+   that its reference, which has one label (`node-label`), does not give: `Thessaloniki`
+   where the same place is `Thessaloníkī` in another imprint. Its source field is the one
+   that transcribes it."
+  [record]
+  (let [record  (indexed record)
+        imprint (for [a (:assertions record)
+                      :when (and (string? (:value a)) (re-matches #"f2(?:[67]\d|1[04])_[a-g]" (name (:predicate a))))] a)]
+    (for [{:keys [manif]} (texts record)
+          [f kind] [[:places events/place-name] [:agents events/agent-name]]
+          [id label] (distinct (for [e (events-of record (:id manif)) node (:nodes e)
+                                     :let [l (node-label record node)] :when (some #(= l (second %)) (f e))] [node l]))
+          n (distinct (filter string? (mapcat #(objects record % :crm/P190_has_symbolic_content) (cons id (targets record id :crm/P1_is_identified_by)))))
+          :when (not= n label)]
+      (dx/loss {:category :dropped :subject (:id record) :edge :export :value n
+                :source-field (or (some #(when (= n (kind (:value %))) (:predicate %)) imprint) :crm/P190_has_symbolic_content)
+                :message (str (pr-str n) " is another name of " (pr-str label) ", whose reference has one label: it is in the statement alone")}))))
 
 (defn- structure-losses
   "Losses of the WEMI → Linked Art structure: each Expression folded into its
@@ -1670,7 +1689,7 @@
                    :message (str "materials " (pr-str (:value a)) " of another event than the production are not the object's: not written")})))
      ;; a resource that is no image (a IIIF manifest, a web page) is no
      ;; representation of the object
-     (for [r (native-fields record :lido/resource) :when (and (uri? (:url r)) (not (re-find #"(?i)image" (str (:format r)))))
+     (for [r (native-fields record :lido/resource) :when (and (address-uri? (:url r)) (not (re-find #"(?i)image" (str (:format r)))))
            [p v] [[:lido/resource r] [:canon/digital-object (:url r)]]]
        ;; its url: its format and type are reported with every resource's
        (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p :value v :fields (when (= p :lido/resource) [:url])
@@ -1897,7 +1916,8 @@
         ls       (non-object-losses* record strings)
         reported (into #{} (map (juxt :subject dx/loss-source-field)) ls)
         written  (every-written record (cov/through-fragments record (written-in-document record reported strings)))]
-    (into [] (remove #(and (= :dropped (dx/loss-category %))
+    (into (if (manifest? record) [] (vec (other-name-losses record)))
+          (remove #(and (= :dropped (dx/loss-category %))
                            (= :export (dx/loss-edge %))
                            (let [p (dx/loss-source-field %)]
                              (and (keyword? p)
@@ -1930,8 +1950,10 @@
                     ts)
         nodes (into nodes (when (= "HumanMadeObject" class) (mapcat #(mapcat :nodes (makings record (:id (:manif %)))) ts)))
         said  (when one (into (set (targets record manif :crm/P67i_is_referred_to_by)) (targets record (:expr one) :crm/P72_has_language)))
+        ;; an event the class has no property for is told by its statement alone
+        untold (into #{} (comp (mapcat #(events-of record (:id (:manif %)))) (remove #(or (activity? record class %) (seq (function-types %)))) (mapcat (fn [e] (cons (:id e) (:nodes e))))) ts)
         did   (when one (into #{} (comp (filter #(#{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :crm/E7_Activity :crm/E13_Attribute_Assignment} (:kind %)))
-                                        (map :id))
+                                        (map :id) (remove untold))
                               (:entities record)))
         links #{:crm/P14_carried_out_by :crm/P141_assigned :crm/P177_assigned_property_of_type :crm/P2_has_type}
         reach (into (into nodes said) (concat did (for [a (:assertions record)

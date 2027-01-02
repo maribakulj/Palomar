@@ -302,6 +302,30 @@
                              (not (re-find #"(?iu)^[\[(\s]*(?:s\.?\s?[lnd]\.?\b|n\.\s?p\.|sine |sans |lieu |place |publisher |[eé]diteur )|n(?:o|ot|on|icht) (?:identifi|ermittel)|^[^\p{L}]*$|distrib|diff|prod|vertrieb" v)))]
               {:predicate f :value v :reason :unidentified-undeclared}))))))))
 
+(defn- untold-errors
+  "What the Linked Art `output` does not give of the imprints of `record`, and no loss names
+   (`lost`): the distribution a field is of (INTERMARC 260, UNIMARC 214, MARC 21 264, second
+   indicator 2), as an activity; a name of a place of which it gives another form."
+  [fmt record output lost]
+  (when lost
+    (let [nfc    #(java.text.Normalizer/normalize (str %) java.text.Normalizer$Form/NFC)
+          nodes  (for [d (documents output) m (tree-seq coll? seq d) :when (map? m)] m)
+          labels (places :linked-art output)
+          exact  (into #{} (map (comp letters nfc)) labels)
+          folded (into #{} (map (comp letters unaccented)) labels)]
+      (distinct
+       (for [l (fields record) :let [[ps as i2] (get-in imprints [fmt (:tag l)])] :when ps
+             e (concat
+                (when (and i2 (= "2" (str (:ind2 l))) (some (fn [[c v]] (and (as c) (seq (letters v)))) (:subfields l))
+                           (not-any? (fn [m] (and (= "Activity" (get m "type")) (some #(= "Distributing" (get % "_label")) (get m "classified_as")))) nodes)
+                           (not (lost :crm/P16_used_specific_object)))
+                  [{:predicate :crm/P16_used_specific_object :value (:tag l) :reason :distribution-undeclared}])
+                (for [[c v] (:subfields l)
+                      :when (and (ps c) (seq (letters v)) (not (exact (letters (nfc v)))) (folded (letters (unaccented v)))
+                                 (not (lost (keyword (name fmt) (str "f" (:tag l) "_" c)))))]
+                  {:predicate :crm/P190_has_symbolic_content :value (str v) :reason :name-undeclared}))]
+         e)))))
+
 (defn- publishers
   "The names MARC 21 or MODS `output` gives under the event of a publication."
   [to output]
@@ -434,6 +458,7 @@
     (when-not (str/blank? output)
       (concat
        (imprint-errors fmt record to output lost)
+       (when (= :linked-art to) (untold-errors fmt record output lost))
        (when-not (= :marc21 fmt)
          (concat (title-errors fmt record to output)
                  (number-errors fmt record to output)
