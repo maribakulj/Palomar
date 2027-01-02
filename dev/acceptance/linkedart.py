@@ -80,7 +80,7 @@ def activity(d, x):
     """used_for: the publishing, making or distributing of the resource: one publisher, its places, its dates."""
     aat(d, x); ls = labels(x); act = next((l for l in ls if l in ACTIVITY), None); fn = [l for l in ls if l not in ACTIVITY]; path = "used_for[%s]" % "|".join(ls)
     if not act: d.valid.append(("used_for: an activity of no known type", str(x)[:80])); act = "Publishing"
-    kind, pre, who = ACTIVITY[act]; ev = {"kind": kind, "strict": True, "path": "used_for[%s]" % act, "named": bool(x.get("carried_out_by")), "name": [], "place": [], "date": []}
+    kind, pre, who = ACTIVITY[act]; ev = {"kind": kind, "strict": True, "path": "used_for[%s]" % act, "named": bool(x.get("carried_out_by") or x.get("referred_to_by")), "name": [], "place": [], "date": []}
     for a in x.get("carried_out_by", []):
         if fn: agent(d, a, path, "manifestation", False, fn)
         else: ev["name"].append(name(a)); d.add(who, name(a), path, node=a.get("id"), stated=True, actor=True)

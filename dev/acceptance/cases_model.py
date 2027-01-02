@@ -23,10 +23,10 @@ def parts(*who, date="1990", kind=None):
             q = g.made(e, "P9", "%s.p%d" % (ark, i), "E7_Activity"); g.name(g.made(q, "P14", "who.%d" % i, "E39_Actor"), n); p and g.name(g.made(q, "P7", "place." + p, "E53_Place"), p)
     return nt_with(add)
 def compound(label, *elements, number=None):
-    """A heading created of the concepts it joins: E55 P94i E65 P15 E55."""
+    """A heading created of the concepts it joins: E55 P94i E65 P15 E55, or E53 for a place."""
     def add(g, ark):
         s = g.made("urn:x:%s.F2" % ark, "P129", ark + ".s", "E55_Type"); g.name(s, label); number and g.name(s, number, "E42_Identifier"); c = g.made(s, "P94i", ark + ".sc", "E65_Creation")
-        for i, (v, no) in enumerate(elements): e = g.made(c, "P15", "%s.e%d" % (ark, i), "E55_Type"); g.name(e, v); g.name(e, no, "E42_Identifier")
+        for i, (v, no) in enumerate(elements): e = g.made(c, "P15", "%s.e%d" % (ark, i), "E53_Place" if v == "Bretagne" else "E55_Type"); g.name(e, v); g.name(e, no, "E42_Identifier")
     return nt_with(add)
 def la_compound(label, *elements):
     return la_with(about=[{"id": "urn:x:s", "type": "Type", "_label": label, "created_by": {"type": "Creation", "influenced_by": [{"id": "urn:x:e%d" % i, "type": "Type", "_label": v, "identified_by": [{"type": "Identifier", "content": n}]} for i, (v, n) in enumerate(elements)]}}])
@@ -112,9 +112,9 @@ MODEL = [
  ("key title of a serial that has no other", "im", KEY, "mods", mods(title=X.TI("Revue des digues")), None, F), ("key title of a serial that has no other", "im", KEY, "linked-art", la(title="Revue des digues"), None, F), ("key title in place of the title proper", "im", KEYED, "linked-art", la(title="Revue des digues"), "taken from its key_title", F), ("key title in place of the title proper", "im", KEYED, "mods", mods(title=X.TI("Revue des digues")), "taken from its key_title", F),
  ("transcribed title marked as supplied", "im", TRANSCRIBED, "mods", mods(title='<titleInfo supplied="yes"><title>%s</title></titleInfo>' % TITLE), "transcribed title marked", F), ("transcribed title in brackets", "im", TRANSCRIBED, "marc21", marc(title=f("245", "00", a="[%s]" % TITLE)), "transcribed title marked", F),
  ("supplied title over $a and $b, closed at the end", "im", im(title=many("243", ("a", "Portrait"), ("e", "étude"), ind="1 ")), "marc21", marc(title=f("245", "00", a="[Portrait", b="étude]")), None, F), ("bracket of a supplied title not closed", "im", im(title=many("243", ("a", "Portrait"), ("e", "étude"), ind="1 ")), "marc21", marc(title=f("245", "00", a="[Portrait", b="étude")), "bracket of 245", F),
- ("version of a uniform title in $s, its language in $l", "um", um(f("500", "11", a="The salt harbour", m="Français", q="Atari ST", i="Hiver")), "marc21", marc(f("240", "00", a="The salt harbour", p="Hiver", s="Atari ST", l="Français")), None, F),
- ("language of a uniform title as its version", "um", um(f("500", "11", a="The salt harbour", m="Français")), "marc21", marc(f("240", "00", a="The salt harbour", s="Français")), "subfield of another", F),
- ("medium of music in $m", "im", im(many("144", ("a", "Sonates"), ("b", "Piano"), ("p", "Op. 39"))), "marc21", marc(f("240", "00", a="Sonates", m="Piano", n="Op. 39")), None, F), ("medium of music as a number", "im", im(many("144", ("a", "Sonates"), ("b", "Piano"), ("p", "Op. 39"))), "marc21", marc(f("240", "00", a="Sonates", n="Piano")), "subfield of another", F),
+ ("version of a uniform title in $s, its language in $l", "um", um(f("500", "11", a="The salt harbour", m="Français", q="Atari ST", i="Hiver")), "marc21", marc(f("240", "10", a="The salt harbour", p="Hiver", s="Atari ST", l="Français")), None, F),
+ ("language of a uniform title as its version", "um", um(f("500", "11", a="The salt harbour", m="Français")), "marc21", marc(f("240", "10", a="The salt harbour", s="Français")), "subfield of another", F),
+ ("medium of music in $m", "im", im(many("144", ("a", "Sonates"), ("b", "Piano"), ("p", "Op. 39"))), "marc21", marc(f("240", "10", a="Sonates", m="Piano", n="Op. 39")), None, F), ("medium of music as a number", "im", im(many("144", ("a", "Sonates"), ("b", "Piano"), ("p", "Op. 39"))), "marc21", marc(f("240", "10", a="Sonates", n="Piano")), "subfield of another", F),
  ("types of the variant titles", "im", VARIANTS, "marc21", marc(f("246", "31", a="The harbour"), f("246", "34", a="Port et sel"), f("246", "3 ", a="Le sel")), None, F), ("parallel title typed as a cover title", "im", VARIANTS, "marc21", marc(f("246", "34", a="The harbour")), "type that its field does not say", F), ("variant title typed as a spine title", "im", VARIANTS, "marc21", marc(f("246", "38", a="Le sel")), "type that its field does not say", F),
  ("types of the variant titles", "um", VARIANTS_UM, "marc21", marc(f("246", "31", a="The harbour"), f("246", "34", a="Port et sel")), None, F), ("cover title typed as a parallel title", "um", VARIANTS_UM, "marc21", marc(f("246", "31", a="Port et sel")), "type that its field does not say", F), ("parallel title as a key title", "um", VARIANTS_UM, "marc21", marc(f("222", " 0", a="The harbour")), "title written in 222", F),
  # --- type of date

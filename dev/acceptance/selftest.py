@@ -5,7 +5,7 @@ findings, are tested on the count of what is missing.      python3 -I selftest.p
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re, tempfile
-import accept, cases, cases_broad, cases_links, cases_lots, cases_model, cases_notes, cases_words, lot, outputs, fixtures as X, lost, source, tables as T
+import accept, cases, cases_broad, cases_entity, cases_form, cases_links, cases_lots, cases_model, cases_notes, cases_words, lot, outputs, fixtures as X, inject, lost, source, tables as T
 from fixtures import BOOK, CORP, FILM, SHOW, TWO, COPY
 
 def sub(a, b, n=1):
@@ -96,7 +96,7 @@ TEXT = [
  ("im", "text typed as notated music", "marc21", sub("00000nam", "00000ncm"), "LDR/06", F),
  ("im", "monograph typed as serial", "marc21", sub("00000nam", "00000nas"), "LDR/07", F),
  ("im", "country wrong in 008", "marc21", sub("1987    fr ", "1987    gw "), "country", F),
- ("im", "language wrong in 008", "marc21", sub("fre c", "ger c"), "language", F),
+ ("im", "language wrong in 008", "marc21", sub("fre  <", "ger  <"), "language", F),
  ("im", "single date given as several years", "marc21", sub("010101s1987    ", "010101m19871987"), "several years", F),
  ("im", "year of 008 that is not the source's", "marc21", sub("010101s1987", "010101s1978"), "date that is not the source's", F),
  ("im", "place and publisher swapped", "marc21", seq(sub('"a">Lyon<', '"a">Éditions du Môle<'), sub('"b">Éditions du Môle<', '"b">Lyon<')), "taken from another role", F),
@@ -115,7 +115,7 @@ TEXT = [
  ("im", "880 with an indicator its field does not have", "marc21", sub("</record>", df("880", "1 ", ("6", "245-01"), ("a", "塩の港")) + "</record>"), "880: indicator 2", B),
  ("im", "245 removed", "marc21", rx(r'<datafield tag="245".*?</datafield>', ""), "mandatory field", B),
  ("im", "control field 003 removed", "marc21", rx(r'<controlfield tag="003">.*?</controlfield>', ""), "national level", B),
- ("im", "008 one character short", "marc21", sub("fre c", "fre "), "not 40 characters", B),
+ ("im", "008 one character short", "marc21", sub("fre  <", "fre <"), "not 40 characters", B),
  ("im", "type of date that is no code", "marc21", sub("010101s1987", "010101z1987"), "type of date 'z'", B),
  ("im", "questionable date without its range", "marc21", sub("010101s1987", "010101q1987"), "latest possible date", B),
  ("im", "country that is no MARC code", "marc21", sub("1987    fr ", "1987    zq "), "country 'zq' is not a code", B),
@@ -241,7 +241,7 @@ def tell(what, fs, fam, lv):
     print("%-8s %-70s %s" % (("FALSE ALARM" if fam is None else "MISSED") if bad else "accepted" if fam is None else "seen", what, "; ".join(sorted({f["level"] + " " + f["family"] for f in (hit if fam else fs)})) or "-")); return bad
 def patterns(b):
     """The patterns of cases.py: the right output accepted, the wrong one seen."""
-    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL + cases_links.LINKS + cases_words.WORDS + cases_lots.LOTS + cases_broad.BROAD + cases_notes.NOTES)
+    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL + cases_links.LINKS + cases_words.WORDS + cases_lots.LOTS + cases_broad.BROAD + cases_notes.NOTES + cases_entity.ENTITIES + cases_form.FORM)
     bad += sum(tell("im→marc21 " + what, b.run("im", "marc21", out, b.source("im", cases.im()), loaded=when).find, fam, lv) for what, when, out, fam, lv in cases_links.TIME)
     bad += sum(tell(what, b.run("im", "ntriples", out, b.source("im", *recs)).find, fam, F) for what, recs, out, fam in cases.SHARED)
     for what, a, outa, u, outu, ref, fam, lv in cases.CROSS:
@@ -252,7 +252,19 @@ def patterns(b):
     gone = X.GOOD["im", "dc"]; gone = re.sub(r"<metadata><dc:title>Annuaire.*?</metadata>", "", gone, flags=re.S)
     bad += tell("a record left out, and reported", b.run("im", "dc", gone, said="incomplete: 4 of 5 records written; refused 1").find, None, F)
     bad += tell("two records left out, one reported", b.run("im", "dc", re.sub(r"<metadata>\s*<dc:title>Volte.*?</metadata>", "", gone, flags=re.S), said="incomplete: 4 of 5 records written; refused 1").find, "does not say so", B)
-    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases_links.LINKS) + len(cases_words.WORDS) + len(cases_lots.LOTS) + len(cases_broad.BROAD) + len(cases_notes.NOTES) + len(cases_links.TIME) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
+    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases_links.LINKS) + len(cases_words.WORDS) + len(cases_lots.LOTS) + len(cases_broad.BROAD) + len(cases_notes.NOTES) + len(cases_entity.ENTITIES + cases_form.FORM) + len(cases_links.TIME) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
+# what inject.py changes in the correct outputs and the records of fixtures.py cannot show: the other value is there too, or there is one record
+NOT_HERE = {"um mods dateIssued point=end": "the one date of its field", "im marc21 240 ind2 4": "The is an article", "um marc21 245 ind2 4, no article": "Les is one", "im marc21 260 $c given as $g": "the years of publication and of printing are both there",
+            "marc21 500 given as 504": "the note has a bibliography", "marc21 008/07-10 a year later": "1988 and 1962 are in the source", "linked-art statement Description given as Provenance Statement": "one record has such a note",
+            "um linked-art creator in created_by of another record": "one record", "um ntriples R4 to the text of another record": "one record", "um ntriples R24 to another record": "one record", "um ntriples rdfs:label of another record": "one record"}
+def everywhere(b):
+    """Every fault of inject.py, one in each thing that an output says, in the correct outputs: seen, or counted."""
+    bad = n = 0
+    for fmt, t in X.GOOD:
+        for what, st, fams in inject.on_fixture(b, fmt, t):
+            if st == "no place" or any(k in "%s %s %s" % (fmt, t, what) for k in NOT_HERE): continue
+            n += 1; bad += st == "UNSEEN"; st == "UNSEEN" and print("MISSED  %s→%-10s %s" % (fmt, t, what))
+    print("%d faults in what is not text, %d seen or counted" % (n, n - bad)); return bad
 def counted(b):
     bad = 0; n = lambda r, el: sum(k for (_, _, name, st), k in r.miss.items() if name == el and st in ("missing", "truncated", "altered"))
     for fmt, what, t, m, el in LOST:
@@ -277,6 +289,6 @@ def judged(b):
     return bad
 def main():
     vocab = sys.argv[sys.argv.index("--vocab") + 1] if "--vocab" in sys.argv else None
-    with tempfile.TemporaryDirectory() as d: b = Bench(vocab, d); bad = correct(b) + seen(b) + patterns(b) + counted(b) + judged(b)
+    with tempfile.TemporaryDirectory() as d: b = Bench(vocab, d); bad = correct(b) + seen(b) + patterns(b) + everywhere(b) + counted(b) + judged(b)
     sys.exit(1 if bad else 0)
 if __name__ == "__main__": main()

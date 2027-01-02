@@ -16,7 +16,7 @@ class Claim:
     def __repr__(self): return "%s=%r @%s %s" % (self.el, self.value, self.path, self.a or "")
 class Doc:
     """One output record: claims, its position, and its element (XML/JSON) for the message."""
-    def __init__(self, ark, node=None): self.ark, self.node, self.claims, self.valid, self.notes, self.events = ark, node, [], [], [], []; self.loaded = None; self.show = False      # show: stated as an event
+    def __init__(self, ark, node=None): self.ark, self.node, self.claims, self.valid, self.notes, self.events = ark, node, [], [], [], []; self.loaded = None; self.show = False; self.graph, self.F2, self.F1 = None, [], []      # show: stated as an event
     def add(self, el, value, path, **a):
         v = norm(value)
         if v or el == "agent": self.claims.append(Claim(el, v, path, raw=value, **a))
@@ -111,7 +111,7 @@ def mods_el(d, e, p):
                 kk = c.get("type") if k == "dateOther" else None
                 if c.get("encoding") is None: items.append(("date", norm(c.text)))
                 d.add({"dateIssued": pre + "date", "dateCreated": "prod_date", "copyrightDate": "copyright_date", "dateCaptured": "capture_date"}.get(k) or
-                      {"production": "prod_date", "distribution": "dist_date", "manufacture": "print_date"}.get(kk, "date_other"), c.text, q, encoding=c.get("encoding"))
+                      {"production": "prod_date", "distribution": "dist_date", "manufacture": "print_date"}.get(kk, "date_other"), c.text, q, encoding=c.get("encoding"), doubt=c.get("qualifier"))
             else: d.add({"edition": "edition", "issuance": "issuance", "frequency": "frequency"}.get(k, "unknown"), c.text, q)
         if not p: d.events.append({"kind": kind, "strict": kind is not None, "path": "originInfo", "items": items,
                                 "issued": ev in ("publication", "distribution") or bool({L(c) for c in e} & {"publisher", "dateIssued", "copyrightDate"})})
