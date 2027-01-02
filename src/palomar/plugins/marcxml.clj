@@ -191,15 +191,16 @@
                     (let [code (attr sf "code")
                           v    (read-value ns tag (text-of sf))
                           k    (inc (get seen code 0))]
-                      (if (and (= "subfield" (local-name sf)) code v)
-                        [(conj acc (model/assertion
-                                    {:subject    record-id
-                                     :predicate  (keyword ns (str "f" tag "_" code))
-                                     :value      v
-                                     :provenance (prov (when field-path
-                                                         (str field-path "/" (xpath-step "subfield" "code" code k))))}))
-                         (assoc seen code k)]
-                        [acc seen])))
+                      (if-not (and (= "subfield" (local-name sf)) code)
+                        [acc seen]
+                        ;; one that is not read keeps its place among those of its code
+                        [(cond-> acc v (conj (model/assertion
+                                              {:subject    record-id
+                                               :predicate  (keyword ns (str "f" tag "_" code))
+                                               :value      v
+                                               :provenance (prov (when field-path
+                                                                   (str field-path "/" (xpath-step "subfield" "code" code k))))})))
+                         (assoc seen code k)])))
                   [[] {}]
                   (:content field))))
 

@@ -18,6 +18,9 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **An INTERMARC rule reads a field as it stands** (ADR 0310, trial): each field on its own, in its
+  order, and no longer by what attests its values. Some elements stand in the order of the
+  source, and the ids of some nodes of the floor change. No value of an output changes.
 - **A phrase of an imprint is no name** (ADR 0295): only a text that is certainly a plain name is a
   Place or an actor of the graph and of Linked Art. `impr. en Espagne` and `Lyon chez Brunet`
   are transcribed, and declared. **Breaking:** the graph has fewer places and actors of
