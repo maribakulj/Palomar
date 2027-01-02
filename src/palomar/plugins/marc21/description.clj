@@ -178,10 +178,23 @@
     [(if (statements/supplied? s) (mapcat shown (partition-by run-of (:parts s))) (:parts s))
      (fn [p] (of (or (::of p) p)))]))
 
+(defn- responsibility-note
+  "A 500 that says who made the title of statement `s`, given beside the 245 or
+   parallel to it, as the BnF words such a note: a 246 has no statement of
+   responsibility. Its facts, by `of`, are the statement of responsibility alone. Nil
+   for a statement with no title or no such part, and for a MARC 21 source, whose
+   fields are written as they are."
+  [s of]
+  (let [made  (filter #(= :responsibility (:kind %)) (:parts s))
+        text  (se/compose (:area s) (remove #(#{:label :medium} (:kind %)) (:parts s)))]
+    (when (and (seq made) (some #(= :proper (:kind %)) (:parts s)) (#{:unimarc :intermarc} (:fmt s)) (not (str/blank? text)))
+      (field "500" [(piece "a" (str (if (= :parallel (:event s)) "Mention parallèle de titre ou de responsabilité : " "Autre titre et mention de responsabilité : ") text)
+                           (mapcat of made))]))))
+
 (defn- varying-title
   "`{:fields :losses}` of title statement `s`, given beside the 245: a 246, a
-   varying form of title, which has no statement of responsibility; `of` gives
-   the facts of a part. A statement with no title proper names no other title:
+   varying form of title, which has no statement of responsibility, and the note
+   that gives it (`responsibility-note`); `of` gives the facts of a part. A statement with no title proper names no other title:
    it is not written."
   [record s of]
   (let [kinds (into #{} (map :kind) (:parts s))
@@ -191,9 +204,10 @@
         laid  (if (seq laid) (update-in laid [(dec (count laid)) :value] #(str/replace % #"(?<!\s)\s*[/:;=,]\s*$" "")) laid)
         why   (if (kinds :proper)
                 "is part of a title given beside the 245: the 246 it is written in has no place for it"
-                "is in a title field with no title proper, beside the 245: a 246 is another title, which it does not give")]
-    {:fields (when (seq laid) [(field "246" (pieces-of laid) ["3" " "])])
-     :losses (concat (for [p (:parts s) :when (not (title? (:kind p)))] (loss-of record s p why))
+                "is in a title field with no title proper, beside the 245: a 246 is another title, which it does not give")
+        note  (responsibility-note s of)]
+    {:fields (concat (when (seq laid) [(field "246" (pieces-of laid) ["3" " "])]) (when note [note]))
+     :losses (concat (for [p (:parts s) :when (not (or (title? (:kind p)) (and note (= :responsibility (:kind p)))))] (loss-of record s p why))
                      (for [p lost] (loss-of record s p "is a second medium designation: the 246 $h is not repeatable")))}))
 
 (defn- title-fields
@@ -513,10 +527,10 @@
 (defn- unplaced-losses
   "The losses of the variant titles, the related resources and the class marks of
    `record`: the parts MARC 21 has no subfield for, and a scheme no code names."
-  [record]
+  [record fmt]
   (for [s (statements/occurrences record) p (:parts s)
         :let [why (case [(:area s) (:kind p)]
-                    [:variant :responsibility]  "is part of a title given beside the 245: the field it is written in has no place for it"
+                    [:variant :responsibility]  (when-not (responsibility-note (assoc s :fmt fmt) (constantly nil)) "is part of a title given beside the 245: the field it is written in has no place for it")
                     [:classification :caption]  "is the caption of a class: a class number field has no place for it"
                     [:classification :scheme]   "is the name of a scheme: the $2 of an 084 takes its code in the list of MARC, which has none for it"
                     [:classification :edition]  (when-not (#{:dewey :udc} (:event s)) "is the edition of a scheme an 084 has no subfield for")
@@ -529,14 +543,14 @@
    source `fmt`."
   [record fmt of main?]
   (let [area   (fn [a] (statements/of-area record a))
-        titles (seq (area :title))
+        titles (seq (map #(assoc % :fmt fmt) (area :title)))
         {title-fs :fields losses :losses} (when titles (title-fields record titles of main?))
         fields (fn [tag spec repeats cut ss]
                  (for [s ss run (cut (:parts s)) :when (seq run)
                        :let [[ps of'] (wrapped run (of s))]]
                    (field tag (pieces-of (simple spec repeats ps of')))))
         math   (for [s (area :material) :let [ps (filter #(math-spec (:kind %)) (:parts s))] :when (seq ps)] (assoc s :parts ps))]
-    {:losses (concat losses (unplaced-losses record)
+    {:losses (concat losses (unplaced-losses record fmt)
                      (for [s (area :performance) p (:parts s)]
                        (loss-of record s p "is of a performance, where and when it was given: no field is written for it"))
                      (for [s (area :series-entry) :let [l (ind/filing-loss (:id record) "an 830" (or (first (statements/texts s :title)) ""))] :when l] l))
@@ -554,7 +568,8 @@
       (let [all (area :series) entries (area :series-entry)]
         (for [s all] (field "490" (pieces-of (series-subfields (:parts s) (of s))) [(if (traced? s all entries) "1" "0") " "])))
       (let [ss (area :variant) one (some #(when (= :collective (:event %)) %) ss)]
-        (for [s ss] (variant-field s (of s) (and (= :collective (:event s)) (not (identical? s one))))))
+        (concat (for [s ss] (variant-field s (of s) (and (= :collective (:event s)) (not (identical? s one)))))
+                (keep #(responsibility-note (assoc % :fmt fmt) (of %)) ss)))
       (mapcat #(related-field-of (assoc % :fmt fmt) (of %)) (area :related))
       (for [s (area :classification) :when (some #(= :number (:kind %)) (:parts s))] (class-field s (of s)))
       (for [s (area :host)] (field "773" (pieces-of (simple host-spec #{"x" "g"} (:parts s) (of s))) [(unnoted (assoc s :fmt fmt)) " "]))

@@ -5,8 +5,12 @@
 ;;   Unicode CLDR, as the JDK gives them (`Locale/getDisplayCountry`), less
 ;;   "Maurice", which is a person's name too; and, as the BnF's headings write
 ;;   them, other forms of a name and states that are no more.
+;; `:places`: other names a jurisdiction is entered under: the French regions and
+;;   departments, of today and of before, the towns that are the seat of one, and
+;;   territories and states that are no more.
 ;; `:body-words`: words that name a body (an institute, a society), not a
 ;;   place, in the headings of the BnF.
+;; `:place-units`: units that only a town, a department or a region has.
 {:id :iso/name-forms
  :names
  #{
@@ -50,7 +54,53 @@
   "vanuatu" "venezuela" "viet nam" "vietnam" "wallis et futuna" "yemen" "yougoslavie" "zambie"
   "wurtemberg" "zimbabwe"
  }
+ :places
+ #{
+  "afrique equatoriale francaise" "afrique occidentale francaise" "agen" "ain" "aisne" "ajaccio" "albi"
+  "alencon" "algerie francaise" "allier" "alpes de haute provence" "alpes maritimes" "alsace" "amiens"
+  "angers" "angouleme" "annam" "annecy" "aquitaine" "ardeche" "ardennes" "ariege" "arras" "aube" "auch"
+  "aude" "aurillac" "auvergne" "auvergne rhone alpes" "auxerre" "aveyron" "avignon" "bar le duc" "bas rhin"
+  "basse normandie" "basses alpes" "basses pyrenees" "bastia" "beauvais" "belfort" "besancon" "blois"
+  "bobigny" "bordeaux" "bouches du rhone" "bourg en bresse" "bourges" "bourgogne" "bourgogne franche comte"
+  "bretagne" "caen" "cahors" "calvados" "cantal" "carcassonne" "centre" "centre val de loire" "cergy"
+  "chalons en champagne" "chalons sur marne" "chambery" "champagne ardenne" "charente"
+  "charente inferieure" "charente maritime" "charleville mezieres" "chartres" "chateauroux" "chaumont"
+  "cher" "clermont ferrand" "cochinchine" "colmar" "confederation suisse" "correze" "corse" "corse du sud"
+  "cote d or" "cotes d armor" "cotes du nord" "creteil" "creuse" "dahomey" "deux sevres" "digne les bains"
+  "dijon" "dordogne" "doubs" "drome" "empire ottoman" "epinal" "essonne" "eure" "eure et loir" "evreux"
+  "evry" "finistere" "foix" "franche comte" "gap" "gard" "gers" "gironde" "grand est" "grenoble" "gueret"
+  "haut rhin" "haute corse" "haute garonne" "haute loire" "haute marne" "haute normandie" "haute saone"
+  "haute savoie" "haute vienne" "haute volta" "hautes alpes" "hautes pyrenees" "hauts de france"
+  "hauts de seine" "herault" "ile de france" "ille et vilaine" "indochine" "indochine francaise" "indre"
+  "indre et loire" "isere" "jura" "la roche sur yon" "la rochelle" "landes" "languedoc roussillon" "laon"
+  "laval" "le mans" "le puy en velay" "lille" "limoges" "limousin" "loir et cher" "loire"
+  "loire atlantique" "loire inferieure" "loiret" "lons le saunier" "lorraine" "lot" "lot et garonne"
+  "lozere" "lyon" "macon" "maine et loire" "manche" "marne" "marseille" "mayenne" "melun" "mende" "metz"
+  "meurthe et moselle" "meuse" "midi pyrenees" "mont de marsan" "montauban" "montpellier" "morbihan"
+  "moselle" "moulins" "nancy" "nanterre" "nantes" "nevers" "nice" "nievre" "nimes" "niort" "nord"
+  "nord pas de calais" "normandie" "nouvelle aquitaine" "occitanie" "oise" "orleans" "orne" "paris"
+  "pas de calais" "pau" "pays de la loire" "perigueux" "perpignan" "picardie" "poitiers" "poitou charentes"
+  "privas" "provence alpes cote d azur" "puy de dome" "pyrenees atlantiques" "pyrenees orientales"
+  "quimper" "rennes" "rhone" "rhone alpes" "rodez" "rouen" "saint brieuc" "saint etienne" "saint lo"
+  "saone et loire" "sarthe" "savoie" "seine" "seine et marne" "seine et oise" "seine inferieure"
+  "seine maritime" "seine saint denis" "somme" "strasbourg" "tarbes" "tarn" "tarn et garonne"
+  "territoire de belfort" "tonkin" "toulon" "toulouse" "tours" "troyes" "tulle" "union sovietique"
+  "val d oise" "val de marne" "valence" "vannes" "var" "vaucluse" "vendee" "versailles" "vesoul" "vienne"
+  "vosges" "yonne" "yvelines"
+ }
  :body-words
- #{"academie" "academy" "academia" "association" "associacao" "bibliotheque" "library" "bibliothek" "comite" "commission" "ecole" "eglise"
-  "federation" "institut" "institute" "instituto" "istituto" "ministere" "musee" "museum" "opera" "orchestre" "orchestra" "prefecture"
-  "programa" "societe" "society" "theatre" "universidad" "universidade" "universitat" "universite" "university"}}
+ #{
+  "academia" "academie" "academy" "agence" "associacao" "association" "bibliothek" "bibliotheque" "center"
+  "centre" "centro" "chambre" "comite" "commission" "compagnie" "company" "confederation" "conseil"
+  "council" "ecole" "eglise" "federation" "fondation" "foundation" "institut" "institute" "instituto"
+  "istituto" "laboratoire" "library" "ligue" "ministere" "musee" "museum" "office" "opera" "orchestra"
+  "orchestre" "organisation" "organization" "parti" "prefecture" "programa" "regie" "rijksuniversiteit"
+  "service" "societe" "society" "survey" "syndicat" "theatre" "union" "universidad" "universidade"
+  "universitat" "universite" "university"
+ }
+ :place-units
+ #{
+  "archives communales" "archives departementales" "archives municipales" "atelier monetaire"
+  "bibliotheque municipale" "conseil departemental" "conseil general" "conseil municipal"
+  "conseil regional" "hotel de ville" "mairie" "prefecture"
+ }}

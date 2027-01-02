@@ -160,6 +160,27 @@
 
 (defn- crm [p] (str export/crm-base p))
 
+(defn- concept-errors
+  "The concepts of an RDF output that are two of `record`'s source: a node that more
+   than one list holds or more than one number identifies, or whose list and number no
+   one subject of the record, nor an element of one, has under its label. A concept is
+   its list and its number, and its label alone names none. `lists` are the `[list
+   node]` pairs; `names` and `ids` give the texts of a node."
+  [record lists names ids]
+  (when (#{:intermarc :unimarc :marc21} (mentions/source-format record))
+    (let [stated (into #{} (for [s (subjects/occurrences record)
+                                 e (cons s (subjects/element-nodes s))]
+                             [(text/norm (str (:heading e))) (some-> (:scheme s) str/trim) (:id e)]))
+          listed (reduce (fn [m [l n]] (update m n (fnil into #{}) (names l))) {} lists)]
+      (for [[n ls] listed
+            :when (not (str/starts-with? (str n) "http"))
+            :let  [ns (into #{} (ids n)) heads (names n)
+                   fits? (fn [[h scheme id]] (and (some #(= h (text/norm (str %))) heads)
+                                                  (every? #(= scheme (str/trim %)) ls)
+                                                  (every? #(= id %) ns)))]
+            :when (and (seq heads) (not-any? fits? stated))]
+        (error :crm/P71_lists (str (first heads)) :two-concepts)))))
+
 (defn rdf-errors
   "The errors (see the ns doc) of the RDF output of `record` whose triples are
    `facts`, `[s p term]`, a term `[:iri i]` or `[:lit v ..]`; `iri` gives the
@@ -179,8 +200,10 @@
         marc?  (contains? #{:intermarc :unimarc :marc21} (mentions/source-format record))
         lone   (for [e (when marc? (subjects-of "P2_has_type")) :when (and (not (parts e)) (seq (get* e "P14_carried_out_by")))] e)
         texts  (for [s (subjects-of "P67i_is_referred_to_by") n (get* s "P67i_is_referred_to_by")]
-                 [s (first (mapcat names (get* n "P2_has_type"))) (first (get* n "P190_has_symbolic_content"))])]
+                 [s (first (mapcat names (get* n "P2_has_type"))) (first (get* n "P190_has_symbolic_content"))])
+        lists  (for [l (subjects-of "P71_lists") n (get* l "P71_lists")] [l n])]
     (concat
+     (concept-errors record lists names ids)
      (making-errors record
                     (let [es (mapcat #(get* % "P108i_was_produced_by") manifs)]
                       {:dates  (mapcat (fn [e] (mapcat #(get* % "P82_at_some_time_within") (get* e "P4_has_time-span"))) es)

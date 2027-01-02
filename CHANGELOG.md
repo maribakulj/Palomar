@@ -18,6 +18,26 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A body is named with what tells it from another** (ADR 0280): `Geological survey
+  (Etats-Unis)`, `Conseil d'État (13..-1791)`. A meeting has its number, its date and its
+  place (MARC 21 111 and 711, MODS `conference`). An agent of a copy is named whole
+  (`Louis XIV, roi de France`), and a UNIMARC 703 of a scenarist is a contributor.
+  Most bodies that were a 720 have a 710. **Breaking:** the name of such a body, and
+  the nodes of the graph made from it, change.
+- **A concept is its list and its number** (ADR 0281): `Europe` of RAMEAU and `Europe`
+  of FAST are two nodes, where one had both lists. MARC 21 names the lists the
+  Library of Congress codes (`fast`, `gnd`, `swd`, `sears`, `frtav`), by their titles. The
+  mark of a former catalogue follows its term. **Breaking:** the IRI of a subject
+  with a list or a number changes.
+- **An ISNI is the `$1` of its agent in MARC 21**, as its address, and 48 functions have
+  their names (ADR 0282).
+- **What MARC 21 has once is written once** (ADR 0283): a second uniform title is a
+  730, the unknown status of a monograph is no serial's, and who made another title
+  is said in a 500.
+- **A loss names the field of its source** (ADR 0284): the report counts a loss of a
+  canonical value under the source's own subfield too (`intermarc/f041_a`). The audit of
+  Dublin Core, MODS and Linked Art no longer takes a value for written because another
+  field has the same.
 - **The 005 of MARC 21 can be supplied** (ADR 0246): `--transaction-time
   2027-01-01T12:00:00`, `:transaction-time` in the library, for `convert`, `report`
   and `audit`. It is written in the records whose source has none. Without it the

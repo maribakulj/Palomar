@@ -1658,7 +1658,7 @@
   "The native subfields read into claims about the resource that no canonical
    string repeats: the parts of its statements, and the names, functions and dates of its agents (ADR 0198, 0199)."
   (into (into #{:marc21/f111_j :marc21/f711_j} (keys statements/native-targets))
-        (for [[fmt codes] {:intermarc "ambhe4d" :unimarc "ab4f" :marc21 "ab4ed"}
+        (for [[fmt codes] {:intermarc "ambhe4dcqil" :unimarc "ab4fcde" :marc21 "ab4ed"}
               tag (keys (mentions/field-specs fmt)) :when (#{\1 \7} (first tag)) c codes]
           (keyword (name fmt) (str "f" tag "_" c)))))
 
@@ -1759,7 +1759,7 @@
    says, or in another role than the record's and undeclared, is
    unaccounted in `:roles`."
   [to record output entries declared]
-  (let [entries (let [told (set declared)]
+  (let [entries (let [told (into #{} (map #(update % :detail dissoc :loss/native)) declared)]
                   (update-vals entries (fn [e] (cond-> e (:losses e) (update :losses (partial filterv told))))))
         back (when-not (str/blank? output)
                (try (convert/to-wemi to (reimport-opts to) output)
@@ -1841,6 +1841,33 @@
                       {:record record}
                       (update (curate/withhold-dependants record true) :record curate/as-decided))
                     losses export-opts))))
+
+(defn- echoes
+  "A predicate on the `checked` facts of `record`, of the MARC family: true of a native
+   value that a field of another tag has too, and that no claim read from its own
+   field holds, nor any text `target` makes of it (`asides/occurrences`). The output
+   that has that string has it from the other field. Never true for a target that
+   describes no resource by claims (`asides/targets`), as PROV-O, which writes each
+   native fact as a statement of its own."
+  [record target checked]
+  (if-not (and (authorship/marc? record) (contains? asides/targets ({:linked-art :graph} target target)))
+    (constantly false)
+    (let [native? (fn [{:keys [predicate value]}] (and (string? value) (#{"marc21" "intermarc" "unimarc"} (namespace predicate)) (str/includes? (name predicate) "_")))
+          tag     (fn [{:keys [predicate]}] (first (str/split (name predicate) #"_")))
+          facts   (filter native? checked)
+          tags    (reduce (fn [m f] (update m (norm (:value f)) (fnil conj #{}) (tag f))) {} facts)
+          shared  (into #{} (filter #(< 1 (count (tags (norm (:value %)))))) facts)]
+      (if (empty? shared)
+        (constantly false)
+        (let [keys-of (reduce (fn [m a] (update m [(:subject a) (:predicate a) (:value a)] (fnil into #{}) (cov/source-keys a))) {} (:assertions record))
+              text    (fn [a] (or (cov/fact-text a) (when (model/structured-value? (:value a)) (get-in a [:value :value/fields :text]))))
+              by-key  (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) (norm (text a))) m (cov/source-keys a)))
+                              {} (filter #(and (= "canon" (namespace (:predicate %))) (text %)) (:assertions record)))
+              told    (into #{} (mapcat :facts) (asides/occurrences record ({:linked-art :graph} target target)))]
+          (fn [{:keys [subject predicate value] :as f}]
+            (boolean (and (shared f) (not (contains? told [subject predicate value]))
+                          (let [v (unmarked (norm (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label)))]
+                            (not-any? (fn [k] (some #(str/includes? % v) (by-key k))) (keys-of [subject predicate value])))))))))))
 
 (defn- audit-by-loss
   "Audit `record` exported to `to` by its `output` alone, decoded by
@@ -2002,7 +2029,7 @@
         said?   (fn [{:keys [subject predicate value]}]
                   (when (and on (string? value) (contains? described-natives predicate))
                     ;; a term of function (MARC 21 $e, $j) may end with a full stop too
-                    (all? (fn [v] (let [v  (unmarked (norm v) (if (re-find #"_[ej]$" (name predicate)) ".,;:/=" ",;:/="))
+                    (all? (fn [v] (let [v  (str/replace (unmarked (norm v) (if (re-find #"_[ej]$" (name predicate)) ".,;:/=" ",;:/=")) #"^\(([^()]+)$" "$1")
                                         re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))]
                                     (some #(and (holds? re %) (here? %)) (mapcat claimed (get frags [subject predicate value])))))
                           (said-values predicate value))))
@@ -2052,12 +2079,19 @@
         paired? (fn [{:keys [subject predicate]}]
                   (and (not (str/blank? output))
                        (contains? attribs subject) (contains? attribution-predicates predicate)))
+        ;; a source value that another field has too, and that nothing read from its
+        ;; own field holds, is not said by the string the other wrote
+        echo?   (if rdf? (constantly false) (echoes record to checked))
         klass   (group-by #(cond (judged %) (:class (judged %))
+                                 (and (echo? %) (not (la-said? %))) (if (reported? all (:id record) %) :reported :unaccounted)
                                  (if (paired? %) (contains? pairs (attribs (:subject %)))
                                      (if (:part? %) (part-in %) (if rdf? (or (here? %) (twin? %) (said? %) (code? %)) (or (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
                                                                                                                           (contains? seen (bare (:value %)))
                                                                                                                           (contains? seen (norm (unmarked (:value %))))
+                                                                                          ;; a qualifier that opens a parenthesis it does not close
+                                                                                                                          (and (contains? cov/combined-natives (:predicate %)) (re-matches #"\([^)]+" (str (:value %)))
+                                                                                                                               (present? seen (:predicate %) (subs (:value %) 1)))
                                                                                           ;; a name or place an event writes as the events
                                                                                           ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
                                                                                                                           (cleaned-seen? seen %)

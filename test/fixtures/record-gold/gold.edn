@@ -53,10 +53,11 @@
   {:record "cb40088377g" :type "a recording of music" :in [:intermarc :unimarc]
    ;; Savall composed (0220) and conducts and plays (701): the recording is its
    ;; performers'. `[distrib. Abeille musique]` distributes, in France; `P 2005`
-   ;; is the date of the recording's protection. The function is no part of the name
+   ;; is the date of the recording's protection. The function is no part of the name,
+   ;; the town that qualifies the ensemble is
    :says  [[:related "Compositeur" "Savall, Jordi"]
            [:part #{"Soprano" "Chanteur"} "Caballé, Montserrat"]
-           [:part #{"Ensemble instrumental" "Musicien"} "La Capella reial de Catalunya"]
+           [:part #{"Ensemble instrumental" "Musicien"} "La Capella reial de Catalunya (Barcelone)"]
            [:published "Alia vox"] [:published-at "Villars sur Glâne (Suisse)"]
            [:distributed "Abeille musique"] [:distributed-at "France"]
            [:class "PropositionalObject"]]

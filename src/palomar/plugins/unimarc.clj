@@ -16,6 +16,7 @@
    | `500 $a $s $u …` (titre uniforme entier)  | `:canon/uniform-title`  |
    | `700 $a, $b`, `710 $a` (principale)      | `:canon/agent`, `:canon/role :creator` |
    | `701/702 $a, $b`, `711/712 $a` (alternative, secondaire) | `:canon/agent`, `:canon/role :contributor` |
+   | `703 $a, $b`, `713 $a`, `723 $a` (provenance) of a function that is no copy's | `:canon/agent`, `:canon/role :contributor` |
    | `210 $d` (date de publication; d'un événement non dit, indicateur 2 `1` ou notice d'un manuscrit, ADR 0137) | `:canon/date` |
    | `214 $d` (date de l'événement que dit l'indicateur 2, ADR 0181) | `:canon/date`, `:canon/role` cet événement (aucun : une publication) |
    | `001`, `003` (the BnF's ARK), `010 $a` ISBN, `011 $a` ISSN | `:canon/identifier` |
@@ -28,7 +29,8 @@
    `702` are repeatable, and two authors keep each their own forename (ADR
    0083). The surname alone, which every bibliographic target wrote before,
    is no name the source gives; the RDF view's agent already read both
-   (`mentions/heading`). A group's name is its `$a`, as there. Subjects (`6xx`) are read by
+   (`mentions/heading`). A body's name is its `$a`,
+   its units and what qualifies them (`body-name`). Subjects (`6xx`) are read by
    `palomar.plugins.subjects`; the series, the hosts and the description by
    `palomar.statements`. A field none of them reads stays on the record as
    native assertions, and each exporter reports it.
@@ -38,6 +40,7 @@
    which the INTERMARC spoke reads as a contributor, and its own Dublin
    Core of the same records writes it either way (ADR 0129)."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [palomar.input :as input]
             [palomar.plugins.events :as events]
             [palomar.plugins.marcxml :as marcxml]))
@@ -58,13 +61,33 @@
     (cond (or (= "c" (subs l 7 8)) (= "1" (subs l 8 9))) "down"
           (= 1 pieces)                                   "up")))
 
+(def ^:private copy-functions
+  "The UNIMARC function codes of who did something to one copy: a binder and a
+   designer of bindings, a donor, a former owner, a seller; and the one of no
+   function named."
+  #{"110" "120" "320" "390" "570" "753"})
+
+(defn of-copy?
+  "Whether the heading `tag` of function codes `codes` is that of a provenance
+   field (703, 713, 723) that names someone of one copy: by a function of a copy, or
+   by none. Of another function (a scenarist) it is an agent of the resource."
+  [tag codes]
+  (boolean (and (#{"703" "713" "723"} tag) (or (empty? codes) (some copy-functions codes)))))
+
+(defn- locate
+  "A UNIMARC datafield locator's own key: `:copy \"copy\"` when it names someone of
+   a copy (`of-copy?`), which the agent mappings leave out."
+  [{:keys [tag subfields] :as loc}]
+  (cond-> loc (of-copy? tag (for [[c v] subfields :when (and (= "4" c) v)] (str/trim (str v)))) (assoc :copy "copy")))
+
 (defn- policies
   "The MARCXChange family policies for the UNIMARC spoke (shared by `ingest`/`stream`);
    UNIMARC and INTERMARC differ only in the `ns`, and a UNIMARC record of a
    manuscript type marks its fields `:unpublished` (ADR 0137), one of no 200 and
-   a 540 `:untitled` (ADR 0242), one that links to a 462 or a 463 with its `:level`."
+   a 540 `:untitled` (ADR 0242), a field of someone of a copy its `:copy` (`locate`), one that links to a 462 or a 463 with its `:level`."
   [opts]
   (assoc (marcxml/mxc-policies "unimarc" opts)
+         :locate locate
          :record-locate (fn [e] (let [l    (marcxml/leader-of e)
                                       tags (into #{} (comp (filter map?) (map #(marcxml/attr % "tag"))) (:content e))]
                                   (cond-> nil
@@ -119,6 +142,19 @@
     (conj (mapv (fn [[ind2 event]] (rule event #{ind2})) (sort kinds))
           (rule :unspecified [:not (conj (set (keys kinds)) "4")]))))
 
+(def ^:private qualified-body
+  "How a body's name is joined (`body-name`): its units after full stops, and
+   what tells it from another of the same name (its place, its years, the number,
+   date and place of a meeting) in one pair of parentheses after what it follows."
+  (into [". " ". "] (repeat 4 [" (" ")" " ; "])))
+
+(defn- body-name
+  "The subfields of field `tag` that name a body: its entry element, its units and
+   what qualifies them, `$c` a qualifier, `$d $f $e` the number, the date and the
+   place of a meeting."
+  [tag]
+  (mapv #(keyword "unimarc" (str "f" tag "_" %)) ["a" "b" "c" "d" "f" "e"]))
+
 (def ^:private field-mappings
   "The mappings of every field but the 214 (`date-214-mappings`)."
   [{:mapping/id :map/unimarc-title :mapping/from :unimarc/f200_a :mapping/to :canon/title
@@ -164,17 +200,32 @@
     :mapping/from [:unimarc/f722_a :unimarc/f722_d :unimarc/f722_c] :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f722_c}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
-   {:mapping/id :map/unimarc-corporate-710 :mapping/from [:unimarc/f710_a :unimarc/f710_b] :mapping/to :canon/agent
-    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+   {:mapping/id :map/unimarc-corporate-710 :mapping/from (body-name "710") :mapping/to :canon/agent
+    :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
-   {:mapping/id :map/unimarc-corporate-711 :mapping/from [:unimarc/f711_a :unimarc/f711_b] :mapping/to :canon/agent
-    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+   {:mapping/id :map/unimarc-corporate-711 :mapping/from (body-name "711") :mapping/to :canon/agent
+    :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
-   {:mapping/id :map/unimarc-corporate-712 :mapping/from [:unimarc/f712_a :unimarc/f712_b] :mapping/to :canon/agent
-    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+   {:mapping/id :map/unimarc-corporate-712 :mapping/from (body-name "712") :mapping/to :canon/agent
+    :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim :named]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/unimarc-maker-703
+    :mapping/from [:unimarc/f703_a :unimarc/f703_b :unimarc/f703_d :unimarc/f703_c] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f703_c}
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/unimarc-maker-713
+    :mapping/from (body-name "713") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
+    :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/unimarc-maker-723
+    :mapping/from [:unimarc/f723_a :unimarc/f723_d :unimarc/f723_c] :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:unimarc/f723_c}
+    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/unimarc-date-210 :mapping/from :unimarc/f210_d :mapping/to :canon/date
     :mapping/transform [:trim]

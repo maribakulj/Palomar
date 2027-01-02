@@ -512,8 +512,8 @@
               "Carte"                                                      [:genre :form "frTCP" nil nil]
               "Seine, France (cours d'eau)"                                [:place :about nil "15213245" nil]
               "Cartouches (ornement)"                                      [:topic :about nil "15224031" nil]
-              "Décapitation -- Aspect symbolique"                          [:topic :index-term nil nil nil]
-              "Strasbourg (France)"                                        [:place :index-term nil nil nil]
+              "Décapitation -- Aspect symbolique (HL)"                     [:topic :index-term nil nil nil]
+              "Strasbourg (France) (HL)"                                   [:place :index-term nil nil nil]
               "Du Four -- 17e siècle"                                      [:person :index-term nil nil nil]
               "Aides"                                                      [:term :index-term nil nil "GMB_BNU"]}
              coords)))
@@ -524,17 +524,18 @@
     (testing "an uncontrolled term's $z is a period when it is a date"
       (is (= [[1 :period "17e siècle"]] (get-in s ["Du Four -- 17e siècle" :subdivisions]))))))
 
-(deftest an-undated-619-z-is-neither-a-source-nor-a-period
-  ;; the BnF says a 619 $z is the term's source or a chronological
-  ;; subdivision; undated, nothing documented tells which ("HL" is a source,
-  ;; "Antiquité" a period): it is not read, and reported lost (ADR 0080)
+(deftest an-undated-619-z-follows-its-heading
+  ;; the BnF says a 619 $z is the term's source or a chronological subdivision;
+  ;; undated, it is the mark of the former catalogue, which its own UNIMARC 610 of
+  ;; the same records has after the term
   (let [src (intermarc ["619" " " " " "a" "Pierres gravées" "z" "Antiquité"]
-                       ["619" " " "6" "a" "Décapitation" "z" "HL"])
+                       ["619" " " "6" "a" "Décapitation" "z" "HL"]
+                       ;; a mark alone is no term
+                       ["619" " " " " "z" "GMB"])
         r   (pivot :intermarc src)
-        s   (subjects r)
-        lost (filter #(= :import (dx/loss-edge %)) (dx/losses (:diagnostics r)))]
-    (is (= {"Pierres gravées" nil "Décapitation" nil} (update-vals s :canon/subject-source)))
-    (is (= #{"Antiquité" "HL"} (set (keep #(when (= :intermarc/f619_z (dx/loss-source-field %)) (get-in % [:detail :loss/value])) lost))))
+        s   (subjects r)]
+    (is (= {"Pierres gravées (Antiquité)" nil "Décapitation (HL)" nil} (update-vals s :canon/subject-source)))
+    (is (not-any? #(and (= :import (dx/loss-edge %)) (= :intermarc/f619_z (dx/loss-source-field %))) (dx/losses (:diagnostics r))))
     (is (= :faithful (audit-of :intermarc :marc21 src)))
     (is (= :faithful (audit-of :intermarc :mods src)))))
 

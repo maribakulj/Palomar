@@ -7,13 +7,16 @@
    it, else under a forename (0), which MARC 21 writes too for a name of
    which nothing says that it is a surname; a family's, 3.
 
-   A body's: entered under a jurisdiction (1) when its entry element is the
-   name of a country; under its own name (2) when it has no subordinate unit,
-   or has one and is qualified by a place, or is named by a word for a body (an
-   institute, a society). A name with a comma may be inverted, one word
-   qualified by a country may be a town's, unless another qualifier says what body it is
-   (`Turin $c Italie $q atelier monétaire`, the mint of Turin), and a name with a unit may be a
-   jurisdiction's: of these nothing says the form, and it is nil."
+   A body's: entered under its own name (2) when a word of its entry element names
+   a body (an institute, a society), when it is an acronym that a country
+   qualifies, and when it has no subordinate unit, or has one and is qualified by a
+   place; under a jurisdiction (1) when its entry element is the name of a country,
+   and, when it has a unit, of a region, a department or a town, or its unit is one
+   that only those have (`Cambrai. Atelier monétaire`). A name with a comma may be
+   inverted, one word qualified by a country may be a town's, unless another
+   qualifier says what body it is (`Turin $c Italie $q atelier monétaire`, the mint
+   of Turin), and a name with a unit may be a jurisdiction's: of these nothing says
+   the form, and it is nil."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.set :as set]
@@ -65,18 +68,34 @@
    designation (AACR2 24.4B)."
   #"(?i)ateliers?\b.*")
 
+(def ^:private toponym
+  "The form of the name of a French town that says where it is:
+   `Villiers-sur-Marne`, `Issy-les-Moulineaux`."
+  #"(?i)[\p{L}'-]+-(?:sur|sous|l[eè]s|lez|en|le|la)-[\p{L}'-]+")
+
+(def ^:private acronym #"\p{Lu}[\p{Lu}.-]+")
+
 (defn- body-form [fmt {:keys [subfields]}]
   (let [{:keys [unit qualifiers]} (codes fmt)
-        a    (or (first (all-of subfields "a")) "")
-        u?   (seq (remove #(re-matches ensemble %) (all-of subfields unit)))
+        a      (or (first (all-of subfields "a")) "")
+        units  (remove #(re-matches ensemble %) (all-of subfields unit))
+        u?     (seq units)
+        place? (contains? (:places @words) (plain a))
         [place other] ((juxt filter remove) country? (mapcat #(all-of subfields %) qualifiers))]
     (cond
-      (or (str/blank? a) (str/includes? a ", "))                                                    nil
+      (str/blank? a)                                                                                nil
+      ;; the whole name is a jurisdiction's before a word of it is a body's (`Union
+      ;; soviétique`)
+      (and (not place?) (not (country? a))
+           (seq (set/intersection (:body-words @words) (set (str/split (plain (first (str/split a #", "))) #" ")))))  "2"
+      (str/includes? a ", ")                                                                        nil
       (and (not u?) (some #(re-matches body-qualifier %) other))                                     "2"
+      place?                                                                                        (when u? "1")
+      (and (seq place) (re-matches acronym a))                                                      "2"
       (and (seq place) (or (not (str/includes? a " ")) (some #(not (re-find #"\d" %)) other)))      nil
       (country? a)                                                                                  "1"
-      (or (not u?) (seq place) (seq other))                                                         "2"
-      (seq (set/intersection (:body-words @words) (set (str/split (plain a) #" "))))                          "2")))
+      (and u? (or (re-matches toponym a) (contains? (:place-units @words) (plain (first units)))))  "1"
+      (or (not u?) (seq place) (seq other))                                                         "2")))
 
 (defn form
   "The first indicator of the name of `kind` (`:person`, `:family`, or a body's,

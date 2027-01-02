@@ -102,14 +102,14 @@
 
 (defn- level-errors
   "What the 008 of the MARC 21 `output` of a BnF record says of its dates that
-   the level of its leader denies: a continuing resource's type (`c`, `d`) in a
+   the level of its leader denies: a continuing resource's type (`c`, `d`, `u`) in a
    record of no serial."
   [output]
   (for [d [(document output)] r (elements d) :when (= "record" (local r))
         :let [raw  (fn [n t] (str (some #(when (and (map? %) (= n (local %)) (or (nil? t) (= t (get-in % [:attrs :tag])))) (apply str (:content %))) (:content r))))
               ldr  (raw "leader" nil)
               f008 (raw "controlfield" "008")]
-        :when (and (< 7 (count ldr)) (< 6 (count f008)) (#{\c \d} (nth f008 6)) (not (#{\s \b \i} (nth ldr 7))))]
+        :when (and (< 7 (count ldr)) (< 6 (count f008)) (#{\c \d \u} (nth f008 6)) (not (#{\s \b \i} (nth ldr 7))))]
     {:predicate :marc21/f008 :value (subs f008 6 7) :reason :type-of-date}))
 
 (defn- time-errors

@@ -29,8 +29,10 @@
         recs  (:records (api/pivot :intermarc {} (slurp bib)))
         pool  (api/read-authorities persons)
         names (distinct (map :name (mapcat agents/occurrences recs)))
+        ;; a body is compared without what qualifies its name (`mentions/unqualified-name`)
+        bare  (fn [n] (if-let [[_ core] (re-matches #"(.*) \([^()]*\)" n)] {:name n :core core} n))
         old   (str (reconcile/format-agent-reconciliation (reconcile/reconcile-agents recs)) "\n"
-                   (reconcile/format-proposals (reconcile/propose-agent-links names (:entries pool) {:threshold 0.5})))
+                   (reconcile/format-proposals (reconcile/propose-agent-links (map bare names) (:entries pool) {:threshold 0.5})))
         run   (fn [& more] (cli/run (into ["reconcile" bib "--from" "intermarc" "--authorities" persons] more)))
         a     (run "--engine" "historical")]
     (is (zero? (:exit a)) (:err a))
