@@ -10,7 +10,7 @@ from subjects import subject, element
 from relations import related, label, own_label, said
 import relations
 from idents import ident, publisher_number, qualifier, component, part_number
-import codes, events
+import codes, entity, events, form, form_graph, form_marc
 import tables as T
 
 LR = "LRMoo 1.0"
@@ -74,6 +74,8 @@ def check(rec, doc, target):
         else: text_claim(rec, c, target, add, src)
     events.events(rec, doc, target, add); record_level(rec, doc, target, add)
     if rec.performance: performance(rec, doc, target, add, src)
+    shape = {"dc": form.dublin_core, "mods": form.mods, "marc21": form_marc.marc21, "linked-art": form_graph.linked_art, "ntriples": form_graph.graph}.get(target)
+    if shape: shape(rec, doc, form.Say(rec, add, std)); form.order(rec, doc, target, add)
     return out
 def characters(rec, c, add):
     raw = c.a.get("raw") or ""
@@ -150,6 +152,7 @@ def language(rec, c, target, add, src):
     add("false", "R language in another role (%s)" % fs[0].role if fs else "A absent: language", c, src(fs or rec.get("lang")))
 def date008(rec, c, target, add, src):
     """008/06-14: the years are the source's, and the code of 008/06 says what they are."""
+    if before_our_era(rec, type("C", (), {"value": c.value[1:5], "path": c.path, "a": c.a}), add, src): return
     t, d1, d2 = c.value[:1], c.value[1:5], c.value[5:9]; have = known_years(rec); bad = lambda what, l="false": add(l, "R 008 " + what, c, src(rec.get("date", "prod_date", "dist_date", "date8")), "MARC 21 008/06-14")
     for d in (d1, d2):
         y = d.strip(" |")
@@ -235,6 +238,10 @@ def text_claim(rec, c, target, add, src):
         events.fused(rec, c, add, src)
     if el.endswith("place") and no_place(v) and c.a.get("node"): add("false", "E 'sine loco' made a place", c, src(rec.get("place")), "ISBD: [S.l.] states that no place is known; CIDOC CRM E53"); return
     if el.endswith("place") and re.search(r"\d{4}|(1\d|20)\.\.", v) and any(set(toks(v)) <= set(toks(f.value)) for f in rec.get("place", "prod_place")): add("source", "A the source has a date in its place subfield", c, src(rec.get("place", "prod_place"))); return
+    if c.a.get("node") and el in ENTITY:
+        why = entity.place(rec, v) if el.endswith("place") else entity.actor(v)
+        if why: add("false", "E a phrase of the imprint made a place" if el.endswith("place") else "E a phrase of the imprint made an actor", c, src([f for f in rec.facts if toks(f.value) == toks(v)][:2] or judge(v, perm, rec)[1]), "CIDOC CRM E53, E39, P1 E41; Linked Art Place, Group: the name of the entity. ISBD 4, RDA 2.8: the wording belongs to the statement", why); return
+        if judge(v, perm, rec)[0] in ("truncated", "absent", "role") and entity.taken_out(rec, el, v): return
     if v.startswith("urn:") and el.startswith(("title", "uniform", "place", "subject")): add("false", "A internal identifier shown in place of a name or title", c, src(rec.get("title"))); return
     if re.fullmatch(r"\[no title in its source\]", v): untitled(rec, c, add, src); return
     said = re.match(r"(Collection) : (.+)", v) if el == "note" and target == "dc" else None
@@ -250,6 +257,7 @@ def thesis(rec, v):
     """Thèse de doctorat : Médecine : Paris, 1874 ; n° 431. The number of a thesis, INTERMARC and UNIMARC 328 $u, introduced as one."""
     m = re.search(r"\bn° ?(\S+)$", v)
     return bool(m) and any(t == "328" and ("u", m.group(1)) in s and not cover(toks(v[:m.start()] + m.group(1)), rec.fbyn.get(n, ()))[1] for t, _, s, n in rec.fields)
+ENTITY = {"place", "make_place", "made_place", "dist_place", "print_place", "prod_place", "thing_place", "publisher", "maker", "made_by", "object_maker", "distributor", "printer", "producer"}
 PART_OF = {"246$n": "h", "246$p": "i", "titleInfo[alternative]/partNumber": "h", "titleInfo[alternative]/partName": "i"}        # the part of a variant title is in the field of that title: 750 $i New York
 def scaled(rec, v):
     """1:25 000, a scale that the source codes as a number (INTERMARC 042 $b, UNIMARC 123 $b)."""
@@ -457,6 +465,7 @@ def unpublished(rec):
     k = rec.cf.get("009", "")[:2]; return is_object(rec) or (k[:1] == "t" or k in ("cd", "ed") if rec.fmt == "im" else rec.leader[6:7] in "bdf")
 def statement(rec, c, target, add, src):
     """A statement of the description, transcribed: the parts of one field, in its order."""
+    if re.fullmatch(r"\d{4}(-\d{4})?", c.value) and before_our_era(rec, c, add, src): return
     ks = [k for k in c.a["kinds"] if k in STATEMENT or k in CODED_KIND]
     if not ks and any(said(k) in relations.WORDS for k in c.a["kinds"]): c.a.update(rel=("statement", None, ""), words=c.a["kinds"][:1], vals=[c.value], numbers=relations.in_words(c.value)); related(rec, c, target, add, src); return
     if not ks and any(label(rec, c, k, c.value, add, src) for k in c.a["kinds"]):
@@ -496,7 +505,15 @@ def performance(rec, doc, target, add, src):
 
 DAY = re.compile(r"\d{4}-\d\d-\d\d|\d{8}")        # a day, which a year of the source does not give
 PRINTED = re.compile(r"\W*(impr(imé|ession)?|tirage)\b", re.I)       # a date of printing, by its own words, wherever it stands
+def before_our_era(rec, c, add, src):
+    """475 BC is coded -0475 (INTERMARC 008), -0474 in W3CDTF and ISO 8601, and code b with blank dates in MARC 21 008: 0475 alone is a year of our era. -> True when nothing is left to say"""
+    if not rec.bc: return False
+    ys = [(m.group(1), m.group(2)) for m in re.finditer(r"(?<!\d)(-?)(\d{4})(?!\d)", c.value)]
+    if re.fullmatch(r"-\d{4}", c.value) and "%04d" % (int(c.value[1:]) + 1) in rec.bc: return True
+    if ys and re.fullmatch(r"[-\d\s/|]+", c.value.lstrip("bcdmqrstu")) and (c.value[:1] not in "-" or len(c.value) > 5) and any(y in rec.bc and not (sign and m == 0) for m, (sign, y) in enumerate(ys)): add("false", "A a year before our era given as one of our era", c, rec.raw("008") + " " + src(rec.get("date", "prod_date")), "ISO 8601, W3CDTF: a minus sign; MARC 21 008/06 b, and 046"); return True
+    return False
 def date(rec, c, target, add, src):
+    if before_our_era(rec, c, add, src): return
     v = c.value; perm = permitted(c, target, rec) or PERM["date"]; fs = rec.get(*perm)
     if target == "mods" and rec.performance and c.path.startswith("originInfo/"): perm += GIVEN.get(c.el, ())
     if "print_date" in perm and any(PRINTED.match(f.value) and (toks(f.value) == toks(v) or re.fullmatch(r"\d{4}", v) and v in f.value) for f in rec.get("date", "dist_date", "prod_date")): return
@@ -505,7 +522,7 @@ def date(rec, c, target, add, src):
     if re.search(r"\d[?.]", v) and all(x in rec.dates8 for x in v.split("-")): return          # 18??, 19??-199?: unknown years as the coded field writes them
     st, u, n = judge(v, perm, rec); ys = re.findall(r"\d{4}", v)
     if st == "ok":
-        if "?" in " ".join(f.value for f in u) and "?" not in c.value: add("false", "A date: uncertainty dropped", c, src(u), "ISBD 4.4"); return
+        if "?" in " ".join(f.value for f in u) and "?" not in c.value and not c.a.get("doubt"): add("false", "A date: uncertainty dropped", c, src(u), "ISBD 4.4"); return
         punct(c, u, add, src, rec.facts); return
     if ys and re.fullmatch(r"[\d\s\-/?~\[\].]+", v) and coded_years(rec, c, fs, ys, add, src): return
     if st == "role" or ys and st != "altered":
@@ -518,7 +535,7 @@ def coded_years(rec, c, fs, ys, add, src):
     if not all(y in have for y in ys): return False
     if c.a.get("encoding"): return True        # a coded date beside the transcribed one
     said = [(f, OPEN_END.sub(r"\1", f.value)) for f in fs if any(y in f.value for y in ys)]
-    if said and not MARKED.search(v):       # brackets alone are a matter of transcription: the year is known
+    if said and not MARKED.search(v) and not c.a.get("doubt"):       # brackets alone are a matter of transcription: the year is known
         if all(UNSURE.search(x) for _, x in said): add("false", "A date: uncertainty dropped", c, src([f for f, _ in said]), "ISBD 4.4")
         elif len(ys) == 1 and all(CLOSED.search(x) for _, x in said): add("false", "A date: range reduced to one year", c, src([f for f, _ in said]), "ISBD 4.4")
     return True

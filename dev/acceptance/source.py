@@ -78,16 +78,19 @@ class Record:
         add = lambda role, v, tag, n=-1, code="", pos=0: v and self.facts.append(Fact(role, v, tag, n, code, pos))
         add("recno", norm(self.cf.get("001")), "001"); add("ark", norm(self.cf.get("003")), "003"); add("ark", "ark:/12148/" + self.ark, "003")
         c8 = self.cf.get("008", "")
-        self.dates8 = []
+        self.dates8 = []; self.bc = set()        # bc: the coded years with a minus sign, before our era (INTERMARC 008/07 and 12)
         if im:
             for a, b in ((8, 12), (13, 17)):
                 if c8[a:b].strip(): self.dates8.append(c8[a:b])
+                if c8[a - 1:a] == "-" and c8[a:b].isdigit(): self.bc.add(c8[a:b])
             add("country", c8[29:31].strip(), "008"); l = c8[31:34].strip()
             if l: add("lang", l, "008")
         else:
             raw = self.raw100
             for a, b in ((9, 13), (13, 17)):
                 if re.match(r"\d", raw[a:b]): self.dates8.append(raw[a:b])
+        said = " ".join(v or "" for t, _, subs, _ in self.fields if t in ("260", "261", "210", "214") for c, v in subs if c == "d")
+        if re.search(r"\bav(ant|\.)? ?J", said) and not re.search(r"\bap(r|rès)?\.? ?J", said): self.bc |= {d for d in self.dates8 if re.fullmatch(r"0\d{3}", d)}
         for d in self.dates8: add("date8", d, "008" if im else "100")
         for tag, ind, subs, n in self.fields:
             if tag in agents:

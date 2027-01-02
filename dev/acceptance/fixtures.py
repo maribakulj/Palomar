@@ -74,7 +74,7 @@ MODS_IM = mods_doc(
 MODS_UM = mods_doc(mods(COPY, TI("Les sables", "<subTitle>roman</subTitle>"), name("personal", "Oriel, Marc", "aut", "1920-1999", 1), name("personal", "Tessier, Anne", "trl"), origin("Metz", "Alpha", "1961"), origin("Nancy", "Beta", "1962"), "<note>Texte abrégé</note>", '<subject authority="rameau"><topic>Dunes</topic></subject><subject><topic>Oyats</topic></subject>'))
 
 # ------------------------------------------------------------ MARC 21
-def c008(t, d1, d2="    ", country="fr "): return ("010101" + t + d1 + d2 + country).ljust(35).ljust(35, " ") + "fre c"
+def c008(t, d1, d2="    ", country="fr "): return ("010101" + t + d1 + d2 + country).ljust(35).ljust(35, " ") + "fre  "
 def m21(ark, kind, c8, *df):
     fs = [f("040", a="FrPBN", b="fre", c="FrPBN"), ("035", "  ", [("a", "(FrPBN)" + NO(ark))]), ("024", "7 ", [("a", "ark:/12148/" + ark), ("2", "ark")]), *df]
     return '<record><leader>00000%s a2200000uu 4500</leader>%s%s</record>\n' % (kind, "".join('<controlfield tag="%s">%s</controlfield>' % x for x in (("001", NO(ark)), ("003", "FrPBN"), ("005", "20010101000000.0"), ("008", c8))),
