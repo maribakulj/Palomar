@@ -18,6 +18,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **MARC 21 has records it refused** (ADR 0290): a recording with no content type, a UNIMARC record
+  whose label is blank and whose coded fields say what it is. An updated Web site
+  is an integrating resource, no serial.
+- **Linked Art gives the dates of a life** (ADR 0292), in a text beside the activity
+  that names the person.
+- **A 703 of an author is a contributor in INTERMARC too** (ADR 0291), a body of no stated form as a
+  subject is a 653 and no 610 with a blank indicator, and a meeting entered under a body is that
+  body's, in a 110 or a 710 (ADR 0293). **Breaking:** these people are
+  agents of the graph, and no provenance.
+- **The function of a meeting is the `$j` of its 711** and no longer its `$e`, a subordinate
+  unit; the titles a UNIMARC 464 lists are contents, and an INTERMARC 255 `$e` is a
+  numbering (ADR 0294).
 - **A body is named with what tells it from another** (ADR 0280): `Geological survey
   (Etats-Unis)`, `Conseil d'État (13..-1791)`. A meeting has its number, its date and its
   place (MARC 21 111 and 711, MODS `conference`). An agent of a copy is named whole

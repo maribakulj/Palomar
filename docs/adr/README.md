@@ -261,3 +261,8 @@ decision from being read as shipped code (an audit honesty rule).
 | [0282](./0282-an-isni-is-an-address-and-a-function-has-its-name.md) | An ISNI is an address, and a function has its name | Accepted |
 | [0283](./0283-a-field-marc-21-has-once.md) | A field MARC 21 has once | Accepted |
 | [0284](./0284-a-value-is-judged-in-its-own-field.md) | A value is judged in its own field | Accepted |
+| [0290](./0290-a-record-has-the-type-its-other-codes-say.md) | A record has the type its other codes say | Accepted |
+| [0291](./0291-a-703-of-an-author-names-an-author.md) | A 703 of an author names an author | Accepted |
+| [0292](./0292-linked-art-gives-the-dates-of-a-life.md) | Linked Art gives the dates of a life | Accepted |
+| [0293](./0293-a-body-of-no-stated-form-is-an-index-term.md) | A body of no stated form is an index term | Accepted |
+| [0294](./0294-the-audit-takes-an-element-where-marc-21-has-it.md) | The audit takes an element where MARC 21 has it | Accepted |

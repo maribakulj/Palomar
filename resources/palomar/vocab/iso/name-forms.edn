@@ -7,7 +7,7 @@
 ;;   them, other forms of a name and states that are no more.
 ;; `:places`: other names a jurisdiction is entered under: the French regions and
 ;;   departments, of today and of before, the towns that are the seat of one, and
-;;   territories and states that are no more.
+;;   German states, towns abroad, territories and states that are no more.
 ;; `:body-words`: words that name a body (an institute, a society), not a
 ;;   place, in the headings of the BnF.
 ;; `:place-units`: units that only a town, a department or a region has.
@@ -56,6 +56,7 @@
  }
  :places
  #{
+  "baviere" "pays basque" "porto" "saxe" "sssr" "tallinn"
   "afrique equatoriale francaise" "afrique occidentale francaise" "agen" "ain" "aisne" "ajaccio" "albi"
   "alencon" "algerie francaise" "allier" "alpes de haute provence" "alpes maritimes" "alsace" "amiens"
   "angers" "angouleme" "annam" "annecy" "aquitaine" "ardeche" "ardennes" "ariege" "arras" "aube" "auch"
@@ -90,6 +91,7 @@
  }
  :body-words
  #{
+  "akademia" "akademie" "banque" "groupe" "mouvement" "societa" "workshop"
   "academia" "academie" "academy" "agence" "associacao" "association" "bibliothek" "bibliotheque" "center"
   "centre" "centro" "chambre" "comite" "commission" "compagnie" "company" "confederation" "conseil"
   "council" "ecole" "eglise" "federation" "fondation" "foundation" "institut" "institute" "instituto"

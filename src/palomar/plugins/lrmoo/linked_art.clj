@@ -1298,6 +1298,28 @@
          m))
      doc)))
 
+(defn- with-life-dates
+  "Document `doc` of `record` with the dates of the life of each person it names
+   (ADR 0292). A reference to a person is an id, a type and a label, and no more: the
+   first activity or assignment that refers to him is described by a text that gives
+   them, `Hugo, Victor (1802-1885)`."
+  [record doc]
+  (let [lives (into {} (for [{:keys [node mention]} (contributions/occurrences record)
+                             :when (and (= :person (:kind mention)) (get-in mention [:dates :text]))]
+                         [(:iri (actor-ref record node nil)) (get-in mention [:dates :text])]))
+        said  (volatile! #{})
+        named (fn [m] (for [k ["carried_out_by" "assigned"] :when (sequential? (get m k))
+                            {:strs [id type _label]} (get m k)
+                            :when (and (= "Person" type) (lives id) _label (not (@said id)))]
+                        (do (vswap! said conj id) (str _label " (" (lives id) ")"))))
+        visit (fn visit [x]
+                (cond
+                  (map? x)        (let [ts (vec (named x)) x (into (empty x) (map (fn [[k v]] [k (visit v)])) x)]
+                                    (cond-> x (seq ts) (update "referred_to_by" (fnil into []) (mapv #(typed-statement % :life-dates) ts))))
+                  (sequential? x) (mapv visit x)
+                  :else           x))]
+    (if (empty? lives) doc (visit doc))))
+
 (defn- documents*
   [record]
   (cond
@@ -1307,7 +1329,7 @@
     (object? record)   (if (and (lido/natural? record) (not (lido/human-made? record))) [] (object-docs record))
     :else
     (let [ts (texts record)]
-      (into (mapv #(text-doc record % (= 1 (count ts))) ts)
+      (into (mapv #(with-life-dates record (text-doc record % (= 1 (count ts)))) ts)
             (map #(item-doc record %) (view/items record))))))
 
 (defn documents
@@ -1765,7 +1787,7 @@
   "A predicate on `record`'s facts, true when the Linked Art document writes
    the fact's value where the profile puts it: a part of a statement where
    the description table does (`description/places`), an agent's function
-   (`contributions/written?`; its dates have no place), a title as a Name, a date on
+   (`contributions/written?`; its dates in a text, `with-life-dates`), a title as a Name, a date on
    a time-span, an agent as a Person or Group, an identifier as an
    Identifier, a subject the text is linked to, any other expressed field's
    value anywhere unless its loss is `reported`; and a native field through
@@ -1784,7 +1806,8 @@
                   (let [t (if (string? value) value (get-in value [:value/fields :text]))]
                     (or (not (string? t)) (code? a) (str/includes? @strs (cov/twin-text t)))))
         stated? (some-fn (comp (description/told record) ledger/fact) (every-pred (description/written? record :linked-art) held?))
-        agent?  (contributions/written? record {:dates? false})
+        agent?  (let [dates (contributions/written? record) other (contributions/written? record {:dates? false})]
+                  (fn [a] (or (other a) (and (dates a) (held? a)))))
         canon? (fn [{:keys [subject predicate value] :as a}]
                  (or (contains? links a) (stated? a) (agent? a)
                      (and (subject-preds predicate) (contains? frags subject))

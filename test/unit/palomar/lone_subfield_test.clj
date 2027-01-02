@@ -77,11 +77,22 @@
           :let [r       (s/record fmt ((s/source fmt) (title fmt) field))
                 export  convert/export-records
                 silent  (fn [& args] (update (apply export args) :loss (partial remove #(= p (:loss/source-field (:detail %))))))]
-          to [:dc :mods :linked-art]]
+          to [:dc :mods :linked-art :ntriples]]
     (testing (str field " " to)
       (is (contains? (s/lost to r) p))
       (is (= :faithful (s/verdict to r)))
       (is (not= :faithful (with-redefs [convert/export-records silent] (s/verdict to r)))))))
+
+(deftest a-subfield-of-a-code-of-two-letters-is-told
+  (testing "as any the source misspells: written, or declared lost by its own code"
+    (is (= [] (vec (for [[fmt tags] {:intermarc ["100" "245" "260" "300" "606" "615" "619" "676" "700" "999"]
+                                     :unimarc   ["200" "210" "215" "300" "606" "615" "700" "999"]
+                                     :marc21    ["100" "245" "260" "500" "650" "653" "999"]}
+                         tag tags code ["yy" "ab" "aa"]
+                         :let [r (s/record fmt ((s/source fmt) (title fmt) [(str tag "  ") "a" "Zorg" code "Qwert"]))]
+                         to s/targets
+                         :when (not (and (told? to r (native fmt tag code) "Qwert") (= :faithful (s/verdict to r))))]
+                     [fmt tag code to]))))))
 
 (deftest an-invalid-language-code-is-declared
   (let [r (s/record :marc21 (s/marc21 ["24510" "a" "T"] ["0411 " "a" "eng" "h" "en"]))]

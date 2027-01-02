@@ -170,11 +170,11 @@
               :message (str (pr-str p) ": " (str/join ", " (map name extra)) " not written " edge-note)})))
 
 (defn twin-text
-  "A string as a twin's value is compared: whitespace collapsed, and without
+  "A string as a twin's value is compared: whitespace collapsed, none of any kind at its edges, and without
    the ISBD punctuation and brackets that end or wrap a heading, nor the parenthesis
    it opens and does not close."
   [s]
-  (-> (str s) (str/replace #"^\(([^()]+)$" "$1") (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
+  (-> (or (tx/strip-space (str s)) "") (str/replace #"^\(([^()]+)$" "$1") (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
 
 (defn source-keys
   "The source places fact `a` was read from: each evidence's fragment, or,

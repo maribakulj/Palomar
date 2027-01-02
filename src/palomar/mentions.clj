@@ -236,21 +236,40 @@
     (fn [{nm :name role :role}]
       (let [ms (get named nm)] (or (first (filter #(= role (:responsibility %)) ms)) (first ms))))))
 
+(defn- number-date-place?
+  "Whether the group `m`, of a BnF format, has the number of a meeting, or its date and its
+   place."
+  [m]
+  (let [has (into #{} (keep (fn [[c v]] (when (not-blank v) c))) (get-in m [:source :subfields]))
+        [number date place] ({:intermarc "idl" :unimarc "dfe"} (get-in m [:source :format]))]
+    (boolean (and number (= :group (:kind m)) (or (has (str number)) (and (has (str date)) (has (str place))))))))
+
+(defn- unit?
+  "Whether the heading of `m`, of a BnF format, names a unit of its body (`$b`)."
+  [m]
+  (boolean (some (fn [[c v]] (and (= "b" c) (not-blank v))) (get-in m [:source :subfields]))))
+
+(defn meeting-of-a-body?
+  "True when mention `m`, of a BnF format, names a meeting, or a session, under the body that
+   held it (`France $b Assemblée des notables $d 1788 $l Versailles`): a body, whose
+   heading has a number, a date and a place."
+  [m]
+  (and (number-date-place? m) (unit? m)))
+
 (defn meeting?
   "True when mention `m` of `record` names a meeting, a group its source
    tells from a corporate body by its field (ADR 0118): a MARC21 111, 611
    or 711, a MODS `name` of type `conference`; an INTERMARC or a UNIMARC one with
-   the number of a meeting, or its date and its place. A UNIMARC 71X's first
+   the number of a meeting, or its date and its place, entered under its own name and no
+   body's (`meeting-of-a-body?`). A UNIMARC 71X's first
    indicator is not read so: the BnF writes 1 for bodies that are no
    meeting (\"Centre international Jules Verne\")."
   [record m]
   (let [ev  (or (:evidence m) (get-in m [:source :evidence]))
         fld (get-in m [:source :field])
-        fmt (get-in m [:source :format])
-        has (into #{} (keep (fn [[c v]] (when (not-blank v) c))) (get-in m [:source :subfields]))]
+        fmt (get-in m [:source :format])]
     (boolean (case fmt
-               (:intermarc :unimarc) (let [[number date place] ({:intermarc "idl" :unimarc "dfe"} fmt)]
-                                       (and (= :group (:kind m)) (or (has (str number)) (and (has (str date)) (has (str place))))))
+               (:intermarc :unimarc) (and (number-date-place? m) (not (unit? m)))
                :marc21 (#{"111" "611" "711"} fld)
                :mods   (= "conference" (:name-type (some (fn [{f :fragment}] (some #(when (= f (:id %)) (:locator %)) (:fragments record))) ev)))
                false))))

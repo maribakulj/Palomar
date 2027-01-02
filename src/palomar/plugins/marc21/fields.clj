@@ -16,9 +16,12 @@
   {:code code :value value :facts (vec facts)})
 
 (defn field
-  "A field `tag` of `pieces`, with its indicators `inds`."
+  "A field `tag` of `pieces`, with its indicators `inds`. A piece of code
+   `:relator-term` is the term of a function: the `$j` of a meeting (111, 711), whose
+   `$e` is a subordinate unit, and the `$e` of any other name."
   ([tag pieces] (field tag pieces nil))
-  ([tag pieces inds] {:tag tag :inds inds :subfields (vec pieces)}))
+  ([tag pieces inds] {:tag tag :inds inds
+                      :subfields (mapv #(if (= :relator-term (:code %)) (assoc % :code (if (#{"111" "711"} tag) "j" "e")) %) pieces)}))
 
 (defn source-format
   "The MARC family `record` was read from, by its native fields: `:marc21`,

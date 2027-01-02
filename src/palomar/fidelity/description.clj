@@ -97,6 +97,11 @@
 
 (defn- plain [s] (text/norm (or (events/clean s) (str s))))
 
+(defn- spaced
+  "`s` with its runs of white space collapsed."
+  [s]
+  (str/trim (str/replace (str s) #"\s+" " ")))
+
 (def ^:private labels
   "Format -> function code -> the label its list gives it."
   (delay (:labels (edn/read-string (slurp (io/resource "palomar/vocab/functions.edn"))))))
@@ -113,7 +118,7 @@
                                 f (distinct [c (get labels c)])
                                 :when (or f (nil? c))]
                             [(plain (mentions/full-name record m)) (some-> f text/norm)]))
-     :dates     (into #{} (for [m ms :when (:dates m)] [(plain (mentions/full-name record m)) (get-in m [:dates :text])]))}))
+     :dates     (into #{} (for [m ms :when (:dates m)] [(plain (mentions/full-name record m)) (spaced (get-in m [:dates :text]))]))}))
 
 (defn- error [p v reason] {:predicate p :value v :reason reason})
 
@@ -140,7 +145,7 @@
       (for [[label t] ss :when (not (stated? floor terms marks label t))] (error :crm/P67i_is_referred_to_by t :statement))
       (for [[n c] fs :when (not ((:functions src) [(plain n) (some-> c text/norm)]))]
         (error :crm/P14_carried_out_by (str n (when c (str " (" c ")"))) :function))
-      (for [[n d] dates :when (not ((:dates src) [(plain n) d]))] (error :crm/P98i_was_born (str n ", " d) :life-dates))))))
+      (for [[n d] dates :when (not ((:dates src) [(plain n) (spaced d)]))] (error :crm/P98i_was_born (str n ", " d) :life-dates))))))
 
 (defn- making-errors
   "The errors of the production an output gives the made thing of `record`, `said`,
@@ -253,9 +258,11 @@
 (defn- type-labels [m] (keep #(get % "_label") (get m "classified_as")))
 
 (defn- actor-names
-  "The agents `m` says, by property `k` or as statements of it."
+  "The agents `m` says, by property `k` or as statements of it, but the one that gives
+   the dates of a life."
   [m k]
-  (concat (keep #(get % "_label") (get m k)) (keep #(get % "content") (get m "referred_to_by"))))
+  (concat (keep #(get % "_label") (get m k))
+          (keep #(when-not (some #{"Life Dates Statement"} (type-labels %)) (get % "content")) (get m "referred_to_by"))))
 
 (defn- relation?
   "Whether assignment `a` relates the resource to what it is about or to its
@@ -270,6 +277,9 @@
     {:languages  (concat (for [l (get d "language")] [(= "LinguisticObject" (get d "type")) (last (str/split (str (get l "id")) #"/|\\."))])
                          (for [s stmts :when (some #{"Language Statement"} (type-labels s))] [true (get s "content")]))
      :statements (for [s stmts l (type-labels s) :when (or (statement-areas l) (term-labels l) (other-languages l) (#{"Trade Mark" "Provenance Statement" "Number of a Part" "Uniform Title" "Electronic Location"} l))] [l (get s "content")])
+     :dates      (for [x (tree-seq coll? seq (select-keys d ["created_by" "used_for" "attributed_by" "produced_by"]))
+                       :when (map? x) s (get x "referred_to_by") :when (some #{"Life Dates Statement"} (type-labels s))]
+                   (or (next (re-matches #"(?s)(.*) \(([^()]*)\)" (str (get s "content")))) [(get s "content") nil]))
      :functions  (concat (for [p (get-in d ["created_by" "part"]) n (actor-names p "carried_out_by") l (or (seq (type-labels p)) [nil])] [n l])
                          (for [e (get d "used_for") l (remove activity-kinds (type-labels e)) n (actor-names e "carried_out_by")] [n l])
                          (for [a (get d "attributed_by") :when (not (relation? a)) n (actor-names a "assigned")] [n (get a "_label")]))}))
@@ -384,5 +394,5 @@
       (let [v (text/norm (str value))]
         (or (boolean (some said (by-fn v)))
             ;; one of no letter or digit (\"??\") is looked for as it is
-            (and (str/blank? v) (boolean (some #(str/includes? % (str value)) strs)))
+            (and (str/blank? v) (boolean (some #(str/includes? % (str/trim (str value))) strs)))
             (holds? v))))))

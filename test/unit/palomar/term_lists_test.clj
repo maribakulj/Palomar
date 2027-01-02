@@ -93,3 +93,12 @@
       (is (= ["650 _7 $a Dessin $y XVIe siècle $2 ram"] (ms/written r "650")))
       (is (contains? (ms/lost :marc21 r) :intermarc/f606_zz))
       (is (= [] (ms/flagged r))))))
+
+(deftest a-body-of-no-stated-form-is-an-index-term
+  (testing "a 610 has no first indicator for a name whose form is not stated"
+    (let [r (ms/record :intermarc (ms/intermarc ["245  " "a" "T"] ["615 1" "a" "Holocaust, Jewish (1939-1945)" "2" "Faceted application of subject terminology"]
+                                                ["615 1" "a" "Société de géographie" "2" "lcsh"]))
+          ls (filter #(str/starts-with? % "6") (ms/lines r))]
+      (is (= ["610 20 $a Société de géographie" "653 _2 $a Holocaust, Jewish (1939-1945)"] (sort ls)))
+      (is (contains? (ms/lost :marc21 r) "Faceted application of subject terminology") "its list is declared lost")
+      (is (= :faithful (ms/verdict :marc21 r))))))

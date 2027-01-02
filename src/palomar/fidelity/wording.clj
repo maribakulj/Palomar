@@ -103,14 +103,20 @@
 (defn- level-errors
   "What the 008 of the MARC 21 `output` of a BnF record says of its dates that
    the level of its leader denies: a continuing resource's type (`c`, `d`, `u`) in a
-   record of no serial."
-  [output]
-  (for [d [(document output)] r (elements d) :when (= "record" (local r))
-        :let [raw  (fn [n t] (str (some #(when (and (map? %) (= n (local %)) (or (nil? t) (= t (get-in % [:attrs :tag])))) (apply str (:content %))) (:content r))))
-              ldr  (raw "leader" nil)
-              f008 (raw "controlfield" "008")]
-        :when (and (< 7 (count ldr)) (< 6 (count f008)) (#{\c \d \u} (nth f008 6)) (not (#{\s \b \i} (nth ldr 7))))]
-    {:predicate :marc21/f008 :value (subs f008 6 7) :reason :type-of-date}))
+   record of no serial. Also the level of a serial (`s`) given to a Web site that is
+   updated, as its INTERMARC 008 says (position 35, `w`): an integrating resource."
+  [record output]
+  (let [site? (some (fn [{:keys [locator]}] (and (= "008" (:tag locator)) (re-find #"^.{35}w" (str (:value locator))))) (when (some #(= "intermarc" (some-> (:predicate %) namespace)) (:assertions record)) (:fragments record)))]
+    (for [d [(document output)] r (elements d) :when (= "record" (local r))
+          :let [raw  (fn [n t] (str (some #(when (and (map? %) (= n (local %)) (or (nil? t) (= t (get-in % [:attrs :tag])))) (apply str (:content %))) (:content r))))
+                ldr  (raw "leader" nil)
+                f008 (raw "controlfield" "008")]
+          fault (when (< 7 (count ldr))
+                  [(when (and (< 6 (count f008)) (#{\c \d \u} (nth f008 6)) (not (#{\s \b \i} (nth ldr 7))))
+                     {:predicate :marc21/f008 :value (subs f008 6 7) :reason :type-of-date})
+                   (when (and site? (= \s (nth ldr 7))) {:predicate :marc21/leader :value (subs ldr 7 8) :reason :level})])
+          :when fault]
+      fault)))
 
 (defn- time-errors
   "The 005 of the MARC 21 `output` of `record` that is not the time its source
@@ -346,7 +352,7 @@
   [to record output]
   (concat
    (:errors (agent-details to record output))
-   (when (and (= :marc21 to) (bnf? record)) (level-errors output))
+   (when (and (= :marc21 to) (bnf? record)) (level-errors record output))
    (when (= :marc21 to) (time-errors record output))
    (when (= :dc to) (dc-type-errors record output))
    (when (= :mods to) (supplied-errors record output))

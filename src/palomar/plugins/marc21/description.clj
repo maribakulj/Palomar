@@ -382,12 +382,12 @@
   "The 362 of a numbering statement: a first and a last issue joined by a
    hyphen, formatted (0), or a designation as its source gives it, whose
    indicator says so (a UNIMARC 207's second: 0 formatted, 1 not; an
-   INTERMARC 255 `$r`, a note: 1)."
+   INTERMARC 255 `$r`, a note: 1, its `$e` 0)."
   [fmt s of]
   (let [ps (:parts s)
         i1 (case fmt
              :unimarc (let [i (str (:ind2 (:locator s)))] (when (#{"0" "1"} i) i))
-             (if (some #(= :numbering (:kind %)) ps) "1" "0"))]
+             (if (and (some #(= :numbering (:kind %)) ps) (not (some #(= "e" (first %)) (:subfields (:locator s))))) "1" "0"))]
     (field "362"
            [(piece "a" (reduce (fn [acc {:keys [kind text]}] (cond (nil? acc) text (= :last kind) (str acc "-" text) :else (str acc " ; " text))) nil ps)
                    (distinct (mapcat of ps)))]

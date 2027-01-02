@@ -118,6 +118,16 @@
 
 ;; --- the agents of a copy ----------------------------------------------------
 
+(defn words-of?
+  "Whether the string `s` holds `v` as words of its own: `3` is none of `1873`."
+  [s v]
+  (let [s (str s) v (str v)
+        in? (fn [c] (and c (Character/isLetterOrDigit (char c))))]
+    (boolean (and (seq v)
+                  (some (fn [n] (not (or (and (in? (first v)) (pos? n) (in? (nth s (dec n))))
+                                         (and (in? (last v)) (in? (nth s (+ n (count v)) nil))))))
+                        (take-while some? (iterate #(str/index-of s v (inc %)) (str/index-of s v))))))))
+
 (defn- scheme-code [fmt code] (if (= :marc21 fmt) code (str (name fmt) ":" code)))
 
 (defn- of-copy? [m]
@@ -150,7 +160,7 @@
         :let [{ws :words :keys [codes]} (function-words a lang)
               dates (some-> (get-in mention [:dates :text]) str/trim not-empty)
               text  (str (str/join ", " (or (seq ws) [(get-in words [lang :copy])])) (if (= :fr lang) " : " ": ") nm (when dates (str " (" dates ")")))
-              in-name? (fn [v] (when-let [v (not-empty (text/norm v))] (str/includes? (text/norm nm) v)))]]
+              in-name? (fn [v] (when-let [v (not-empty (text/norm v))] (words-of? (text/norm nm) v)))]]
     {:kind :provenance :text text :note text :fragment fragment :evidence (get-in mention [:source :evidence])
      :relators (:relators a)
      :facts (vec (concat (native-facts record fragment (fn [c v] (case c

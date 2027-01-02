@@ -50,17 +50,26 @@
   "MARC 21 Leader/07, bibliographic level."
   #{"a" "b" "c" "d" "i" "m" "s"})
 
+(def ^:private recorded
+  "INTERMARC 640 `$b`, the genre of a recording -> the content type a record with that
+   genre codes in its 051: 10300 is \"enregistrement parlé\", the others kinds of music,
+   as the BnF's UNIMARC of the same records says in words (608) and codes (record
+   label 6)."
+  (into {"10300" "spw"} (map #(vector % "prm")) ["10200" "10700" "10800" "10900" "11000" "11300" "11500" "11700" "12200"]))
+
 (defn- intermarc-type
   "The MARC 21 Leader/06 of an INTERMARC (B) record of guide position 22
    `code`, as the BnF converts the record to UNIMARC and the LoC UNIMARC to
    MARC 21 (ADR 0195), or nil. Music (`c`) and maps (`e`) are manuscript or
    not (`content/manuscript?`). A sound recording (`g`)
    is told by its content types (051 `$a`): performed music, alone or beside
-   speech, is `j`; speech or other sounds, `i`; with none, nothing says
-   which, and it has no type."
+   speech, is `j`; speech or other sounds, `i`; with none, by the genre of the
+   recording (640 `$b`, `recorded`); with neither, nothing says which, and it has no
+   type."
   [record code]
   (let [manuscript? (content/manuscript? record)
-        kinds       (set (f/subfield-values record "051" "a"))]
+        kinds       (or (not-empty (set (f/subfield-values record "051" "a")))
+                        (set (keep recorded (f/subfield-values record "640" "b"))))]
     (case code
       "a" "a"
       "c" (if manuscript? "d" "c")
@@ -80,15 +89,50 @@
    collection). An analytic (`d`) is a part of a monograph or of a serial."
   {"m" "m" "s" "s" "c" "c"})
 
+(defn- site?
+  "Whether an INTERMARC record of leader `l`, a serial's, is of a Web site that is
+   updated (008 position 35, `w`): an integrating resource, whose parts do not stay apart."
+  [record l]
+  (and (= "s" (subs l 8 9))
+       (boolean (some #(when-let [{:keys [tag value]} (:locator %)] (and (= "008" tag) (< 35 (count (str value))) (= \w (nth value 35)))) (:fragments record)))))
+
 (def ^:private unimarc-types
   "UNIMARC record label position 6, type of record -> MARC 21 Leader/06: the
    LoC's UNIMARC to MARC 21 specifications, record label 6."
   {"a" "a" "b" "t" "c" "c" "d" "d" "e" "e" "f" "f" "g" "g" "i" "i" "j" "j" "k" "k" "l" "m" "m" "o" "r" "r"})
 
+(def ^:private unimarc-contents
+  "UNIMARC 181 `$c`, an RDA content type code -> the type of record of a resource of
+   that content, in MARC 21: for a record label that leaves its position 6 blank."
+  (into {} (for [[ty cs] {"a" ["txt" "tct"] "c" ["ntm" "tcm"] "e" ["cri" "crm" "crt" "crn" "crf" "crc"] "g" ["tdi" "tdm"] "k" ["sti" "tci"]
+                          "j" ["prm"] "i" ["spw" "snd"] "m" ["cop" "cod" "crd"] "r" ["tdf" "tcf"]}
+                 c cs]
+             [c ty])))
+
+(defn- unimarc-type
+  "The MARC 21 Leader/06 of a UNIMARC record of label position 6 `code`; of a blank
+   one, that of its content types (181 `$c`) when they are all of one, and nil when
+   a 200 `$b` says it is a manuscript."
+  [record code]
+  (or (unimarc-types code)
+      (when (= " " code)
+        (let [tys (into #{} (map unimarc-contents) (f/subfield-values record "181" "c"))]
+          (when (and (= 1 (count tys)) (not-any? #(re-find #"(?i)manuscri" %) (f/subfield-values record "200" "b")))
+            (first tys))))))
+
 (def ^:private unimarc-levels
   "UNIMARC record label position 7 -> MARC 21 Leader/07. An analytic (`a`)
    is a part of a monograph or of a serial, which MARC 21 tells apart."
   {"m" "m" "s" "s" "i" "i" "c" "c"})
+
+(defn- unimarc-level
+  "The MARC 21 Leader/07 of a UNIMARC record of label position 7 `code`; of a blank
+   one, a monograph's when its type of date (100 `$a` 8) is one that UNIMARC keeps for
+   monographs (`d` to `i`), which a continuing resource never has."
+  [record code]
+  (or (unimarc-levels code)
+      (when (and (= " " code) (some #(and (< 8 (count %)) (re-find #"[dfghi]" (subs % 8 9))) (for [{l :locator} (:fragments record) :when (= "100" (:tag l)) [c v] (:subfields l) :when (= "a" c)] (str v))))
+        "m")))
 
 (defn- native-leader [record ns]
   (some #(when (and (= (keyword ns "leader") (:predicate %)) (string? (:value %)) (model/in-force? %)
@@ -107,10 +151,10 @@
           (when (and (marc21-types ty) (marc21-levels lv))
             [(if (#{"a" "c" "d" "n" "p"} st) st "n") ty lv])))
       (when-let [l (native-leader record "unimarc")]
-        (let [st (subs l 5 6) ty (unimarc-types (subs l 6 7)) lv (unimarc-levels (subs l 7 8))]
+        (let [st (subs l 5 6) ty (unimarc-type record (subs l 6 7)) lv (unimarc-level record (subs l 7 8))]
           (when (and ty lv) [(if (#{"c" "d" "n" "p"} st) st "n") ty lv])))
       (when-let [l (native-leader record "intermarc")]
-        (let [st (subs l 5 6) ty (intermarc-type record (subs l 22 23)) lv (intermarc-levels (subs l 8 9))]
+        (let [st (subs l 5 6) ty (intermarc-type record (subs l 22 23)) lv (if (site? record l) "i" (intermarc-levels (subs l 8 9)))]
           (when (and ty lv) [(if (#{"c" "d" "n"} st) st "n") ty lv])))))
 
 (defn leader

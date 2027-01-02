@@ -297,7 +297,7 @@
     :mapping/from [:unimarc/f464_v :unimarc/f464_t :unimarc/f464_o :unimarc/f464_f :unimarc/f464_g] :mapping/to :canon/note
     :mapping/combine-anchor :any
     :mapping/combine [". " " : " " / " " ; "] :mapping/combine-within :field
-    :mapping/combine-repeated {:unimarc/f464_f " ; " :unimarc/f464_g " ; "} :mapping/combine-order :source
+    :mapping/combine-repeated {:unimarc/f464_t " ; " :unimarc/f464_f " ; " :unimarc/f464_g " ; "} :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}
     :mapping/doc "464, a piece of the resource (a track of a recording), its number, title, other title information and those responsible for it: a part of its contents (ADR 0233)."}

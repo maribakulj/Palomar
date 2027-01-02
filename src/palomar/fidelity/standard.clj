@@ -142,7 +142,7 @@
    indexed by it."
   (let [table (fn [about form index] (merge (zipmap about (repeat :about)) (zipmap form (repeat :form)) (zipmap index (repeat :index))))]
     {:marc21    (table ["600" "610" "611" "630" "647" "648" "650" "651"] ["655"] ["653"])
-     :unimarc   (table ["600" "601" "602" "604" "605" "606" "607"] ["608"] ["610"])
+     :unimarc   (table ["600" "601" "602" "604" "605" "606" "607" "615"] ["608"] ["610"])
      :intermarc (table ["600" "601" "602" "603" "604" "605" "606" "607" "610" "616" "617"] ["608" "641" "646" "647"] ["619"])}))
 
 (def ^:private content-codes
@@ -214,7 +214,7 @@
   (for [{:keys [tag subfields]} fs
         :let [main? (get-in agent-fields [fmt tag])]
         :when (and (some? main?) (made-of? (letters n) (map second subfields)))]
-    [main? (for [[c v] subfields :when (or (= "4" c) (and (= :marc21 fmt) (= "e" c)))]
+    [main? (for [[c v] subfields :when (or (= "4" c) (and (= :marc21 fmt) (= (if (#{"111" "711"} tag) "j" "e") c)))]
              (get-in functions [fmt (str/trim (str/replace (unaccented v) #"[.,;:]" ""))] :unknown))]))
 
 ;; --- what a source contradicts -------------------------------------------------------
@@ -332,7 +332,7 @@
 (defn- labels [m k] (keep #(get % "_label") (get m k)))
 
 (defn- linked-art-claims [d]
-  (let [did (fn [m k] (concat (labels m k) (when (get m "referred_to_by") (keep #(get % "content") (get m "referred_to_by")))))]
+  (let [did (fn [m k] (concat (labels m k) (when (get m "referred_to_by") (keep #(when-not (some #{"Life Dates Statement"} (map (fn [t] (get t "_label")) (get % "classified_as"))) (get % "content")) (get m "referred_to_by")))))]
     (concat
      [[:class nil (get d "type")]]
      (for [e (get d "used_for") :let [ev ({"Publishing" :publication "Distributing" :distribution} (first (labels e "classified_as")))]

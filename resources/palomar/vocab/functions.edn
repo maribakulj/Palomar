@@ -20,7 +20,7 @@
 ;;
 ;; `:labels`. INTERMARC and UNIMARC: the BnF's (the comments of
 ;; `bnf/function-codes.edn`, and the labels its own Dublin Core of the same
-;; records gives the INTERMARC codes); 3050 to 3260, that of the UNIMARC code
+;; records gives the INTERMARC codes); 0340 and 3050 to 3260, that of the UNIMARC code
 ;; the BnF converts each to; and a code of medium of performance, or another of
 ;; UNIMARC's that no comment names, that of the INTERMARC code of which it is the
 ;; conversion in the BnF's records served in both formats. MARC 21: the terms of the MARC Code List for
@@ -68,6 +68,7 @@
   "0070" "Auteur du texte"
   "0071" "Auteur présumé du texte"
   "0072" "Auteur adapté"
+  "0073" "Auteur prétendu du texte"
   "0080" "Auteur de l'argument"
   "0090" "Auteur de l'animation"
   "0100" "Auteur de l'idée originale"
@@ -76,6 +77,7 @@
   "0130" "Auteur du matériel d'accompagnement"
   "0140" "Calligraphe"
   "0150" "Cartographe"
+  "0151" "Cartographe présumé"
   "0152" "Cartographe du modèle"
   "0160" "Chorégraphe"
   "0170" "Collaborateur"
@@ -85,6 +87,7 @@
   "0210" "Compilateur"
   "0220" "Compositeur"
   "0221" "Compositeur présumé"
+  "0223" "Compositeur prétendu"
   "0230" "Concepteur"
   "0250" "Conseiller scientifique"
   "0270" "Copiste"
@@ -97,6 +100,7 @@
   "0320" "Destinataire de lettres"
   "0321" "Destinataire de lettres présumé"
   "0330" "Directeur de publication"
+  "0340" "Dialoguiste"
   "0350" "Dramaturge"
   "0360" "Éditeur scientifique"
   "0365" "Expert"
@@ -110,6 +114,7 @@
   "0430" "Harmonisateur"
   "0440" "Illustrateur"
   "0470" "Librettiste"
+  "0471" "Librettiste présumé"
   "0480" "Lithographe"
   "0485" "Sérigraphe"
   "0490" "Médailleur"
@@ -234,6 +239,7 @@
   "305" "Candidat"
   "310" "Distributeur"
   "320" "Donateur"
+  "330" "Auteur présumé"
   "340" "Éditeur scientifique"
   "350" "Graveur"
   "360" "Aquafortiste"

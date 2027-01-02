@@ -50,11 +50,11 @@
 (defn of-copy?
   "Whether the heading `tag` of first function code `code` names someone who did
    something to a copy, and no agent of the resource: its function is a copy's
-   (`copy-function?`), or it is a 703 or a 713 of no participant (`0920`). The
-   BnF converts a participant's to a UNIMARC 702 or 712 `460`, and writes it in
-   Dublin Core as a contributor (ADR 0270)."
+   (`copy-function?`), or it is a 703 or a 713 of none. A 703 or a 713 of another
+   function (a participant, `0920`; the author of a commentary, `0120`) is a
+   contributor, as the BnF's own Dublin Core of the record has it (ADR 0270, 0291)."
   [tag code]
-  (or (copy-function? code) (and (contains? #{"703" "713"} tag) (not= "0920" code))))
+  (or (copy-function? code) (and (contains? #{"703" "713"} tag) (str/blank? code))))
 
 (defn- imprint-form
   "How the 260 at locator `loc` gives its elements: `{:transcribed \"r\"}` when `$r` has
@@ -204,7 +204,7 @@
    collaborator), as 720-727 and 730-737, its publishers, distributors,
    producers and manufacturers, are (ADR 0242), a person `$a, $m`, a group
    `$a` and its `$b` units; a heading whose function is a copy's
-   (`copy-function?`) is none, nor is a 703 or a 713 but a participant's
+   (`copy-function?`) is none, nor is a 703 or a 713 of no function
    (`of-copy?`), a contributor. The 100 authority link
    (BnF id / ISNI) is not carried: the floor is string-only (ADR 0003); that
    identity lives on the enriched `derive-wemi` rung."

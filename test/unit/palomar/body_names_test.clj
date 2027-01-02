@@ -4,7 +4,8 @@
    form MARC 21 gives it, and the agents of one copy."
   (:require [clojure.string :as str]
             [clojure.test :refer [are deftest is testing]]
-            [palomar.marc-source :as ms]))
+            [palomar.marc-source :as ms]
+            [palomar.mxc :as mxc]))
 
 (defn- im [& fs] (ms/record :intermarc (apply ms/intermarc ["245  " "a" "T"] fs)))
 (defn- um [& fs] (ms/record :unimarc (apply ms/unimarc ["200 1" "a" "T"] ["801 0" "b" "FR-751131015"] fs)))
@@ -30,11 +31,23 @@
     (is (= ["711 2_ $a Colloque d'océanographie $n (13 : $d 2008 : $c Marseille, France) $4 aut"] (map #(str/replace % #" \$0 .*" "") (ms/written r "710" "711"))))
     (is (= [] (ms/flagged r)))))
 
+(deftest a-meeting-entered-under-a-body-is-that-body-s
+  (doseq [[r line] [[(im ["710  " "a" "France" "b" "Assemblée des notables" "d" "1788" "l" "Versailles" "4" "0070"]) "710 1_ $a France. $b Assemblée des notables $d (1788 : $c Versailles) $4 aut"]
+                    [(im ["110  " "a" "Società italiana" "b" "Convegno" "i" "3" "d" "2006" "l" "Catane" "4" "0070"]) "110 2_ $a Società italiana. $b Convegno $n (3 : $d 2006 : $c Catane) $4 aut"]
+                    [(um ["710 0" "a" "Groupe de Lyon" "b" "Congrès" "d" "3" "f" "2006" "4" "070"]) "110 2_ $a Groupe de Lyon. $b Congrès $n (3 : $d 2006) $4 aut"]]]
+    (is (= [line] (ms/written r "110" "111" "710" "711" "720")))
+    (is (str/includes? (ms/output :mods r) "type=\"corporate\""))
+    (is (= [] (ms/flagged r)))
+    (is (= :flagged (mxc/verdict :marc21 r #(str/replace % #"2006|1788" "1999"))))))
+
 (deftest the-form-of-a-body-is-read-from-its-heading
   (are [tag+ind sfs] (= [tag+ind] (map #(subs % 0 6) (ms/written (im (into ["710  " "3" "11864278"] (concat sfs ["4" "0070"]))) "710" "720")))
     "710 1_" ["a" "Haute-Loire" "b" "Archives départementales"]
     "710 1_" ["a" "Villiers-sur-Marne" "b" "Service culturel"]
     "710 1_" ["a" "Cambrai" "b" "Atelier monétaire"]
+    "710 1_" ["a" "Saxe" "b" "Geobasisinformation und Vermessung"]
+    "710 2_" ["a" "Banque de France" "b" "Direction de la conjoncture"]
+    "710 2_" ["a" "Groupe ouvrier internationaliste, Lyon"]
     "710 1_" ["a" "Indochine française" "b" "Service géographique"]
     "710 2_" ["a" "Confédération du travail" "b" "Fédération du livre"]
     "710 2_" ["a" "Régie autonome des transports parisiens" "b" "Agence cartographique"]
@@ -52,6 +65,12 @@
     (is (not (str/includes? (ms/output :mods r) "ownership")))
     (is (str/includes? (ms/output :dc r) "<dc:contributor>Benoit, Pierre"))
     (is (= [] (ms/flagged r))))
+  (testing "an INTERMARC one too"
+    (let [r (im ["703  " "3" "11890235" "a" "Barillé" "m" "Albert" "d" "1920-2009" "4" "0120"])]
+      (is (str/includes? (ms/output :dc r) "<dc:contributor>Barillé, Albert"))
+      (is (not (str/includes? (ms/output :mods r) "copyInformation")))
+      (is (= ["Ancien possesseur : Barillé, Albert"] (re-seq #"Ancien possesseur : Barillé, Albert" (ms/output :dc (im ["703  " "a" "Barillé" "m" "Albert" "4" "4010"])))))
+      (is (= [] (ms/flagged r)))))
   (testing "one of a copy's function, or of none, is the copy's"
     (doseq [[fs words] [[["4" "390"] "Ancien possesseur : Benoit, Pierre"] [[] "Intervenant sur l'exemplaire : Benoit, Pierre"]]
             :let [r (um (into ["703 |" "a" "Benoit" "b" "Pierre"] fs))]]
@@ -78,11 +97,23 @@
 (deftest a-function-has-the-name-of-its-list
   (doseq [[r nm] [[(im ["700  " "3" "1" "a" "Hugo" "m" "Victor" "4" "0221"]) "Compositeur présumé"]
                   [(im ["700  " "3" "1" "a" "Hugo" "m" "Victor" "4" "1650"]) "Batterie"]
-                  [(um ["702  " "3" "1" "a" "Hugo" "b" "Victor" "4" "svl"]) "Violon"]]]
+                  [(um ["702  " "3" "1" "a" "Hugo" "b" "Victor" "4" "svl"]) "Violon"]
+                  [(im ["700  " "3" "1" "a" "Hugo" "m" "Victor" "4" "0073"]) "Auteur prétendu du texte"]
+                  [(im ["700  " "3" "1" "a" "Hugo" "m" "Victor" "4" "0340"]) "Dialoguiste"]
+                  [(um ["702  " "3" "1" "a" "Hugo" "b" "Victor" "4" "330"]) "Auteur présumé"]]]
     (testing nm
       (is (str/includes? (first (ms/written r "700")) (str "$e " nm)))
       (is (str/includes? (ms/output :mods r) nm))
       (is (= [] (ms/flagged r)))))
+  (testing "a meeting's is its $j: its $e is a subordinate unit"
+    (doseq [code ["0190" "4200"]
+            :let [r (im ["710  " "a" "Festival d'Avignon" "i" "69" "d" "2015" "4" code])]] (is (= [] (ms/flagged r)) code))
+    (let [r (im ["710  " "a" "Festival d'Avignon" "i" "69" "d" "2015" "4" "0190"])
+          f (first (ms/written r "711"))]
+      (is (re-find #" \$j \p{Lu}" (str f)) f)
+      (is (not (str/includes? (str f) "$e")))
+      (is (= [] (ms/flagged r)))
+      (is (= :flagged (mxc/verdict :marc21 r #(str/replace % "code=\"j\"" "code=\"e\""))))))
   (testing "one that no list names is declared"
     (let [r (im ["700  " "a" "Hugo" "m" "Victor" "4" "3300"])]
       (is (contains? (ms/lost :marc21 r) "intermarc:3300"))

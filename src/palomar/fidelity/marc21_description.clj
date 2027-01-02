@@ -63,11 +63,11 @@
    "880" title-fields
    "246" {:area #{:title :variant}
           :begins {"i" #{:label} "a" #{:proper :other} "n" #{:part-number} "p" #{:part-name} "b" title-words "h" #{:medium} "f" #{:date} "g" #{:other}}
-          :holds  {"a" #{:proper :qualifier} "n" title-words "p" title-words "b" title-words "f" #{:date} "g" #{:other}}}
+          :holds  {"a" #{:proper :qualifier} "n" title-words "p" title-words "b" (conj title-words :qualifier) "f" #{:date} "g" #{:other :qualifier}}}
    "247" {:area :variant :begins {"a" #{:proper} "b" #{:other} "n" #{:part-number} "p" #{:part-name} "f" #{:date} "x" #{:issn}} :holds {"b" #{:other}}}
    "222" {:area :variant :begins {"a" #{:proper} "b" #{:qualifier}} :holds {"b" #{:qualifier}}}
    "210" {:area :variant :begins {"a" #{:proper} "b" #{:qualifier}} :holds {"b" #{:qualifier}}}
-   "243" {:area :variant :begins {"a" #{:proper} "k" #{:other} "l" #{:other} "f" #{:date}} :holds {"a" #{:part-number :part-name}}}
+   "243" {:area :variant :begins {"a" #{:proper} "k" #{:other} "l" #{:other} "f" #{:date}} :holds {"a" #{:part-number :part-name} "f" #{:date}}}
    "080" {:area :classification :begins {"a" #{:number} "2" #{:edition}}}
    "082" {:area :classification :begins {"a" #{:number} "2" #{:edition}}}
    "084" {:area :classification :begins {"a" #{:number}}}
@@ -268,7 +268,7 @@
   [fmt {:keys [tag] :as loc}]
   (let [fs (said-in loc "4")]
     (case fmt
-      :intermarc (or (and (re-matches #"7[01]3" (str tag)) (not (some #{"0920"} fs)))
+      :intermarc (or (and (re-matches #"7[01]3" (str tag)) (or (empty? fs) (re-matches #"4\d{3}" (str (first fs)))))
                      (boolean (and (re-matches #"[17][01]0" (str tag)) (re-matches #"4\d{3}" (str (first fs))))))
       :unimarc   (or (boolean (and (re-matches #"7[012]3" (str tag)) (or (empty? fs) (some provenance-functions fs))))
                      (boolean (and (re-matches #"7[012][012]" (str tag)) (seq fs) (every? (copy-functions :unimarc) fs))))
@@ -291,25 +291,26 @@
           ;; the library that holds what the note says
           "500" (and (= "5" code) (= v org))
           ;; whose copy an added entry is of
-          ("700" "710" "720") (and (or (and (= "5" code) (= v org))
+          ("700" "710" "711" "720") (and (or (and (= "5" code) (= v org))
                                        ;; one whose function no list names
-                                       (and (= ["e" "Intervenant sur l'exemplaire"] [code v]) (empty? (said-in field "4"))))
-                                   (some #(and (of-copy? fmt %) (str/starts-with? (str (first (said-in field "a"))) (str (first (said-in % "a"))))) locs))
+                                             (and (= [(if (= "711" tag) "j" "e") "Intervenant sur l'exemplaire"] [code v]) (empty? (said-in field "4"))))
+                                         (some #(and (of-copy? fmt %) (str/starts-with? (str (first (said-in field "a"))) (str (first (said-in % "a"))))) locs))
           false))))
 
 (defn meeting-name?
-  "Whether the field `field`, a 111 or a 711, names the meeting `v`: its heading, with
-   its number, its date and its place, is word for word the name."
+  "Whether the field `field`, a 111 or a 711, or a 110 or a 710 of a meeting entered under a body, names
+   the meeting `v`: its heading, with its number, its date and its place, is word for
+   word the name."
   [v {:keys [tag subfields]}]
   (let [words (fn [s] (re-seq #"[\p{L}\p{N}]+" (text/norm (str s))))]
-    (boolean (and (#{"111" "711"} tag)
+    (boolean (and (#{"110" "111" "710" "711"} tag)
                   (= (words v) (words (str/join " " (for [[c x] subfields :when (#{"a" "b" "e" "q" "n" "d" "c"} c)] x))))))))
 
 (defn copy-entry?
   "Whether the field `field` is an added entry of an agent of one copy, as
    MARC 21 says it: the institution whose copy it is in `$5`."
   [{:keys [tag] :as field}]
-  (boolean (and (re-matches #"7[012]0" (str tag)) (seq (said-in field "5")))))
+  (boolean (and (re-matches #"7[012]0|711" (str tag)) (seq (said-in field "5")))))
 
 ;; --- numbers ---------------------------------------------------------------------
 
@@ -486,16 +487,16 @@
    number of its authority record, with the institution of the copy in `$5`."
   [fmt org loc from v {:keys [code value]} field]
   (let [a (some #(first (said-in loc %)) ["a" "m" "b"])]
-    (and (re-matches #"7[012]0" (str (:tag field)))
+    (and (re-matches #"7[012]0|711" (str (:tag field)))
          (or (nil? org) (= [org] (said-in field "5")))
          a (str/starts-with? (str (first (said-in field "a"))) a)
          (case from
            "4" (or (and (= "4" code) (= value (get-in copy-functions [fmt v])))
-                   (and (= "e" code) (nil? (get-in copy-functions [fmt v])) (= value (wording/function-name (str (name fmt) ":" v)))))
+                   (and (= (if (= "711" (:tag field)) "j" "e") code) (nil? (get-in copy-functions [fmt v])) (= value (wording/function-name (str (name fmt) ":" v)))))
            "3" (and (= "0" code) (= value (str "(" org ")" v)))
            ("1" "o") (and (= "1" code) (isni-address? v value))
            ("d" "f") (and (contains? #{"a" "d"} code) (str/includes? (str value) v))
-           (and (contains? #{"a" "b" "c"} code) (str/includes? (str value) v))))))
+           (and (contains? (if (= "711" (:tag field)) #{"a" "e" "n" "d" "c"} #{"a" "b" "c"}) code) (str/includes? (str value) v))))))
 
 (defn native-ok?
   "Whether the native fact of `predicate`, read from the source fields `locs` of
@@ -504,14 +505,17 @@
    judged elsewhere. `all` are the fields of the source, of organization
    `org`, and `v` the fact's value."
   [fmt org predicate v locs all {:keys [tag code value] :as place} field]
-  (let [src (name predicate)]
+  (let [src (name predicate)
+        {of-copies true locs false} (group-by #(of-copy? fmt %) locs)]
     (boolean
      (cond
        (not (#{:unimarc :intermarc} fmt)) true
        (= "040" tag)                      (and (re-find #"^f(801|017)_" src) (contains? (get (cataloguing fmt all) code) value))
        (re-find #"^f(801|017)_" src)      false
-       (and (re-matches #"[17]\d\d" (str tag)) (some #(of-copy? fmt %) locs))
-       (some #(and (of-copy? fmt %) (copy-ok? fmt org % (subs src 5) (str/trim (str v)) place field)) locs)
+       (and (re-matches #"[17]\d\d" (str tag)) (seq of-copies)
+            ;; one person may have a field of a copy, and another of the resource
+            (or (empty? locs) (seq (said-in field "5"))))
+       (some #(copy-ok? fmt org % (subs src 5) (str/trim (str v)) place field) of-copies)
        ;; a trade mark, which a note says is one
        (= ({:intermarc "f723" :unimarc "f716"} fmt) (first (str/split src #"_")))
        (and (= ["500" "a"] [tag code]) (str/starts-with? (str value) "Marque : ")
@@ -583,6 +587,9 @@
           ;; one, the `$e` of a UNIMARC 501, and its language
           (case tag
             ("222" "210") (or (not= "b" code) (boolean (re-matches #"(?s)\(.*\)" v)))
+            ;; in parentheses, what qualifies the element before it
+            "246"         (or (not= :qualifier kind) begins? (= "a" code)
+                              (and (str/ends-with? lead "(") (str/starts-with? (subs v (+ pos (count text))) ")")))
             "243"         (or (not= :other kind) (= code (if (some (fn [[c x]] (and (= "e" c) (= (str/trim (str x)) text))) (:subfields source)) "k" "l")))
             true)
           (case tag "264" (= event (events (str ind2))) "260" (nil? event) true)
@@ -590,6 +597,8 @@
               (let [ms (get-in marks [area kind])
                     m  (last (str/replace mark #"(?<![\s\[(])[\s\[(]+$" ""))]
                 (or (nil? ms)
+                    ;; what opens a parenthesis follows no mark
+                    (and begins? (str/includes? lead "("))
                     (str/includes? ms (str m))
                     (str/includes? ms (subs text 0 1))
                     ;; no full stop after a mark that ends a sentence

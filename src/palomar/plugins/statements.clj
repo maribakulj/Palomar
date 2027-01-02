@@ -245,7 +245,7 @@
     "245" {:area :title :parts title-245}
     "250" {:area :edition :parts {"a" :edition "m" :edition "b" :additional "f" :responsibility "g" :responsibility}}
     ;; `$c` and `$d`, the same numbering in another system
-    "255" {:area :numbering :parts {"a" :first "b" :last "c" :first "d" :last "r" :numbering}}
+    "255" {:area :numbering :parts {"a" :first "b" :last "c" :first "d" :last "e" :numbering "r" :numbering}}
     "256" {:area :material :parts {"a" :scale "b" :projection "c" :coordinates}}
     "257" {:area :material :parts {"a" :resource-type}}
     "258" {:area :material :parts {"f" :music-format}}

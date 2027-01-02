@@ -87,8 +87,10 @@
         (and (= :canon/subject p q) (contains? #{:unimarc :intermarc} fmt) (= (main v) (main w)))
         (and (= :canon/subject-scheme p q) (md/term-source? v w))
         (and (= :canon/agent-id p q) (md/isni-address? v w))
-        ;; its elements are joined otherwise when they are read back
-        (and (= :canon/uniform-title p q) (not= :marc21 fmt) (= (re-seq #"[\p{L}\p{M}\p{N}]+" (str v)) (re-seq #"[\p{L}\p{M}\p{N}]+" (str w))))
+        ;; its elements are joined otherwise when they are read back, and a second
+        ;; one of a subfield that is not repeatable is beside the first
+        ;; (`md/uniform-part-ok?` judges each)
+        (and (= :canon/uniform-title p q) (not= :marc21 fmt) (= (sort (re-seq #"[\p{L}\p{M}\p{N}]+" (str v))) (sort (re-seq #"[\p{L}\p{M}\p{N}]+" (str w)))))
         (and (= p q) (contains? #{:canon/title :canon/agent :canon/date} p) (string? v) (string? w)
              (str/starts-with? w v) (boolean (re-matches #"\s?[/:;,.=]" (subs w (count v))))))))
 
@@ -133,9 +135,10 @@
       :canon/title          (when (and (contains? #{"245" "246" "880"} tag) (in? #{"a" "b" "c" "n" "p"})) {})
       ;; the main one, or an added entry
       :canon/uniform-title  (when (contains? #{"240" "730"} tag) {})
-      :canon/agent          (cond (and name-field (not (in? #{"0" "1" "4"}))) {:canon/role #{name-field}}
+      :canon/agent          (cond (and name-field (not (in? #{"0" "1" "4" "j"}))) {:canon/role #{name-field}}
                                   (and imprint? (in? #{"b"}))                 {:canon/role #{:publisher}})
-      :canon/relator        (when (and name-field (in? #{"4" "e"})) {})
+      ;; the `$e` of a meeting is a subordinate unit
+      :canon/relator        (when (and name-field (in? #{"4" (if (#{"111" "711"} tag) "j" "e")})) {})
       :canon/agent-authority (when (and name-field (in? #{"0"})) {})
       :canon/agent-id       (when (and name-field (in? #{"1"})) {})
       :canon/date           (when (and imprint? (in? #{"c"}))
@@ -247,7 +250,7 @@
       ;; what its second indicator says of the term is judged as its kind
       "653"                          [(or (of :ind1) blank) nil]
       (cond (heading-kinds tag) [(or (of :ind1)
-                                     (when (and forms (contains? #{"600" "610" "611"} tag)) (into #{} (map #(or % " ")) forms)))
+                                     (when (and forms (contains? #{"600" "610" "611"} tag)) (disj forms nil)))
                                  (if scheme nil #{"4"})]
             ;; a field of the description, as its MARC 21 source has it
             marc21?             [(of :ind1) (of :ind2)]
@@ -481,7 +484,7 @@
                {:class (if (= org (:value (fields ["003" 0]))) :present :misread)}
                ;; a function of another list than MARC's, by the name that list
                ;; gives it
-               (and (= :canon/relator predicate) (not marc21?) (every? #(= "e" (:code %)) at))
+               (and (= :canon/relator predicate) (not marc21?) (every? #(and (not= "4" (:code %)) (standard % nil predicate)) at))
                {:class (if (every? #(= (wording/function-name (nth f 2)) (norm (:value %))) at) :present :misread)}
                ;; one that has not the form of its kind, which the reader of
                ;; its \"invalid\" subfield takes for no identifier

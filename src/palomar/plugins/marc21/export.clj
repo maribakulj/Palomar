@@ -126,7 +126,7 @@
    (`source/authority-number`)."
   [record o]
   (let [s (agents/subject o)]
-    (vec (concat (for [c (:relators o) :let [label (unlisted-function c)] :when label] (piece "e" label [[s :canon/relator c]]))
+    (vec (concat (for [c (:relators o) :let [label (unlisted-function c)] :when label] (piece :relator-term label [[s :canon/relator c]]))
                  (for [c (:relators o) :when (marc-relator? c)] (piece "4" c [[s :canon/relator c]]))
                  (for [v (:authorities o) :let [n (source/authority-number record v)] :when n] (piece "0" n [[s :canon/agent-authority v]]))
                  (for [[u vs] (in-groups address (:ids o)) :when u] (piece "1" u (for [v vs] [s :canon/agent-id v])))))))
@@ -151,10 +151,10 @@
                  (mentions/mentions record))
         sf (get-in m [:source :subfields])
         es (when (and m (= :marc21 (get-in m [:source :format])))
-             (for [[c v] sf :when (and (= "e" c) (not (str/blank? v)))]
+             (for [[c v] sf :when (and (= (if (#{"111" "711"} (get-in m [:source :field])) "j" "e") c) (not (str/blank? v)))]
                ;; the term of a function whose code is the relator's
-               (piece "e" (str/trim v) (or (seq (map #(vector (agents/subject o) :canon/relator %) (:relators o)))
-                                           [[(agents/subject o) :canon/agent nm]]))))
+               (piece :relator-term (str/trim v) (or (seq (map #(vector (agents/subject o) :canon/relator %) (:relators o)))
+                                                     [[(agents/subject o) :canon/agent nm]]))))
         rs (relator-subfields record o)]
     (vec (concat es rs))))
 
@@ -204,9 +204,9 @@
 
 (defn- body-parts
   "The parts `[code value]` of a body's heading from the subfields `sfs` of a BnF
-   source: its entry element in `$a`, each unit in `$b` after a full stop, or in
-   `$e` for a meeting, and what qualifies either in parentheses after it. The
-   number, date and place of a meeting are in `$n`, `$d` and `$c`, in one pair of
+   source: its entry element in `$a`, each unit in `$b` after a full stop, and what
+   qualifies either in parentheses after it. The number, date and place of a
+   meeting (`meeting?`), of its own name or of a body's, are in `$n`, `$d` and `$c`, in one pair of
    parentheses: `$n (13 : $d 2008 : $c Marseille, France)`; for a body that is no
    meeting they qualify it as the rest does."
   [fmt meeting? sfs]
@@ -222,7 +222,7 @@
                             (= :event k)     (into out (let [n (count run)]
                                                          (map-indexed (fn [i [[_ c] v]] [(spec c) (str (when (zero? i) "(") v (if (= i (dec n)) ")" " :"))]) (map vector run vs))))
                             :else            (conj (cond-> out (seq out) (update-in [(dec (count out)) 1] #(if (str/ends-with? % ".") % (str % "."))))
-                                                   [(cond (= "a" c) "a" meeting? "e" :else "b") (first vs)]))))
+                                                   [(if (= "a" c) "a" "b") (first vs)]))))
                       [] (drop-while #(= :qualifier (ffirst %)) runs))]
     built))
 
@@ -258,7 +258,8 @@
    (`main?`) or an added entry, `:parts` its subfields, the name's first: a
    person's or a family's name a 100/700, a corporate body's a 110/710, its
    entry element in `$a` and its subordinate units in `$b`, with what qualifies them
-   (`body-parts`), a meeting's (`meeting?`, `mentions/meeting?`) a 111/711, its units in `$e`. The first
+   (`body-parts`), a meeting's (`meeting?`, `mentions/meeting?`) a 111/711; one entered
+   under a body (`mentions/meeting-of-a-body?`) is that body's. The first
    indicator, the form of the name, is a MARC 21 source's own, else the one the
    source's heading establishes (`names/form`, ADR 0248); a name its source
    does not give (`gives?`) is whole in `$a`. A body's name of no
@@ -295,7 +296,7 @@
                    :parts (cond
                             (or fixed? (not (gives? sfs a nm))) [["a" nm]]
                             (= :marc21 fmt) (cons ["a" a] (for [[c v] sfs :when (contains? part c)] [(if meeting? c "b") v]))
-                            :else           (body-parts fmt meeting? sfs))})
+                            :else           (body-parts fmt (or meeting? (mentions/meeting-of-a-body? m)) sfs))})
         ;; a person's numeration, titles and dates in their own subfields
         ;; (ADR 0147, 0249)
         :family (if (= :marc21 fmt)
@@ -350,7 +351,7 @@
           :let [{:keys [tag ind1 parts]} (heading record ctx mention (mentions/meeting? record mention) false {:name nm})
                 of     (fn [codes t] (asides/native-facts record fragment (fn [c v] (and (codes c) (= (str t) (str/trim v))))))
                 told   (fn [v] (asides/native-facts record fragment (fn [c x] (and (not (#{"3" "1" "0" "o" "4"} c)) (not (str/blank? x))
-                                                                                   (str/includes? (str v) (str/replace (str/trim x) #"[\s,;:]+$" ""))))))
+                                                                                   (asides/words-of? v (str/replace (str/trim x) #"[\s,;:]+$" ""))))))
                 codes  (distinct (:relators mention))
                 fmt    (get-in mention [:source :format])
                 sayers (for [c codes :let [k (str (name fmt) ":" c)]] [c (asides/copy-relators k) (credits/function-label k)])
@@ -359,8 +360,8 @@
                              s  (into #{} (comp (filter #(= :canon/agent (:predicate %))) (map :subject)) as)]
                          (fn [p v] (for [a as :when (and (s (:subject a)) (= p (:predicate a)) (= v (:value a)))] (ledger/fact a))))]]
       (field tag (concat (map-indexed (fn [i [c v]] (piece c v (cond->> (told v) (zero? i) (concat (floor :canon/agent nm))))) parts)
-                         (for [[c r l] sayers :when (and (nil? r) l)] (piece "e" l (concat (floor :canon/relator (str (name fmt) ":" c)) (of #{"4"} c))))
-                         (when (and (empty? relators) (not-any? last sayers)) [(piece "e" asides/copy-agent-words nil)])
+                         (for [[c r l] sayers :when (and (nil? r) l)] (piece :relator-term l (concat (floor :canon/relator (str (name fmt) ":" c)) (of #{"4"} c))))
+                         (when (and (empty? relators) (not-any? last sayers)) [(piece :relator-term asides/copy-agent-words nil)])
                          (for [r relators] (piece "4" r (concat (floor :canon/relator r) (mapcat (fn [[c x]] (when (= r x) (concat (floor :canon/relator (str (name fmt) ":" c)) (of #{"4"} c)))) sayers))))
                          (for [[c v] (get-in mention [:source :subfields]) :when (= "3" c) :let [n (source/authority-number record (str/trim v))] :when n] (piece "0" n (concat (floor :canon/agent-authority (str/trim v)) (of #{"3"} (str/trim v)))))
                          (for [[u vs] (in-groups address (:ids mention)) :when u] (piece "1" u (mapcat (fn [v] (concat (floor :canon/agent-id v) (of #{"1" "o"} v))) vs)))
@@ -659,6 +660,14 @@
     (and (#{:unimarc :intermarc} fmt) (= "600" tag) loc)
     (person-main fmt loc (subjects/main-part s))))
 
+(defn- uncontrolled?
+  "Whether subject `s` is a name of a body or a meeting of a BnF format whose field
+   `loc` does not say the form (`names/form`): a 610 and a 611 say it in their first
+   indicator and have no value for an unknown one, so it is an index term (653)."
+  [record fmt {:keys [kind relation]} loc]
+  (boolean (and (#{:unimarc :intermarc} fmt) (#{:corporate :meeting} kind) (not (#{:form :index-term} relation))
+                (nil? (names/form record kind loc)))))
+
 (defn- subject-field
   "`[tag subfields [ind1 ind2]]` for subject `s` (`subjects/occurrences`):
    the field by its kind (`:form` a 655), the family name's first indicator
@@ -666,7 +675,7 @@
    have no code for: 4, not specified; `coded/term-source`),
    the main part in a MARC 21 source's own subfields (a name's dates in
    `$d`, a title in `$t`, ADR 0148), else in `$a`, each subdivision by its kind, its id in `$0`, its
-   indexing source in `$5`. An index term is a 653, whose second
+   indexing source in `$5`. An index term, or a name of no stated form (`uncontrolled?`), is a 653, whose second
    indicator says what it names (`term-ind2`), its heading whole in `$a` and nothing else: a 653 has no
    subdivision, scheme, id or source (ADR 0084), and its main part alone
    is a term the source does not state (ADR 0145)."
@@ -687,7 +696,7 @@
                 (:unimarc :intermarc) (when (contains? #{"600" "610" "611"} tag) (names/form record kind loc))
                 nil)
          own  (if (and (nil? own) (= "630" tag)) (:digit (ind/filing main)) own)]
-     (if (or (= :index-term relation) (and (= :term kind) (not= :form relation)))
+     (if (or (= :index-term relation) (and (= :term kind) (not= :form relation)) (uncontrolled? record fmt s loc))
        ["653" [["a" (:heading s)]] [(or (when (and (= :marc21 fmt) (= "653" (:tag loc))) (re-matches #"[ 0-2]" (str (:ind1 loc)))) " ") (term-ind2 kind " ")]]
        [tag
         (cond-> (vec (or (own-main s fmt loc tag) [["a" main]]))
@@ -940,8 +949,8 @@
 
 (def ^:private uniform-title-places
   "Element of a uniform title (`marcxml/uniform-title-elements`) -> its subfield
-   in a 240, by the Library of Congress's specifications, field 500. `$a $f $g
-   $l $o $r` are not repeatable."
+   in a 240, by the Library of Congress's specifications, field 500. `$a $f $l
+   $o $r` are not repeatable."
   {:title "a" :part-number "n" :part-name "p" :date "f" :form "k" :language "l" :misc "g" :version "s" :medium "m" :designation "n" :key "r"})
 
 (defn- laid-uniform-title
@@ -954,7 +963,7 @@
     (when (= :title (ffirst ps))
       (let [dot (fn [t] (if (re-find #"[.…?!]$" t) t (str t ".")))]
         (reduce (fn [sfs [kind t]]
-                  (let [c (uniform-title-places kind) i (when (contains? #{"a" "f" "g" "l" "r"} c) (first (keep-indexed (fn [i [d]] (when (= c d) i)) sfs)))]
+                  (let [c (uniform-title-places kind) i (when (contains? #{"a" "f" "l" "r"} c) (first (keep-indexed (fn [i [d]] (when (= c d) i)) sfs)))]
                     (cond (empty? sfs) [[c t]]
                           i            (update-in sfs [i 1] #(str (dot %) " " t))
                           :else        (conj (update-in sfs [(dec (count sfs)) 1] dot) [c t]))))
@@ -1005,11 +1014,11 @@
   "Subject `s` as a MARC21 re-import reads its field back (`subject-field`):
    a scheme with no LoC code is not written (`coded/term-source`); a 655 is a genre of relation `:form`, any other field of relation
    `:about`; a subdivision of a kind MARC21 has no code for is a topic; a
-   6XX has no place for the heading's language."
-  [record {:keys [kind relation scheme id] :as s}]
+   6XX has no place for the heading's language. `loc` gives the field of a fragment."
+  [record loc {:keys [kind relation scheme id] :as s}]
   (let [fmt   (f/source-format record)
         form? (or (= :form relation) (= :genre kind))
-        term? (or (= :index-term relation) (and (= :term kind) (not form?)))]
+        term? (or (= :index-term relation) (and (= :term kind) (not form?)) (uncontrolled? record fmt s (loc (:fragment s))))]
     (if term?
       (assoc s :relation :index-term :kind (if (term-ind2 kind) kind :term) :lang nil :scheme nil :id nil :element-ids {} :source nil :subdivisions [])
       (-> s
@@ -1274,7 +1283,7 @@
    (unwritten-dates record written?)
      ;; an indicator the source does not state and no rule gives (ADR 0132)
    (ind/undefined-losses (:id record) (->marcxml record))
-   (subjects/unwritten-coords record "MARC21" (partial subject-read-back record))
+   (subjects/unwritten-coords record "MARC21" (partial subject-read-back record (native-locators record :canon/subject :subject)))
    (number-losses record)
    (address-losses record)
    (source/losses record)
