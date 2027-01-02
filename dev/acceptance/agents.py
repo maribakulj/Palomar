@@ -67,10 +67,17 @@ def life(c, hs, add, raw, std):
             sure = {p[at].strip() for x in own for p in [re.split(r"\s*-\s*", x)] if len(p) == 2}
             if y.strip() in sure and re.fullmatch(r"\d{4}", y.strip()): continue
             add("false", "A %s dated %s" % (k, "by a year the source gives as uncertain" if any(re.sub(r"\D", "", y)[:4] in x for x in own) else "by a year that is not the source's"), c, raw, "CIDOC CRM E67/E69, P4, P82", y)
+def life_stated(rec, c, target, add, src):
+    """A name and its life dates in one statement: both are those of one heading."""
+    nt = Counter(toks(c.value)); hs = [h for h in rec.heads if h.dates and not Counter(toks(h.name())) - nt]
+    if any(not nt - Counter(toks(" ".join(v for _, v in h.parts + h.quals) + " " + h.dates[0])) and not Counter(toks(h.dates[0])) - nt for h in hs): return
+    add("false", "A altered: life dates stated beside a name", c, rec.raw(*[h.n for h in hs]) or src(rec.get("agent")), "CIDOC CRM P67, P4; the dates of the heading")
+MEETING = {"im": set("idl"), "um": set("def")}        # number, date, place of a congress: INTERMARC 110 $i $d $l, UNIMARC 710 $d $f $e
 def nature(rec, c, hs, add, raw, std):
     """Person, body or family, in the words of the target. CIDOC CRM has one class for the last two (E74 Group: "group"); MODS
     (@type family) and MARC 21 (first indicator 3) name the family."""
     kind = c.a.get("kind"); own = ["family" if h.family else {"p": "personal", "c": "corporate"}[h.kind] for h in hs]
+    if kind == "conference" and any(h.kind == "c" and MEETING[rec.fmt] & {k for k, _ in h.quals} for h in hs): return
     if kind and not any(kind == k or kind == "group" and k != "personal" for k in own): add("false", "E a %s given as %s" % (own[0], kind), c, raw, std, "INTERMARC $e famille, maison, or second indicator 5; UNIMARC 720-722" if "family" in own else "")
     if c.path.endswith("name") and kind == "corporate" and c.a.get("dates"): add("breach", "V date of a corporate name parsed apart", c, raw, "MODS 3.7 namePart@type: date is not used when parsing the dates of a corporate name")
 

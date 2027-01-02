@@ -38,11 +38,11 @@ def bare(s):
 def segment(items):
     """Cut the (category, value) sequence of an imprint into its statements: Paris : A, 1960 ; London : B, 1961. A statement
     begins at a place that follows a name or a date, or at a name that follows a date. A date that closes the sequence holds
-    for the statements before it that have none (Paris : A ; London : B, 1978)."""
+    for the statements before it that have none (Paris : A ; London : B, 1978). A date that opens it is of the statement that it opens (1750, Mümliswil)."""
     out = []
     for cat, v in items:
         cur = out[-1] if out else None
-        if cur is None or (cat == "place" and (cur["date"] or (cur["place"] and cur["name"]))) or (cat == "name" and cur["date"] and cur["name"]):
+        if cur is None or (cat == "place" and (cur["date"] and (cur["place"] or cur["name"]) or (cur["place"] and cur["name"]))) or (cat == "name" and cur["date"] and cur["name"]):
             cur = {"place": [], "name": [], "date": []}; out.append(cur)
         cur[cat].append(v)
     for a, b in zip(out[-2::-1], out[:0:-1]):
@@ -50,7 +50,7 @@ def segment(items):
     return out
 IMPRINT_ROLE = {p + c: (k, cat) for p, k in (("", "publication"), ("dist_", "distribution"), ("prod_", "production"), ("print_", "manufacture")) for c, cat in (("place", "place"), ("date", "date"))}
 IMPRINT_ROLE.update({"publisher": ("publication", "name"), "distributor": ("distribution", "name"), "producer": ("production", "name"), "printer": ("manufacture", "name"),
-                     "place_norm": ("manufacture", "place"), "printer_norm": ("manufacture", "name"), "copyright_date": ("copyright", "date")})
+                     "place_norm": ("publication", "place"), "printer_norm": ("publication", "name"), "copyright_date": ("copyright", "date")})
 def imprint_groups(facts):
     seqs = {}
     for f in facts:
@@ -109,6 +109,8 @@ class Record:
                 for p, (c, v) in enumerate(subs):
                     if c == "3": add("subject_id", v, tag, n, c, p); continue
                     if c in T.SKIP[self.fmt] or (im and c == "u"): continue   # INTERMARC $u: sort form of $h
+                    if (tag, c) == ("608", "k") and not im or (tag, c) == ("689", "c") and im:      # who reviewed it, no subdivision of the genre; the code of a publisher's classification, no term
+                        add("note" if c == "k" else "code", v, tag, n, c, p); continue
                     if im and c == "z" and "+*" in v:      # coded period: +* 1945......- 1970......+:1945-1970:
                         m = re.search(r"\+:(.*?):?$", v); ys = re.findall(r"-?\d{3,4}", v.split("+:")[0])
                         lab = (m.group(1).strip(": ") if m else "")
@@ -129,6 +131,10 @@ class Record:
                 elif tag[0] == "3": m = {"*": "note"}
                 else: m = {"*": "field_" + tag}
             for p, (c, v) in enumerate(subs):
+                if im and c != "w" and T.spelled(tag, c, v) is not None:
+                    for role, x in T.spelled(tag, c, v): add(role, x, tag, n, c, p)
+                    if tag in ("640", "645", "833"): continue
+                if c == "2" and m.get("*", m.get("a")) in ("abstract", "contents", "review") or c == "2" and tag == "833" or c == "2" and tag == "329": add("said_by", v, tag, n, c, p); continue        # 330 $2 Electre: who wrote it
                 if c in T.SKIP[self.fmt] and c not in m: continue
                 add("title_same" if not im and tag == "200" and c == "a" and any(k == "a" for k, _ in subs[:p]) else m.get(c, m.get("*", "unmapped")), v, tag, n, c, p)      # UNIMARC 200 $a, repeated: another title by the same author
         self.byrole = {}

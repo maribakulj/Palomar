@@ -42,6 +42,7 @@ def joint(ev, groups, doc):
 def events(rec, doc, target, add):
     for ev in doc.events:
         groups = [g for g in rec.groups if g.kind in KINDS.get("F30" if ev["path"] == "F30" else ev["kind"], {ev["kind"]})]
+        if all(x in rec.dates8 for p in fields(ev) for x in p["date"]): groups = [g for g in groups if g.kind != "copyright"]         # the coded date of publication (008), beside a date of copyright alone
         c = Stated(ev); std = STD.get(ev["path"], "Linked Art 1.0 Activity"); raw = rec.raw(*{g.n for g in rec.groups})
         parts = fields(ev); wrong = next((m for p in parts for m in [misplaced(p, groups, "items" not in ev)] if m), None)
         if wrong and joint(ev, groups, doc): pass

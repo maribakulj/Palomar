@@ -5,7 +5,7 @@ findings, are tested on the count of what is missing.      python3 -I selftest.p
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re, tempfile
-import accept, cases, cases_broad, cases_links, cases_lots, cases_model, cases_words, lot, outputs, fixtures as X, lost, source, tables as T
+import accept, cases, cases_broad, cases_links, cases_lots, cases_model, cases_notes, cases_words, lot, outputs, fixtures as X, lost, source, tables as T
 from fixtures import BOOK, CORP, FILM, SHOW, TWO, COPY
 
 def sub(a, b, n=1):
@@ -121,7 +121,7 @@ TEXT = [
  ("im", "country that is no MARC code", "marc21", sub("1987    fr ", "1987    zq "), "country 'zq' is not a code", B),
  ("im", "041 says no translation beside an original language", "marc21", sub('tag="041" ind1="1"', 'tag="041" ind1="0"'), "041 first indicator", F),
  ("im", "041 language that is no MARC code", "marc21", sub(sf("h", "eng"), sf("h", "zz9")), "is not a MARC language code", B),
- ("im", "720 for a name that has an authority number", "marc21", sub(df("700", "1 ", ("a", "Quenneville, Paul"), ("4", "trl"), ("0", "(FrPBN)55555555")), df("720", "1 ", ("a", "Quenneville, Paul"), ("4", "trl"), ("0", "(FrPBN)55555555"))), "720", B),
+ ("im", "720 with the dates of a person in a subfield of their own", "marc21", sub(df("700", "1 ", ("a", "Quenneville, Paul"), ("4", "trl"), ("0", "(FrPBN)55555555")), df("720", "1 ", ("a", "Quenneville, Paul"), ("d", "1950-"), ("4", "trl"))), "720", B),
  ("im", "$0 without its source", "marc21", sub("(FrPBN)55555555", "55555555"), "$0 without", B),
  ("im", "035 without its organization", "marc21", sub("(FrPBN)" + X.NO(BOOK), X.NO(BOOK)), "035 $a without", B),
  ("im", "ISBN with its hyphens", "marc21", sub("2070379248", "2-07-037924-8"), "hyphens", B),
@@ -241,7 +241,7 @@ def tell(what, fs, fam, lv):
     print("%-8s %-70s %s" % (("FALSE ALARM" if fam is None else "MISSED") if bad else "accepted" if fam is None else "seen", what, "; ".join(sorted({f["level"] + " " + f["family"] for f in (hit if fam else fs)})) or "-")); return bad
 def patterns(b):
     """The patterns of cases.py: the right output accepted, the wrong one seen."""
-    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL + cases_links.LINKS + cases_words.WORDS + cases_lots.LOTS + cases_broad.BROAD)
+    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL + cases_links.LINKS + cases_words.WORDS + cases_lots.LOTS + cases_broad.BROAD + cases_notes.NOTES)
     bad += sum(tell("im→marc21 " + what, b.run("im", "marc21", out, b.source("im", cases.im()), loaded=when).find, fam, lv) for what, when, out, fam, lv in cases_links.TIME)
     bad += sum(tell(what, b.run("im", "ntriples", out, b.source("im", *recs)).find, fam, F) for what, recs, out, fam in cases.SHARED)
     for what, a, outa, u, outu, ref, fam, lv in cases.CROSS:
@@ -252,7 +252,7 @@ def patterns(b):
     gone = X.GOOD["im", "dc"]; gone = re.sub(r"<metadata><dc:title>Annuaire.*?</metadata>", "", gone, flags=re.S)
     bad += tell("a record left out, and reported", b.run("im", "dc", gone, said="incomplete: 4 of 5 records written; refused 1").find, None, F)
     bad += tell("two records left out, one reported", b.run("im", "dc", re.sub(r"<metadata>\s*<dc:title>Volte.*?</metadata>", "", gone, flags=re.S), said="incomplete: 4 of 5 records written; refused 1").find, "does not say so", B)
-    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases_links.LINKS) + len(cases_words.WORDS) + len(cases_lots.LOTS) + len(cases_broad.BROAD) + len(cases_links.TIME) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
+    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases_links.LINKS) + len(cases_words.WORDS) + len(cases_lots.LOTS) + len(cases_broad.BROAD) + len(cases_notes.NOTES) + len(cases_links.TIME) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
 def counted(b):
     bad = 0; n = lambda r, el: sum(k for (_, _, name, st), k in r.miss.items() if name == el and st in ("missing", "truncated", "altered"))
     for fmt, what, t, m, el in LOST:

@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from source import toks, fold, bare
 from text import find
 from checks import is_object
-from subjects import identified, period, MARC_CODE
+from subjects import identified, period, same_list, LIST_NAMES
 from idents import strip_id, isbn13, NONE
 import codes
 import tables as T
@@ -15,7 +15,7 @@ DCNO = "DCMES 1.1 has no element for it"
 NO_ELEMENT = {**{("dc", n): DCNO for n in ("place of publication", "country", "printer", "function of a kept agent", "authority id of a kept agent", "place, theatre, date of a performance",
                                      "statement of responsibility", "edition", "numbering of serials", "scale, projection", "authority id of a kept subject")},
               ("dc", "language of the original"): "DCMES 1.1 language is that of the resource; the original is another one", ("dc", "copy-level agent"): "DCMES 1.1 contributor contributes to the resource; an owner or a binder of one copy does not",
-              **{("linked-art", n): REF for n in ("life dates of a kept agent", "authority id of a kept agent", "authority id of a kept subject")}}
+              **{("linked-art", n): REF for n in ("authority id of a kept agent", "authority id of a kept subject")}}
 ISNI, GENRE_ID, LIST = "ISNI of a kept agent", "authority id of a kept genre or form heading", "list that a kept heading comes from"
 NO_ELEMENT.update({("dc", n): DCNO for n in (ISNI, GENRE_ID, LIST)}); NO_ELEMENT.update({("linked-art", n): REF for n in (ISNI, GENRE_ID, LIST)})
 PLATE = "place of a print in its book or set (245 $v)"       # P. 318 a; Tome I, p. 158
@@ -101,7 +101,7 @@ def facets(rec, h, hit, out, said):
         add("function of a kept agent", h.name() + " " + x, "4", ok)
     for c, v in h.quals:       # Musée de l'Éphèbe (Agde, Hérault): what tells this agent from another of the same name
         if c in QUALIFIER[rec.fmt] and toks(v) and not (c == "f" and h.kind == "p"): add(QUALIFIED, h.name() + " (" + v + ")", c, any(find(toks(" ".join([x.value] + [str(y) for k, y in x.a.items() if k not in ("raw", "ids")])), toks(v)) >= 0 for x in hit))
-    if h.dates: add("life dates of a kept agent", h.dates[0], "d" if rec.fmt == "im" else "f", any(find(toks(c.value + " " + " ".join(c.a.get("dates", []))), toks(h.dates[0])) >= 0 for c in hit))
+    if h.dates: add("life dates of a kept agent", h.dates[0], "d" if rec.fmt == "im" else "f", any(find(toks(c.value + " " + " ".join(c.a.get("dates", []))), toks(h.dates[0])) >= 0 for c in hit) or any(c.el == "life" and find(toks(c.value), toks(h.dates[0])) >= 0 and not Counter(toks(h.name())) - Counter(toks(c.value)) for c in said.claims))
     given = [strip_id(i) for c in hit for i in c.a.get("ids", []) + [c.a.get("node") or ""]]; isni = [(c, v) for c, v in h.raw if c == ("1" if rec.fmt == "im" else "o")]; own = [x for x in h.ids if x not in [v for _, v in isni]]
     if own: add("authority id of a kept agent", own[0], "3", any(strip_id(x) in i for x in own for i in given))
     for c, v in isni[:1]: add(ISNI, v, c, any(strip_id(v)[-16:] in i for i in given))
@@ -117,7 +117,7 @@ def dates(rec, said, out):
         if toks(f.value) and not unknown(f.value): out.append(("date of publication", f.value, key(f), "kept" if ok else said.state(f.value, (PUB,))))
     first = original(rec)
     if first and first not in rec.dates8[:1]: out.append((ORIGINAL, first, "f008" if rec.fmt == "im" else "f100_a", "kept" if any(first in str(c.value) for c in said.claims) else "missing"))
-    if not ds and rec.dates8 and re.search(r"\d", rec.dates8[0]) and not rec.get("prod_date", "perf_date", "copyright_date", "dist_date", "print_date", "capture_date"): out.append(("date (coded only: 008/100)", rec.dates8[0], "f008" if rec.fmt == "im" else "f100_a", "kept" if any(rec.dates8[0] in c.value for c in at) else "missing"))
+    if not ds and rec.dates8 and re.search(r"\d", rec.dates8[0]) and not rec.get("prod_date", "perf_date", "copyright_date", "dist_date", "print_date", "capture_date"): out.append(("date (coded only: 008/100)", rec.dates8[0], "f008" if rec.fmt == "im" else "f100_a", "kept" if any(rec.dates8[0] in c.value or c.el == "date008" and re.sub(r"[?.]", "u", rec.dates8[0]) in c.value for c in at) else "missing"))
 MAKING = "date of the making of an object, as an event (E12)"
 def making(rec, doc, out, target):
     """A coin dated 1554-1580: in RDF and Linked Art its making is an event (CIDOC CRM E12 with P4; Linked Art produced_by, timespan), and the words of a
@@ -151,12 +151,12 @@ def subjects(rec, said, out, target=None):
     values(rec, said, [("genre (640s)", ("genre",), ("genre", "subject", "type", "st:Genre or Form Term"), "")] if rec.fmt == "im" else [], out, ("608",))
 
 # the lists that have a code for MARC 21 6XX $2: loc.gov/standards/sourcelist subject.html, and classification.html, whose codes serve for subjects too (frtav)
-MARC_LIST = {"rameau", "ram", "frtav", "lcsh", "cdcng", "afnornfz44081", "bnfram", "fast", "facetedapplicationofsubjectterminology", "mesh", "sears", "searslistofsubjectheadings", "gnd", "gemeinsamenormdatei", "swd", "schlagwortnormdatei", "idsbb", "thesaurusidsbaselbern", "lcgft"}      # lcgft: genre-form.html
+MARC_LIST = {"rameau", "ram", "frtav", "lcsh", "cdcng", "afnornfz44081", "bnfram", "fast", "facetedapplicationofsubjectterminology", "mesh", "sears", "searslistofsubjectheadings", "gnd", "gemeinsamenormdatei", "swd", "schlagwortnormdatei", "idsbb", "thesaurusidsbaselbern", "lcgft"} | {fold(x) for k, v in LIST_NAMES.items() for x in (k, v)}      # lcgft: genre-form.html
 def listed(rec, said, tag, n, kind, vals, ids, voc, out, target):
     """The number of a genre heading, and the list ($2) that a heading comes from: UNIMARC 608 $2 frTAV; INTERMARC names a list in 615 and 619 alone."""
     need = Counter(t for c, v in vals for t in toks(v)); own = [c for c in said.claims if c.el in ("subject", "subject_element", "genre", "type", "statement") and not need - Counter(toks(c.value))]
     if kind == "genre" and ids and any(not need - e for _, e in identified(rec, n)): out.append((GENRE_ID, ids[0], "f%s_3" % tag, "kept" if any(strip_id(i) in strip_id(x) for i in ids for c in own for x in c.a.get("ids", [])) else "missing"))
-    if voc and (target != "marc21" or fold(voc) in MARC_LIST): out.append((LIST, voc, "f%s_2" % tag, "kept" if any(fold(MARC_CODE.get(x, x)) == fold(voc) for c in own for x in [c.a.get("scheme") or ""] + (c.a.get("vocs") or [])) else "missing"))
+    if voc and (target != "marc21" or fold(voc) in MARC_LIST): out.append((LIST, voc, "f%s_2" % tag, "kept" if any(same_list(x, voc) for c in own for x in [c.a.get("scheme") or ""] + (c.a.get("vocs") or [])) else "missing"))
 MEASURED = {"im": "1234wu", "um": "234567o"}        # function, numbers and lists have elements of their own, above; $w, $5, $6, $7 control the field
 NOTHING = re.compile(r"\W*(und|zxx|mul|xxx?|s\.? ?[nl]\.?|sans marque|marque (indéterminée|non identifiée))\W*", re.I)
 ADMIN = re.compile(r"9..|80.|0[01][1-9]|05[0-9]|[17]..0|1[0-8].u|69.")        # of the copy, of the record, coded data of UNIMARC: what a loss there means is not that of a description
@@ -168,6 +168,7 @@ def silent(rec, doc, fields, target, tally=None):
     for tag, _, subs, n in rec.fields:
         for c, v in subs:
             if c in MEASURED[rec.fmt] or len(fold(v)) < 3 or NOTHING.fullmatch(v) or NONE.fullmatch(v) or c == "u" and not ADDRESS.match(v): continue
+            if rec.fmt == "im" and T.spelled(tag, c, v): continue        # a code: its term is counted with the genres and the notes
             named = pre + tag + "_" + c in fields or pre + tag in fields
             if named and tally is None: continue
             if every is None: every = fold(" ".join([c.value for c in doc.claims] + [str(x) for c in doc.claims for x in c.a.values()]))
