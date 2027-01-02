@@ -14,7 +14,7 @@ Needs Python 3, `lxml`, `rdflib` (Turtle only), and `clojure` for `convert.py`. 
     python3 -I convert.py $D/run --im <intermarc-dir> --um $D/src/um   # Palomar's command line, two JVMs at most
     python3 -I accept.py $D/run --vocab $D/vocab --bnf-dc $D/src/dc   # report in $D/run/report; about 40 s and 0.5 GB for 2500 records
     python3 -I lot.py $D/lot-N --im <intermarc-dir> --um $D/src/um --vocab $D/vocab --bnf-dc $D/src/dc   # all of it: convert, check, report, verdict
-    python3 -I inject.py $D/lot-N --vocab $D/vocab                   # what would the checker let pass? faults put in copies of the outputs; about 20 min for 3400 records (--targets, --only)
+    python3 -I inject.py $D/lot-N --vocab $D/vocab                   # what would the checker let pass? faults put in copies of the outputs; some minutes (--targets, --only)
     python3 -I selftest.py --vocab $D/vocab                          # correct outputs must pass, injected errors must be seen: run it after every change here
 
 **`lot.py` is the command for a lot.** It converts in one JVM (`convert.clj`; `--palomar DIR` for another copy of the converter than this
