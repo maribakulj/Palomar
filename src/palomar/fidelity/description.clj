@@ -108,9 +108,15 @@
   "Format -> function code -> the label its list gives it."
   (delay (:labels (edn/read-string (slurp (io/resource "palomar/vocab/functions.edn"))))))
 
+(defn- of-a-copy
+  "Whether function code `c` is of a copy: a former owner, a donor (UNIMARC), or any of
+   INTERMARC's fourth series."
+  [c]
+  (boolean (re-matches #"390|320|4\d{3}" (str c))))
+
 (defn- functions
   "`#{[name function]}`: the functions `record`'s source gives each agent it
-   names, each by its code and by its label, nil for one it gives none, or none of a name; and
+   names, each by its code and by its label, nil for one it gives none, or none of a name but of a copy; and
    `#{[name dates]}`."
   [record]
   (let [ms     (filter #(= :agent (:type %)) (mentions/mentions record))
@@ -119,7 +125,7 @@
                                 :let [cs (map str/trim (concat (:relators m) (:roles m) (mentions/attested-relators m)))]
                                 c (or (seq cs) [nil])
                                 f (distinct [c (get labels c)])
-                                :when (or f (not-any? #(get labels %) cs))]
+                                :when (or f (not-any? #(get labels %) (remove of-a-copy cs)))]
                             [(plain (mentions/full-name record m)) (some-> f text/norm)]))
      :dates     (into #{} (for [m ms :when (:dates m)] [(plain (mentions/full-name record m)) (spaced (get-in m [:dates :text]))]))}))
 
