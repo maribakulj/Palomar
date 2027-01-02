@@ -134,19 +134,21 @@ def statement(g, d, s):
     ks = [v for t in g.out(s, "P2_has_type") for v in g.names(t)]
     for v in g.out(s, "P190_has_symbolic_content"): d.add("statement", lit(v), "F3 P67i E33", kinds=ks)
     for x in g.out(s, "P67_refers_to"):
-        if any(IMMATERIAL.match(t) for t in g.ty[x]): element(g, d, x, "E33 P67", ks)
-IMMATERIAL = re.compile("E55_|E53_|E21_|E74_|F39_|F11_|E4_|E52_")
+        if any(IMMATERIAL.match(t) for t in g.ty[x]): element(g, d, x, "E33 P67", ks); concepts(g, d, x, "E33 P67")
+IMMATERIAL = re.compile("E1_|E55_|E53_|E21_|E74_|F39_|F11_|E4_|E52_")
 def element(g, d, x, path, kinds=()):
     """A concept that a heading is made of, with the number that identifies it."""
     for n in g.names(x)[:1]: d.add("subject_element", n, path, ids=g.ids(x), node=x, kinds=kinds, vocs=vocs(g, x))
+def concepts(g, d, x, p):
+    for c in g.out(x, "P94i_was_created_by") + g.inn(x, "P94_has_created"):       # a compound heading, created of the concepts it joins (P15)
+        for e in g.out(c, "P15_was_influenced_by"): element(g, d, e, p + " P94i P15")
 def extra(g, d, n, lab):
     for p, vs in g.o[n].items():
         if p not in HANDLED:
             for v in vs: d.add("unknown", lit(v) if lit(v) is not None else " ".join(g.names(v)), "%s %s" % (lab, p))
 def subj(g, d, x, p):
     ns = g.names(x); k = next(iter(sorted(g.ty[x])), None)
-    for c in g.out(x, "P94i_was_created_by") + g.inn(x, "P94_has_created"):       # a compound heading, created of the concepts it joins (P15)
-        for e in g.out(c, "P15_was_influenced_by"): element(g, d, e, p + " P94i P15")
+    concepts(g, d, x, p)
     for n in ns: d.add("subject", n, p, vals=[n], kind={"E53_Place": "geo", "E21_Person": "name", "E74_Group": "corp", "F39_Family": "name", "F11_Corporate_Body": "corp"}.get(k), ids=g.ids(x), node=x, vocs=vocs(g, x))
 def years(g, a, life, ev): return [lit(v) for b in g.out(a, life) for t in g.out(b, "P4_has_time-span") for p in SPAN for v in g.out(t, p)]
 KIND = {"E21_Person": "personal", "E74_Group": "group", "F39_Family": "family", "F11_Corporate_Body": "corporate"}
