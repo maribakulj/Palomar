@@ -286,7 +286,8 @@
    occurrence}`, from the ledger's fields to the document's of that tag. A
    field is first the one that says exactly what the ledger wrote there,
    else the next one no field took: a field dropped from the document is
-   then missing itself, not each field that came after it."
+   then missing itself, not each field that came after it. Fields of the same
+   words are one field of the document (ADR 0313)."
   [entries fields]
   (let [wrote (->> (for [{:keys [at]} (vals entries) p at :when (:index p)] p)
                    (reduce (fn [m {:keys [tag occurrence index code value]}]
@@ -297,7 +298,7 @@
                     (let [holds (into {} (for [[[t n] l] fields :when (= t tag)]
                                            [n (into {} (map-indexed (fn [i [c v]] [i [c (norm v)]])) (:subfields l))]))
                           [same left] (reduce (fn [[m left] [n w]]
-                                                (if-let [d (some #(when (= w (holds %)) %) left)]
+                                                (if-let [d (some #(when (= w (holds %)) %) (concat left (vals m)))]
                                                   [(assoc m n d) (remove #{d} left)]
                                                   [m left]))
                                               [{} (sort (keys holds))] (sort-by key ws))]

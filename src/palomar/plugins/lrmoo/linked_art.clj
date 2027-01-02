@@ -1344,6 +1344,14 @@
       (into (mapv #(with-life-dates record (text-doc record % (= 1 (count ts)))) ts)
             (map #(item-doc record %) (view/items record))))))
 
+(defn- said-once
+  "`x`, a node of a document, without what one of its lists of statements, of events or of
+   actors says again in the same words (ADR 0313)."
+  [x]
+  (cond (map? x)        (into (empty x) (for [[k v] x] [k (cond-> (said-once v) (and (sequential? v) (#{"referred_to_by" "used_for" "carried_out_by"} k)) (-> distinct vec))]))
+        (sequential? x) (mapv said-once x)
+        :else           x))
+
 (defn documents
   "The Linked Art JSON-LD documents for `record`'s WEMI view: one per
    Manifestation, of its class (`manifestation-class`), then one `HumanMadeObject` per F5 Item. The record-level
@@ -1357,7 +1365,7 @@
         eqs  (equivalents record)
         docs (documents* record)
         amb  (if (seq eqs) (unclear-names record docs) #{})]
-    (mapv #(with-equivalents % eqs amb) docs)))
+    (mapv #(said-once (with-equivalents % eqs amb)) docs)))
 
 (defn- written-equivalents
   "The ids of `record`'s identity claims its documents write as an

@@ -38,3 +38,17 @@
     (is (= [["Auteur de l'argument" nil]] (for [a as] [(get-in a ["classified_as" 0 "_label"]) (get a "assigned_property")])))
     (is (= {} (x/faults preface))))
   (is (= :flagged (x/verdict :linked-art preface #(str/replace % "\"type\":\"AttributeAssignment\"" "\"type\":\"AttributeAssignment\",\"assigned_property\":\"urn:x:preface\"")))))
+
+(def repeated
+  (x/record :intermarc ["245" "1 " "a" "Le titre" "d" "Texte imprimé"] ["245" "1 " "a" "Le titre" "d" "Texte imprimé"]
+            ["260" "  " "a" "Paris" "c" "Seuil" "d" "1990"] ["300" "  " "a" "Une note"] ["300" "  " "a" "Une note"]))
+
+(deftest an-element-is-written-once
+  (is (= {} (x/faults repeated)))
+  (is (= 1 (count (re-seq #"Une note" (x/out :dc repeated)))))
+  (is (= 1 (count (re-seq #"Une note" (x/out :mods repeated)))))
+  (is (= 1 (count (x/marc (x/out :marc21 repeated) "500"))))
+  (is (= 1 (count (re-seq #"Une note" (x/out :linked-art repeated)))))
+  (doseq [[to re] [[:dc #"<dc:description>Une note</dc:description>"] [:mods #"<note[^>]*>Une note</note>"]
+                   [:marc21 #"(?s)<datafield tag=\"500\".*?</datafield>"]]]
+    (is (= :flagged (x/verdict to repeated #(str/replace % re "$0$0"))) (str to))))

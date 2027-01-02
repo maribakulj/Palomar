@@ -18,6 +18,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A code is never shown as a word** (ADR 0310): `Langue de l'original : hébreu`, not `heb`; `Italie`, not
+  `IT`. A code with no name is left out, and declared.
+- **An agent assigned to a resource in Linked Art is classified by its function** (ADR 0311). **Breaking:**
+  `assigned_property` no longer holds the function.
+- **The number of a multimedia item without sound is no sound recording's, and a 490 with its 830 says it
+  is traced** (ADR 0312).
+- **An element is written once** (ADR 0313) in Dublin Core, MODS, MARC 21 and Linked Art.
 - **A phrase of an imprint is no name** (ADR 0295): only a text that is certainly a plain name is a
   Place or an actor of the graph and of Linked Art. `impr. en Espagne` and `Lyon chez Brunet`
   are transcribed, and declared. **Breaking:** the graph has fewer places and actors of

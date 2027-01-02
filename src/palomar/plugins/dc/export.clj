@@ -284,7 +284,8 @@
 
 (defn ->dc-xml
   "Render `record`'s canonical content as a Dublin Core XML `<metadata>` document,
-   or `nil` if it carries no exportable canonical field."
+   or `nil` if it carries no exportable canonical field. An element is written once (ADR
+   0313): two fields of one value are one element."
   [record]
   (let [stated (statement-values (sort-by #(not= :title (:area %)) (placed record)) (mentions/source-format record) (code-names/catalogue-language record))
         rest-  (se/uncovered record)
@@ -302,7 +303,7 @@
                 (when (empty? (stated "type")) (for [n (content/type-names record)] (dc-line "type" {:value n}))))]
     (when (seq lines)
       (str "<metadata xmlns:dc=\"" dc/dc-uri "\">\n"
-           (str/join "\n" lines)
+           (str/join "\n" (distinct lines))
            "\n</metadata>"))))
 
 (defn- subject-read-back

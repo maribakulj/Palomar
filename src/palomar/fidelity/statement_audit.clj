@@ -444,6 +444,14 @@
                         [(update used (first hit) (fnil into #{}) (second hit)) kept]
                         [used (conj kept e)])))
                   [{} []] es)
+          ;; an element is written once (ADR 0313): it says each statement of its words
+          used   (reduce (fn [used s]
+                           (reduce (fn [used e] (if-let [os (when (and (map? e) (not (and orphan? (beside? e)))) (when-let [ls (seq (leaves e))] (explain lang e ls s #{})))]
+                                                  (let [words (fn [p] [(get {:other-author :proper} (:kind p) (:kind p)) (norm (:text p))]) told (into #{} (comp (filter #(some #{(:order %)} os)) (map words)) (:parts s))]
+                                                    (update used (:fragment s) (fnil into #{}) (comp (filter (comp told words)) (map :order)) (:parts s)))
+                                                  used))
+                                   used es))
+                         used (filter (fn [s] (some #(not (contains? (get used (:fragment s)) (:order %))) (:parts s))) unlost))
           judge  (fn [s p]
                    (cond (contains? (get used (:fragment s)) (:order p)) {:class :present}
                          ;; said in words, apart from its statement

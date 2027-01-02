@@ -1102,14 +1102,16 @@
    record it is, whose, and of when (`palomar.plugins.marc21.source`); `008` from the coded data
    (`coded/field-008`). A record whose type of record is
    not known (`record-type`) is not written: MARCXML requires a leader, and
-   its Leader/06 has no code for an unknown type (ADR 0081)."
+   its Leader/06 has no code for an unknown type (ADR 0081). A field is written once,
+   but for the instruments of 048, whose repetition is their number (ADR 0313)."
   [record]
   (let [rtype (coded/record-type record)
         ctrl  (source/control-fields record)
         lines (when rtype
                 (concat (for [{:keys [tag value]} (concat ctrl [(coded/field-008 record)])]
                           (str "  <controlfield tag=\"" tag "\">" (xml-escape value) "</controlfield>"))
-                        (map datafield-line (datafields record))))]
+                        (let [fs (datafields record) counted (set (map datafield-line (filter #(= "048" (:tag %)) fs)))]
+                          (reduce (fn [ls l] (if (and (some #{l} ls) (not (counted l))) ls (conj ls l))) [] (map datafield-line fs)))))]
     (when (and rtype (or (seq ctrl) (seq (:assertions record))))
       (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\">\n"
            "  <leader>" (coded/leader record rtype) "</leader>\n"

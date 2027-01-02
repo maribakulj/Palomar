@@ -772,7 +772,8 @@
 (defn ->mods-xml
   "Render `record`'s canonical content as a MODS v3 `<mods>` document, or `nil` if
    it carries nothing exportable. `recordInfo/recordIdentifier` comes from `:source`
-   (the original record id) for an id-stable round-trip."
+   (the original record id) for an id-stable round-trip. An element of `<mods>` is
+   written once (ADR 0313)."
   [record]
   (let [rid   (record-id/source-identifier record)
         ;; what a statement says is written from it, in its own elements
@@ -795,7 +796,7 @@
                                         "</recordIdentifier></recordInfo>" rid)))]
     (when (seq lines)
       (str "<mods xmlns=\"http://www.loc.gov/mods/v3\" version=\"3.7\">\n"
-           (str/join "\n" lines)
+           (str/join "\n" (distinct lines))
            "\n</mods>"))))
 
 ;; --- loss accounting --------------------------------------------------------

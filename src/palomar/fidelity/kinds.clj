@@ -303,6 +303,25 @@
          :let [p (get m "assigned_property")] :when (and p (not (relationships p)))]
      {:predicate :linked-art/assigned_property :value p :reason :no-relationship})))
 
+(defn- repeated
+  "The members of `xs` that are there twice."
+  [xs]
+  (for [[x n] (frequencies xs) :when (< 1 n)] x))
+
+(defn- repetition-errors
+  "The elements the `output` `to` says twice in the same words: the children of its
+   records, the instruments of a 048 apart, and the statements, events and actors of a node
+   of Linked Art (ADR 0313)."
+  [to output]
+  (if (= :linked-art to)
+    (for [l (str/split-lines output) :when (not (str/blank? l))
+          m (tree-seq coll? seq (json/read-str l)) :when (map? m)
+          p ["referred_to_by" "used_for" "carried_out_by"] :when (sequential? (get m p)) x (repeated (get m p))]
+      {:predicate (keyword "linked-art" p) :value (or (get x "content") (get x "_label")) :reason :twice})
+    (for [e (elements (document output)) :when (#{"metadata" "mods" "record"} (name (:tag e)))
+          x (repeated (remove #(or (string? %) (= "048" (attribute % :tag))) (:content e)))]
+      {:predicate (keyword (name to) (name (:tag x))) :value (str/join " " (remove str/blank? (map str (filter string? (tree-seq :content :content x))))) :reason :twice})))
+
 (defn errors
   "The errors (see the ns doc) of the `output` of `record` to `to`: of its classes whatever the
    source, and of its kinds when the source is of a MARC format."
@@ -310,6 +329,7 @@
   (when-not (str/blank? output)
     (let [fmt (source-format record) bnf? (#{:unimarc :intermarc} fmt)]
       (concat
+       (when (#{:dc :mods :marc21 :linked-art} to) (repetition-errors to output))
        (when (= :linked-art to) (concat (range-errors output) (relationship-errors output)))
        (when (and fmt (= :mods to))
          (concat (note-errors record output) (name-errors fmt record output) (title-errors fmt record output)))
