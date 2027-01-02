@@ -781,6 +781,15 @@
    table of the UNIMARC 010."
   {[:unimarc "010"] "d" [:intermarc "020"] "d"})
 
+(defn- prices-of
+  "The subfields of code `c` of a number field's `locator` that give the price of its
+   number `v`: those after its `$a` and before the next, and those before the
+   first."
+  [{:keys [subfields]} c v]
+  (let [runs (reduce (fn [acc [x _ :as sf]] (if (and (= "a" x) (some #(= "a" (first %)) (peek acc))) (conj acc [sf]) (conj (pop acc) (conj (peek acc) sf))))
+                     [[]] subfields)]
+    (filter #(= c (first %)) (first (filter (fn [run] (some (fn [[x w]] (and (= "a" x) (= (tx/strip-space (str w)) (tx/strip-space (str v))))) run)) runs)))))
+
 (defn- own-number?
   "Whether identifier `id` of a UNIMARC or an INTERMARC `record` is the record's
    own: its control number, or the persistent identifier an 024 has."
@@ -792,8 +801,8 @@
   "A field for each identifier of `record` (ADR 0196): a MARC 21 source's in
    its own field, its indicators and the source of its number; any other
    by its kind (`kind-fields`), a publisher's number in an 028 with its label.
-   What a number is the number of is its `$q`, its price its `$c`, once for its source
-   field (`price-codes`); one that has not the form of its
+   What a number is the number of is its `$q`, the prices of it one `$c`
+   (`prices-of`); one that has not the form of its
    kind is in the field of its kind, as invalid (`malformed-codes`)."
   [record]
   (let [fmt    (f/source-format record)
@@ -836,8 +845,10 @@
            (let [[tag i1 i2] (kind-fields (or kind misfit))
                  [v valid?]  (standard-number id)]
              (field tag (concat [(piece (if valid? "a" (malformed-codes tag "a")) v [fact])] (quals id)
-                                (when-let [c (and (= "020" tag) (= fact (:fact (first (filter #(= locator (:locator %)) ids)))) (price-codes [fmt (:tag locator)]))]
-                                  (for [[p fs] (native locator c)] (piece "c" p fs))))
+                                (when-let [c (and (= "020" tag) (price-codes [fmt (:tag locator)]))]
+                                  (when-let [ps (seq (mapcat #(native (assoc locator :subfields [%]) c) (prices-of locator c (nth fact 2))))]
+                                    ;; the $c is not repeatable
+                                    [(piece "c" (str/join ", " (map first ps)) (mapcat second ps))])))
                     [i1 i2]))))))))
 
 (defn- wrong-number-fields

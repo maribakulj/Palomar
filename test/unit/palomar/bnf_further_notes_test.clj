@@ -148,6 +148,13 @@
     (is (= :flagged (x/verdict :marc21 r #(-> % (str/replace "<subfield code=\"c\">108 EUR</subfield>" "")
                                               (str/replace "9782915255294</subfield>" "9782915255294</subfield><subfield code=\"c\">108 EUR</subfield>")))))))
 
+(deftest each-price-is-of-the-number-before-it
+  (let [r (x/record :intermarc ["020" "  " "a" "978-2-84425-524-2" "b" "livre du professeur" "d" "18 EUR" "a" "978-2-84425-451-1" "b" "pochette" "d" "9,50 EUR" "d" "12 CHF"]
+                    ["245" "1 " "a" "Un titre"])]
+    (is (= {} (x/faults r)))
+    (is (= ["__ $a9782844255242$qlivre du professeur$c18 EUR" "__ $a9782844254511$qpochette$c9,50 EUR, 12 CHF"] (x/marc (x/out :marc21 r) "020")))
+    (is (= :flagged (x/verdict :marc21 r #(-> % (str/replace "18 EUR<" "9,50 EUR<") (str/replace "9,50 EUR, 12 CHF" "18 EUR")))))))
+
 (deftest the-work-a-text-was-translated-from
   (let [r (x/record :intermarc ["142" "10" "a" "From faith to faith" "e" "a daily guide to victory" "m" "français"] ["245" "1 " "a" "De la foi à la foi"])]
     (is (= {} (x/faults r)))

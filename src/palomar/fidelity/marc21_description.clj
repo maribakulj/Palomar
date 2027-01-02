@@ -490,10 +490,14 @@
        (and (= "c" code) (= (str/trim (str v)) value)
             (boolean (some (fn [l] (some #(= (text/norm (str (second %))) (text/norm (str/join (said-in field "a")))) (filter #(= "a" (first %)) (:subfields l)))) locs)))
        ;; a price, beside the number it was given with
-       (and (re-find #"^f0[12]0_d$" src) (= "020" tag)) (and (= "c" code) (= (str/trim (str v)) value)
-                                                             (boolean (some (fn [l] (some (fn [n] (some #(= (digits n) (digits (second %))) (filter #(#{"a" "z"} (first %)) (:subfields l))))
-                                                                                          (mapcat #(said-in field %) ["a" "z"])))
-                                                                            locs)))
+       (and (re-find #"^f0[12]0_d$" src) (= "020" tag)) (and (= "c" code) (or (= (str/trim (str v)) value) (str/includes? (str ", " value ", ") (str ", " (str/trim (str v)) ", ")))
+                                                             (let [here (set (map digits (mapcat #(said-in field %) ["a" "z"])))]
+                                                               ;; the last one before it, else the first
+                                                               (boolean (some (fn [{sfs :subfields}]
+                                                                                (let [[before after] (split-with (fn [[c x]] (not (and (= "d" c) (= (str/trim (str x)) (str/trim (str v)))))) sfs)
+                                                                                      number (fn [l] (some (fn [[c x]] (when (= "a" c) x)) l))]
+                                                                                  (when (seq after) (contains? here (digits (or (number (reverse before)) (number after)))))))
+                                                                              locs))))
        ;; a map's coded scale and coordinates, each in the subfield of its code
        (re-find #"^f(042|123)_" src)      (and (= ["034" (subs src 5)] [tag code]) (= (str/trim (str v)) value)
                                                (= (str (:ind1 field)) (if (some #(= "b" (first %)) (:subfields field)) "1" "0")))
