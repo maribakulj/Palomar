@@ -1,0 +1,220 @@
+<mxc:record xmlns:srw="http://www.loc.gov/zing/srw/" xmlns="http://catalogue.bnf.fr/namespaces/InterXMarc" xmlns:ixm="http://catalogue.bnf.fr/namespaces/InterXMarc" xmlns:mn="http://catalogue.bnf.fr/namespaces/motsnotices" xmlns:sd="http://www.loc.gov/zing/srw/diagnostic/" xmlns:mxc="info:lc/xmlns/marcxchange-v2" format="UNIMARC" id="ark:/12148/cb38564274n" type="Bibliographic">
+<mxc:leader>     ngm  22        450 </mxc:leader>
+<mxc:controlfield tag="001">FRBNF385642740000006</mxc:controlfield>
+<mxc:controlfield tag="003">http://catalogue.bnf.fr/ark:/12148/cb38564274n</mxc:controlfield>
+<mxc:datafield tag="039" ind1=" " ind2=" ">
+<mxc:subfield code="o">OPC</mxc:subfield>
+<mxc:subfield code="a">004861250</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="071" ind1="4" ind2="1">
+<mxc:subfield code="a">E12827</mxc:subfield>
+<mxc:subfield code="c">boîte</mxc:subfield>
+<mxc:subfield code="b">référence éditoriale</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="073" ind1=" " ind2="0">
+<mxc:subfield code="a">3333297128278</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="100" ind1=" " ind2=" ">
+<mxc:subfield code="a">20011217d2001       y0frey50      ba</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="101" ind1="0" ind2=" ">
+<mxc:subfield code="a">eng</mxc:subfield>
+<mxc:subfield code="a">fre</mxc:subfield>
+<mxc:subfield code="a">ger</mxc:subfield>
+<mxc:subfield code="a">ita</mxc:subfield>
+<mxc:subfield code="a">spa</mxc:subfield>
+<mxc:subfield code="c">eng</mxc:subfield>
+<mxc:subfield code="j">ara</mxc:subfield>
+<mxc:subfield code="j">bul</mxc:subfield>
+<mxc:subfield code="j">cze</mxc:subfield>
+<mxc:subfield code="j">dan</mxc:subfield>
+<mxc:subfield code="j">dut</mxc:subfield>
+<mxc:subfield code="j">eng</mxc:subfield>
+<mxc:subfield code="j">fin</mxc:subfield>
+<mxc:subfield code="j">fre</mxc:subfield>
+<mxc:subfield code="j">ger</mxc:subfield>
+<mxc:subfield code="j">gre</mxc:subfield>
+<mxc:subfield code="j">heb</mxc:subfield>
+<mxc:subfield code="j">hin</mxc:subfield>
+<mxc:subfield code="j">hun</mxc:subfield>
+<mxc:subfield code="j">ice</mxc:subfield>
+<mxc:subfield code="j">ita</mxc:subfield>
+<mxc:subfield code="j">nor</mxc:subfield>
+<mxc:subfield code="j">pol</mxc:subfield>
+<mxc:subfield code="j">por</mxc:subfield>
+<mxc:subfield code="j">spa</mxc:subfield>
+<mxc:subfield code="j">swe</mxc:subfield>
+<mxc:subfield code="j">tur</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="102" ind1=" " ind2=" ">
+<mxc:subfield code="a">FR</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="115" ind1=" " ind2=" ">
+<mxc:subfield code="a">c   zaiz|||||||bk|||</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="181" ind1=" " ind2="0">
+<mxc:subfield code="6">01</mxc:subfield>
+<mxc:subfield code="a">b </mxc:subfield>
+<mxc:subfield code="b">xa2e  </mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="181" ind1=" " ind2=" ">
+<mxc:subfield code="6">02</mxc:subfield>
+<mxc:subfield code="c">tdi</mxc:subfield>
+<mxc:subfield code="2">rdacontent</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="182" ind1=" " ind2="0">
+<mxc:subfield code="6">01</mxc:subfield>
+<mxc:subfield code="a">g</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="182" ind1=" " ind2=" ">
+<mxc:subfield code="6">02</mxc:subfield>
+<mxc:subfield code="c">v</mxc:subfield>
+<mxc:subfield code="2">rdamedia</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="200" ind1="1" ind2=" ">
+<mxc:subfield code="a">Blue sky</mxc:subfield>
+<mxc:subfield code="b">Images animées</mxc:subfield>
+<mxc:subfield code="f">Tony Richardson, réal. </mxc:subfield>
+<mxc:subfield code="g">Rama Laurie Stagner, idée orig., scénario</mxc:subfield>
+<mxc:subfield code="g">Arlene Sarner, Jerry Leichtling, scénario</mxc:subfield>
+<mxc:subfield code="g">Jack Nitzsche, comp. </mxc:subfield>
+<mxc:subfield code="g">Jessica Lange, Tommy Lee Jones, Powers Boothe... [et al.], act.</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="210" ind1=" " ind2=" ">
+<mxc:subfield code="a">[Boulogne-Billancourt]</mxc:subfield>
+<mxc:subfield code="c">[Gaumont Columbia Tristar home vidéo [éd.]]</mxc:subfield>
+<mxc:subfield code="a">[Boulogne-Billancourt]</mxc:subfield>
+<mxc:subfield code="c">[Gaumont Columbia Tristar home vidéo [distrib.]]</mxc:subfield>
+<mxc:subfield code="d">[2001 (DL)]</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="215" ind1=" " ind2=" ">
+<mxc:subfield code="a">1 DVD vidéo monoface zone 2 (1 h 37 min)</mxc:subfield>
+<mxc:subfield code="c">16/9, coul. (PAL), son. (Dolby surround)</mxc:subfield>
+<mxc:subfield code="e">1 dépl.</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="300" ind1=" " ind2=" ">
+<mxc:subfield code="a">Contient aussi : des films annonces, des filmographies et des spots TV</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="300" ind1=" " ind2=" ">
+<mxc:subfield code="a">Exemplaire réservé à la vente</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="300" ind1=" " ind2=" ">
+<mxc:subfield code="a">Copyright : Orion pictures corporation, cop. 1991</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="300" ind1=" " ind2=" ">
+<mxc:subfield code="a">Film en versions anglaise, française, italienne, allemande et espagnole, sous-titré en français, grec, hébreu, italien, portugais, anglais, espagnol, arabe, bulgare, tchèque, danois, néerlandais, finnois, allemand, hindi, hongrois, islandais, norvégien, polonais, suédois et turc</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="608" ind1=" " ind2=" ">
+<mxc:subfield code="a">film dramatique</mxc:subfield>
+<mxc:subfield code="2">frTAV</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="608" ind1=" " ind2=" ">
+<mxc:subfield code="a">fiction</mxc:subfield>
+<mxc:subfield code="2">frTAV</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="702" ind1=" " ind2="|">
+<mxc:subfield code="3">13898984</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000108576213</mxc:subfield>
+<mxc:subfield code="a">Richardson</mxc:subfield>
+<mxc:subfield code="b">Tony</mxc:subfield>
+<mxc:subfield code="f">1928-1991</mxc:subfield>
+<mxc:subfield code="4">300</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="702" ind1=" " ind2="|">
+<mxc:subfield code="3">14138729</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000080044900</mxc:subfield>
+<mxc:subfield code="a">Stagner</mxc:subfield>
+<mxc:subfield code="b">Rama Laurie</mxc:subfield>
+<mxc:subfield code="f">1962-....</mxc:subfield>
+<mxc:subfield code="4">100</mxc:subfield>
+<mxc:subfield code="4">690</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="702" ind1=" " ind2="|">
+<mxc:subfield code="3">14135131</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000054898646</mxc:subfield>
+<mxc:subfield code="a">Sarner</mxc:subfield>
+<mxc:subfield code="b">Arlene</mxc:subfield>
+<mxc:subfield code="f">1947-....</mxc:subfield>
+<mxc:subfield code="4">690</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="702" ind1=" " ind2="|">
+<mxc:subfield code="3">14114898</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000054897491</mxc:subfield>
+<mxc:subfield code="a">Leichtling</mxc:subfield>
+<mxc:subfield code="b">Jerry</mxc:subfield>
+<mxc:subfield code="f">1948-....</mxc:subfield>
+<mxc:subfield code="4">690</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="702" ind1=" " ind2="|">
+<mxc:subfield code="3">13931565</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000110206852</mxc:subfield>
+<mxc:subfield code="a">Nitzsche</mxc:subfield>
+<mxc:subfield code="b">Jack</mxc:subfield>
+<mxc:subfield code="f">1937-2000</mxc:subfield>
+<mxc:subfield code="4">230</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="702" ind1=" " ind2="|">
+<mxc:subfield code="3">13896319</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000114728439</mxc:subfield>
+<mxc:subfield code="a">Lange</mxc:subfield>
+<mxc:subfield code="b">Jessica</mxc:subfield>
+<mxc:subfield code="f">1949-.... </mxc:subfield>
+<mxc:subfield code="4">005</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="702" ind1=" " ind2="|">
+<mxc:subfield code="3">13988250</mxc:subfield>
+<mxc:subfield code="o">ISNI000000010921736X</mxc:subfield>
+<mxc:subfield code="a">Jones</mxc:subfield>
+<mxc:subfield code="b">Tommy Lee</mxc:subfield>
+<mxc:subfield code="f">1946-.... </mxc:subfield>
+<mxc:subfield code="4">005</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="702" ind1=" " ind2="|">
+<mxc:subfield code="3">14009418</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000078238685</mxc:subfield>
+<mxc:subfield code="a">Boothe</mxc:subfield>
+<mxc:subfield code="b">Powers</mxc:subfield>
+<mxc:subfield code="f">1948-2017</mxc:subfield>
+<mxc:subfield code="4">005</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="712" ind1="0" ind2="2">
+<mxc:subfield code="3">13978698</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000121647020</mxc:subfield>
+<mxc:subfield code="a">Gaumont Columbia Tristar home vidéo</mxc:subfield>
+<mxc:subfield code="4">650</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="712" ind1="0" ind2="2">
+<mxc:subfield code="3">13978698</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000121647020</mxc:subfield>
+<mxc:subfield code="a">Gaumont Columbia Tristar home vidéo</mxc:subfield>
+<mxc:subfield code="4">310</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="712" ind1="0" ind2="2">
+<mxc:subfield code="3">14067680</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000107304478</mxc:subfield>
+<mxc:subfield code="a">Orion pictures</mxc:subfield>
+<mxc:subfield code="4">630</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="801" ind1=" " ind2="0">
+<mxc:subfield code="a">FR</mxc:subfield>
+<mxc:subfield code="b">FR-751131015</mxc:subfield>
+<mxc:subfield code="c">20011217</mxc:subfield>
+<mxc:subfield code="g">AFNOR</mxc:subfield>
+<mxc:subfield code="h">FRBNF385642740000006</mxc:subfield>
+<mxc:subfield code="2">intermrc</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="930" ind1=" " ind2=" ">
+<mxc:subfield code="5">FR-759999999:38564274001001</mxc:subfield>
+<mxc:subfield code="a">VDVD-2866</mxc:subfield>
+<mxc:subfield code="b">759999999</mxc:subfield>
+<mxc:subfield code="c">Tolbiac - Rez de Jardin - Audiovisuel - Magasin</mxc:subfield>
+<mxc:subfield code="d">O</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="930" ind1=" " ind2=" ">
+<mxc:subfield code="5">FR-759999999:38564274003001</mxc:subfield>
+<mxc:subfield code="a">NUMAV-435817</mxc:subfield>
+<mxc:subfield code="b">759999999</mxc:subfield>
+<mxc:subfield code="c">Tolbiac - Rez de Jardin - Audiovisuel - Magasin</mxc:subfield>
+<mxc:subfield code="d">O</mxc:subfield>
+</mxc:datafield>
+</mxc:record>

@@ -1,0 +1,3 @@
+# Records that a person has read and accepted whole, fact by fact. A program never writes its own name here: review.py --import fills it from
+# the answers of someone who gives theirs. The digest is that of the facts and the raw record: change either, and the record is a proposal again.
+# notice, name, date, digest

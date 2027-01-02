@@ -1,0 +1,13 @@
+notice: cb32178648v
+intitulé: Thèse de médecine, Würzburg, 1937
+famille: notice ordinaire, tirée au sort
+dit | titre | Über die Dauerergebnisse nach einfacher Übernähung des perforierten Magenduodenalulcus | 245 $a | 200 $a
+dit | auteur principal | Goller, Wilhelm | 100 | 700
+dit | adresse transcrite | Würzburg : Triltsch | 260 $a | 210 $a
+jamais | lieu d'édition | Würzburg : Triltsch | 260 $a | 210 $a | graphe | La sous-zone du lieu contient aussi l'éditeur, Triltsch.
+dit | date d'édition | 1937 | 260 $d | 210 $d
+jamais | date | 1919 | 260 $d | 210 $d | | « 19 S. » veut dire 19 pages.
+dit | langue | ger | 008 | 101 $a
+dit | type | texte | 051 $a | 181 $c
+dit | note | Würzburg, Med. Diss. v. 18. Dez. 1937 | 300 $a | 300 $a
+signale | étendue | 19 S. | 260 $d | 210 $d | | La pagination est dans la sous-zone de la date.

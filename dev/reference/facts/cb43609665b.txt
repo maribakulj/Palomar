@@ -1,0 +1,20 @@
+notice: cb43609665b
+intitulé: Disque de 1934 sans numéro ni éditeur
+famille: « sans référence » donné comme un numéro ; un lieu d'enregistrement donné comme lieu d'édition
+dit | titre | Le poète travaille | 245 $a | 200 $a
+dit | complément du titre | Essai de diction par HG [Huguette Godin] | 245 $e | 200 $e
+dit | type | son parlé | 051 $a | - | | Le contenu codé est « spw », parole. Le guide de l'UNIMARC dit musique (« j ») : la notice se contredit, on ne juge pas cette version.
+dit | date d'édition | Septembre 1934 | 260 $d | 210 $d
+jamais | référence commerciale | [sans réf.] | 028 $a | 071 $a | | « Sans référence » dit qu'il n'y a pas de numéro.
+jamais | éditeur | [s.n.] | 260 $c | 210 $c | graphe | « Sans nom » ne nomme personne.
+jamais | lieu d'édition | [S.l.] | 260 $a | 210 $a | graphe | « Sans lieu » ne nomme aucun lieu.
+jamais | lieu d'édition | Paris | 314 $a | 620 $d | | Le disque a été enregistré à Paris ; on ignore où il a été édité.
+signale | note | Studio Institut Phonétique, 19 rue des Bernardins | 314 $c | 305 $a
+dit | étendue | 1 disque à gravure directe | 280 $a | 215 $a
+dit | dimensions | 25 cm | 280 $d | 215 $d
+dit | langue | fre | 041 $a | 101 $a
+dit | note | Interprète restitué après écoute | 350 $a | 304 $a
+signale | note | Université de Paris | 723 $a | 716 $a
+signale | note | [Roger Dévigne], collect. | 245 $f | 200 $f | | Collecteur, connu par cette seule mention ; l'interprète Hugette Godin aussi (245 $j, 200 $g).
+jamais | date | 1934-09-00 | 314 $d | 620 $f | | 00 = jour inconnu : septembre 1934.
+question | Huguette ou Hugette Godin ? La notice écrit les deux.

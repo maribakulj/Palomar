@@ -1,0 +1,12 @@
+notice: cb330805820
+intitulé: Thèse de médecine, Lyon, 1963
+famille: notice ordinaire, tirée au sort
+dit | titre | Les Lésions anatomiques du coeur dans la polyarthrite chronique évolutive | 245 $a | 200 $a
+dit | auteur principal | Lis, René | 100 | 700
+dit | éditeur | A.G.E.L. | 260 $c | 210 $c
+dit | lieu d'édition | Lyon | 260 $a | 210 $a
+dit | date d'édition | 1963 | 260 $d | 210 $d
+dit | langue | fre | 008 | 101 $a
+dit | type | texte | 051 $a | 181 $c
+dit | étendue | 26,5 cm, 46 p., multigr. | 280 $a | 215 $a
+dit | note | Thèse. Méd. Lyon. 1963. N° 20 | 300 $a | 300 $a

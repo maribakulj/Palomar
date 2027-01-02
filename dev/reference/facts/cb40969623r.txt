@@ -1,0 +1,23 @@
+notice: cb40969623r
+intitulé: Manga traduit du japonais, volume 4
+famille: une tranche d'âge commerciale ; la langue de l'original ; le numéro du volume
+dit | titre | Twelve | 245 $a | 200 $a
+dit | partie | Vol. 4 | 245 $h | 200 $h
+dit | auteur principal | Iwasa, Yūko | 100 | 700
+dit | intervenant | Agne, Ahmed : Traducteur | 700 $4 0680 | 702 $4 730
+dit | intervenant | Pournin, Cécile : Traducteur | 700 $4 0680 | 702 $4 730
+dit | langue | fre | 041 $a | 101 $a
+jamais | langue | jpn | 041 $c | 101 $c
+dit | langue originale | jpn | 041 $c | 101 $c
+dit | éditeur | Éd. Ki-Oon | 260 $c | 210 $c
+dit | lieu d'édition | Trappes | 260 $a | 210 $a
+dit | date d'édition | DL 2007 | 260 $d | 210 $d
+dit | ISBN | 978-2-915513-43-1 | 020 $a | 010 $a
+dit | résumé | Suite de l'histoire de la dynastie impériale d'Orchis | 830 $a | 330 $a
+signale | note | Bons lecteurs - À partir de 9 ans | 369 $a | -
+dit | classement | 741.5 | 676 $i | 676 $a
+jamais | auteur principal | Agne, Ahmed | 700 | 702 | dc mods marc21 | Un traducteur n'est pas l'auteur de l'œuvre. (Dans le graphe, il est à bon droit l'auteur du texte français, pas de l'œuvre.)
+jamais | adresse web | 166050 | 950 $a | 856 $u
+jamais | imprimeur | impr. en Belgique | 270 $a | 210 $e | graphe
+doute | lieu d'édition | [Trappes] | 260 $a | 210 $a | mods marc21 | Lieu restitué par le catalogueur.
+doute | date | DL 2007 | 260 $d | 210 $d | | Date de dépôt légal tenant lieu de date d'édition.

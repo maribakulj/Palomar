@@ -1,0 +1,135 @@
+<mxc:record xmlns:srw="http://www.loc.gov/zing/srw/" xmlns="http://catalogue.bnf.fr/namespaces/InterXMarc" xmlns:ixm="http://catalogue.bnf.fr/namespaces/InterXMarc" xmlns:mn="http://catalogue.bnf.fr/namespaces/motsnotices" xmlns:sd="http://www.loc.gov/zing/srw/diagnostic/" xmlns:mxc="info:lc/xmlns/marcxchange-v2" format="UNIMARC" id="ark:/12148/cb343488561" type="Bibliographic">
+<mxc:leader>     cas  22        450 </mxc:leader>
+<mxc:controlfield tag="001">FRBNF343488560000009</mxc:controlfield>
+<mxc:controlfield tag="003">http://catalogue.bnf.fr/ark:/12148/cb343488561</mxc:controlfield>
+<mxc:datafield tag="011" ind1="0" ind2=" ">
+<mxc:subfield code="a">0025-5432</mxc:subfield>
+<mxc:subfield code="f">0025-5432</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="035" ind1=" " ind2=" ">
+<mxc:subfield code="a">(CNEPS) 00255432</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="039" ind1=" " ind2=" ">
+<mxc:subfield code="o">OPL</mxc:subfield>
+<mxc:subfield code="a">003905258</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="100" ind1=" " ind2=" ">
+<mxc:subfield code="a">19770627b19681986k  y0frey50      ba</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="101" ind1="0" ind2=" ">
+<mxc:subfield code="a">fre</mxc:subfield>
+<mxc:subfield code="a">eng</mxc:subfield>
+<mxc:subfield code="g">fre</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="102" ind1=" " ind2=" ">
+<mxc:subfield code="a">FR</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="106" ind1=" " ind2=" ">
+<mxc:subfield code="a">r</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="110" ind1=" " ind2=" ">
+<mxc:subfield code="a">jg|z|||||||</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="181" ind1=" " ind2="0">
+<mxc:subfield code="6">01</mxc:subfield>
+<mxc:subfield code="a">i </mxc:subfield>
+<mxc:subfield code="b">xxxe  </mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="181" ind1=" " ind2=" ">
+<mxc:subfield code="6">02</mxc:subfield>
+<mxc:subfield code="c">txt</mxc:subfield>
+<mxc:subfield code="2">rdacontent</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="182" ind1=" " ind2="0">
+<mxc:subfield code="6">01</mxc:subfield>
+<mxc:subfield code="a">n</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="182" ind1=" " ind2=" ">
+<mxc:subfield code="6">02</mxc:subfield>
+<mxc:subfield code="c">n</mxc:subfield>
+<mxc:subfield code="2">rdamedia</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="200" ind1="1" ind2=" ">
+<mxc:subfield code="a">Matériaux et constructions</mxc:subfield>
+<mxc:subfield code="b">Texte imprimé</mxc:subfield>
+<mxc:subfield code="e">essais et recherches</mxc:subfield>
+<mxc:subfield code="f">dir. publ. R. L'Hermitte</mxc:subfield>
+<mxc:subfield code="g">réd. M. Fickelson</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="207" ind1=" " ind2="0">
+<mxc:subfield code="a">N ° 1 (1968, janv./févr.)-n ° 114 (1986, nov./déc.)</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="210" ind1=" " ind2=" ">
+<mxc:subfield code="a">Paris</mxc:subfield>
+<mxc:subfield code="b">12 rue Brancion, 75015</mxc:subfield>
+<mxc:subfield code="c">Secrétariat de la RILEM</mxc:subfield>
+<mxc:subfield code="b">9 rue La Pérouse, 75016</mxc:subfield>
+<mxc:subfield code="c">Société de diffusion des techniques du bâtiment et des travaux publics</mxc:subfield>
+<mxc:subfield code="d">1968-1996</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="210" ind1="1" ind2=" ">
+<mxc:subfield code="a">Paris</mxc:subfield>
+<mxc:subfield code="c">Dunod-Gauthier-Villars</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="215" ind1=" " ind2=" ">
+<mxc:subfield code="d">30 cm</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="304" ind1=" " ind2=" ">
+<mxc:subfield code="a">Mention parallèle de titre ou de responsabilité : Materials and structures : testing and research</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="326" ind1=" " ind2=" ">
+<mxc:subfield code="a">Bimestriel</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="430" ind1=" " ind2="1">
+<mxc:subfield code="0">36136599</mxc:subfield>
+<mxc:subfield code="t">Bulletin RILEM</mxc:subfield>
+<mxc:subfield code="x">0534-7157</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="440" ind1=" " ind2="1">
+<mxc:subfield code="0">36136605</mxc:subfield>
+<mxc:subfield code="t">Materials and structures</mxc:subfield>
+<mxc:subfield code="x">1359-5997</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="510" ind1="1" ind2=" ">
+<mxc:subfield code="z">eng</mxc:subfield>
+<mxc:subfield code="a">Materials and structures</mxc:subfield>
+<mxc:subfield code="e">testing and research</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="510" ind1="1" ind2=" ">
+<mxc:subfield code="a">Materials and structures</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="530" ind1="0" ind2=" ">
+<mxc:subfield code="a">Matériaux et constructions</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="531" ind1=" " ind2=" ">
+<mxc:subfield code="a">Matér. Constr.</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="676" ind1=" " ind2=" ">
+<mxc:subfield code="a">690</mxc:subfield>
+<mxc:subfield code="v">23</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="710" ind1="|" ind2="|">
+<mxc:subfield code="3">11867046</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000119310576</mxc:subfield>
+<mxc:subfield code="a">Réunion internationale des laboratoires d'essais et de recherche sur les matériaux et les constructions</mxc:subfield>
+<mxc:subfield code="4">070</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="801" ind1=" " ind2="0">
+<mxc:subfield code="a">FR</mxc:subfield>
+<mxc:subfield code="b">FR-751131015</mxc:subfield>
+<mxc:subfield code="c">19770627</mxc:subfield>
+<mxc:subfield code="g">AFNOR</mxc:subfield>
+<mxc:subfield code="h">FRBNF343488560000009</mxc:subfield>
+<mxc:subfield code="2">intermrc</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="802" ind1=" " ind2=" ">
+<mxc:subfield code="a">07</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="930" ind1=" " ind2=" ">
+<mxc:subfield code="5">FR-751131009:34348856001001</mxc:subfield>
+<mxc:subfield code="a">4-JO-14464</mxc:subfield>
+<mxc:subfield code="b">759999999</mxc:subfield>
+<mxc:subfield code="c">Tolbiac - Rez de Jardin - Sciences et technique - Magasin</mxc:subfield>
+<mxc:subfield code="d">O</mxc:subfield>
+</mxc:datafield>
+</mxc:record>

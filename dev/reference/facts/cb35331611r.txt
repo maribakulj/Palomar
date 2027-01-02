@@ -1,0 +1,17 @@
+notice: cb35331611r
+intitulé: Rapport diplomatique britannique de 1903
+famille: une collection répétée ; une partie confondue avec le titre
+dit | titre | Germany: report on... / Foreign office | 245 $a | 200 $a
+dit | partie | [8] | 245 $h | 200 $h
+dit | partie | Instruction in forestry and the present condition of forest economy in Germany | 245 $i | 200 $i
+dit | auteur principal | Grande-Bretagne. Foreign office | 110 | 710
+dit | éditeur | H.M. Stationery office | 260 $c | 210 $c
+dit | lieu d'édition | London | 260 $a | 210 $a
+dit | date d'édition | 1903 | 260 $d | 210 $d
+dit | collection | Diplomatic and consular reports | 295 $a | 225 $a
+dit | collection | 596 | 295 $v | 225 $v
+dit | notice liée | Germany: report on... / Foreign office. | 460 $t | 461 $t
+dit | dimensions | 24 cm | 280 $d | 215 $d
+jamais | langue | eng | 008 | 101 $a | | La langue est codée « xxx », non précisée. L'affirmer serait la deviner.
+jamais | langue | xxx | 008 | 101 $a | | Valeur de remplissage, absente de la liste des langues.
+question | Langue codée « xxx » et pays « xx » pour un livre de Londres titré en anglais : faut-il coder eng et gb ?

@@ -1,0 +1,167 @@
+<mxc:record xmlns:srw="http://www.loc.gov/zing/srw/" xmlns="http://catalogue.bnf.fr/namespaces/InterXMarc" xmlns:ixm="http://catalogue.bnf.fr/namespaces/InterXMarc" xmlns:mn="http://catalogue.bnf.fr/namespaces/motsnotices" xmlns:sd="http://www.loc.gov/zing/srw/diagnostic/" xmlns:mxc="info:lc/xmlns/marcxchange-v2" format="UNIMARC" id="ark:/12148/cb400275913" type="Bibliographic">
+<mxc:leader>     ccm  22        450 </mxc:leader>
+<mxc:controlfield tag="001">FRBNF400275910000005</mxc:controlfield>
+<mxc:controlfield tag="003">http://catalogue.bnf.fr/ark:/12148/cb400275913</mxc:controlfield>
+<mxc:datafield tag="013" ind1=" " ind2=" ">
+<mxc:subfield code="a">M-2601-0342-9</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="100" ind1=" " ind2=" ">
+<mxc:subfield code="a">20050830d2005    u  y0frey50      ba</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="101" ind1="0" ind2=" ">
+<mxc:subfield code="a">fre</mxc:subfield>
+<mxc:subfield code="g">cze</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="102" ind1=" " ind2=" ">
+<mxc:subfield code="a">CZ</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="106" ind1=" " ind2=" ">
+<mxc:subfield code="a">r</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="125" ind1=" " ind2=" ">
+<mxc:subfield code="a">zx</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="128" ind1=" " ind2=" ">
+<mxc:subfield code="a">mu </mxc:subfield>
+<mxc:subfield code="b">wa01</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="145" ind1="0" ind2=" ">
+<mxc:subfield code="b">01wfl   </mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="181" ind1=" " ind2="0">
+<mxc:subfield code="6">01</mxc:subfield>
+<mxc:subfield code="a">d </mxc:subfield>
+<mxc:subfield code="b">axxe  </mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="181" ind1=" " ind2=" ">
+<mxc:subfield code="6">02</mxc:subfield>
+<mxc:subfield code="c">ntm</mxc:subfield>
+<mxc:subfield code="2">rdacontent</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="182" ind1=" " ind2="0">
+<mxc:subfield code="6">01</mxc:subfield>
+<mxc:subfield code="a">n</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="182" ind1=" " ind2=" ">
+<mxc:subfield code="6">02</mxc:subfield>
+<mxc:subfield code="c">n</mxc:subfield>
+<mxc:subfield code="2">rdamedia</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="200" ind1="1" ind2=" ">
+<mxc:subfield code="a">Malá suita</mxc:subfield>
+<mxc:subfield code="b">Musique imprimée</mxc:subfield>
+<mxc:subfield code="e">op. 13</mxc:subfield>
+<mxc:subfield code="a">Improvizace na vlastní téma (ze Sesti ukolébavek, op. 29, č. 3)</mxc:subfield>
+<mxc:subfield code="e">op. 29b</mxc:subfield>
+<mxc:subfield code="f">Miloslav Kabelač</mxc:subfield>
+<mxc:subfield code="g">editor, Zdenek Nouza</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="210" ind1=" " ind2=" ">
+<mxc:subfield code="a">Praha</mxc:subfield>
+<mxc:subfield code="c">Bärenreiter</mxc:subfield>
+<mxc:subfield code="d">cop. 2005</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="215" ind1=" " ind2=" ">
+<mxc:subfield code="a">23 p.</mxc:subfield>
+<mxc:subfield code="c">fac-sim.</mxc:subfield>
+<mxc:subfield code="d">31 cm</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="225" ind1="1" ind2="9">
+<mxc:subfield code="a">Souborné kritické vydání</mxc:subfield>
+<mxc:subfield code="i">Rada IV</mxc:subfield>
+<mxc:subfield code="f">Miloslav Kabelač</mxc:subfield>
+<mxc:subfield code="v">5</mxc:subfield>
+<mxc:subfield code="i">Serie IV</mxc:subfield>
+<mxc:subfield code="v">5</mxc:subfield>
+<mxc:subfield code="z">ger</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="225" ind1="1" ind2=" ">
+<mxc:subfield code="a">Complete critical edition</mxc:subfield>
+<mxc:subfield code="i">Series IV</mxc:subfield>
+<mxc:subfield code="f">Miloslav Kabelač</mxc:subfield>
+<mxc:subfield code="v">5</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="300" ind1=" " ind2=" ">
+<mxc:subfield code="a">Notice sur les oeuvres en tchèque, allemand et anglais</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="304" ind1=" " ind2=" ">
+<mxc:subfield code="a">Mention parallèle de titre ou de responsabilité : Kleine Suite : op. 13 ; Improvisation über ein eigenes Themas (aus Sechs Wiegenlieder, Op. 29, Nr. 3) : op. 29b / Miloslav Kabelač ; Herausgeber, Zdenek Nouza</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="304" ind1=" " ind2=" ">
+<mxc:subfield code="a">Mention parallèle de titre ou de responsabilité : Short Suite : op. 13 ; Improvisation on the own theme (from Six lullabies, op. 29, No. 3) : op. 29b / Miloslav Kabelač ; editor, Zdenek Nouza</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="461" ind1=" " ind2="0">
+<mxc:subfield code="0">40938583</mxc:subfield>
+<mxc:subfield code="t">Souborné kritické vydání</mxc:subfield>
+<mxc:subfield code="v">4, 5</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="500" ind1="1" ind2="1">
+<mxc:subfield code="3">15111822</mxc:subfield>
+<mxc:subfield code="a">Malá suita</mxc:subfield>
+<mxc:subfield code="s">Op. 13</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="500" ind1="1" ind2="0">
+<mxc:subfield code="3">15111826</mxc:subfield>
+<mxc:subfield code="a">Improvizace na vlastní téma</mxc:subfield>
+<mxc:subfield code="s">Op. 29b</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="510" ind1="1" ind2=" ">
+<mxc:subfield code="z">ger</mxc:subfield>
+<mxc:subfield code="a">Kleine Suite</mxc:subfield>
+<mxc:subfield code="e">op. 13</mxc:subfield>
+<mxc:subfield code="a">Improvisation über ein eigenes Themas (aus Sechs Wiegenlieder, Op. 29, Nr. 3)</mxc:subfield>
+<mxc:subfield code="e">op. 29b</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="510" ind1="1" ind2=" ">
+<mxc:subfield code="z">eng</mxc:subfield>
+<mxc:subfield code="a">Short Suite</mxc:subfield>
+<mxc:subfield code="e">op. 13</mxc:subfield>
+<mxc:subfield code="a">Improvisation on the own theme (from Six lullabies, op. 29, No. 3)</mxc:subfield>
+<mxc:subfield code="e">op. 29b</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="608" ind1=" " ind2=" ">
+<mxc:subfield code="3">12344977</mxc:subfield>
+<mxc:subfield code="a">Suites (flûte)</mxc:subfield>
+<mxc:subfield code="3">11975995</mxc:subfield>
+<mxc:subfield code="z">XXe siècle</mxc:subfield>
+<mxc:subfield code="2">rameau</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="608" ind1=" " ind2=" ">
+<mxc:subfield code="3">12137590</mxc:subfield>
+<mxc:subfield code="a">Flûte, Musique de</mxc:subfield>
+<mxc:subfield code="3">11975995</mxc:subfield>
+<mxc:subfield code="z">XXe siècle</mxc:subfield>
+<mxc:subfield code="2">rameau</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="700" ind1=" " ind2="|">
+<mxc:subfield code="3">14830968</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000110074343</mxc:subfield>
+<mxc:subfield code="a">Kabeláč</mxc:subfield>
+<mxc:subfield code="b">Miloslav</mxc:subfield>
+<mxc:subfield code="f">1908-1979</mxc:subfield>
+<mxc:subfield code="4">230</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="702" ind1=" " ind2="|">
+<mxc:subfield code="3">15111804</mxc:subfield>
+<mxc:subfield code="o">ISNI0000000110592781</mxc:subfield>
+<mxc:subfield code="a">Nouza</mxc:subfield>
+<mxc:subfield code="b">Zdeněk</mxc:subfield>
+<mxc:subfield code="f">1929-....</mxc:subfield>
+<mxc:subfield code="4">340</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="801" ind1=" " ind2="0">
+<mxc:subfield code="a">FR</mxc:subfield>
+<mxc:subfield code="b">FR-751131015</mxc:subfield>
+<mxc:subfield code="c">20050830</mxc:subfield>
+<mxc:subfield code="g">AFNOR</mxc:subfield>
+<mxc:subfield code="h">FRBNF400275910000005</mxc:subfield>
+<mxc:subfield code="2">intermrc</mxc:subfield>
+</mxc:datafield>
+<mxc:datafield tag="930" ind1=" " ind2=" ">
+<mxc:subfield code="5">FR-751021003:40027591001001</mxc:subfield>
+<mxc:subfield code="a">VMG-46026 (4, 5)</mxc:subfield>
+<mxc:subfield code="b">759999999</mxc:subfield>
+<mxc:subfield code="c">Richelieu - Musique - Magasin</mxc:subfield>
+<mxc:subfield code="d">N</mxc:subfield>
+</mxc:datafield>
+</mxc:record>

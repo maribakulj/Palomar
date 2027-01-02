@@ -1,0 +1,21 @@
+notice: cb41799098d
+intitulé: Monnaie d'Élymaïde, 62-55 avant J.-C.
+famille: notice ordinaire, tirée au sort
+dit | titre | Monnaie | 243 $a | -
+doute | titre | [Monnaie] | 243 $a | -
+dit | type | objet | 051 $a | -
+dit | date de fabrication | 62/1-56/5 a. J.-C. | 260 $d | -
+jamais | année de notre ère | 0062 | 008 | -
+jamais | année de notre ère | 0055 | 008 | -
+dit | intervenant | Kamnaskirès IV : Autorité émettrice de monnaie présumée | 100 $4 0371 | -
+dit | intervenant | Kamnaskirès V : Autorité émettrice de monnaie présumée | 700 $4 0371 | -
+dit | intervenant | Kamnaskirès VI : Autorité émettrice de monnaie présumée | 700 $4 0371 | -
+jamais | éditeur | * | 260 | -
+jamais | lieu d'édition | * | 260 | -
+dit | sujet | Numismatique grecque | 606 $a | -
+signale | note | 3.39 g | 280 $p | -
+signale | note | bronze | 286 $g | -
+signale | note | Fouilles de Bard-è Néchandeh | 317 $d | -
+dit | intervenant | Atelier monétaire antique : Monétaire | 710 $4 0740 | - | | Atelier de Suse.
+question | 0371 dit l'autorité émettrice « présumée » : peut-on donner ces rois comme « creator » de la monnaie, et avec quelle marque de doute ?
+question | Le titre ne nomme que Kamnaskirès IV : V et VI sont-ils des attributions concurrentes ?

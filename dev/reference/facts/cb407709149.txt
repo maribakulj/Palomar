@@ -1,0 +1,19 @@
+notice: cb407709149
+intitulé: Carte de la Sarmatie, XVIIIe siècle
+famille: notice ordinaire, tirée au sort
+dit | titre | Sarmatiae europae ae delineatio | 245 $a | 200 $a
+dit | type | carte | 051 $a | 181 $c
+dit | date d'édition | 17.. | 260 $d | 210 $d
+doute | date | 17.. | 260 $d | 210 $d | | On ne connaît que le siècle.
+jamais | date | 1700 | 260 $d | 210 $d | | La carte n'est pas datée de 1700.
+jamais | lieu d'édition | [S.l.] | 260 $a | 210 $a | graphe
+dit | langue | lat | 008 | 101 $a
+dit | sujet | Géographie ancienne | 616 $a | 615 $a
+dit | sujet | Sarmatie | 617 $a | 607 $a
+dit | genre | Carte | 647 $a | 608 $a
+dit | étendue | 1 flle | 280 $a | 215 $a
+dit | dimensions | 16 x 19 cm | 280 $d | 215 $d
+jamais | auteur principal | * | 1XX | 7XX
+signale | sujet | 3.. av. J.C.-2.. ap. J.C. | 617 $d | 607 $a | | Période antique représentée : des siècles, pas les années 3 et 2.
+question | Le titre porte « europae ae » : faut-il lire « europaeae » ?
+question | La carte est [S.l.] mais le pays codé est la France : sur quoi repose ce code ?

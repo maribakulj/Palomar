@@ -1,0 +1,22 @@
+notice: cb44216210w
+intitulé: Livre-jeu « Dokéo + »
+famille: un signe perdu dans un titre de collection ; plusieurs ISBN et leur objet
+dit | titre | Comprendre comment ça marche ! | 245 $a | 200 $a
+dit | auteur principal | Lebeaume, Joël | 100 | 700
+dit | intervenant | Lebeaume, Clément : Auteur du texte | 700 $4 0070 | 701 $4 070
+dit | responsabilité | illustrations de Didier Balicevic, Grégory Blot, Buster Bone... [et al.] | 245 $g | 200 $g
+dit | éditeur | Nathan | 260 $c | 210 $c
+doute | lieu d'édition | [Paris] | 260 $a | 210 $a | mods marc21 | Lieu restitué par le catalogueur.
+dit | date d'édition | DL 2010 | 260 $d | 210 $d
+dit | ISBN | 978-2-09-252-961-4 | 020 $a | 010 $a
+dit | ISBN | 978-2-09-251-602-7 | 020 $a | 010 $a
+jamais | ISBN valide | 978-2-09-252-951-2 | 020 $z | 010 $z | | La notice le donne comme erroné (sous-zone $z).
+signale | identifiant | 978-2-09-252-951-2 | 020 $z | 010 $z
+dit | collection | Dokeo + | 295 $a | 225 $a | | Le signe « + » fait partie du nom de la collection.
+dit | sujet | Sciences | 606 $a | 606 $a
+dit | sujet | Technologie | 606 $a | 606 $a
+dit | genre | Ouvrages pour la jeunesse | 608 $a | 608 $a
+dit | note | Glossaire | 300 $a | 300 $a
+dit | étendue | 14 objets (cartes à jouer) | 280 $a | 215 $a
+dit | ISBN | 978-2-09-252-950-8 | 020 $a | 010 $a | | ISBN valide des cartes LABO 1, à distinguer de celui des cartes LABO 2, erroné.
+question | L'ISBN des cartes LABO 2 est donné comme erroné, mais le même numéro figure sans réserve comme EAN 9782092529512 : le bon finit-il par 5 (clé calculée) ?

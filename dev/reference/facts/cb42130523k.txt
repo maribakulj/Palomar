@@ -1,0 +1,20 @@
+notice: cb42130523k
+intitulé: Site web « La Vie des idées »
+famille: un site mis à jour donné comme revue ; l'adresse de l'éditeur
+dit | titre | La Vie des idées.fr | 245 $a | 200 $a
+dit | ISSN | 2105-3030 | 022 $a | 011 $a
+jamais | ISSN | 2265-5077 | 776 $x | 452 $x | | C'est l'ISSN de la collection imprimée, une autre ressource.
+dit | adresse web | http://www.laviedesidees.fr/ | 856 $u | 856 $u
+dit | éditeur | La Vie des idées | 260 $c | 210 $c
+jamais | éditeur | Collège de France, 3 rue d'Ulm ; 75005 | 260 $b | 210 $b | | C'est une adresse postale.
+dit | lieu d'édition | Paris | 260 $a | 210 $a
+dit | date d'édition | 2007- | 260 $d | 210 $d
+dit | intervenant | Rosanvallon, Pierre : Directeur de publication | 700 $4 0330 | 702 $4 651
+jamais | auteur principal | Rosanvallon, Pierre | 700 | 702 | | Il dirige la publication, il n'en est pas l'auteur.
+dit | notice liée | La Vie des idées | 780 $t | 430 $t
+dit | notice liée | Books & ideas.net | 770 $t | 451 $t
+dit | résumé | Coopérative intellectuelle, lieu de débat et atelier du savoir | 832 $a | 330 $a
+dit | autre titre | Laviedesidées.fr | 750 $a | 517 $a
+dit | note | Mise à jour en continu | 326 $a | 326 $a
+dit | langue | fre | 008 | 101 $a
+jamais | ISSN | 2676-0038 | 321 $x | 321 $x | | ISSN de Mir@bel, qui signale le site ; de même 2310-9173 pour ROAD.

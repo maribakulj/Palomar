@@ -1,0 +1,22 @@
+notice: cb36151712k
+intitulé: Thèse remaniée, avec résumés en deux langues
+famille: une thèse dite traduite alors qu'elle ne l'est pas
+dit | titre | Brésil, 1500-2000 | 245 $a | 200 $a
+dit | complément du titre | étude d'un processus de développement sous hypothèse d'industrialisation tardive et analyse des métamorphoses de sa violence politique, économique et sociale | 245 $e | 200 $e
+dit | auteur principal | Buffet, Jacky | 100 | 700
+dit | intervenant | Institut de recherche économique sur la production et le développement : Éditeur scientifique | 710 $4 0360 | 712 $4 340
+dit | éditeur | IREPD | 260 $c | 210 $c
+dit | lieu d'édition | Grenoble | 260 $a | 210 $a
+dit | date d'édition | 1991 | 260 $d | 210 $d
+dit | langue | fre | 041 $a | 101 $a
+jamais | langue | eng | 041 $d | 101 $d | | L'anglais est la langue d'un des résumés.
+jamais | langue originale | * | 041 | 101 | | Rien ne dit que l'ouvrage soit traduit.
+dit | note | Résumés en français et en anglais | 300 $a | 300 $a
+dit | note | Th. doct. | 328 $a | 328 $b
+dit | note | Texte remanié de | 328 $k | 328 $z
+dit | sujet | Industrie | 606 $a | 606 $a
+dit | sujet | Brésil | 606 $y | 606 $y
+dit | ISBN | 2-86561-125-6 | 020 $a | 010 $a
+dit | collection | Série Thèses | 295 $a | 225 $a
+jamais | ISSN | 1158-4610 | 295 $x | 225 $x | | ISSN de la collection, pas du livre.
+question | L'IREPD, dit « [publ. par l'] », n'a que la fonction d'éditeur scientifique (0360) : faut-il ajouter celle d'éditeur commercial ?

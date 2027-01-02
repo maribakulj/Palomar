@@ -1,0 +1,15 @@
+notice: cb433457142
+intitulé: Marche pour mandoline et piano
+famille: notice ordinaire, tirée au sort
+dit | titre | Le Pamplero. Marche brésilienne pour mandoline et piano. Aug. Zurfluh Op. 153 | 245 $a | 200 $a
+dit | auteur principal | Zurfluh, Auguste | 100 | 700
+dit | intervenant | Zurfluh, Auguste : Compositeur | 100 $4 0220 | 700 $4 230
+dit | type | musique notée | 051 $a | 181 $c
+dit | éditeur | J. Rowies | 260 $c | 210 $c
+dit | lieu d'édition | Paris | 260 $a | 210 $a
+dit | date d'édition | [1907] | 260 $d | 210 $d
+doute | date | [1907] | 260 $d | 210 $d | | Date restituée par le catalogueur.
+dit | étendue | In-fol. | 280 $a | 215 $a
+dit | note | Partition (4 p.) et partie | 300 $a | 300 $a
+jamais | langue | fre | 008 | - | | L'INTERMARC ne code aucune langue. L'UNIMARC publié donne « fre » par défaut : on ne juge pas cette version.
+question | La notice 990 doute de la dérivation (« nombre de partie différente ») : combien de parties a l'exemplaire ?

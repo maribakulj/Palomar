@@ -1,0 +1,20 @@
+notice: cb411789688
+intitulé: Fascicule et DVD vendus en kiosque
+famille: un numéro commercial d'une nature que la zone ne dit pas ; un distributeur
+dit | titre | Le patron | 245 $a | 200 $a
+dit | éditeur | Cobra | 260 $c | 210 $c
+dit | lieu d'édition | Neuilly sur Seine | 260 $a | 210 $a
+dit | distributeur | Nouvelles messageries de la presse parisienne | 260 $c | 210 $c
+jamais | éditeur | Nouvelles messageries de la presse parisienne | 260 $c | 210 $c | graphe | La notice dit « [distrib.] ».
+dit | date d'édition | DL 2008 | 260 $d | 210 $d
+dit | référence commerciale | M 04525 | 028 $a | 071 $a
+jamais | numéro de disque | M 04525 | 028 $a | - | marc21 | La zone ne dit pas de quoi c'est le numéro, et la ressource n'est pas un disque sonore. L'UNIMARC dit « phonogramme » : on ne juge pas cette version.
+dit | EAN | 3780452510995 | 038 $a | 073 $a
+dit | intervenant | Boissol, Claude : Réalisateur | 700 $4 0610 | 702 $4 300
+dit | intervenant | Roubaix, François de : Compositeur | 700 $4 0220 | 702 $4 230
+dit | intervenant | Rénier, Yves : Acteur | 701 $4 1010 | 702 $4 005
+jamais | auteur principal | * | 1XX | 7XX | dc mods marc21 | Aucune vedette principale. Le graphe peut dire, avec leur fonction, ceux qui ont créé l'œuvre.
+dit | collection | Commissaire Moulin, police judiciaire | 290 $a | 225 $a
+dit | note | Notice rédigée d'après la jaquette | 350 $a | 304 $a
+dit | étendue | 1 fasc. (15 p.) | 280 $a | 215 $a
+doute | date | DL 2008 | 260 $d | 210 $d | | Date de dépôt légal tenant lieu de date d'édition.

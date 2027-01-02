@@ -65,6 +65,50 @@ jobs:
       - name: Oracle rules (ADR 0154)
         run: python3 -I dev/oracle/test_compare.py
 
+  reference:
+    name: Reference records
+    runs-on: ubuntu-latest
+    # Real BnF records and the facts a right conversion states (ADR 0330,
+    # dev/reference/README.md). Red when a fact that was respected no longer is.
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Clojure
+        uses: DeLaGuardo/setup-clojure@13.5
+        with:
+          cli: "1.12.8.1686"
+
+      - name: Cache Clojure deps
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+            ~/.deps.clj
+          key: cljdeps-reference-${{ hashFiles('deps.edn') }}
+          restore-keys: cljdeps-reference-
+
+      - name: Install lxml
+        run: python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install lxml==6.1.3
+
+      - name: Convert the records
+        run: clojure -M dev/reference/convert.clj target/reference
+
+      - name: Hold the outputs against the facts
+        run: '"$RUNNER_TEMP/venv/bin/python" -I dev/reference/check.py target/reference'
+
+      - name: Break every fact, and see that it is found
+        if: always()
+        run: '"$RUNNER_TEMP/venv/bin/python" -I dev/reference/selftest.py target/reference'
+
   jar:
     name: Installable jar
     runs-on: ubuntu-latest

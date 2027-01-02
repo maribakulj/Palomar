@@ -1,0 +1,21 @@
+notice: cb400275913
+intitulé: Partition de Kabeláč, deux œuvres
+famille: le sous-titre d'une œuvre donné à une autre ; titres parallèles
+dit | titre | Malá suita | 245 $a | 200 $a
+dit | complément du titre | op. 13 | 245 $e | 200 $e
+jamais | complément du titre | op. 29b | 245 $e | 200 $e | mods | « op. 29b » est le numéro de la seconde œuvre, pas celui de Malá suita.
+dit | autre titre | Improvizace na vlastní téma (ze Sesti ukolébavek, op. 29, č. 3) | 245 $b | 200 $a
+dit | autre titre | Kleine Suite | 247 $a | 510 $a
+dit | autre titre | Short Suite | 247 $a | 510 $a
+dit | auteur principal | Kabeláč, Miloslav | 100 | 700
+dit | intervenant | Kabeláč, Miloslav : Compositeur | 100 $4 0220 | 700 $4 230
+dit | intervenant | Nouza, Zdeněk : Éditeur scientifique | 700 $4 0360 | 702 $4 340
+dit | éditeur | Bärenreiter | 260 $c | 210 $c
+dit | lieu d'édition | Praha | 260 $a | 210 $a
+doute | date | cop. 2005 | 260 $d | 210 $d
+dit | ISMN | M-2601-0342-9 | 024 $a | 013 $a
+dit | type | musique notée | 051 $a | 181 $c
+dit | genre | Suites | 608 $a | 608 $a
+dit | collection | Souborné kritické vydání | 290 $a | 225 $a
+jamais | langue | fre | 008 | - | | L'INTERMARC ne code aucune langue ; rien n'est en français.
+question | Aucune langue en INTERMARC, « fre » en UNIMARC : quel code mettre pour cette partition tchèque (zxx, ou cze avec ger et eng pour la notice) ?

@@ -1,0 +1,18 @@
+notice: cb44194489q
+intitulé: Lettres reçues par Paul Bonet
+famille: notice ordinaire, tirée au sort
+dit | titre | [Correspondance reçue par Paul Bonet et minutes] | 245 $a | 200 $a
+doute | titre | [Correspondance reçue par Paul Bonet et minutes] | 245 $a | 200 $a
+dit | auteur principal | Bonet, Paul | 100 | 700
+dit | intervenant | Bonet, Paul : Destinataire de lettres | 100 $4 0320 | 700 $4 660
+dit | intervenant | Froment, Roger : Auteur de lettres | 700 $4 0110 | -
+dit | intervenant | Froment, Roger : Auteur du texte | - | 701 $4 070
+dit | type | manuscrit | 245 $d | 200 $b
+dit | date de fabrication | [1938-1968] | 261 $d | 214 $d
+doute | date | [1938-1968] | 261 $d | 214 $d
+jamais | éditeur | * | 261 | 214 | | Un manuscrit n'est pas publié.
+jamais | lieu d'édition | * | 261 | 214
+dit | étendue | 1 vol. ([39] f.) | 280 $a | 215 $a
+dit | dimensions | 30 cm | 280 $d | 215 $d
+dit | langue | fre | 008 | 101 $a
+signale | note | ce document appartient au Fonds Paul Bonet | 393 $a | - | | Rattachement au fonds d'archives.

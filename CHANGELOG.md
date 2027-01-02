@@ -18,6 +18,10 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **Reference records block a regression** (ADR 0330): 39 BnF records, with the facts that a right
+  conversion states, never states, keeps in doubt or declares lost, written from the raw record.
+  A CI job holds the five targets to them. They are proposed by a program and read again by
+  a model: no person has validated any yet.
 - **A phrase of an imprint is no name** (ADR 0295): only a text that is certainly a plain name is a
   Place or an actor of the graph and of Linked Art. `impr. en Espagne` and `Lyon chez Brunet`
   are transcribed, and declared. **Breaking:** the graph has fewer places and actors of
