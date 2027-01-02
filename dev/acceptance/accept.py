@@ -177,11 +177,13 @@ def merged(run, x):
     for k, v in x["where"].items(): run.where.setdefault(k, v)
     for k, by in x["other"].items():
         for t, (gone, n, a) in by.items(): y = run.other.setdefault(k, {}).setdefault(t, [0, 0, None]); y[0] += gone; y[1] += n; y[2] = y[2] or a
+def free_memory():
+    """In GB; 4 where the system does not say."""
+    try: return int(re.search(r"MemAvailable:\s+(\d+)", open("/proc/meminfo").read()).group(1)) // 2 ** 20
+    except (OSError, AttributeError): return 4
 def processors():
     """One for each processor, where the memory allows 1 GB for each."""
-    try: free = int(re.search(r"MemAvailable:\s+(\d+)", open("/proc/meminfo").read()).group(1)) // 2 ** 20
-    except (OSError, AttributeError): free = 2
-    return max(1, min(os.cpu_count() or 1, free))
+    return max(1, min(os.cpu_count() or 1, free_memory()))
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("workdir"); ap.add_argument("--vocab"); ap.add_argument("--bnf-dc"); ap.add_argument("--report"); ap.add_argument("--targets", default=",".join(TARGETS))
     o = ap.parse_args(); t0 = time.time(); run = Run(o.vocab, o.bnf_dc, loaded(o.workdir))

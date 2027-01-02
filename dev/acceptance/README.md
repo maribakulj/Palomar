@@ -17,7 +17,7 @@ Needs Python 3, `lxml`, `rdflib` (Turtle only), and `clojure` for `convert.py`. 
     python3 -I inject.py $D/lot-N --vocab $D/vocab                   # what would the checker let pass? faults put in copies of the outputs; some minutes (--targets, --only)
     python3 -I selftest.py --vocab $D/vocab                          # correct outputs must pass, injected errors must be seen: run it after every change here
 
-**`lot.py` is the command for a lot.** It converts in one JVM (`convert.clj`; `--palomar DIR` for another copy of the converter than this
+**`lot.py` is the command for a lot.** It converts in one JVM, as many files at once as the machine has processors and memory for (`--jobs`, `--heap` to decide; `convert.clj`; `--palomar DIR` for another copy of the converter than this
 repository's), runs the self-test and the checks, and writes `report/verdict.md`: one line for each source format and target, one
 column for each criterion of CRITERIA.md. Exit code 0 when every criterion that a machine can measure is met, 1 when one is not, 2 when the
 lot could not be converted. It also asks for the converter's loss report of **each record alone**, so that a loss is checked where it
