@@ -105,6 +105,12 @@ What a rule asks when the converter and the checker disagreed, and the clause.
 - **"Distribuido por", "distribution", "diffusion", "Vertrieb"** before a name say a distributor in any target that says which event it is: MARC 21 264 second indicator 2, MODS `@eventType="distribution"`, an activity that is no publication. MARC 21 260 $b ("publisher, distributor, etc.") and an `originInfo` without `@eventType` say neither, and are right.
 - **A year before our era** (INTERMARC 008 with a minus sign, "475-470 av. J.-C.") written 0475 is a year of our era: false. Right: the words; a minus sign with the year 0 of ISO 8601 (475 BC is -0474); in MARC 21 008/06 b with blanks, and 046.
 - **028 first indicator says what the number is of.** 0 is a sound recording: false of a game or a film. INTERMARC 028 does not say; the content (051) does.
+- **The number of the book sold with a recording** (INTERMARC 028 $b livre, partition) is no number of a recording: 028 first indicator 5 (or 2, 3, printed music), not 0.
+- **240 needs 100, 110 or 111.** MARC 21 240: the uniform title "when the bibliographic description is entered under a main entry field" of a person, a body or a meeting. Without one (Bible, Ars moriendi) the uniform title is the main entry: 130, and 245 first indicator 1.
+- **"Arr. pour orgue" is $o** of 240 and 130, arranged statement for music; $k is a form (Choix, Extraits).
+- **An object that bears a picture or words is an object.** Where the source calls the whole "Objet" (INTERMARC 245, 243 $d) and says tdf among its contents, a fan or a hand screen, Linked Art `HumanMadeObject`. A kit ("Multimédia multisupport") in which one piece is an object may be a PropositionalObject.
+- **The id of an access point is an IRI** (JSON-LD, Linked Art): 162522, the number that UNIMARC 856 $u has for the picture of a cover, is none, and is read as an address relative to the document. The source is odd; the output is invalid. Right: nothing, and a declared loss, as in MARC 21 and MODS.
+- **856 first indicator blank** ("no information provided") where the source says 4, HTTP: no false value, a statement left out; counted as a measure.
 - **490 first indicator 0 beside an 830 of the same series** contradicts itself: the indicator says that the series is not traced.
 
 ## Lots

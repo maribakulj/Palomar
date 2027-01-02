@@ -119,7 +119,9 @@ def la_type(rec, c, target, add, src):
     a thing: a coin, a costume, a game are made objects (E22)."""
     v = c.value; ct = rec.content
     if rec.performance: return          # its own rule: performance()
-    if not ct or v == "PropositionalObject" and ct != {"tdf"}: return
+    thing = "tdf" in ct and any(f.value.strip("[] .").lower() == "objet" for f in rec.get("gmd"))       # a fan, a screen with its picture and its words: one object
+    if not ct or v == "PropositionalObject" and ct != {"tdf"} and not thing: return
+    if thing and v != "HumanMadeObject": add("false", "E class %s for a content it does not describe" % v, c, src(rec.get("content", "gmd")), "CIDOC CRM 7.1 E22, E89; Linked Art 1.0", "the source calls the whole an object"); return
     if v not in {LA_CLASS.get(x) for x in ct}: add("read" if v == "DigitalObject" else "false", "E class %s for a content it does not describe" % v, c, src(rec.get("content")), "CIDOC CRM 7.1 E33, E36, E89, E22; Linked Art 1.0", "/".join(sorted(ct)))
 # MODS typeOfResource, a closed list: the contents (INTERMARC 051, UNIMARC 181) of which each term is true
 TYPE = {"text": "txt tct", "cartographic": "cri crm crd", "notated music": "ntm tcm", "sound recording": "prm spw snd", "sound recording-musical": "prm", "sound recording-nonmusical": "spw snd", "still image": "sti si3 cri", "moving image": "tdi",
@@ -420,10 +422,12 @@ def further_titles(rec, c):
     lead = min(fs, key=lambda f: find(toks(c.value), toks(f.value)) % 10000)
     return lead.role == "resp" if c.path == "245$c" else lead.role != "resp" and first and not any(f.n == first[0].n and f.pos == first[0].pos for f in fs)
 # where MARC 21 240 and 130 put the subfields of UNIMARC 500 (LoC table, 500) and of INTERMARC 144, 145, 141 (the 500 that the BnF's UNIMARC makes of them)
-PARTS = {"um": {"a": "a", "h": "n", "i": "p", "k": "f", "l": "k", "m": "l", "n": "g", "q": "s", "r": "m", "s": "n", "t": "o", "u": "r"}, "im": {"a": "a", "h": "n", "i": "p", "m": "l", "d": "fg", "e": "g", "f": "fg", "q": "s", "b": "m", "k": "n", "n": "n", "p": "n", "l": "k", "j": "f"}}
+PARTS = {"um": {"a": "a", "h": "n", "i": "p", "k": "f", "l": "k", "m": "l", "n": "g", "q": "s", "r": "m", "s": "n", "t": "o", "u": "r", "w": "ok"}, "im": {"a": "a", "h": "n", "i": "p", "m": "l", "d": "fg", "e": "g", "f": "fg", "q": "s", "b": "m", "k": "n", "n": "n", "p": "n", "l": "k", "j": "f"}}
 def uniform_parts(rec, c, add, src):
     """Each part of a uniform title in the subfield that means it; $a holds the title alone."""
     code = c.path[-1]; where = PARTS[rec.fmt]; std = "MARC 21 240, 130, 730; LoC UNIMARC to MARC 21, field 500"
+    if code == "k" and re.match(r"arr(\.|ang)", c.value, re.I): add("false", "R part of the uniform title in the subfield of another", c, src(judge(c.value, ("uniform", "form_title"), rec)[1]), std, "an arrangement is $o, arranged statement for music; $k is a form (Selections)"); return
+    if code == "o" and re.match(r"arr(\.|ang)", c.value, re.I): return
     fs = [f for f in judge(c.value, ("uniform", "form_title", "orig_title"), rec)[1] if f.code in where and f.tag in ("140", "144", "145", "741", "500", "501")]
     good = [f for f in rec.get("uniform", "form_title") if code in where.get(f.code, "")]
     fs = [f for f in fs if code not in where[f.code] and not any(find(toks(a.value), toks(f.value)) >= 0 for a in good)]

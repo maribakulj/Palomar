@@ -69,6 +69,7 @@ def linked_art(rec, doc, say):
         for y in x.get("digitally_carried_by", []):
             for z in y.get("access_point", []):
                 u = z.get("id") or ""; key = re.sub(r"^https?://", "", u)
+                if u and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", u): say.breach("F an identifier of a thing that is no URI", "subject_of…access_point", u, "JSON-LD 1.1 and Linked Art 1.0: id is an IRI; a bare number is read as an address relative to the document")
                 if not any(key and (key in f.value or f.role == "url_id" and f.value in key or f.role in ("url", "repro", "note") and key.startswith(re.sub(r"^https?://", "", f.value).rstrip("/")) and len(f.value) > 20) for f in rec.get("url", "url_id", "repro", "note") if f.value): say.false("A absent from the source: address", "subject_of…access_point", u, rec.get("url")[:2])
     p = o.get("assigned_property")
     for x in o.get("attributed_by", []):

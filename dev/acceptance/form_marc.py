@@ -3,7 +3,7 @@
 import re
 from collections import Counter
 from source import toks, norm
-from form import of, near, skipped, tongue, heading_kind, SUB_KIND, UNKNOWN_KIND, kinds, made, series, double, ind as source_ind, written, continuing
+from form import claim, of, near, skipped, tongue, heading_kind, SUB_KIND, UNKNOWN_KIND, kinds, made, series, double, ind as source_ind, written, continuing
 import codes as C
 
 def marc21(rec, doc, say):
@@ -35,8 +35,9 @@ def title(rec, say, t, i1, i2, s, g, show, main, t0):
             fs = of(rec, v, "part_no", "part_title"); want = {"n": "part_no", "p": "part_title"}[c]
             if fs and not any(f.role == want for f in fs) and not (c == "p" and re.search(r"\d", v)): say.false("R number and name of a part exchanged", t + "$" + c, v, fs)
 def filed(rec, say, t, i1, i2, s, g, show, main, t0):
-    n = i1 if t == "730" else i2
+    n = i1 if t in ("130", "730") else i2
     if n.isdigit(): skipped(rec, say, t + " filing indicator", int(n), g("a"))
+    if t0 == "240" and not set(main) - {"130"}: say.breach("F a uniform title that qualifies no main entry: 240 without 100, 110 or 111", t, show, "MARC 21 240: when the description is entered under 100, 110 or 111; the uniform title that is the main entry is 130")
     if t == "240" and i1 == "0" : say.false("R a uniform title said not to be shown", t, show)
 def second_kind(rec, say, t, i1, i2, s, g, show, main, t0):
     if i1 in "02": say.false("R a title said to make no access point", t + " first indicator", i1 + " " + show)
@@ -93,7 +94,9 @@ def publisher_number(rec, say, t, i1, i2, s, g, show, main, t0):
     """The kind of a publisher's number: UNIMARC 071 first indicator; INTERMARC 027 (matrix), 023 (plate), and the content for 028."""
     fs = [f for f in of(rec, g("a"), "pubno") if f.tag in ("071", "028", "027", "023")]
     own = {NUMBER_028["um"].get(source_ind(rec, f.n)[0]) for f in fs} if rec.fmt == "um" else {{"027": "1", "023": "2"}.get(f.tag, None if "tdi" in rec.content and rec.content & {"prm", "spw", "snd"} else "4" if "tdi" in rec.content else "0" if rec.content & {"prm", "spw", "snd"} else "5" if f.tag == "028" and not "ntm" in rec.content else None) for f in fs}
-    if own and None not in own and i1 not in own and not (i1 == "3" and "2" in own): say.false("R number of a kind that its field does not say", "028 first indicator", i1 + " " + show, fs)
+    book = rec.fmt == "im" and re.match(r"(livre|livret|brochure|partition|cahier)\b", g("q"), re.I)
+    if i1 == "0" and book: say.false("R number of a kind that its field does not say", "028 first indicator", i1 + " " + show, fs, "the number is that of the book, not of the recording")
+    elif own and None not in own and not (book and i1 in "235") and i1 not in own and not (i1 == "3" and "2" in own): say.false("R number of a kind that its field does not say", "028 first indicator", i1 + " " + show, fs)
 def coded_map(rec, say, t, i1, i2, s, g, show, main, t0):
     if i1 == "3" and len([1 for c, _ in s if c in "bc"]) < 2: say.false("V a range of scales with one scale", "034 first indicator", show)
     if i2.strip() and not g("s") and not g("t"): say.false("R the ring of a celestial chart that is none", "034 second indicator", show)
@@ -198,7 +201,8 @@ def link(rec, say, t, i1, i2, s, g, show, main, t0):
 def address(rec, say, t, i1, i2, s, g, show, main, t0):
     u = g("u").lower()
     if i1 in "0123" and not u.startswith({"0": "mailto", "1": "ftp", "2": "telnet", "3": "tel"}[i1]) or i1 == "4" and ":" in u and not u.startswith("http"): say.false("V the access method is not that of the address", "856 first indicator", i1 + " " + show)
-    own = {source_ind(rec, f.n)[1] for f in of(rec, g("u"), "url") if f.tag == "856"}
+    own = {source_ind(rec, f.n)[1] for f in of(rec, g("u"), "url") if f.tag == "856"}; way = {source_ind(rec, f.n)[0] for f in of(rec, g("u"), "url") if f.tag == "856"} - {" ", "#", "|"}
+    if i1 in " #" and way: say.add("measure", "R access method that the source states, left out", claim("856 first indicator", show), "856 first indicator " + "/".join(sorted(way)), say.std)
     printed = (rec.cf.get("009", "")[:1] != "s" if rec.fmt == "im" else rec.leader[6:7] != "l")
     if i2 == "2" and "2" not in own or i2 == "0" and "0" not in own and printed: say.false("R the relation of an address to the resource, which the source does not state", "856 second indicator", i2 + " " + show, of(rec, g("u"), "url"))
 def script(s, say):
@@ -206,7 +210,7 @@ def script(s, say):
     have = {"(3": "Arab", "(B": "Latn", "$1": "Hani", "(N": "Cyrl", "(S": "Grek", "(2": "Hebr"}.get(code, code)
     if have and not (written(text, have) or have == "Hani" and (written(text, "Jpan") or written(text, "Kore"))): say.false("V a script that the text is not written in", "880$6", s[0][1] + " " + text[:60])
 ONLY = {"020": none, "022": issn, "024": other_number, "028": publisher_number, "034": coded_map, "035": system_number, "040": source_of_record, "041": languages, "044": none, "048": none, "080": none, "082": dewey, "084": none, "010": none, "015": none,
- "210": abbreviated, "222": filed, "240": filed, "243": filed, "245": title, "246": (second_kind, title), "247": none, "250": none, "254": none, "255": none, "256": none, "260": sequence, "264": (sequence, function264), "300": none, "310": none, "336": rda, "337": rda, "338": rda, "362": designation, "490": issn, "830": (filed, issn), "880": none,
+ "210": abbreviated, "130": filed, "222": filed, "240": filed, "243": filed, "245": title, "246": (second_kind, title), "247": none, "250": none, "254": none, "255": none, "256": none, "260": sequence, "264": (sequence, function264), "300": none, "310": none, "336": rda, "337": rda, "338": rda, "362": designation, "490": issn, "830": (filed, issn), "880": none,
  "505": contents_note, "506": condition, "511": cast, "520": abstract, "521": audience, "5XX": special_note, "720": none, "730": (filed, analytical), "653": (heading, free_term), "856": address}
 FIELDS = {**ONLY, **{t: form_of_name for t in ("100", "110", "111", "700", "710", "711")}, **{t: (form_of_name, heading) for t in ("600", "610", "611")}, **{t: heading for t in ("630", "648", "650", "651", "655")}, **{t: link for t in "760 762 765 767 770 772 773 774 775 776 777 780 785 786 787".split()}}
 

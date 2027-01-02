@@ -111,7 +111,7 @@ CASES = [
  ("title made by the cataloguer, as transcribed", "im", DEVISED, "marc21", marc(title=f("245", "00", a="Portrait de femme")), "made by the cataloguer", F),
  ("title made by the cataloguer, marked", "im", DEVISED, "mods", mods(title='<titleInfo supplied="yes"><title>Portrait de femme</title></titleInfo>'), None, F),
  ("title made by the cataloguer, not marked", "im", DEVISED, "mods", mods(title=X.TI("Portrait de femme")), "made by the cataloguer", F),
- ("uniform title in its subfields", "im", UNIFORM, "marc21", marc(f("240", "10", a="The salt harbour", s="Atari ST", l="français")), None, F),
+ ("uniform title in its subfields", "im", UNIFORM, "marc21", marc(f("130", "0 ", a="The salt harbour", s="Atari ST", l="français"), title=f("245", "10", a=TITLE)), None, F),
  ("language and version in $a of the uniform title", "im", UNIFORM, "marc21", marc(f("240", "10", a="The salt harbour. français. Atari ST")), "uniform title written in its $a", F),
  ("880 that repeats a field", "im", im(f("300", a="塩の港")), "marc21", marc(many("880", ("6", "500-00"), ("a", "塩の港"))), None, F),
  ("880 with a value of its own", "im", im(f("300", a="塩の港")), "marc21", marc(many("880", ("6", "500-00"), ("a", "砂の港"))), "note", F),

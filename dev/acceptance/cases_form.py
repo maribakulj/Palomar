@@ -1,8 +1,9 @@
 """Small records for what an output says otherwise than by the text of its elements (form.py, form_marc.py, form_graph.py): an indicator, a coded position,
 an attribute, an encoded date. The same form as cases.py; inject.py makes the other faults."""
-from cases import im, um, many, mods, marc, dc, nt, la, origin, IMPRINT
-from fixtures import f, c008, TI
+from cases import im, um, many, mods, marc, dc, nt, la, origin, IMPRINT, TITLE
+from fixtures import f, c008, TI, nm
 import fixtures as X
+from cases_model import la_with
 F, B = "false", "breach"
 OURS = "before our era given as one of our era"
 COIN = im(many("260", ("d", "475-470 av. J.-C.")), content="tdf", c8="010101m-0475-0470            frgrc     b  001 ")
@@ -26,7 +27,22 @@ CRITIC = im(f("833", a="Un manuel clair et complet.")); SUMMARY = um(f("330", a=
 DOUBTFUL = um(many("702", ("3", "12075877"), ("a", "Rochefort"), ("b", "Charles de"), ("4", "330"))); WHO = '<name type="personal"><namePart>Rochefort, Charles de</namePart><role><roleTerm type="text">%s</roleTerm></role></name>'
 ATARI = im(IMPRINT(("a", "Paris"), ("c", "Alpha"), ("c", "distribuido por Atari"), ("d", "1987")))
 DIST = lambda v: la(events=[("F30", "Alpha", "Paris", "1987"), ("E7", "Zzz", None, None)]).replace("Zzz", v)
+# from the reading by hand of 25 records
+WORKED = im(many("100", ("3", "15151515"), ("a", "Lormel"), ("m", "Anne"), ("4", "0220")), many("144", ("a", "Ständchen"), ("l", "Arr. pour orgue"))); NAMELESS = im(many("145", ("a", "Ars moriendi")))
+CHOSEN = im(many("100", ("3", "15151515"), ("a", "Lormel"), ("m", "Anne"), ("4", "0220")), many("144", ("a", "Ständchen"), ("l", "Choix")))
+BOOK_AND_DISC = im(many("028", ("e", "Alpha"), ("a", "8793"), ("b", "livre"), ("a", "70152"), ("b", "disque compact")), content="prm"); AUTHOR = nm("100", "Lormel, Anne", "cmp", "15151515")
+NUMBER_OF = lambda i, n, q: marc(f("028", i + "0", a=n, b="Alpha", q=q), kind="njm")
+LINKED = lambda u: la_with(subject_of=[{"type": "LinguisticObject", "digitally_carried_by": [{"type": "DigitalObject", "access_point": [{"id": u, "type": "DigitalObject"}]}]}])
+FAN_AND_TEXT = im(many("051", ("a", "tdf"), ("a", "sti")), title=many("245", ("a", "Le port"), ("d", "Objet"), ind="1 ")); KIT = im(many("051", ("a", "tdf"), ("a", "txt")), title=many("245", ("a", "Le port"), ("d", "Multimédia multisupport"), ind="1 "))
+OF_CLASS = lambda k: la_with({"title": "Le port", "class": k, "lang": None})
 FORM = [
+ ("uniform title under an author", "im", CHOSEN, "marc21", marc(AUTHOR, f("240", "10", a="Ständchen", k="Choix"), title=f("245", "10", a=TITLE)), None, F), ("uniform title of a work without an author, in 240", "im", NAMELESS, "marc21", marc(f("240", "10", a="Ars moriendi")), "qualifies no main entry", B),
+ ("the same as the main entry", "im", NAMELESS, "marc21", marc(f("130", "0 ", a="Ars moriendi"), title=f("245", "10", a=TITLE)), None, F),
+ ("an arrangement, in $o", "im", WORKED, "marc21", marc(AUTHOR, f("240", "10", a="Ständchen", o="Arr. pour orgue"), title=f("245", "10", a=TITLE)), None, F), ("an arrangement as a form", "im", WORKED, "marc21", marc(AUTHOR, f("240", "10", a="Ständchen", k="Arr. pour orgue"), title=f("245", "10", a=TITLE)), "subfield of another", F),
+ ("number of a disc beside a book", "im", BOOK_AND_DISC, "marc21", NUMBER_OF("0", "70152", "disque compact"), None, F), ("number of the book as that of a recording", "im", BOOK_AND_DISC, "marc21", NUMBER_OF("0", "8793", "livre"), "number of a kind", F), ("number of the book", "im", BOOK_AND_DISC, "marc21", NUMBER_OF("5", "8793", "livre"), None, F),
+ ("an address, its access point", "um", um(f("856", "4 ", u="https://example.org/r1")), "linked-art", LINKED("https://example.org/r1"), None, F), ("a bare number as an access point", "um", um(f("856", " 2", u="162522")), "linked-art", LINKED("162522"), "no URI", B),
+ ("an object that bears a picture and words, as a thing", "im", FAN_AND_TEXT, "linked-art", OF_CLASS("HumanMadeObject").replace(', "created_by": {"type": "Creation"}', ""), None, F), ("the same as an immaterial thing", "im", FAN_AND_TEXT, "linked-art", OF_CLASS("PropositionalObject"), "class PropositionalObject", F), ("the same as an image", "im", FAN_AND_TEXT, "linked-art", OF_CLASS("VisualItem"), "class VisualItem", F),
+ ("a kit with an object in it, as an immaterial thing", "im", KIT, "linked-art", OF_CLASS("PropositionalObject"), None, F),
  ("a year before our era, in Dublin Core, as of ours", "im", COIN, "dc", dc(date="0475-0470", language="grc"), OURS, F), ("the same, in words", "im", COIN, "dc", dc(date="475-470 av. J.-C.", language="grc"), None, F),
  ("a year before our era, w3cdtf 0475", "im", COIN, "mods", mods(BETWEEN("0475", "0470")).replace(">fre<", ">grc<"), OURS, F), ("the same, -0474 (ISO 8601 has a year 0)", "im", COIN, "mods", mods(BETWEEN("-0474", "-0469", "iso8601")).replace(">fre<", ">grc<"), None, F),
  ("a year before our era, 008 m04750470", "im", COIN, "marc21", marc(c8=c008("m", "0475", "0470").replace("fre  ", "grc  "), kind="nrm"), OURS, F), ("the same, 008/06 b and blanks", "im", COIN, "marc21", marc(**GREEK), None, F),
