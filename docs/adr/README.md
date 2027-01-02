@@ -276,6 +276,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0297](./0297-who-did-something-to-a-copy-and-who-drew-a-map.md) | Who did something to a copy, and who drew a map | Accepted |
 | [0298](./0298-a-wrong-number-and-a-year-before-our-era.md) | A wrong number, and a year before our era, are said to be so | Accepted |
 | [0299](./0299-the-audit-holds-the-kind-of-a-text.md) | The audit holds the kind of a text, and not its words only | Accepted |
+| [0300](./0300-the-mods-export-keeps-a-ledger.md) | The MODS export keeps a ledger | Accepted |
 | [0310](./0310-a-code-is-never-shown-as-a-word.md) | A code is never shown as a word | Accepted |
 | [0311](./0311-an-assigned-agent-is-classified-by-its-function.md) | An assigned agent is classified by its function | Accepted |
 | [0312](./0312-the-first-indicators-of-028-and-490.md) | The first indicators of 028 and 490 say what the source says | Accepted |
