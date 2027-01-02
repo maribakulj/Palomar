@@ -88,6 +88,11 @@ What a rule asks when the converter and the checker disagreed, and the clause.
 - **028 first indicator of a book with a disc or a cassette**: 5, distributor, is accepted beside the kind of the disc (4, 0), since INTERMARC 028 does not say of which part the number is. On a film or a disc alone it is false.
 - **Functions**: INTERMARC 3310 is UNIMARC 350, Graveur; 3150, 3160 and 3170 are UNIMARC 630, Producteur (every pair of the lots).
 - **An object that bears a picture or words** (a printed fan: 051 tdf with sti or txt, 009 o or p) was made, not published: its 260 is a Production Statement (RDA 2.7; MARC 21 264 second indicator 0).
+- **Publisher and distributor in one town** (260 $a Paris $c Lusafrica $a Paris $c distrib. Lusafrica): in a graph the place belongs to the publication as well as to the distribution. Left to the distribution alone, it is a false statement about the publisher.
+- **INTERMARC 744 and 745** name the work performed in the record of a show (record type v) alone. Elsewhere they are one more uniform title (UNIMARC 500, second indicator 0): "Œuvre représentée : Heures de Rome" is false. $k is the number of a print in a printed catalogue.
+  On a disc, the musical work of 744 may be said to be performed.
+- **Several countries** (INTERMARC 040, 008 "zz"; UNIMARC 102 repeated): each is counted.
+- **A title that is itself worded with a code** (145 $m lat) is transcribed, and is no raw code.
 - **What a target cannot hold.** Dublin Core: the language of the original (language is that of the resource), the owner or binder of one copy (who contributed nothing to the resource). MARC 21: the number of one element of a
   compound heading ($0 is that of the heading). It **can** hold, and its absence is a loss: a class number in Dublin Core (subject: "keywords, key phrases, or classification codes"); in MODS the number of a heading (`subject/@valueURI`), and of each
   element (`topic/@valueURI`, `geographic/@valueURI`, `name/nameIdentifier`); the former owner of a copy (MODS `name` with role fmo, MARC 21 700/710 $4 fmo $5, CIDOC CRM E13, Linked Art attributed_by); the

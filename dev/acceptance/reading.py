@@ -20,11 +20,13 @@ def kinds(work, recs):
     for a in sorted(arks):
         r = recs.get("im", {}).get(a) or recs["um"][a]; out["performance" if r.performance else "+".join(sorted(r.content)) or "no content stated"].append(a)
     return dict(out)
+TURN = 1        # --reading 2: the 25 records after those of the first reading, for a lot that is read again once its causes are corrected
 def draw(by, n=N):
     """One of each kind in turn, until there are n: [(kind, ark)]"""
+    n *= TURN
     rnd = random.Random(hashlib.sha256(" ".join(sorted(a for v in by.values() for a in v)).encode()).hexdigest()); left = {k: rnd.sample(sorted(v), len(v)) for k, v in sorted(by.items())}; order = rnd.sample(sorted(left), len(left)); out = []
     while len(out) < n and any(left.values()): out += [(k, left[k].pop()) for k in order if left[k]][:n - len(out)]
-    return out
+    return out[n - n // TURN:]
 
 # ------------------------------------------------------------ one record, as lines of text
 e_ = lambda s: html.escape(str(s), quote=False)
@@ -80,10 +82,11 @@ def page(no, kind, a, cols, found):
         out += ["<h3>%s</h3><pre>%s</pre>" % (HEAD[t], c.get(t) or "no output for this record") for t in HEAD] + ["</section></main>"]
     out.append("<details><summary>What the checker says of this record (to open after the reading): %d</summary><pre>%s</pre></details></html>" % (len(found), "\n".join(e_("%s→%s  %s: %s  [%s = %s]" % (f["from"], f["target"], f["level"], f["family"], f["element"], str(f["output"])[:150])) for f in found) or "nothing"))
     return "\n".join(out)
-def sheet(out): return os.path.join(out, "reading", "reading.tsv")
+def folder(out): return os.path.join(out, "reading" + ("-%d" % TURN if TURN > 1 else ""))
+def sheet(out): return os.path.join(folder(out), "reading.tsv")
 def write(run, work, out):
     """Draws the records and writes their pages. -> [(kind, ark)]"""
-    d = os.path.join(out, "reading"); os.makedirs(d, exist_ok=True); picked = draw(kinds(work, run.recs)); where = {}
+    d = folder(out); os.makedirs(d, exist_ok=True); picked = draw(kinds(work, run.recs)); where = {}
     for old in glob.glob(os.path.join(d, "*.html")): os.remove(old)
     for p in sorted(glob.glob(os.path.join(work, "in", "*.xml"))):
         b = os.path.basename(p)[:-4]; text = open(p, encoding="utf-8").read(); where.update({(b[:2], a): b for _, a in picked if a in run.recs.get(b[:2], {}) and re.search(r'id="[^"]*' + a, text)})

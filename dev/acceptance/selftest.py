@@ -291,9 +291,10 @@ def rules(b):
     """What the criteria add to the findings: raw codes, small populations, the draw of the records to read, the sheet of the reader."""
     bad = 0
     def ask(what, got, want): nonlocal bad; bad += got != want; print("%-7s %s%s" % ("as asked" if got == want else "MISSED", what, "" if got == want else ": %r, not %r" % (got, want)))
-    for what, fmt, rec, t, out, n in cases_form.RAW: r = b.run(fmt, t, out, b.source(fmt, rec)); ask("raw code: " + what, sum(map(len, r.raw.values())), n)
+    for what, fmt, rec, t, out, n in cases_form.RAW + cases_codes.RAW: r = b.run(fmt, t, out, b.source(fmt, rec)); ask("raw code: " + what, sum(map(len, r.raw.values())), n)
     for name, k, n, ok in (("title proper", 98, 99, False), ("publisher", 10, 11, True), ("publisher", 9, 11, False), ("publisher", 0, 1, False), ("publisher", 98, 100, False), ("publisher", 990, 1000, True), ("dimensions", 1, 2, True), ("dimensions", 90, 100, True), ("dimensions", 89, 100, False)): ask("%s kept %d/%d" % (name, k, n), lost.enough(name, k, n), ok)
     by = {k: ["%s%02d" % (k, i) for i in range(40)] for k in "aceghv"}; x = reading.draw(by); ask("25 records to read, of each kind", (len(set(x)), sorted({k for k, _ in x}), x == reading.draw({k: v[::-1] for k, v in by.items()})), (25, list("aceghv"), True))
+    reading.TURN = 2; y = reading.draw(by); reading.TURN = 1; ask("the second 25, none of the first", (len(set(y)), set(x) & set(y)), (25, set()))
     os.makedirs(os.path.join(b.d, "reading"), exist_ok=True); b.file("reading/reading.tsv", "ark\tkind\tread\tmiss\na00\tx\tyes\t\na01\tx\tyes\twrong place\na02\tx\t\t\n"); ask("the sheet of the reader", reading.result(b.d, [("a", "a00"), ("a", "a01"), ("a", "a02")]), (2, ["a01: wrong place"])); return bad
 def main():
     vocab = sys.argv[sys.argv.index("--vocab") + 1] if "--vocab" in sys.argv else None

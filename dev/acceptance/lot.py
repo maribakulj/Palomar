@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """One whole lot, from the records to the verdict: convert, check, report, and say whether CRITERIA.md is met.
 
-  python3 -I lot.py <workdir> [--im DIR… --um DIR…] [--vocab DIR] [--bnf-dc DIR] [--report DIR] [--palomar DIR] [--chunk 425] [--checked] [--jobs N] [--heap 6g]
+  python3 -I lot.py <workdir> [--im DIR… --um DIR…] [--vocab DIR] [--bnf-dc DIR] [--report DIR] [--reading N] [--palomar DIR] [--chunk 425] [--checked] [--jobs N] [--heap 6g]
 
 <workdir> holds in/<im|um>-NNN.xml, or is filled from --im and --um. --checked: the outputs are there, do not convert again. --jobs, --heap: conversions at once and
 memory of the JVM, otherwise what the machine has free.
 Exit code: 0 every criterion that a machine can measure is met by every target; 1 not met; 2 the lot could not be converted or checked.
 The report is <workdir>/report/report.md; the verdict, criterion by criterion, is <workdir>/report/verdict.md;
-<workdir>/report/reading/index.html, the 25 records that a cataloguer reads, source beside outputs, and reading.tsv beside it, the sheet to fill."""
+<workdir>/report/reading/index.html, the 25 records that a cataloguer reads, source beside outputs, and reading.tsv beside it, the sheet to fill.
+--reading 2: the 25 records after those, in report/reading-2, when the same lot is read again."""
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse, glob, resource, shutil, subprocess, time
@@ -78,8 +79,8 @@ def fill(work, im, um, chunk):
     for key, recs in (("im", ims), ("um", ums)): convert.merge(recs, work, key, chunk)
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("workdir"); ap.add_argument("--im", action="append", default=[]); ap.add_argument("--um", action="append", default=[])
-    ap.add_argument("--vocab"); ap.add_argument("--bnf-dc"); ap.add_argument("--report"); ap.add_argument("--palomar", default=os.path.dirname(os.path.dirname(HERE))); ap.add_argument("--chunk", type=int, default=425); ap.add_argument("--heap"); ap.add_argument("--jobs", type=int); ap.add_argument("--checked", action="store_true")
-    o = ap.parse_args(); t0 = time.time(); work = os.path.abspath(o.workdir); out = o.report or os.path.join(work, "report")
+    ap.add_argument("--vocab"); ap.add_argument("--bnf-dc"); ap.add_argument("--report"); ap.add_argument("--reading", type=int, default=1); ap.add_argument("--palomar", default=os.path.dirname(os.path.dirname(HERE))); ap.add_argument("--chunk", type=int, default=425); ap.add_argument("--heap"); ap.add_argument("--jobs", type=int); ap.add_argument("--checked", action="store_true")
+    o = ap.parse_args(); reading.TURN = max(1, o.reading); t0 = time.time(); work = os.path.abspath(o.workdir); out = o.report or os.path.join(work, "report")
     if o.im or o.um: fill(work, o.im, o.um, o.chunk)
     pages = sorted(glob.glob(os.path.join(work, "in", "*.xml")))
     if not pages: print("no records in", os.path.join(work, "in"), file=sys.stderr); sys.exit(2)

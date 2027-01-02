@@ -30,17 +30,20 @@ def country(rec, v):
     c = COUNTRY.get(fold(v), set()); own = c & codes_of(rec, ("country",)); return (sorted(own) or sorted(c) or [None])[0]
 def decode(rec, doc):
     """Each claim that shows a name for a code, given back its code; what was shown stays in a["shown"]."""
-    words = None; away = set()
+    words = None; away = set(); more = []
     for c in doc.claims:
         v = str(c.value); kinds = " ".join(c.a.get("kinds", ())); new = None
         if c.el in TONGUE or "anguage" in kinds: new = LANGUAGE.get(fold(v)) if len(v) > 3 or fold(v) not in codes_of(rec, TONGUE) else None
         elif c.el == "country" or "Country of" in kinds: new = len(v) > 2 and country(rec, v); new = new and new.upper()
         elif c.el.endswith("place") and c.a.get("node") and len(v) > 2:
             k = country(rec, v)
-            if k and k in codes_of(rec, ("country",)) and not any(fold(f.value) == fold(v) and "?" not in f.value for f in rec.facts if f.role.endswith("place")): new = k.upper(); c.el = "country"; away.add(v)
+            if k and k in codes_of(rec, ("country",)):
+                if any(fold(f.value) == fold(v) and "?" not in f.value for f in rec.facts if f.role.endswith("place")): more.append((k.upper(), c))        # 210 $a France, 102 FR: one node for both
+                else: new = k.upper(); c.el = "country"; away.add(v)
         elif c.el == "note" and v[:6] in ("Langue", "Pays d", "Pays :"):
             m = LABEL.fullmatch(v); words = words if words is not None else {fold(f.value) for f in rec.facts}
             if m and fold(v) not in words: k = LANGUAGE.get(fold(m.group(3))) if v[0] == "L" else country(rec, m.group(3)); new = k and m.group(1) + m.group(2) + (k if v[0] == "L" else k.upper())
         if new and new != v: c.a["shown"] = v; c.value = c.a["raw"] = new
+    for k, c in more: doc.claims.append(type(c)("country", k, c.path, **{**c.a, "shown": c.value, "raw": k}))
     for e in doc.events if away else ():       # the country of the record, among the places of its publication, is no place that the imprint names
         e["place"] = [x for x in e.get("place") or [] if x not in away]

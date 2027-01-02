@@ -33,4 +33,8 @@ CODES += [
  ("one town for two", "im", SAME_TOWN, "linked-art", sold("Paris", "Paris"), None, F), ("the town of the publisher left to the distributor", "im", SAME_TOWN, "linked-art", sold(None, "Paris"), "given to the distributor alone", F),
  ("two countries of publication", "im", PAIR, "mods", COUNTRY("ES", "FR"), None, F), ("a third one", "im", PAIR, "mods", COUNTRY("ES", "IT"), "country", F),
 ]
-LOST = [("two countries of publication, kept", "im", PAIR, "mods", COUNTRY("ES", "FR"), "country", 0), ("two countries of publication, left out", "im", PAIR, "mods", COUNTRY("ES"), "country", 1)]
+NATION = im(IMPRINT(("a", "France"), ("c", "Alpha"), ("d", "1987")))
+CODES += [("the imprint names the country itself", "im", NATION, "linked-art", issued("France"), None, F)]
+LOST = [("one node for the place and the country", "im", NATION, "linked-art", issued("France"), "country", 0), ("another country in its stead", "im", NATION, "linked-art", issued("Italie"), "country", 1), ("two countries of publication, kept", "im", PAIR, "mods", COUNTRY("ES", "FR"), "country", 0), ("two countries of publication, left out", "im", PAIR, "mods", COUNTRY("ES"), "country", 1)]
+CODED = im(many("145", ("3", "22222222"), ("a", "Graduel"), ("m", "lat")), many("041", ("a", "lat"))); WORDED = im(many("145", ("3", "22222222"), ("a", "Graduel"), ("m", "latin")), many("041", ("a", "lat")))
+RAW = [("a heading so worded", "im", CODED, "marc21", marc(f("130", "0 ", a="Graduel.", l="lat")), 0), ("the code of 041 for the word of the heading", "im", WORDED, "marc21", marc(f("130", "0 ", a="Graduel.", l="lat")), 1)]
