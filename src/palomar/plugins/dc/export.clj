@@ -184,9 +184,9 @@
       ["title" (cond-> t (and t (statements/supplied? s)) statements/bracketed)])))
 
 (defn- statement-values
-  "Element -> the values the statements `ss` (`placed`) of a source of format
-   `fmt` give it, in order, the language of another text by its name in `lang`."
-  [ss fmt lang]
+  "Element -> the values the statements `ss` (`placed`) give it, in order, the language
+   of another text by its name in `lang`."
+  [ss lang]
   (let [lang-words (language-words lang)
         year-range (fn [s] (str/join "-" (map :text (se/written s "date"))))]
     (reduce (fn [m [el v]] (if (str/blank? v) m (update m el (fnil conj []) v)))
@@ -287,7 +287,7 @@
    or `nil` if it carries no exportable canonical field. An element is written once (ADR
    0313): two fields of one value are one element."
   [record]
-  (let [stated (statement-values (sort-by #(not= :title (:area %)) (placed record)) (mentions/source-format record) (code-names/catalogue-language record))
+  (let [stated (statement-values (sort-by #(not= :title (:area %)) (placed record)) (code-names/catalogue-language record))
         rest-  (se/uncovered record)
         line   (fn [el] (for [v (stated el)] (dc-line el {:value v})))
         lines  (concat

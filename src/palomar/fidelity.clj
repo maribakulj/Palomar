@@ -2100,17 +2100,17 @@
                                  (if (paired? %) (contains? pairs (attribs (:subject %)))
                                      (if (:part? %) (or (part-in %) (named? %)) (if rdf? (or (here? %) (twin? %) (said? %) (code? %) (named? %)) (or (named? %) (present? seen (:predicate %) (:value %))
                                                                                           ;; written without the ISBD punctuation that ends it
-                                                                                                                          (contains? seen (bare (:value %)))
-                                                                                                                          (contains? seen (norm (unmarked (:value %))))
+                                                                                                                                                     (contains? seen (bare (:value %)))
+                                                                                                                                                     (contains? seen (norm (unmarked (:value %))))
                                                                                           ;; a qualifier that opens a parenthesis it does not close
-                                                                                                                          (and (contains? cov/combined-natives (:predicate %)) (re-matches #"\([^)]+" (str (:value %)))
-                                                                                                                               (present? seen (:predicate %) (subs (:value %) 1)))
+                                                                                                                                                     (and (contains? cov/combined-natives (:predicate %)) (re-matches #"\([^)]+" (str (:value %)))
+                                                                                                                                                          (present? seen (:predicate %) (subs (:value %) 1)))
                                                                                           ;; a name or place an event writes as the events
                                                                                           ;; rule cleans it, its wrapping parentheses gone (ADR 0145)
-                                                                                                                          (cleaned-seen? seen %)
+                                                                                                                                                     (cleaned-seen? seen %)
                                                                                                                           ;; a title the cataloguer made, in brackets
-                                                                                                                          (and (#{:canon/title :intermarc/f243_a} (:predicate %)) (contains? seen (norm (str "[" (:value %) "]"))))
-                                                                                                                          (la-said? %))))) :present
+                                                                                                                                                     (and (#{:canon/title :intermarc/f243_a} (:predicate %)) (contains? seen (norm (str "[" (:value %) "]"))))
+                                                                                                                                                     (la-said? %))))) :present
                                  (paired? %) (if (value-reported? all (:id record) % (attribs (:subject %))) :reported :unaccounted)
                                  (placed? %)                                                  :unaccounted
                                  (reported? all (:id record) %)                               :reported

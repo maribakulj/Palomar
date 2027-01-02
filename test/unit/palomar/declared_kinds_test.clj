@@ -10,7 +10,7 @@
 (defn- kit
   "A multimedia item of the contents `codes` with a publisher's number."
   [& codes]
-  (apply x/record-of :intermarc "01295n0 m 2200027 h 45o " 
+  (apply x/record-of :intermarc "01295n0 m 2200027 h 45o "
          (concat (for [c codes] ["051" "  " "a" c]) [["028" "  " "a" "12345" "b" "Nathan"] ["245" "1 " "a" "Jeu"]])))
 
 (deftest a-number-is-of-a-sound-recording-only-where-there-is-sound
