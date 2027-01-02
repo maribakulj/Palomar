@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse, glob, json, re, time
 from collections import Counter, defaultdict
 from lxml import etree
-import source, outputs, marc21, linkedart, rdf, form_graph, checks, compare, lost, report, schemas
+import source, outputs, marc21, linkedart, rdf, form_graph, checks, compare, lost, report, schemas, rawcodes
 from text import F
 TARGETS = ["dc", "mods", "marc21", "ntriples", "turtle", "linked-art"]
 READ = {"dc": outputs.dc, "mods": outputs.mods, "marc21": marc21.marc21, "linked-art": linkedart.read}
@@ -34,6 +34,7 @@ class Run:
         tsv = os.path.join(vocab, "crm_vocab.tsv") if vocab else None
         self.vocab = rdf.Vocab(tsv if tsv and os.path.exists(tsv) else None); self.xsd = schemas.XSD(vocab); self.la = schemas.LinkedArt(vocab); self.ref = bnf_dublin_core(bnfdc)
         self.find, self.miss, self.docs, self.recs, self.n = [], Counter(), {}, {}, Counter()
+        self.raw = defaultdict(list)        # (source format, target, kind of code) -> [(ark, path, value)]: rawcodes.py
         self.other = {}        # (source format, tag $subfield) -> {target: [lost, in all, a record]}
         self.undeclared, self.example, self.where, self.by_record = Counter(), {}, {}, True      # by_record: every loss report so far names the records
     def put(self, f, ark, fmt, target): f["ark"], f["from"], f["target"] = ark, fmt, target; self.find.append(f)
@@ -76,6 +77,7 @@ class Run:
             if d is not None:
                 d.loaded = self.loaded
                 for f in checks.check(r, d, target): put(f, a)
+                for k, path, v in rawcodes.raw(r, d): self.raw[fmt, target, k].append((a, path, v))
             elif not known: put(F("breach", "M a record is absent from the output and the converter does not say so", "record", "%d absent, %d reported" % (len(absent), refused_records(loss)), "%s | %s" % (r.leader, r.raw("245", "243", "200")[:200]), std), a)
             for name, v, k, st in lost.missing(r, d, target):
                 if d is None: st = "no record type" if refused else "record absent"
