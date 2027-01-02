@@ -239,7 +239,10 @@
   (when (= :intermarc fmt)
     (let [cut (for [l (fields record) :when (re-matches #"60[678]|6[12][0-9]|649" (str (:tag l)))
                     :let [part (fn [cs] (for [[c v] (:subfields l) :when (and (cs c) (not (str/starts-with? (str v) "+*")) (not (str/starts-with? (str v) ":")))] (letters v)))
-                          head (str/join (part #{"a"})) more (remove str/blank? (part #{"b" "x" "y" "yy" "g"}))]
+                          head (str/join (part #{"a"}))
+                          ;; `$yy` says where the place of a `$y` is, and is none of a heading with none
+                          place? (some #(= "y" (first %)) (:subfields l))
+                          more (remove str/blank? (part (cond-> #{"b" "x" "y" "g"} place? (conj "yy"))))]
                     :when (and (seq more) (not (str/blank? head)))]
                 [head more])]
       (when (seq cut)

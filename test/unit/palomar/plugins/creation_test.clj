@@ -217,7 +217,7 @@
     (testing "Linked Art states no uncertain creation, and attributes the resource to him in that function"
       (let [doc (json/read-str (:output (convert/export-records :linked-art [r] {})))]
         (is (nil? (get doc "created_by")))
-        (is (= [["330" [nm]]]
+        (is (= [["Auteur présumé" [nm]]]
                (for [a (get doc "attributed_by")] [(get a "_label") (map #(get % "_label") (get a "assigned"))])))))))
 
 ;; --- the BnF's function codes, read through the published lists (ADR 0073) ---

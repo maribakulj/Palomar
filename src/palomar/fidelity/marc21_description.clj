@@ -508,7 +508,7 @@
    `org`, and `v` the fact's value."
   [fmt org predicate v locs all {:keys [tag code value] :as place} field]
   (let [src (name predicate)
-        {of-copies true locs false} (group-by #(of-copy? fmt %) locs)]
+        {of-copies true locs false} (group-by #(boolean (of-copy? fmt %)) locs)]
     (boolean
      (cond
        (not (#{:unimarc :intermarc} fmt)) true
