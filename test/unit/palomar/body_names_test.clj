@@ -100,7 +100,7 @@
                   [(um ["702  " "3" "1" "a" "Hugo" "b" "Victor" "4" "svl"]) "Violon"]
                   [(im ["700  " "3" "1" "a" "Hugo" "m" "Victor" "4" "0073"]) "Auteur prétendu du texte"]
                   [(im ["700  " "3" "1" "a" "Hugo" "m" "Victor" "4" "0340"]) "Dialoguiste"]
-                  [(um ["702  " "3" "1" "a" "Hugo" "b" "Victor" "4" "330"]) "Auteur présumé"]]]
+                  [(um ["702  " "3" "1" "a" "Hugo" "b" "Victor" "4" "330"]) "Auteur présumé ou prétendu"]]]
     (testing nm
       (is (str/includes? (first (ms/written r "700")) (str "$e " nm)))
       (is (str/includes? (ms/output :mods r) nm))

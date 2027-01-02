@@ -294,9 +294,13 @@
    of an identifier of `type`."
   [type v]
   (let [ok? (fn [v]
-              (let [ds (str/replace (str v) #"[\s\p{Pd}]" "")]
+              (let [ds  (str/replace (str v) #"[\s\p{Pd}]" "")
+                    sum (fn [weights s] (reduce + (map * weights (map #(if (#{\X \x} %) 10 (- (int %) 48)) s))))]
                 (case type
-                  "isbn" (re-matches #"\d{9}[\dXx]|97[89]\d{10}" ds)
+                  ;; its last digit is the check of the others
+                  "isbn" (let [n (str/replace ds #"(?i)^ISBN:?" "")]
+                           (or (and (re-matches #"\d{9}[\dXx]" n) (zero? (rem (sum [10 9 8 7 6 5 4 3 2 1] n) 11)))
+                               (and (re-matches #"97[89]\d{10}" n) (zero? (rem (sum (cycle [1 3]) n) 10)))))
                   "isrc" (re-matches #"[A-Za-z]{2}[A-Za-z\d]{3}\d{7}" ds)
                   "issn" (re-matches #"\d{7}[\dXx]" ds)
                   "ean"  (or (re-matches #"\d{8}|\d{13}" ds)
@@ -342,6 +346,7 @@
         "language"        #{"objectPart"}
         "classification"  #{"authority" "edition" "displayLabel"}
         "name"            #{"type" "valueURI"}
+        "abstract"        #{"displayLabel"}
         "accessCondition" (if (= "use and reproduction" type) #{"type" "displayLabel"} #{"type"})
         ("subject" "genre") #{"lang" "authority" "valueURI"}
         #{})
@@ -615,6 +620,12 @@
            (and (= ["text" nil] [type authority]) (= (la/norm n) (la/norm value)))
            (and scheme (= ["code" scheme c] [type authority value]))))))
 
+(defn- review-field?
+  "Whether the source field `loc` of format `fmt` holds a review: INTERMARC 833,
+   UNIMARC 329, and MARC 21 520 of first indicator 1."
+  [fmt {:keys [tag ind1]}]
+  (contains? #{[:intermarc "833"] [:unimarc "329"] [:marc21 "520" "1"]} (cond-> [fmt tag] (= "520" tag) (conj (str ind1)))))
+
 ;; --- what belongs together ---------------------------------------------------------
 
 (defn- publishers-apart?
@@ -839,6 +850,11 @@
               (if-let [l (when (every? #(= (la/norm value) (la/norm (:value %))) ls) (la/context-loss losses predicate :canon/subject-relation))]
                 {:class :weakened :loss l}
                 {:class :misread})
+
+              ;; what a critic says of it, in an abstract labelled so, and no other
+              (and (= :canon/note predicate)
+                   (some #(and (= "abstract" (:tag (first (:chain %)))) (not= (get-in (first (:chain %)) [:attrs "displayLabel"]) (when (some (partial review-field? fmt) (keep locs (source f))) "Review"))) ls))
+              {:class :misread}
 
               (and (= :canon/identifier predicate) (not (numbers? f at)))
               {:class :misread}

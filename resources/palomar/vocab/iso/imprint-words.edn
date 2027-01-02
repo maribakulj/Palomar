@@ -1,0 +1,197 @@
+;; What tells that a transcribed place or publisher is a plain name and no phrase
+;; (`palomar.plugins.imprint-names`): lower case, without accents. What is in no set here
+;; is unknown, and a text that holds an unknown word in lower case is taken for a phrase.
+;;
+;; `:joints`: what may join the words of a name: articles, conjunctions, and the
+;;   prepositions of belonging.
+;; `:place-joints`: what may join the words of the name of a place besides.
+;; `:place-common`: words in lower case that end the name of a town (`Redwood city`).
+;; `:relations`: prepositions, adverbs and pronouns that open what somebody did, for whom,
+;;   where or when, in any case: no name of a publisher or of a place holds one.
+;; `:purposes`: prepositions a body's name may hold (`Centre for Policy Studies`), after one of
+;;   `:bodies`.
+;; `:bodies`: words that open the name of a body or of a firm.
+;; `:common`: further words of such names written in lower case.
+;; `:no-place`: words that are of a publisher, or of a phrase, and of no place.
+;; `:towns-too`: those of `:qualifiers` that are a town too, and qualify a place in parentheses
+;;   only: `Chicago, New York` is two towns.
+;; `:qualifiers`: what may follow a place after a comma or in parentheses: a country, a
+;;   state, a province or a county, whole or abbreviated, its full stops and spaces aside.
+{:id :iso/imprint-words
+ :joints
+ #{
+  "al" "and" "d" "da" "das" "de" "degli" "dei" "del" "dell" "della" "delle" "dello" "dem" "den" "der" "des"
+  "di" "die" "do" "dos" "du" "e" "el" "et" "het" "i" "l" "la" "las" "le" "les" "los" "o" "och" "of" "og" "s"
+  "ten" "ter" "the" "und" "van" "von" "y" "zu" "zum" "zur"
+ }
+ :place-common
+ #{
+  "beach" "city" "falls" "grove" "heights" "hills" "island" "park" "springs" "town" "ville"
+ }
+ :place-joints
+ #{
+  "aan" "ad" "am" "an" "aux" "bei" "im" "les" "lez" "na" "nad" "ob" "on" "pod" "sous" "sur" "under" "upon"
+  "vor"
+ }
+ :relations
+ #{
+  "a" "aedibus" "af" "alias" "also" "anciennement" "apres" "apresso" "apud" "as" "at" "au" "aujourd hui"
+  "aupres" "aus" "av" "avant" "avec" "bei" "bey" "by" "ches" "chez" "chés" "con" "dans" "devant" "dla" "door"
+  "durch" "en" "etc" "ex" "excudebat" "expensis" "for" "formerly" "from" "fur" "here" "hier" "hos" "ibi" "ici"
+  "ie" "il" "im" "impensis" "in" "itt" "litteris" "mit" "nakladem" "nakładem" "no" "now" "officina" "on" "or"
+  "ou" "par" "para" "pel" "per" "por" "pour" "pres" "presso" "pro" "prostant" "przez" "puis" "qui" "quod"
+  "sans" "se" "sumptibus" "sumtibus" "te" "then" "til" "to" "tot" "typis" "u" "v" "ve" "ved" "venundantur"
+  "voor" "w" "we" "where" "with" "without" "za" "zwischen" "απο" "για" "εκ" "εν" "στην" "στο" "υπο" "в" "во"
+  "для" "за" "и" "из" "к" "на" "от" "при" "с" "у"
+ }
+ :purposes
+ #{
+  "for" "fur" "para" "per" "pour" "voor"
+ }
+ :bodies
+ #{
+  "abbaye" "academia" "academie" "academy" "agence" "agency" "akademia" "akademie" "amicale" "archives" "arxiu"
+  "asociacion" "assemblee" "associacao" "association" "associazione" "atelier" "ateliers" "auto edition"
+  "banque" "biblioteca" "bibliothek" "bibliotheque" "bibliotheques" "bureau" "cahiers" "caisse" "casa" "center"
+  "centre" "centres" "centro" "cercle" "chambre" "classiques" "club" "collectif" "collection" "college"
+  "comite" "commissariat" "commission" "committee" "compagnie" "companhia" "compania" "company" "comptoir"
+  "confederation" "congregation" "conseil" "consejo" "conservatoire" "cooperative" "council" "delegation"
+  "departement" "department" "direction" "disques" "documentation" "ecole" "ecomusee" "ed" "ediciones"
+  "edicions" "edicoes" "edit" "editeurs" "edition" "editions" "editora" "editori" "editorial" "edizioni"
+  "eglise" "etablissements" "ets" "etudes" "facultad" "faculte" "federation" "fondation" "fondazione"
+  "foundation" "fundacao" "fundacion" "galerie" "galeries" "gesellschaft" "groupe" "groupement" "hochschule"
+  "impr" "imprenta" "imprimatur" "imprimerie" "imprimeries" "inspection" "institucion" "institut" "institute"
+  "instituto" "istituto" "journal" "journaux" "junta" "laboratoire" "les ed" "libr" "librairie" "librairies"
+  "library" "libreria" "ligue" "mairie" "maison" "ministere" "ministerio" "ministero" "ministry" "mission"
+  "musee" "musees" "museo" "museum" "nouvelles ed" "observatoire" "office" "opera" "orchestre" "ordre"
+  "organisation" "organization" "parti" "petits" "prefecture" "press" "presse" "presses" "productions"
+  "publicaciones" "publications" "radio" "rectorat" "regie" "region" "revue" "secretariat" "service" "services"
+  "sindicato" "sociedad" "societa" "societe" "societes" "society" "sous prefecture" "station" "studio"
+  "studios" "syndicat" "theatre" "tipografia" "typographie" "union" "universidad" "universidade" "universita"
+  "universitat" "universite" "universitetet" "university" "verein" "verlag" "verlagsanstalt"
+  "verlagsbuchhandlung" "ville" "warner"
+ }
+ :common
+ #{
+  "academique" "academy" "administrateurs" "administration" "administrative" "affaires" "affairs" "agency"
+  "agriculture" "aine" "amis" "anciens" "animee" "anonyme" "antigua" "application" "applied" "appliquees"
+  "archeologie" "art" "artistique" "artistiques" "arts" "asiatiques" "assistance" "associated" "association"
+  "associations" "associes" "assurance" "atlantique" "audio" "audiovisuel" "audiovisuelle" "automobile"
+  "autonoma" "bahn" "bancaires" "bank" "basque" "batiment" "beaux" "belles" "bibliophile" "bibliophiles"
+  "bibliotheques" "biblique" "blanche" "blanches" "bleue" "book" "books" "bookseller" "booksellers" "bros"
+  "brother" "brothers" "buchhandlung" "cafe" "canadienne" "canadiennes" "carte" "catalane" "catholique"
+  "catholiques" "center" "central" "centrale" "centre" "century" "chambres" "chansons" "chemins" "children"
+  "chimique" "chretien" "chretienne" "cie" "cientificas" "cinema" "cinemas" "cinematographie" "classique"
+  "classiques" "co" "coeur" "collections" "collectivites" "college" "colonial" "coloniale" "colonies" "comics"
+  "commerce" "commerciale" "communal" "communale" "communales" "communes" "communication" "company"
+  "comparative" "competences" "concorde" "consignations" "consommation" "contemporain" "contemporaine"
+  "continents" "cooperation" "coordinator" "ciencias" "coordinators" "corp" "corporation" "council" "court" "creation"
+  "critique" "croix" "cultura" "cultural" "culturale" "culture" "culturel" "culturelle" "culturelles" "defense"
+  "democratique" "dentaire" "departemental" "departementale" "departementales" "depots" "design" "deutsche"
+  "development" "developpement" "difference" "diffusion" "digital" "disque" "disques" "distance" "distribution"
+  "division" "documentation" "documents" "droit" "droite" "ecologie" "economic" "economico" "economicos"
+  "economie" "economique" "economiques" "ecrit" "ecrivains" "editeur" "editeurs" "edition" "editions" "editora"
+  "editore" "editors" "editrice" "education" "electricite" "electrique" "electriques" "electronics" "elevage"
+  "eleves" "emploi" "enfance" "enfants" "engineering" "engineers" "enregistrements" "enseignement"
+  "entertainment" "entreprise" "entreprises" "environmental" "environnement" "espagnole" "espagnoles"
+  "espanola" "estudios" "etat" "ethnologie" "etrangeres" "etude" "etudes" "etudiants" "europeen" "europeenne"
+  "europeennes" "evangelique" "evangeliques" "evangelisation" "expansion" "expression" "familiales" "feministe"
+  "fer" "filles" "film" "films" "filosofia" "fils" "finances" "financieres" "fine" "folklore" "fonderie"
+  "forlag" "formation" "foundation" "francais" "francaise" "francaises" "francophonie" "freres" "fund"
+  "galerie" "galeries" "game" "games" "gedeon" "general" "generale" "generales" "geografico" "geographie"
+  "geographique" "geological" "geologie" "geologique" "geologiques" "geral" "government" "grand" "grande"
+  "graphic" "graphique" "graphiques" "group" "groupe" "guerre" "hautes" "health" "heritiers" "histoire"
+  "historia" "historical" "historique" "historiques" "history" "home" "homme" "hospitalieres" "house"
+  "humaines" "human" "hydrographique" "hydrotechnique" "idees" "illustration" "image" "imagerie" "images"
+  "imperiale" "imprimerie" "imprimeries" "inc" "independant" "independante" "independants" "industrie"
+  "industrielle" "industriels" "industry" "information" "informatique" "initiatives" "institut" "institute"
+  "interactive" "interieur" "interieure" "international" "internationale" "internationales" "internet"
+  "interuniversitaire" "investigaciones" "italiana" "italiane" "italiano" "italien" "japonaise" "jardin"
+  "jardins" "jaune" "jeu" "jeune" "jeunes" "jeunesse" "jeux" "journal" "journaux" "juive" "juridique"
+  "juridiques" "justice" "karaoke" "labor" "labour" "laique" "langue" "langues" "legal" "letras" "letteratura"
+  "lettere" "lettres" "libraire" "libraires" "librairie" "librairies" "library" "libre" "libres" "libri"
+  "libros" "licensing" "limited" "linguistique" "lithographique" "litteraire" "litteraires" "litterature"
+  "livre" "livres" "logiciel" "logiciels" "loisirs" "losange" "ltd" "lyonnaise" "lyonnaises" "madame" "magasin"
+  "magasins" "magazine" "magnetiques" "maison" "management" "manga" "marche" "marine" "maritime" "marketing"
+  "materiel" "maternelle" "mathematical" "mathematiques" "mecanique" "medecine" "media" "medias" "mediatheque"
+  "medical" "medicale" "medicales" "medicina" "memoire" "mer" "messageries" "metallurgie" "meteorologie"
+  "metiers" "micro" "militaire" "militaires" "militar" "mine" "mines" "minieres" "moderne" "modernes" "mois"
+  "monde" "mondes" "mondial" "mondiale" "monetaire" "monetary" "morale" "multimedia" "municipal" "municipale"
+  "municipales" "musees" "museum" "museums" "music" "musical" "musicale" "musicales" "musique" "musiques"
+  "mutualite" "nacional" "nacionales" "nation" "national" "nationale" "nationales" "nationaux" "natural"
+  "nature" "naturel" "naturelle" "naturelles" "nazionale" "neuve" "nimois" "noir" "noire" "nord" "normale"
+  "normande" "nouveau" "nouveaux" "nouvelle" "nouvelles" "numerique" "numeriques" "occitane" "occitanes"
+  "oceanographique" "oeuvres" "office" "officielle" "officiels" "optique" "organisations" "orientale"
+  "orientales" "orsay" "ouest" "ouvriere" "ouvrieres" "paix" "papier" "parisien" "parisienne" "park"
+  "parlementaire" "partagee" "patrimoine" "pays" "paysage" "pedagogia" "pedagogique" "pedagogiques" "pere"
+  "periodiques" "petit" "petite" "petites" "pharmaceutique" "philosophie" "philosophique" "phonographique"
+  "photo" "photographie" "photographique" "pictures" "pierre" "pierres" "planning" "plume" "plumes" "poche"
+  "poesie" "poetique" "political" "politique" "politiques" "polonaise" "populaire" "populaires" "portuguesa"
+  "poste" "postes" "pratique" "pratiques" "press" "presse" "presses" "printer" "printers" "printing"
+  "production" "productions" "professeurs" "professionnel" "professionnelle" "professionnelles"
+  "professionnels" "promotion" "promotions" "protestante" "provinciale" "psychanalyse" "psychologie"
+  "psychologique" "psychologues" "public" "publication" "publications" "publicite" "publics" "publique"
+  "publiques" "publisher" "publishers" "publishing" "quebecoise" "rapides" "realisations" "reality" "recherche"
+  "recherches" "record" "records" "regional" "regionale" "regionales" "relations" "religieuse" "religieuses"
+  "rencontres" "reprints" "reproductions" "research" "resources" "reunies" "reunion" "reunis" "ricerche"
+  "roman" "rose" "rouge" "rousse" "royal" "royale" "rural" "rurale" "sa" "sante" "sarl" "scene" "school"
+  "science" "sciences" "scientifica" "scientifiche" "scientifique" "scientifiques" "scolaire" "scolaires"
+  "secours" "securite" "security" "separee" "service" "services" "social" "sociale" "sociales" "societe"
+  "societes" "society" "sociologie" "software" "solidarite" "sonore" "sonores" "sons" "sound" "sources"
+  "sourds" "spatiales" "speciales" "spectacle" "spectacles" "sportive" "sportives" "statistical" "statistique"
+  "statistiques" "storia" "studi" "studies" "studio" "studios" "succ" "sud" "suisse" "superieur" "superieure"
+  "superieures" "survey" "syndical" "syndicale" "syndicales" "synthese" "systeme" "technical" "technique"
+  "techniques" "technologie" "technologies" "telecommunications" "terre" "textes" "textile" "textiles"
+  "theatrale" "theatre" "theologie" "theologique" "theosophiques" "theses" "tourisme" "touristique" "trade"
+  "transports" "travail" "travailleurs" "travaux" "typographique" "unies" "universel" "universelle"
+  "universitaire" "universitaires" "universitaria" "universitarias" "universite" "university" "urbaine"
+  "urbanisme" "vente" "verlag" "verlagsgesellschaft" "verte" "veuve" "vice" "video" "vie" "vieux" "ville"
+  "vivant" "vivante" "vox" "voyage" "voyages" "vve" "wissenschaftliche" "zoologique"
+ }
+ :no-place
+ #{
+  "academie" "academy" "achevement" "atelier" "auteur" "author" "avenue" "boulevard" "box" "calle" "centre"
+  "club" "college" "compagnie" "company" "conseil" "divers" "ecole" "ed" "editeur" "edition" "editions"
+  "editorial" "ensuite" "firmin" "impr" "imprenta" "imprimerie" "imprimeur" "imprint" "inc" "institut"
+  "institute" "libraire" "librairie" "library" "lieu" "lieux" "ltd" "ministere" "musee" "museum" "office"
+  "place" "places" "platz" "press" "presse" "presses" "publications" "publishers" "quai" "road" "rue" "schola"
+  "societe" "society" "str" "strasse" "street" "studio" "theatre" "then" "typis" "typographie" "universite"
+  "university" "various" "verlag" "via"
+ }
+ :towns-too
+ #{
+  "alger" "delhi" "djibouti" "georgetown" "gibraltar" "guatemala" "jersey" "kent" "luxembourg" "mexico"
+  "monaco" "new york" "norfolk" "panama" "quebec" "san marin" "singapore" "singapour" "tunis" "victoria"
+  "washington"
+ }
+ :qualifiers
+ #{
+  "act" "ak" "al" "ala" "alabama" "alaska" "alberta" "algeria" "allemagne federale" "alta" "angleterre" "ar"
+  "argentina" "argyll" "ariz" "arizona" "ark" "arkansas" "australia" "austria" "az" "bc" "belgium" "berks"
+  "berkshire" "brasil" "brazil" "british columbia" "buckinghamshire" "bucks" "bulgaria" "ca" "cal" "calif"
+  "california" "californie" "cambridgeshire" "cameroon" "catalogne espagne" "cheshire" "chile" "china" "co"
+  "colo" "colombia" "colorado" "conn" "connecticut" "cornouailles" "cornwall" "ct" "cyprus" "czech republic"
+  "dc" "de" "del" "delaware" "denmark" "derbyshire" "deutschland" "devon" "district of columbia" "dorset"
+  "east sussex" "ecosse" "egypt" "eire" "eng" "england" "espana" "essex" "etats unis d amerique" "ethiopia"
+  "finland" "fl" "fla" "florida" "floride" "ga" "gb" "georgia" "germany" "gloucestershire" "great britain"
+  "greece" "hampshire" "hants" "hawaii" "hertfordshire" "herts" "hi" "hungary" "ia" "iceland" "id" "idaho" "il"
+  "ile de la reunion" "ill" "illinois" "in" "ind" "india" "indiana" "iowa" "ireland" "irish republic" "italia"
+  "italy" "japan" "kan" "kansas" "kent" "kentucky" "korea" "ks" "ky" "la" "lancashire" "lancs" "lebanon"
+  "liechtenstein" "lincolnshire" "lincs" "louisiana" "louisiane" "ma" "maine" "malaysia" "malta" "man"
+  "manitoba" "maryland" "mass" "massachusetts" "md" "me" "mexico" "mi" "mich" "michigan" "middlesex" "minn"
+  "minnesota" "miss" "mississippi" "missouri" "mn" "mo" "mont" "montana" "morocco" "ms" "mt" "nb" "nc" "nd"
+  "ne" "neb" "nebr" "nebraska" "netherlands" "nev" "nevada" "new brunswick" "new hampshire" "new jersey"
+  "new mexico" "new south wales" "new york" "new zealand" "newfoundland" "nfld" "nh" "nj" "nm" "norfolk"
+  "north carolina" "north dakota" "northamptonshire" "northern ireland" "norway" "nottinghamshire"
+  "nova scotia" "ns" "nsw" "nv" "ny" "nz" "o" "oh" "ohio" "ok" "okla" "oklahoma" "on" "ont" "ontario" "or"
+  "ore" "oreg" "oregon" "osterreich" "oxfordshire" "oxon" "pa" "pays de galles" "pennsylvania" "pennsylvanie"
+  "peru" "philippines" "poland" "qc" "qld" "que" "quebec" "queensland" "republica argentina" "rhode island"
+  "ri" "romania" "roumania" "russia" "sask" "saskatchewan" "sc" "schweiz" "scotland" "sd" "singapore"
+  "somerset" "south africa" "south australia" "south carolina" "south dakota" "south korea" "spain"
+  "staffordshire" "suffolk" "surrey" "sussex" "sweden" "switzerland" "syria" "tas" "tasmania" "tenn"
+  "tennessee" "tex" "texas" "thailand" "the netherlands" "tn" "tunisia" "turkey" "tx" "uk" "united kingdom"
+  "united states" "united states of america" "us" "usa" "ut" "utah" "va" "venezuela" "vermont" "vic" "victoria"
+  "vietnam" "virginia" "virginie" "vt" "w va" "wa" "wales" "warwickshire" "wash" "washington" "west midlands"
+  "west sussex" "west virginia" "western australia" "wi" "wiltshire" "wis" "wisconsin" "worcestershire" "wv"
+  "wy" "wyo" "wyoming" "yorkshire"
+ }}

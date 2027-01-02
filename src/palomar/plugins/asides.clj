@@ -177,21 +177,38 @@
 
 ;; --- the numbers of a part, the uniform titles -------------------------------
 
+(defn- in-parens
+  "What a number is the number of, ` (br.)`, as its source has it when that is in
+   parentheses already; nil for nothing."
+  [qualifier]
+  (when qualifier (if (re-matches #"\([^()]*\)" qualifier) (str " " qualifier) (str " (" qualifier ")"))))
+
 (defn- number-asides [record fmt lang]
   (let [own? (identifiers/of-resource? record)]
-    (for [{:keys [value kind qualifier qualifies none? fact locator]} (identifiers/occurrences record)
-          :when (and kind (not none?) (not (own? value)))
+    (for [{:keys [value kind qualifier qualifies none? part? fact locator]} (identifiers/occurrences record)
+          :when (and kind part? (not none?) (not (own? value)))
           :let [w    (words lang)
-                text (str (or (when (= :publisher-number kind) (w (identifiers/number-type fmt locator))) (w kind)) " " value " (" qualifier ")")
+                text (str (or (when (= :publisher-number kind) (w (identifiers/number-type fmt locator))) (w kind)) " " value (in-parens qualifier))
                 f    (some #(when (= locator (:locator %)) %) (:fragments record))]]
       {:kind :part-number :text text :note text :value value :fragment (:id f) :evidence (when f (evidence (:tag locator) f))
        :facts (vec (concat [fact] qualifies (when f (native-facts record (:id f) (fn [_ v] (= value (tx/strip-space v)))))))})))
 
-(defn- wrong-number-asides [record lang]
-  (for [{:keys [value kind qualifier facts fragment locator]} (identifiers/wrong-numbers record) :when kind
+(defn- wrong-number-asides
+  "The numbers `record` gives as wrong ones, and, of a `target` that has no element for a
+   number that is none of its kind, the ISBNs that are none (`:wrong?`): MARC 21 and MODS write
+   these among the others, as invalid."
+  [record target lang]
+  (for [{:keys [value kind qualifier facts fragment locator]}
+        (concat (identifiers/wrong-numbers record)
+                (when (#{:dc :graph} target)
+                  (for [{:keys [wrong? part? none? fact qualifies locator] :as i} (identifiers/occurrences record) :when (and wrong? (not part?) (not none?))
+                        :let [f (some #(when (= locator (:locator %)) %) (:fragments record))]]
+                    (assoc i :kind :isbn :facts (vec (concat [fact] qualifies (when f (native-facts record (:id f) (fn [_ v] (= (:value i) (tx/strip-space v))))))) :fragment (:id f)))))
+        :when kind
         :let [w    (words lang)
-              text (str (w kind) (:wrong w) (if (= :fr lang) " : " ": ") value (when qualifier (str " (" qualifier ")")))]]
-    {:kind :wrong-number :number {:value value :kind kind :qualifier qualifier} :text text :note text :fragment fragment :evidence (evidence (:tag locator) {:id fragment :locator locator}) :facts facts}))
+              text (str (w kind) (:wrong w) (if (= :fr lang) " : " ": ") value (in-parens qualifier))]]
+    {:kind :wrong-number :number {:value value :kind kind :qualifier qualifier} :text text :note text :fragment fragment
+     :evidence (evidence (:tag locator) {:id fragment :locator locator}) :facts facts}))
 
 (defn- uniform-asides [record lang]
   (for [a (:assertions record)
@@ -233,7 +250,7 @@
                         (for [a (label-asides record fmt lang) :when (not (:numbered? a))] (assoc a :kind :unnumbered-label)))
                       (when (kinds :provenance) (provenance-asides record lang))
                       (when (kinds :part-number) (number-asides record fmt lang))
-                      (when (kinds :wrong-number) (wrong-number-asides record lang))
+                      (when (kinds :wrong-number) (wrong-number-asides record target lang))
                       (when (kinds :titled) (titled-asides record lang))
                       (when (kinds :uniform-title) (uniform-asides record lang)))))))
 

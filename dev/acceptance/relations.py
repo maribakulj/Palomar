@@ -7,13 +7,13 @@ The relation of each source field: UNIMARC 4XX by the format (IFLA), as the BnF 
 import re
 from source import Fact, toks, norm
 from text import cover, judge, verdict
-from idents import labelled
+from idents import labelled, part_number
 import tables as T
 
 STD = {"mods": "MODS 3.7 relatedItem@type, @otherType, @displayLabel", "marc21": "MARC 21 760-787; LoC UNIMARC to MARC 21, 4XX", "dc": "DCMES 1.1 relation: a related resource"}
 # relation of the other resource to the one described: source tag, with its indicators where they decide (# is a blank)
-_IM = """series 290 295 410 411 : host 290/1. 450 455/1. 460 461 470 490 : part 455/.2 455/2. 749 331 327 : supplement 421 766 : parent 422 763 772 : medium 430 451 770 775 : format 432 452 776
- : about 440 : performance 443 448 : work 744 745 : with 423 748 : reproduction 376 : continues 780/.0 : supersedes 780/.2 : merger 784 785/.8 785/.7 : continued 785/.0 : superseded 785/.2 : translated 765 : other 787 790 480"""
+_IM = """series 290 295 410 411 : host 290/1. 450 455/1. 460 461 470 490 : part 455/.2 455/2. 749 331 327 : supplement 421 766 768 : parent 422 761 763 772 : medium 430 451 770 775 : format 432 452 776
+ : about 440 : performance 443 448 : work 744 745 : with 423 748 : reproduction 376 : continues 780/.0 : supersedes 780/.2 : merger 784 785/.8 785/.7 : continued 785/.0 : superseded 785/.2 : translated 142 765 : other 787 790 480"""
 _UM = """series 225 410 411 : host 461 463 481 482 : part 462 464 327 : supplement 421 : parent 422 : with 423 : continues 430 431 : supersedes 432 433 : absorbs 434 435 : formed 436 : separated 437 : continued 440 441 : superseded 442 443
  : absorbed 444 445 : split 446 : merger 447 : changed 448 : medium 451 : format 452 : translation 453 : translated 454 : original 455 : reproduction 325 456 : other 470 488"""
 def _tags(t):
@@ -95,16 +95,20 @@ def in_words(v): return [(k.lower(), n) for k, n in re.findall(r"\b(ISSN|ISBN) (
 # ------------------------------------------------------------ labels of other values
 # label -> (INTERMARC fields, UNIMARC fields), each a pattern of tag + indicators, and the subfields after "$"; "=role" for a meaning of tables.py
 _LABELS = {
- "marque|trade mark|label": ("=label", "=label"), "titre de forme|form title": ("14[03]..", "50[13].."), "titre de regroupement|collective uniform title": ("140..", "501.."),
+ "marque|trade mark|label": ("=label", "=label"), "titre de forme|form title": ("14[03]..|743..|503..", "50[13].."),
+ # what the BnF's UNIMARC of the same records says in words (307, 315, 305, 329, 304), and its codes of an object: INTERMARC 545, first the obverse, second the reverse, as their own words say
+ "poids|weight": ("=weight", "none"), "dénomination|denomination": ("=denomination", "none"), "axe des coins|die axis": ("=die_axis", "none"), "légende du droit": ("545.1$a", "none"), "légende du revers": ("545.2$a", "none"), "droit": ("545.1$l", "none"), "revers": ("545.2$l", "none"), "contremarque": ("545..$c", "none"),
+ "technique et support": ("285..", "none"), "matière et technique": ("286..", "none"), "fichiers": ("257..|=file_type", "230.."), "autre titre et mention de responsabilité": ("24[578]..", "200..|304..|51[0-9].."), "mention parallèle de titre ou de responsabilité": ("247..", "200..|510.."), "biographie": ("890..", "none"), "dernier numéro reçu au titre du dépôt légal": ("341..", "306.."), "filigranes|filigrane": ("308..", "307.."), "provenance": ("317..$d", "none"), "extrait de": ("385..", "none"), "numéro ou place dans l'ensemble": ("245..$v", "200..$v"), "durées": ("245..", "none"),
+ "adresse transcrite|mention transcrite": ("260..$r", "21[04]..$rs"), "mention d'impression transcrite": ("270..$r", "21[04]..$rs"), "incipit": ("520..|52[24]..$t", "036..$tq"), "incipit musical": ("52[24]..", "036.."), "avis critique": ("=review", "329..$c"), "isbn erroné|canceled or invalid number": ("020..$z|=badid", "010..$z|=badid"), "issn erroné": ("022..$z", "011..$yz"), "mise à jour du titre": ("248..", "520..|304.."), "titre de regroupement|collective uniform title": ("140..", "501.."),
  "vedette de série|heading of a cartographic series": ("217..", "540.."), "titre ajouté par le catalogueur|title added by the cataloguer": ("751.[13]|75013", "540.."), "titre développé|expanded title": ("750.0", "532.."),
  "titre en forme moderne|modernized title": ("750.2", "518.."), "former title|ancien titre|titre antérieur": ("753..", "520.."), "cover title|titre de couverture": ("750.4", "512.."), "key title|titre clé": ("222..", "530.."), "abbreviated key title|titre clé abrégé": ("210..", "531.."),
- "parallel title|titre parallèle": ("247..|750.1", "510..|=parallel"), "variant title|variante du titre|autre forme de titre|titre alternatif|autre titre": ("75[0-4]..|247..", "51[0-9]..|5[234].."), "electronic location|accès en ligne": ("=url|=url_id", "=url|=url_id"),
+ "parallel title|titre parallèle": ("247..|750.1", "510..|=parallel"), "variant title|variante du titre|autre forme de titre|titre alternatif|autre titre": ("75[0-4]..|24[78]..", "51[0-9]..|5[234].."), "electronic location|accès en ligne": ("=url|=url_id", "=url|=url_id"),
  "version statement": ("=edition", "=edition"), "dewey decimal classification": ("676..", "676.."), "universal decimal classification": ("675..", "675.."), "cadre de classement de la bibliographie nationale française": ("680..", "686.."),
- "subject heading": ("=subject", "=subject"), "uniform title|titre uniforme": ("14[145]..", "500.."), "original title|titre original": ("142..|=orig_title", "454..|=orig_title"), "publisher number|issue number|numéro d'éditeur": ("=pubno", "=pubno"), "duration statement|durée": ("=duration", "=duration"), "collection": ("=series", "=series"),
- # 041 and 101, subfield by subfield: INTERMARC $c, $e, $f by the UNIMARC that the BnF makes of them ($c, $j, $i); what its $b, $d, $g, $h say is not known here
- "langue de l'original|language of the original|original language statement": ("041..$c", "101..$c"), "langue intermédiaire|langue de la traduction intermédiaire|language of the intermediate translation|language of the intermediate text": ("041..$bdgh", "101..$b"), "langue du résumé|language of the summary": ("041..$bdgh", "101..$d"),
- "langue des sous-titres|language of the subtitles": ("041..$e", "101..$j"), "langue du matériel d'accompagnement|language of the accompanying material": ("041..$f", "101..$i"), "langue du titre propre|language of the title proper": ("none", "101..$g"),
- "langue du livret|language of the libretto": ("041..$bdgh", "101..$h"), "langue de la table des matières|language of the table of contents": ("041..$bdgh", "101..$e"), "langue de la page de titre|language of the title page": ("none", "101..$f")}
+ "subject heading": ("=subject", "=subject"), "uniform title|titre uniforme": ("14[145]..|741..", "500.."), "original title|titre original": ("142..|=orig_title", "454..|=orig_title"), "publisher number|issue number|numéro d'éditeur": ("=pubno", "=pubno"), "duration statement|durée": ("=duration", "=duration"), "collection": ("=series", "=series"),
+ # 041 and 101, subfield by subfield: INTERMARC $c, $e, $f, $h, $i by the UNIMARC that the BnF makes of them ($c, $j, and $i for the three others); what its $b, $d, $g say is not known here
+ "langue de l'original|language of the original|original language statement": ("041..$c", "101..$c"), "langue intermédiaire|langue de la traduction intermédiaire|language of the intermediate translation|language of the intermediate text": ("041..$bdg", "101..$b"), "langue du résumé|language of the summary": ("041..$bdg", "101..$d"),
+ "langue des sous-titres|language of the subtitles": ("041..$e", "101..$j"), "langue du matériel d'accompagnement|language of the accompanying material": ("041..$fhi", "101..$i"), "langue du titre propre|language of the title proper": ("none", "101..$g"),
+ "langue du livret|language of the libretto": ("041..$bdg", "101..$h"), "langue de la table des matières|language of the table of contents": ("041..$bdg", "101..$e"), "langue de la page de titre|language of the title page": ("none", "101..$f")}
 LABELS = {k: v for ks, v in _LABELS.items() for k in ks.split("|")}
 def meant(rec, label):
     """The facts of which a label is true."""
@@ -113,6 +117,7 @@ def label(rec, c, name, value, add, src, std=""):
     """A value and the label that the output gives to it. -> False when the label is not known here. The words must be those of one field."""
     k = said(name)
     if k not in LABELS: return False
+    if k.startswith("canceled") and part_number(rec, c, add, src): return True
     right = [x for x in rec.fbyn if not cover(toks(value), [f for f in meant(rec, k) if f.n == x])[1]]
     if k.startswith(("vedette de s", "heading of a c")) and not norm(value).lower().startswith("série cart"): right = []
     if right: return True

@@ -271,4 +271,9 @@ decision from being read as shipped code (an audit honesty rule).
 | [0292](./0292-linked-art-gives-the-dates-of-a-life.md) | Linked Art gives the dates of a life | Accepted |
 | [0293](./0293-a-body-of-no-stated-form-is-an-index-term.md) | A body of no stated form is an index term | Accepted |
 | [0294](./0294-the-audit-takes-an-element-where-marc-21-has-it.md) | The audit takes an element where MARC 21 has it | Accepted |
+| [0295](./0295-an-imprint-names-only-what-is-a-plain-name.md) | An imprint names only what is a plain name | Accepted |
+| [0296](./0296-a-code-says-what-its-list-says.md) | A code says what its list says, for its own subfield | Accepted |
+| [0297](./0297-who-did-something-to-a-copy-and-who-drew-a-map.md) | Who did something to a copy, and who drew a map | Accepted |
+| [0298](./0298-a-wrong-number-and-a-year-before-our-era.md) | A wrong number, and a year before our era, are said to be so | Accepted |
+| [0299](./0299-the-audit-holds-the-kind-of-a-text.md) | The audit holds the kind of a text, and not its words only | Accepted |
 | [0300](./0300-the-mods-export-keeps-a-ledger.md) | The MODS export keeps a ledger | Accepted |

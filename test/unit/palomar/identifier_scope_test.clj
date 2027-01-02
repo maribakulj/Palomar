@@ -89,8 +89,8 @@
       (testing "MODS an attribute"
         (is (str/includes? mods "<identifier type=\"isbn\" invalid=\"yes\">ISBN058255818</identifier>"))
         (is (str/includes? mods "invalid=\"yes\">978233287708</identifier>")))
-      (testing "the others write it as an identifier of no kind"
-        (is (str/includes? (out :dc r) "<dc:identifier>ISBN058255818</dc:identifier>"))
+      (testing "the others say that it is a wrong one"
+        (is (str/includes? (out :dc r) "<dc:description>ISBN erroné : ISBN058255818</dc:description>"))
         (is (not (re-find #"(?i)urn:isbn" (out :dc r)))))
       (doseq [to targets] (is (= :faithful (verdict to r)) to))
       (testing "written as a valid one, it is seen"

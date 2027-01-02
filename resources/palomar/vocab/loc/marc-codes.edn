@@ -20,8 +20,9 @@
 ;; `:class-sources`: the Classification Scheme Source Codes
 ;;   (www.loc.gov/standards/sourcelist/classification.html, read January 2027)
 ;;   that are in neither list above: their captions and index terms may be
-;;   subject terms, and their codes stand in a 6XX $2 (`frtav`, the BnF's list
-;;   of its audiovisual terms).
+;;   subject terms, and their codes stand in the $2 of a subject heading (`frtav`,
+;;   the BnF's list of its audiovisual terms); not in that of a 655, whose source
+;;   is a list of genres or of subject headings.
 ;; `:term-names`: the title of a list, as the first two pages print it, and its code:
 ;;   an INTERMARC 615 $2 names a list by it. `:bnf-names`: the lists as the
 ;;   BnF's records name them otherwise; cdcng is the AFNOR standard of its

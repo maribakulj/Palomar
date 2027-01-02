@@ -4,7 +4,7 @@ from source import toks, fold, bare, marked, segment
 LRM = "LRMoo 1.0 F30/F32"
 STD = {"originInfo": "MODS 3.7 originInfo", "260": "MARC 21 260", "260$e": "MARC 21 260", "264": "MARC 21 264", "F30": LRM, "F32": LRM, "E7": "CIDOC CRM E7", "E12": "CIDOC CRM E12"}
 KINDS = {None: {"publication", "production", "distribution", "manufacture", "copyright"}, "making": {"production", "manufacture"}, "thing": {"publication", "production", "manufacture"}, "F30": {"publication", "production", "copyright"}}
-DISTRIBUTES = re.compile(r"\b(distrib|distr|diff)\b|\b(distributed|distribué|diffusé)e?s?\b[^:;]{0,30}? (by|par)\b|[\[(]\s*(distribution|diffusion|distributeur|diffuseur|distributor)\s*[\])]", re.I); MAKES_KNOWN = re.compile(r"\b(prod|éd|ed|éditeur|label)\b", re.I)
+DISTRIBUTES = re.compile(r"^\[?(?:distribution|diffusion|diff\.|vertrieb:?)\s+(?!de\b|du\b|des\b|d'|et\b|artistique|audiovisuelle)(?-i:(?<=[a-z.:] ))(?=\S)|\b(?:distribu[iï]do|distribuita|distribuito|distribuição|vertrieb|auslieferung)\s+(?:por|da|dal|durch|bei)\b|\b(distrib|distr|diff)\b|\b(distributed|distribué|diffusé)e?s?\b[^:;]{0,30}? (by|par)\b|[\[(]\s*(distribution|diffusion|distributeur|diffuseur|distributor)\s*[\])]", re.I); MAKES_KNOWN = re.compile(r"\b(prod|éd|ed|éditeur|label)\b", re.I)
 PAIRS = (("name", "place"), ("name", "date"), ("place", "date"))
 
 def within(v, values, date=False, entity=False):
@@ -42,6 +42,7 @@ def joint(ev, groups, doc):
 def events(rec, doc, target, add):
     for ev in doc.events:
         groups = [g for g in rec.groups if g.kind in KINDS.get("F30" if ev["path"] == "F30" else ev["kind"], {ev["kind"]})]
+        if all(x in rec.dates8 for p in fields(ev) for x in p["date"]): groups = [g for g in groups if g.kind != "copyright"]         # the coded date of publication (008), beside a date of copyright alone
         c = Stated(ev); std = STD.get(ev["path"], "Linked Art 1.0 Activity"); raw = rec.raw(*{g.n for g in rec.groups})
         parts = fields(ev); wrong = next((m for p in parts for m in [misplaced(p, groups, "items" not in ev)] if m), None)
         if wrong and joint(ev, groups, doc): pass
@@ -51,14 +52,14 @@ def events(rec, doc, target, add):
         names = [n for p in parts for n in p["name"]]
         if rec.performance and ev["kind"] != "production" and ev.get("issued", True): add("false", "E a performance stated as a publication", c, rec.raw("265", "260", "044"), std, "INTERMARC record type v")
         if ev.get("named", True) and (ev["kind"] == "publication" or ev["path"] == "F30"): distributor(c, names, groups, add, raw, std, "items" not in ev)
-        if ev.get("named", True) and ev["kind"] == "distribution": undistributed(rec, c, names, add, raw, std)
+        if ev.get("named", True) and ev["kind"] == "distribution": undistributed(rec, c, names, add, raw, std, "items" not in ev)
 def distributor(c, names, groups, add, raw, std, entity=False):
     for n in names:
         said = [x for g in groups for x in g.names if within(n, [x], False, entity)]      # one company, two spellings of its name, one node
         if said and all(DISTRIBUTES.search(x) and not MAKES_KNOWN.search(x) for x in said): add("false", "G distributor, so called by the source, stated as publisher", c, raw, std, said[0])
-def undistributed(rec, c, names, add, raw, std):
+def undistributed(rec, c, names, add, raw, std, entity=False):
     for n in names:         # one company may be both: every statement of its name counts
-        said = [(g.kind, x) for g in rec.groups for x in g.names if within(n, [x])]; kinds = {k for k, _ in said}
+        said = [(g.kind, x) for g in rec.groups for x in g.names if within(n, [x], False, entity)]; kinds = {k for k, _ in said}
         if said and "distribution" not in kinds and not any(DISTRIBUTES.search(x) for _, x in said): add("false", "G %s given as distributor" % {"publication": "publisher"}.get(min(kinds), "printer or producer"), c, raw, std, n)
 def fused(rec, c, add, src):
     """An actor named with the word that the source brackets to say what it does: 20th century-Fox [prod.]"""

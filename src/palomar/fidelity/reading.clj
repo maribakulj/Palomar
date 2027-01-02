@@ -59,21 +59,42 @@
     :linked-art (for [d (documents output) k ["identified_by" "referred_to_by"] i (get d k) :when (string? (get i "content"))] (get i "content"))
     nil))
 
+(defn- misplaced
+  "The subtitles that `o`, letters that hold every title of `f` (`titled`) in order, gives after
+   another title than theirs."
+  [f o]
+  (let [parts (loop [[[t own] & more] f from 0 acc []]
+                (if-not t
+                  acc
+                  (when-let [i (str/index-of o t from)]
+                    ;; what follows a title may name the next one
+                    (let [end (reduce #(if (str/starts-with? (subs o %1) %2) (+ %1 (count %2)) %1) (+ i (count t)) own)]
+                      (recur more end (conj acc [i end own]))))))]
+    (when parts
+      (for [[[_ end own] [next]] (map vector parts (concat (rest parts) [[(count o)]]))
+            s (mapcat second f)
+            :when (and (< 2 (count s)) (not-any? #(str/includes? % s) own) (not-any? #(str/includes? % s) (map first f))
+                       (<= end next) (str/includes? (subs o end next) s))]
+        s))))
+
 (defn- title-errors
   "The subtitles `output` gives with a title that is not the one its field gives
-   them after."
+   them after: alone with it, or in one text with every title of the field (`misplaced`)."
   [fmt record to output]
   (let [fs    (for [l (fields record) :let [spec (get-in titles [fmt (:tag l)])] :when spec] (titled spec l))
         pairs (into #{} (for [f fs [t after] f s after] (str t s)))]
     (when (some #(< 1 (count %)) fs)
       (distinct
-       (for [out (title-texts to output) :let [o (letters out)]
-             f fs :when (< 1 (count f))
-             [t own] f :when (and (< 2 (count t)) (str/starts-with? o t))
-             [t2 after] f :when (and (not= t t2) (not (str/includes? o t2)))
-             s after
-             :when (and (< 2 (count s)) (str/includes? (subs o (count t)) s) (not-any? #(str/includes? % s) (cons t own)) (not (pairs (str t s))))]
-         {:predicate :canon/title :value out :reason :subtitle-of-another})))))
+       (concat
+        (for [out (title-texts to output) f fs :when (and (< 1 (count f)) (apply distinct? (map first f)) (seq (misplaced f (letters out))))]
+          {:predicate :canon/title :value out :reason :subtitle-of-another})
+        (for [out (title-texts to output) :let [o (letters out)]
+              f fs :when (< 1 (count f))
+              [t own] f :when (and (< 2 (count t)) (str/starts-with? o t))
+              [t2 after] f :when (and (not= t t2) (not (str/includes? o t2)))
+              s after
+              :when (and (< 2 (count s)) (str/includes? (subs o (count t)) s) (not-any? #(str/includes? % s) (cons t own)) (not (pairs (str t s))))]
+          {:predicate :canon/title :value out :reason :subtitle-of-another}))))))
 
 ;; --- a number and what it is the number of ----------------------------------------
 
@@ -119,7 +140,14 @@
               [(text e) (when-let [l (attribute e :displayLabel)] [l]) (keyword (attribute e :type)) (= "yes" (attribute e :invalid))])
     nil))
 
-(defn- isbn-form? [v] (boolean (re-matches #"\d{9}[\dXx]|97[89]\d{10}" (str/replace (str v) #"(?i)^ISBN:?|[\s\p{Pd}]" ""))))
+(defn- isbn-form?
+  "Whether `v` is an ISBN: of ten digits whose weighted sum is a multiple of eleven, or of thirteen after
+   978 or 979 whose own is one of ten (ISO 2108)."
+  [v]
+  (let [s  (str/replace (str v) #"(?i)^ISBN:?|[\s\p{Pd}]" "")
+        ds (mapv #(if (#{\X \x} %) 10 (- (int %) (int \0))) s)]
+    (boolean (cond (re-matches #"\d{9}[\dXx]" s) (zero? (rem (apply + (map-indexed (fn [i d] (* (inc i) d)) ds)) 11))
+                   (re-matches #"97[89]\d{10}" s) (zero? (rem (+ (apply + (take-nth 2 ds)) (* 3 (apply + (take-nth 2 (rest ds))))) 10))))))
 
 (defn- number-errors
   "The qualifiers `output` gives a number that its source gives another, and the
@@ -134,15 +162,76 @@
                        [{:predicate :canon/identifier :value v :reason :no-isbn}]))]
        e))))
 
+(defn- wrong-number-errors
+  "The ISBNs of the fields of `record` that are none (`isbn-form?`), which `output`, Dublin Core,
+   gives as an identifier, and no other field as a number of its own (an EAN)."
+  [fmt record output]
+  (let [bad (into #{} (for [l (fields record) :when (= (:tag l) ({:unimarc "010" :intermarc "020"} fmt)) [c v] (:subfields l)
+                            :when (and (= "a" c) v (re-find #"\d{5}" (digits v)) (not (isbn-form? (first (str/split v #"\s*\(")))))]
+                        (digits v)))
+        bad (reduce disj bad (for [l (fields record) :when (#{"073" "038" "071"} (:tag l)) [_ v] (:subfields l)] (digits v)))]
+    (for [e (elements (document output)) :when (and (= "identifier" (local e)) (bad (digits (text e))))]
+      {:predicate :canon/identifier :value (text e) :reason :no-isbn})))
+
 ;; --- who a phrase names ------------------------------------------------------------
 
 (def ^:private phrase
   "What opens a statement that words a function or a relation: no name begins so."
   #"(?u)impr?\..*|[Ii]mpr?\. d[eu]s? .*|(?i:typis |literis |t[iy]p\. |apud |impensis |sumptibus |sumtibus |excud|chez |par |per |por |distribu(?:é|ted) |diffusé |se vend|l['’]auteur$|l['’]artiste$|the author$).*|(?:to|for|by|pour) .*")
 
+(def ^:private imprints
+  "Format -> publication field -> the subfields of its places, those of its agents, and
+   the second indicator that says it is of a publication."
+  {:marc21    {"260" [#{"a" "e"} #{"b" "f"}] "264" [#{"a"} #{"b"} "1"]}
+   :unimarc   {"210" [#{"a" "e"} #{"c" "g"}] "214" [#{"a"} #{"c"} "0"]}
+   :intermarc {"260" [#{"a" "e"} #{"c" "f"} "1"] "261" [#{"a"} #{"c"}] "263" [#{"a"} #{"c"}] "270" [#{"a"} #{"c"}]}})
+
+(def ^:private no-word-of-a-name
+  "Prepositions, verbs and participles of a phrase, as letters without accents: what a printer
+   or a bookseller did, for whom, where, in the languages of the BnF's imprints."
+  (into #{} (str/split (str "a au aux chez par pour puis avec dans en vers pres devant rue quai avenue boulevard place "
+                            "imprime imprimee imprimes impr imp publie publiee edite editee vendu vendue vend fait faite distribue distribuee diffuse diffusee acheve grave "
+                            "by for in at to from with printed published pub sold made distributed engraved street road "
+                            "von bei durch fur aus gedruckt verlegt druck strasse vertrieb "
+                            "por para con impreso publicado distribuido vendido calle da per presso stampato pubblicato venduto impresso via "
+                            "apud ex typis sumptibus impensis excudebat auteur author autor autore verfasser etc") #" ")))
+
+(defn- unaccented [s] (str/replace (java.text.Normalizer/normalize (.toLowerCase (str s) java.util.Locale/ROOT) java.text.Normalizer$Form/NFD) #"\p{M}" ""))
+
+(defn- phrase?
+  "Whether `s`, given as the name of a `kind` (`:place`, `:agent`) of an imprint, is a phrase: it
+   holds a figure, a sign that sets parts apart, a word of `no-word-of-a-name` that no hyphen
+   joins to the next, or, a place, a word in lower case that is no article or preposition of a
+   town's name."
+  [kind s]
+  (let [bare  (str/trim (str/replace (str s) #"[\[\]]|[\s:;,/=]+$" ""))
+        ;; `Impr. Coueslant`: a printing house, not what was printed
+        bare  (if (= :agent kind) (str/replace bare #"(?u)\bImpr?\.(?!\s+(?:en|de|des|du)\s)|\bimpr?\.(?=\s+\p{Lu}|\s*$)" "") bare)
+        in    (fn [s] (re-seq #"(?<![\p{L}\p{M}\p{N}'’ʼ-])[\p{L}\p{N}][\p{L}\p{M}\p{N}]+(?![\p{L}\p{M}\p{N}-])" s))
+        ws    (in bare)
+        ;; of a body's own name (`South Street Seaport Museum`), of someone's (`Bartholomaeus von Unckel`), or an article
+        ;; (`Academia portuguesa da história`): a verb (`stampato da`) is a word of its own
+        own   (fn [w] (or (re-matches #"Street|Road|Avenue|Boulevard|Place|Quai|Rue|da" w) (and (= "von" w) (not (re-find #"(?iu)druck|verl[ae]g|hrsg|herausg" bare)))))
+        ;; an initial, a State (`Bloomington, IN`), the capitals of a firm
+        caps  (if (re-find #"\p{Ll}" bare) #"\p{Lu}{1,3}" #"\p{Lu}")
+        words (map unaccented (remove #(re-matches caps %) (if (= :agent kind)
+                                                                     ;; `Road editions`, and not `Rue Surcouf`
+                                                             (concat (if (re-find #"^\p{Ll}" (str (second ws))) (remove own (take 1 ws)) (take 1 ws)) (remove own (rest ws)))
+                                                                     ;; `Reinbeck bei Hamburg`
+                                                             (if (re-find #"^\p{Lu}[\p{L}-]+ bei \p{Lu}[\p{L}-]+$" bare) (remove #{"bei"} ws) ws))))
+        ;; a purpose is of the name of a body: `Institut für Zeitgeschichte`
+        words (if (and (= :agent kind) (not (no-word-of-a-name (first words)))) (remove (if (some #{"for"} words) #{"for" "in"} #{"fur" "pour" "para" "per"}) words) words)]
+    (boolean
+     (or (re-find #"[;=?@]|\s:\s|(?<![\p{L}\d])\d+(?![\p{L}\d])" bare)
+         (some no-word-of-a-name words)
+         (when (= :place kind)
+           (some #(and (re-matches #"[\p{Ll}\p{M}]+" %) (not (re-matches #"(?:city|park|beach|bei|de|du|des|la|le|les|l|d|sur|sous|lès|lez|of|the|der|den|am|an|im|ob|upon|on|ad|do|da|di|del|el|s|etc)" %)))
+                 ;; but of what qualifies a town: `St Denis (île de la Réunion)`
+                 (in (str/replace bare #"(?<=\S)\s*\([^()]*\)$" ""))))))))
+
 (def ^:private distributes
   "What opens, or stands in brackets after, the name of a distributor."
-  #"(?iu)[\[(\s]*(?:distrib(?:\.|ué |uted )|diff\. ).*|[^\[(]+[\[(](?:distrib|diff)\.?[\])]+")
+  #"(?iu)[\[(\s]*(?:distrib(?:\.|ué |uted |uid[oa]s? |uit[oa] )|diff\. |(?-i:distribution) (?-i:\p{Lu})).*|[^\[(]+[\[(](?:distrib|diff)\.?[\])]+")
 
 (defn- actors
   "The names of those who did something, in a graph or in Linked Art."
@@ -166,6 +255,32 @@
     :linked-art (for [d (documents output) m (tree-seq coll? seq d) :when (map? m) p (get m "took_place_at") :when (get p "_label")] (get p "_label"))
     nil))
 
+(defn- imprint-errors
+  "What `output`, a graph or Linked Art, makes of the imprints of `record`, whose losses name the fields
+   `lost`: a phrase as the name of a place or of someone (`phrase?`), and one it identifies
+   nobody by and no loss names."
+  [fmt record to output lost]
+  (when (#{:ntriples :linked-art} to)
+    (let [;; who a heading of the record names
+          named (into #{} (for [l (fields record) :when (re-matches #"[17]\d\d" (str (:tag l))) [c v] (:subfields l) :when (= "a" c)] (letters v)))
+          given (for [l (fields record) :let [[ps as] (get-in imprints [fmt (:tag l)])] :when ps
+                      [c v] (:subfields l) :let [kind (cond (ps c) :place (as c) :agent)] :when (and kind (seq (letters v)))]
+                  [kind (str v) (keyword (name fmt) (str "f" (:tag l) "_" c))])]
+      (when (seq given)
+        (distinct
+         (concat
+          (for [[kind p names] [[:place :crm/P7_took_place_at (places to output)] [:agent :crm/P14_carried_out_by (actors to output)]]
+                n names :when (and (phrase? kind n) (not (and (= :agent kind) (some named [(letters n) (letters (str/replace n #"\s*\([^()]*\)$" ""))])))
+                                                  ;; a country by its code is no text of the imprint
+                                   (some (fn [[k v]] (and (= k kind) (str/includes? (letters v) (letters n)) (or (< 3 (count (letters n))) (= (letters v) (letters n))))) given))]
+            {:predicate p :value n :reason :no-name})
+          (when lost
+            (for [[kind v f] given
+                  :when (and (phrase? kind v) (not (lost f))
+                             ;; a formula that says there is none, and a name its function is taken from
+                             (not (re-find #"(?iu)^[\[(\s]*(?:s\.?\s?[lnd]\.?\b|n\.\s?p\.|sine |sans |lieu |place |publisher |[eé]diteur )|n(?:o|ot|on|icht) (?:identifi|ermittel)|^[^\p{L}]*$|distrib|diff|prod|vertrieb" v)))]
+              {:predicate f :value v :reason :unidentified-undeclared}))))))))
+
 (defn- publishers
   "The names MARC 21 or MODS `output` gives under the event of a publication."
   [to output]
@@ -176,12 +291,15 @@
 
 (defn- name-errors
   "The phrases `output` gives as the name of someone who did something, and the
-   distributors it gives as publishers."
-  [to output]
-  (distinct
-   (concat (for [n (actors to output) :when (re-matches phrase n)] {:predicate :crm/P14_carried_out_by :value n :reason :no-name})
-           (for [n (places to output) :when (re-find #"\s:\s|\b(?:1\d|20)\d\d\b" n)] {:predicate :crm/P7_took_place_at :value n :reason :no-name})
-           (for [n (publishers to output) :when (re-matches distributes n)] {:predicate :canon/statement-part :value n :reason :distributor}))))
+   distributors it gives as publishers, but those a field of `record` that says it is of a
+   publication gives."
+  [fmt record to output]
+  (let [stated (into #{} (for [l (fields record) :let [[_ as i2] (get-in imprints [fmt (:tag l)])] :when (and i2 (= i2 (str (:ind2 l)))) [c v] (:subfields l) :when (as c)] (letters v)))
+        stated (comp stated letters)]
+    (distinct
+     (concat (for [n (actors to output) :when (re-matches phrase n)] {:predicate :crm/P14_carried_out_by :value n :reason :no-name})
+             (for [n (places to output) :when (re-find #"\s:\s|\b(?:1\d|20)\d\d\b" n)] {:predicate :crm/P7_took_place_at :value n :reason :no-name})
+             (for [n (publishers to output) :when (and (re-matches distributes n) (not (stated n)))] {:predicate :canon/statement-part :value n :reason :distributor})))))
 
 ;; --- the sign a value ends with -----------------------------------------------------
 
@@ -208,6 +326,31 @@
               :when (and (some #(or (= % bare) (re-find (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote bare) "[:;./=,]")) %)) @out)
                          (not-any? #(str/includes? % f) @out))]
           {:predicate :canon/statement-part :value v :reason :sign-dropped})))))
+
+(defn- abbreviation-errors
+  "The dates of somebody that end with an abbreviation in `record` (`0427-0348 av. J.-C.`) and that
+   `output` gives without its full stop, and nowhere with it."
+  [fmt record to output]
+  (let [codes ({:unimarc #{"f"} :intermarc #{"d"}} fmt)
+        ds    (distinct (for [l (fields record) :when (re-matches #"[167]\d\d" (:tag l)) [c v] (:subfields l)
+                              :when (and (codes c) v (re-find #"\d.*\p{Lu}\.\s*$" v))] (str/trim v)))]
+    (when (seq ds)
+      (let [ss (strings to output)]
+        (for [d ds :let [cut (subs d 0 (dec (count d)))]
+              s ss :when (re-find (re-pattern (str (java.util.regex.Pattern/quote cut) "(?!\\.)")) s)]
+          {:predicate :canon/date :value s :reason :cut-abbreviation})))))
+
+(defn- era-errors
+  "The years of INTERMARC `record` that its 008 codes as before our era (a minus sign at 7
+   or 12) and that `output` gives without a sign, as years of ours."
+  [record to output]
+  (when-let [[_ a b] (some (fn [{l :locator}] (when (= "008" (:tag l)) (re-find #"^.{7}(?=-|.{5}-).(\d{4}).(\d{4})" (str (:value l))))) (:fragments record))]
+    (let [said (into #{} (for [l (fields record) [_ v] (:subfields l)] (str/trim (str v))))
+          forms (remove said [a b (str a "-") (str a "-" b)])]
+      (distinct
+       (for [s (concat (strings to output) (when (= :marc21 to) (for [e (elements (document output)) :when (= "008" (attribute e :tag))] (subs (str (text e) "               ") 7 11))))
+             :when (some #{s} forms)]
+         {:predicate :canon/date :value s :reason :before-our-era})))))
 
 (defn- bracket-errors
   "The transcribed titles of `record` that a graph or Linked Art gives in brackets,
@@ -263,16 +406,22 @@
     {:predicate :canon/digital-object :value v :reason :no-address}))
 
 (defn errors
-  "The errors (see the ns doc) of the `output` of `record` to `to`: of a record of
-   the BnF's formats."
-  [to record output]
-  (when-let [fmt (#{:unimarc :intermarc} (source-format record))]
+  "The errors (see the ns doc) of the `output` of `record` to `to`, whose losses name the fields
+   `lost` (nil: not judged): of a record of the BnF's formats, and the imprints of a MARC 21 one."
+  [to record output lost]
+  (when-let [fmt (source-format record)]
     (when-not (str/blank? output)
-      (concat (title-errors fmt record to output)
-              (number-errors fmt record to output)
-              (name-errors to output)
-              (address-errors to output)
-              (bracket-errors record to output)
-              (repetition-errors record to output)
-              (heading-errors fmt record to output)
-              (sign-errors record to output)))))
+      (concat
+       (imprint-errors fmt record to output lost)
+       (when-not (= :marc21 fmt)
+         (concat (title-errors fmt record to output)
+                 (number-errors fmt record to output)
+                 (when (= :dc to) (wrong-number-errors fmt record output))
+                 (name-errors fmt record to output)
+                 (address-errors to output)
+                 (abbreviation-errors fmt record to output)
+                 (when (= :intermarc fmt) (era-errors record to output))
+                 (bracket-errors record to output)
+                 (repetition-errors record to output)
+                 (heading-errors fmt record to output)
+                 (sign-errors record to output)))))))

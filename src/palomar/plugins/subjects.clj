@@ -226,8 +226,8 @@
   "INTERMARC (B) subject tag -> how to read the field, as the BnF documents
    it (ADR 0078): `:kind` (a keyword, or a function of the field's locator),
    `:relation`, `:scheme` (the vocabulary the field implies, the one the
-   BnF's own UNIMARC of the record names: an INTERMARC subject field carries
-   no `$2`, but a 615, whose it is), `:parts`, the subfields that are a part of an element of the
+   BnF's own UNIMARC of the record names, which a `$2` of the field's own overrides:
+   a 615 has one, and a 606 may), `:parts`, the subfields that are a part of an element of the
    heading, and `:subdivisions`, the codes that start a subdivision, with its
    kind. Every other subfield is not part of the heading; a `$3` is an
    authority number (`authority-ids`). `$yy` says where the place of the `$y`
@@ -344,7 +344,7 @@
       {:heading      (str/join " -- " (cons main (map :text subs)))
        :kind         (if (keyword? kind) kind (kind locator))
        :relation     relation
-       :scheme       (if (= ::named scheme) (some (fn [[c v]] (when (= "2" c) v)) sfs) scheme)
+       :scheme       (or (when-not (contains? sources "2") (some (fn [[c v]] (when (= "2" c) v)) sfs)) (when-not (= ::named scheme) scheme))
        :id           (:id ids)
        :element-ids  (:element-ids ids)
        :source       (some (fn [[c v]] (when (contains? sources c) v)) sfs)
@@ -531,7 +531,7 @@
                                          source (assoc source #{:canon/subject-source}))]
                     [(native fmt tag code) targets]))
          (into {} (for [[tag {:keys [sources dated-only]}] intermarc-fields
-                        [code targets] (merge {"3" numbered}
+                        [code targets] (merge {"3" numbered "2" #{:canon/subject-scheme}}
                                               (zipmap sources (repeat #{:canon/subject-source}))
                                               (zipmap dated-only (repeat #{:canon/subject})))]
                     [(native :intermarc tag code) targets]))))

@@ -374,7 +374,7 @@
   (let [ev   (:event s)
         ps   (:parts s)
         runs (if (and ev (not= :distribution ev))
-               (partition-by second (map (fn [p e] [p (if (= :distribution e) e ev)]) ps (events/part-events ps)))
+               (partition-by second (map (fn [p e] [p (if (= :distribution e) e ev)]) ps (events/part-events ps ev)))
                [(map #(vector % ev) ps)])
         ;; the date that closes the field stays with the event it is of
         [main others] ((juxt filter remove) #(= ev (second (first %))) runs)]

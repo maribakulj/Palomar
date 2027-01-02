@@ -8,7 +8,7 @@ import re
 # role of a subfield: tag -> {code: role}; '*' is the default for a tag. Codes left out carry no display value.
 IM = {
  "015": {"a": "natbib"}, "017": {"a": "extid"}, "020": {"a": "isbn", "b": "qualif", "d": "price", "z": "badid"},
- "022": {"a": "issn", "c": "issnl", "d": "price", "z": "badid"}, "023": {"a": "pubno", "e": "label"}, "024": {"a": "ismn", "b": "qualif", "d": "price", "z": "badid"},
+ "022": {"a": "issn", "c": "issnl", "d": "price", "z": "badid"}, "030": {"a": "extid"}, "890": {"*": "note"}, "023": {"a": "pubno", "e": "label"}, "024": {"a": "ismn", "b": "qualif", "d": "price", "z": "badid"},
  "027": {"m": "pubno", "a": "pubno", "e": "label"}, "028": {"a": "pubno", "e": "label", "*": "qualif"}, "038": {"a": "ean", "b": "qualif"},
  "041": {"a": "lang", "c": "lang_orig", "*": "lang_other"},
  "042": {"*": "mathcode"}, "044": {"*": "codeddate"}, "051": {"a": "content"}, "072": {"*": "code"},
@@ -19,14 +19,16 @@ IM = {
  "245": {"a": "title", "b": "title_same", "c": "title_diff", "e": "title_other", "f": "resp", "g": "resp", "j": "resp",
          "h": "part_no", "i": "part_title", "r": "title_rest", "d": "gmd", "t": "duration", "u": "sortno", "v": "pubno"},
  "247": {"a": "parallel", "b": "parallel", "e": "parallel_other", "*": "parallel_other"},
- "250": {"a": "edition", "*": "edition"}, "255": {"*": "numbering"}, "256": {"*": "carto_math"}, "257": {"*": "file_type"}, "258": {"*": "music_format"},
+ "250": {"a": "edition", "*": "edition"}, "255": {"*": "numbering"}, "256": {"*": "carto_math"}, "257": {"*": "file_type"}, "248": {"f": "resp", "g": "resp", "*": "variant"}, "297": {"*": "series"}, "741": {"*": "uniform"}, "743": {"*": "form_title"}, "761": {"0": "link_id", "3": "link_id", "x": "link_issn", "y": "link_isbn", "*": "link"}, "768": {"0": "link_id", "3": "link_id", "x": "link_issn", "y": "link_isbn", "*": "link"},
+ "259": {"*": "denomination"}, "282": {"l": "duration", "*": "carrier"}, "545": {"a": "legend", "l": "face", "c": "countermark", "*": "note"}, "829": {"*": "contents"}, "832": {"a": "abstract", "2": "said_by", "*": "admin"}, "833": {"a": "review", "*": "admin"}, "048": {"a": "ensemble", "b": "soloist"},
+ "258": {"*": "music_format"},
  "260": {"a": "place", "b": "address", "c": "publisher", "d": "date", "e": "place_norm", "f": "printer_norm", "g": "place_norm",
-         "h": "printer_norm", "i": "date_other", "j": "date_other", "r": "imprint_transcribed"},
+         "h": "printer_norm", "i": "copyright_date", "j": "date_other", "r": "imprint_transcribed"},
  "261": {"a": "prod_place", "c": "producer", "d": "prod_date"},
  "263": {"a": "place", "b": "address", "c": "publisher", "d": "date"},
  "265": {"a": "perf_place", "c": "theatre", "e": "theatre", "d": "perf_date", "*": "perf_other"},      # $e: a house too (Opéra national de Paris-Bastille, cb500147658); $n: who directs it
  "270": {"a": "print_place", "b": "address", "c": "printer", "d": "print_date", "r": "imprint_transcribed"},
- "280": {"a": "extent", "c": "illus", "d": "dims", "e": "accomp"}, "285": {"*": "technique"}, "286": {"*": "technique"},
+ "280": {"a": "extent", "c": "illus", "d": "dims", "e": "accomp", "p": "weight", "x": "die_axis", "f": "code"}, "285": {"*": "technique"}, "286": {"*": "technique"},
  "290": {"*": "series"}, "295": {"*": "series"},
  "314": {"p": "capture_country", "a": "capture_place", "c": "capture_place", "d": "capture_date", "*": "capture_place"},
  "326": {"*": "frequency"}, "331": {"*": "contents"}, "327": {"*": "contents"}, "830": {"*": "abstract"}, "330": {"*": "abstract"},
@@ -39,17 +41,17 @@ IM = {
  "630": {"*": "code"}, "690": {"*": "local"}, "917": {"*": "oldid"}, "918": {"*": "oldid"}, "919": {"*": "oldid"}, "996": {"*": "oldid"}, "998": {"*": "oldid"}, "987": {"*": "oldid"},
 }
 UM = {
- "010": {"a": "isbn", "b": "qualif", "d": "price", "z": "badid"}, "011": {"a": "issn", "f": "issnl", "d": "price", "*": "badid"},
+ "016": {"a": "extid"}, "010": {"a": "isbn", "b": "qualif", "d": "price", "z": "badid"}, "011": {"a": "issn", "f": "issnl", "d": "price", "*": "badid"},
  "013": {"a": "ismn", "*": "qualif"}, "020": {"b": "natbib"}, "021": {"b": "natbib"}, "035": {"a": "extid"}, "036": {"*": "incipit"},
  "039": {"*": "oldid"}, "071": {"a": "pubno", "b": "label", "*": "qualif"}, "073": {"a": "ean", "b": "qualif"},
- "101": {"a": "lang", "c": "lang_orig", "*": "lang_other"}, "102": {"a": "country"}, "120": {"*": "code"}, "123": {"*": "mathcode"},
+ "101": {"a": "lang", "c": "lang_orig", "*": "lang_other"}, "102": {"a": "country"}, "120": {"*": "code"}, "128": {"b": "ensemble", "c": "soloist", "*": "code"}, "123": {"*": "mathcode"},
  "181": {"c": "content"}, "182": {"c": "media"},
  "200": {"a": "title", "c": "title_diff", "e": "title_other", "f": "resp", "g": "resp", "h": "part_no", "i": "part_title", "b": "gmd", "d": "parallel", "v": "volume"},
  "205": {"*": "edition"}, "206": {"*": "carto_math"}, "207": {"*": "numbering"}, "208": {"*": "music_format"},
  "210": {"a": "place", "b": "address", "c": "publisher", "d": "date", "e": "print_place", "f": "address", "g": "printer", "h": "print_date",
          "r": "imprint_transcribed", "s": "imprint_transcribed"},
  "230": {"*": "file_type"}, "215": {"a": "extent", "c": "illus", "d": "dims", "e": "accomp"}, "225": {"*": "series"},
- "321": {"*": "note"}, "325": {"u": "url", "*": "repro"}, "326": {"*": "frequency"}, "327": {"*": "contents"}, "330": {"*": "abstract"}, "323": {"*": "contents"},
+ "321": {"*": "note"}, "325": {"u": "url", "*": "repro"}, "326": {"*": "frequency"}, "327": {"*": "contents"}, "329": {"*": "review"}, "330": {"*": "abstract"}, "323": {"*": "contents"},
  "423": {"*": "analytic_title"}, "454": {"*": "orig_title"}, "464": {"*": "contents"},
  "500": {"*": "uniform"}, "501": {"*": "form_title"}, "503": {"*": "form_title"},
  "510": {"a": "parallel", "*": "parallel_other"}, "512": {"*": "variant"}, "517": {"*": "variant"}, "518": {"*": "variant"}, "520": {"*": "variant"}, "532": {"*": "variant"},
@@ -65,8 +67,21 @@ UM214 = {"0": UM["210"], " ": UM["210"],
          "3": {"a": "print_place", "b": "address", "c": "printer", "d": "print_date", "*": "imprint_transcribed"},
          "4": {"d": "copyright_date", "*": "imprint_transcribed"}}
 # INTERMARC 260 second indicator, read off the 214 the BnF's UNIMARC gives for it: 1 → #0 publication, 2 and 4 → #2 distribution
-IM260 = {i: {"a": "dist_place", "b": "address", "c": "distributor", "d": "dist_date", "*": "date_other"} for i in "24"}
+IM260 = {i: {"a": "dist_place", "b": "address", "c": "distributor", "d": "dist_date", "i": "copyright_date", "*": "date_other"} for i in "24"}
 SKIP = {"im": set("w0123456789") | {"zz"}, "um": set("0123456789")}   # links, control and authority subfields: never a display value
+def _terms():
+    import os
+    rows = [l.rstrip("\n").split("\t") for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "terms.tsv"), encoding="utf-8") if l[0] != "#"]
+    return {(t, c, v): term for t, c, v, _, term in rows}
+TERMS = _terms()
+LEVER = {"aa": "Lever topographique", "ad": "Lever photogrammétrique ou stéréographique", "ac": "Photographie aérienne verticale", "az": "Date de création", "bb": "Dessin cartographique", "ba": "Minute"}      # INTERMARC 044 $a, $b, by the letter of the date: 315 of the BnF's UNIMARC
+def spelled(tag, c, v):
+    """What an INTERMARC code says, in the words of the BnF's UNIMARC of the same records: [(role, value)]. None: v is no code."""
+    if tag in ("640", "645") or tag == "833" and c in "lmn":
+        t = TERMS.get((tag, c, v)); return [] if not t else [({"m": "audience", "n": "review"}.get(c, "genre") if tag == "833" else "genre", t)]
+    if tag == "044" and c + v[:1] in LEVER: return [("note", "%s : %s" % (LEVER[c + v[:1]], v[1:])), ("date_other", v[1:])]
+    if tag == "369" and c == "d" and v.isdigit(): return [("audience", "À partir de %s ans" % v)]
+    return None
 # The word by which the BnF's own UNIMARC and Dublin Core introduce a coded INTERMARC note: (tag, first indicator or None for any) -> word.
 # Read off the pairs of the same record in both formats. 265 is the performance described; 315 is another performance, and has no word.
 INTRO = {("314", "2"): "Enregistrement", ("314", "3"): "Tournage", ("316", None): "Première diffusion", ("325", None): "Source", ("265", None): "Représentation"}
@@ -83,7 +98,7 @@ FAMILY_TAGS = {"720", "721", "722"}   # UNIMARC families
 UM_AGENT.update({t: "c" for t in FAMILY_TAGS})
 
 IM_SUBJ = {"600": "person", "601": "title", "602": "title", "603": "title", "605": "nametitle", "606": "topic", "607": "geo", "608": "genre",
-           "609": "topic", "610": "corp", "615": "topic", "616": "topic", "617": "geo", "619": "free", "620": "free", "649": "free", "604": "nametitle"}
+           "609": "topic", "610": "corp", "615": "topic", "616": "topic", "617": "geo", "619": "free", "620": "free", "649": "free", "689": "free", "604": "nametitle"}
 KIND_615 = {"0": "person", "1": "corp", "2": "corp", "5": "title", "6": "topic", "7": "geo"}     # INTERMARC 615, heading of another list ($2): its second indicator says of what, as the last figure of 60X
 UM_SUBJ = {"600": "person", "601": "corp", "602": "family", "604": "nametitle", "605": "title", "606": "topic", "607": "geo", "608": "genre",
            "610": "free", "615": "topic", "616": "corp"}
@@ -166,6 +181,13 @@ Distributeur|340 Éditeur scientifique|350 Graveur|440 Illustrateur|460 Personne
 Narrateur|560 Instigateur|570 Fonction indéterminée|580 Fabricant du papier|590 Interprète|600 Photographe|610 Imprimeur|630 Producteur|635
 Programmeur|650 Éditeur commercial|651 Directeur de publication|660 Destinataire de lettres|690 Scénariste|695 Conseiller scientifique|705
 Sculpteur|710 Secrétaire|721 Chanteur|730 Traducteur|390 Ancien possesseur|320 Donateur|075 Auteur de la postface, du colophon, etc.|470 Intervieweur|220 Compilateur|273 Commissaire d'exposition|280 Dédicataire|275 Danseur|450 Auteur de l'envoi|670 Ingénieur du son|700 Copiste|110 Relieur|753 Vendeur|%s""" % "|".join(k + " Intervenant sur l'exemplaire" for k in COPY_CODES["um"]))}
+
+# More labels, each the one that the BnF's Dublin Core writes after the name, in the records whose heading has that one function; for the
+# instruments and voices of UNIMARC (three letters), the label of the INTERMARC function of the same heading.
+_MORE = {"im": """0010 Adaptateur|0020 Agence de publicité (création)|0030 Agence photographique (commanditaire)|0040 Notes éditoriales|0050 Arrangeur|0060 Rédaction d'une notice descriptive|0070 Auteur du texte|0071 Auteur présumé du texte|0072 Auteur adapté|0073 Auteur prétendu du texte|0080 Auteur de l'argument|0090 Auteur de l'animation|0100 Auteur de l'idée originale|0110 Auteur de lettres|0120 Auteur du commentaire|0123 Auteur prétendu du commentaire|0150 Cartographe|0152 Cartographe du modèle|0160 Chorégraphe|0170 Collaborateur|0180 Collecteur|0190 Commanditaire du contenu|0200 Commissaire d'exposition|0210 Compilateur|0220 Compositeur|0221 Compositeur présumé|0230 Concepteur|0250 Conseiller scientifique|0260 Continuateur|0290 Dédicataire|0300 Dédicateur|0310 Dessinateur|0311 Dessinateur présumé|0312 Dessinateur du modèle|0314 Dessinateur de l'oeuvre reproduite|0320 Destinataire de lettres|0321 Destinataire de lettres présumé|0330 Directeur de publication|0340 Dialoguiste|0350 Dramaturge|0360 Éditeur scientifique|0365 Expert|0370 Autorité émettrice de monnaie|0371 Autorité émettrice de monnaie présumée|0373 Autorité émettrice de monnaie prétendue|0375 Émetteur|0376 Émetteur présumé|0377 Émetteur prétendu|0380 Graphiste|0410 Graveur|0412 Graveur du modèle|0420 Graveur en lettres|0422 Graveur en lettres du modèle|0430 Harmonisateur|0440 Illustrateur|0450 Interviewer|0470 Librettiste|0485 Sérigraphe|0490 Médailleur|0500 Metteur en scène|0505 Assistant metteur en scène|0510 Parolier|0520 Peintre|0522 Peintre du modèle|0530 Photographe|0534 Photographe de l'oeuvre reproduite|0540 Postfacier|0550 Préfacier|0560 Présentateur|0570 Producteur artistique|0580 Producteur d'un fonds d'archives|0590 Développeur|0600 Programmeur|0610 Réalisateur|0620 Rédacteur|0630 Scénariste|0640 Sculpteur|0642 Sculpteur du modèle|0650 Signataire|0660 Technicien graphique|0680 Traducteur|0690 Créateur de spectacle|0700 Auteur de la collation|0730 Transcripteur|0740 Monétaire|0745 Atelier monétaire|0748 Magistrat monétaire|0750 Orfèvre|0790 Auteur de la réduction musicale|0810 Directeur d'atelier|0870 Fondateur de la publication|0880 Créateur de l'objet|0891 Plasticien|0900 Programmateur|0920 Participant|0930 Vidéaste|0980 Auteur ou responsable intellectuel (autre)|0990 Auteur ou responsable intellectuel|0BE0 Créateur de l'estampe / Créatrice de l'estampe|0BE0 Graveur (Manifestation)|1010 Acteur|1017 Humoriste|1030 Chant|1040 Direction d'orchestre|1050 Marionnettiste|1050 Metteur en scène|1060 Danse|1080 Direction de choeur|1110 Voix parlée|1120 Soprano|1130 Mezzo-soprano|1140 Alto (voix)|1150 Ténor|1160 Baryton (voix)|1170 Baryton-basse|1180 Basse (voix)|1210 Violon|1230 Violoncelle|1240 Contrebasse|1280 Guitare|1299 Guitare basse électrique|1350 Banjo|1360 Cithare|1420 Clarinette|1450 Saxophone|1460 Basson|1470 Trompette|1490 Cornet à pistons|1520 Trombone|1550 Harmonica|1560 Piano|1630 Accordéon|1650 Batterie|1667 Percussions|1700 Vibraphone|1760 Synthétiseur|1767 Instrument électronique|1780 Orchestre|1790 Ensemble instrumental|1797 Groupe instrumental|1800 Choeur mixte|1807 Choeur à voix égales|1810 Ensemble vocal|1817 Groupe vocal|1820 Ensemble vocal et instrumental|1827 Groupe vocal et instrumental|1840 Bruitages|1850 Disc jockey|1860 Remixeur|1950 Performeur|1980 Interprète (autre)|1990 Interprète""",
+ "um": """018 Auteur de l'animation|090 Dialoguiste|330 Auteur présumé|410 Technicien graphique|bco Cornet à pistons|btb Trombone|btr Trompette|cmi Choeur mixte|cve Groupe vocal|czz Choeur à voix égales|esy Synthétiseur|eun Instrument électronique|kac Accordéon|kpf Piano|mha Harmonica|oie Groupe instrumental|oun Orchestre|pds Batterie|pvi Vibraphone|sdb Contrebasse|svc Violoncelle|svl Violon|tbj Banjo|tgu Guitare|tzi Cithare|vbr Baryton-basse|vbs Basse (voix)|vms Mezzo-soprano|vre Voix parlée|vso Soprano|vte Ténor|wba Basson|wcl Clarinette|wsa Saxophone"""}
+for _f, _t in _MORE.items():
+    for _k, _v in _labels(_t).items(): LABEL[_f][_k] = LABEL[_f].get(_k, set()) | _v
 
 # functions that are not "primary responsibility for making the content" (DCMES creator; MARC 21 1XX; MODS usage primary)
 def secondary(fmt, code):

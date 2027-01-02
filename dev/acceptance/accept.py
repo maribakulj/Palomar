@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse, glob, json, re, time
 from collections import Counter, defaultdict
 from lxml import etree
-import source, outputs, marc21, linkedart, rdf, checks, compare, lost, report, schemas
+import source, outputs, marc21, linkedart, rdf, form_graph, checks, compare, lost, report, schemas, rawcodes
 from text import F
 TARGETS = ["dc", "mods", "marc21", "ntriples", "turtle", "linked-art"]
 READ = {"dc": outputs.dc, "mods": outputs.mods, "marc21": marc21.marc21, "linked-art": linkedart.read}
@@ -34,6 +34,7 @@ class Run:
         tsv = os.path.join(vocab, "crm_vocab.tsv") if vocab else None
         self.vocab = rdf.Vocab(tsv if tsv and os.path.exists(tsv) else None); self.xsd = schemas.XSD(vocab); self.la = schemas.LinkedArt(vocab); self.ref = bnf_dublin_core(bnfdc)
         self.find, self.miss, self.docs, self.recs, self.n = [], Counter(), {}, {}, Counter()
+        self.raw = defaultdict(list)        # (source format, target, kind of code) -> [(ark, path, value)]: rawcodes.py
         self.other = {}        # (source format, tag $subfield) -> {target: [lost, in all, a record]}
         self.undeclared, self.example, self.where, self.by_record = Counter(), {}, {}, True      # by_record: every loss report so far names the records
     def put(self, f, ark, fmt, target): f["ark"], f["from"], f["target"] = ark, fmt, target; self.find.append(f)
@@ -42,9 +43,10 @@ class Run:
         put = lambda f, ark: self.put(f, ark, fmt, target); std = checks.STD[target]; self.n[(fmt, target, "in")] += len(recs)
         try: docs, g = self.load(target, path, put)
         except Exception as e: put(F("breach", "V output not well-formed", "document", "%s: %s" % (type(e).__name__, str(e)[:200]), path, std), None); return
-        good = self.paired(docs, recs, put, std); self.records(recs, good, fmt, target, loss, put, std)
+        good = self.paired(docs, recs, put, std); self.records(recs, good, fmt, target, loss, put, std, g)
         if g is not None: self.graph(g, good, recs, put)
-        for d in good.values(): d.node = None        # the document itself is read no more: free it
+        if target == "linked-art": form_graph.identities(list(good.values()), lambda fam, what, v, a: put(F("false", fam, what, v, "", std), a))
+        for d in good.values(): d.node = d.graph = None        # the document itself is read no more: free it
         self.docs.setdefault((fmt, target), {}).update(good); self.recs.setdefault(fmt, {}).update(recs)
         return g and g.t
     def load(self, target, path, put):
@@ -67,13 +69,15 @@ class Run:
             elif d.ark not in recs: put(F("false", "E output record that is not in the source", "record", d.ark, "", std), d.ark)
             else: good.setdefault(d.ark, d)
         return good
-    def records(self, recs, good, fmt, target, loss, put, std):
+    def records(self, recs, good, fmt, target, loss, put, std, g=None):
         gone = defaultdict(Counter); absent = [a for a in recs if a not in good]; known = len(absent) <= refused_records(loss)
+        for d in good.values(): d.graph = g
         for a, r in recs.items():
             d = good.get(a); refused = r.performance and target in lost.NO_RECORD
             if d is not None:
                 d.loaded = self.loaded
                 for f in checks.check(r, d, target): put(f, a)
+                for k, path, v in rawcodes.raw(r, d): self.raw[fmt, target, k].append((a, path, v))
             elif not known: put(F("breach", "M a record is absent from the output and the converter does not say so", "record", "%d absent, %d reported" % (len(absent), refused_records(loss)), "%s | %s" % (r.leader, r.raw("245", "243", "200")[:200]), std), a)
             for name, v, k, st in lost.missing(r, d, target):
                 if d is None: st = "no record type" if refused else "record absent"
@@ -98,6 +102,7 @@ class Run:
         for lv, fam, det, node, n in rdf.structure(g, self.vocab):
             f = F(lv, "V " + fam if fam.startswith("RDF") else "E " + fam, "graph", det, "", "LRMoo 1.0 / CIDOC CRM 7.1", str(node)); f["count"] = n; m = source.ARK.search(det); put(f, m and "Manifestation" in fam and m.group(1) or None)
         for a, f in compare.shared(g, list(good.values()), recs): put(f, a)
+        for lv, fam, det, node, n, _ in form_graph.links(g): f = F(lv, "E " + fam, "graph", det, "", "CIDOC CRM 7.1, LRMoo 1.0", str(node)); f["count"] = n; put(f, None)
     def same_graph(self, path, nt, fmt, n):
         """Turtle is the same graph in another syntax: compared with the N-Triples, not checked twice."""
         put = lambda *a: self.put(F("breach", *a), None, fmt, "turtle")

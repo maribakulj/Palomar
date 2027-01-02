@@ -71,11 +71,16 @@
 (defn- locate
   "An INTERMARC datafield locator's own keys: `:copy \"copy\"` when it names
    someone of a copy (`of-copy?`), which the agent mappings leave out (ADR
-   0104); and how a 260 gives its elements (`imprint-form`)."
+   0104); how a 260 gives its elements (`imprint-form`); and `:author \"author\"` when it
+   is a body that drew a map whose record has no main entry (`:unheaded`): the BnF
+   converts the 710 `$4 0150` of one to a UNIMARC 710 and 711, those of the main
+   responsibility."
   [{:keys [tag subfields] :as loc}]
-  (let [f4 (some (fn [[c v]] (when (= "4" c) (some-> v str str/trim))) subfields)]
+  (let [f4s (for [[c v] subfields :when (and (= "4" c) v)] (str/trim (str v)))
+        f4  (first f4s)]
     (cond-> loc
       (of-copy? tag f4) (assoc :copy "copy")
+      (and (:unheaded loc) (= "710" tag) (some #{"0150"} f4s)) (assoc :author "author")
       (= "260" tag)     (merge (imprint-form loc)))))
 
 (defn- facts-of
@@ -102,22 +107,19 @@
   (let [r (facts-of e)] (or (content/manuscript? r) (content/object? r))))
 
 (def ^:private survey-words
-  "The letter before a year of a map's 044 `$a` or `$b` -> what was done that year,
-   in the words of the BnF's UNIMARC 315 of the same records."
-  {"a" "Lever topographique" "b" "Dessin cartographique" "c" "Photographie aérienne verticale" "d" "Lever photogrammétrique ou stéréographique"})
+  "Subfield of a map's 044 -> the letter before a year -> what was done that year, in the
+   words of the BnF's UNIMARC 315 of the same records: `$a`, its survey, and `$b`, its
+   drawing, whose `a` is a draft."
+  {"a" {"a" "Lever topographique" "c" "Photographie aérienne verticale" "d" "Lever photogrammétrique ou stéréographique"}
+   "b" {"a" "Minute" "b" "Dessin cartographique"}})
 
 (defn survey-text
-  "The year of a 044 `v` (`a1958`) in words, or nil when its letter is of no known
-   meaning."
-  [v]
-  (let [[_ l y] (re-matches #"([a-d])(\d{4})" (str/trim (str v)))] (when l (str (survey-words l) " : " y))))
-
-(defn- surveys
-  "The years of a 044 joined (`a1958 ; d1959`) in words, or nil when one is not known
-   whole (`survey-text`)."
-  [v]
-  (let [ps (map survey-text (str/split (str v) #" ; "))]
-    (when (every? some? ps) (str/join " ; " ps))))
+  "The years `v` of subfield `code` of a 044 (`a1958`, `a1958 ; d1959`) in words, or nil
+   when the letter of one is of no known meaning."
+  [code v]
+  (let [ps (for [p (str/split (str v) #"\s*;\s*") :let [[_ l y] (re-matches #"([a-z])(\d{4})" (str/trim p)) w (get-in survey-words [code l])]]
+             (when w (str w " : " y)))]
+    (when (and (seq ps) (every? some? ps)) (str/join " ; " ps))))
 
 (defn- review-term
   "The age or the opinion of a review, its code at the end of `v`, after a label or
@@ -142,6 +144,7 @@
          ;; a record of no 245 is named by its 243, and one of neither by its key title
          :record-locate (fn [e] (let [tags (into #{} (comp (filter map?) (map #(marcxml/attr % "tag"))) (:content e))]
                                   (merge (cond (tags "245") nil (tags "243") {:untitled "243"} (tags "222") {:untitled "222"})
+                                         (when-not (some tags ["100" "110"]) {:unheaded "unheaded"})
                                          (when (moving-images? e) {:moving "moving"})
                                          (when (unpublished? e) {:unpublished "unpublished"}))))))
 
@@ -290,9 +293,14 @@
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-corporate-710
     :mapping/from (body-name "710") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
-    :mapping/where {:copy [:not #{"copy"}]}
+    :mapping/where {:copy [:not #{"copy"}] :author [:not #{"author"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
+   {:mapping/id :map/intermarc-main-body-710
+    :mapping/from (body-name "710") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/where {:author #{"author"}}
+    :mapping/to :canon/agent :mapping/transform [:trim :named]
+    :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/intermarc-performer-711
     :mapping/from (body-name "711") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
@@ -586,11 +594,15 @@
     :mapping/transform [:trim]
     :mapping/doc "270 $r, what an old resource says of its printing, in its own words."}
    {:mapping/id :map/intermarc-surveys-044
-    :mapping/from [:intermarc/f044_a :intermarc/f044_b] :mapping/to :canon/note
-    :mapping/combine-anchor :any
-    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/from [:intermarc/f044_a] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim :surveys]
-    :mapping/doc "044 $a and $b of a map, the years it was surveyed and drawn, each after the letter that says how, which the BnF converts to a UNIMARC 315 in words (`Lever topographique : 1968`, ADR 0279)."}
+    :mapping/doc "044 $a of a map, the years it was surveyed, each after the letter that says how, which the BnF converts to a UNIMARC 315 in words (`Lever topographique : 1968`, ADR 0279)."}
+   {:mapping/id :map/intermarc-drawings-044
+    :mapping/from [:intermarc/f044_b] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim :drawings]
+    :mapping/doc "044 $b of a map, the years it was drawn, each after its own letter: `a` is a draft there (`Minute : 1978`)."}
    {:mapping/id :map/intermarc-obverse-legend-545 :mapping/label "Légende du droit : "
     :mapping/from [:intermarc/f545_a] :mapping/to :canon/note
     :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
@@ -659,14 +671,14 @@
     :mapping/combine-anchor :any
     :mapping/combine [" : " " ; " " ; "] :mapping/combine-within :field
     :mapping/combine-repeated {:intermarc/f285_f ", " :intermarc/f285_j ", " :intermarc/f285_g ", " :intermarc/f285_k ", "}
-    :mapping/transform [:trim]
-    :mapping/doc "285, what kind of image it is, its technique and what it is made on, in the source's own words, those of one field together (ADR 0279)."}
+    :mapping/transform [:trim] :mapping/combine-part :technique
+    :mapping/doc "285, what kind of image it is, its technique and what it is made on, in the source's own words, or the term of its code, those of one field together (ADR 0279)."}
    {:mapping/id :map/intermarc-material-286 :mapping/label "Matière et technique : "
     :mapping/from [:intermarc/f286_f :intermarc/f286_g :intermarc/f286_j :intermarc/f286_h] :mapping/to :canon/note
     :mapping/combine-anchor :any
     :mapping/combine [" : " " ; " " ; "] :mapping/combine-within :field
     :mapping/combine-repeated {:intermarc/f286_f ", " :intermarc/f286_g ", " :intermarc/f286_j ", " :intermarc/f286_h ", "}
-    :mapping/transform [:trim]
+    :mapping/transform [:trim] :mapping/combine-part :technique
     :mapping/doc "286, what an object, or the part of it `$f` names (its binding), is made of and how: together, as the matter of a binding is not the object's."}
    {:mapping/id :map/intermarc-durations-245 :mapping/label "Durées : "
     :mapping/from [:intermarc/f245_t :intermarc/f245_a :intermarc/f245_b :intermarc/f245_e] :mapping/to :canon/note
@@ -748,7 +760,7 @@
    :id                  :palomar/intermarc
    :input-format        :xml
    :mapping             mapping
-   :transforms          {:surveys surveys :review-term review-term}
+   :transforms          {:surveys (partial survey-text "a") :drawings (partial survey-text "b") :review-term review-term :technique coded-terms/technique}
    :importer            importer
    :stream-importer     stream                          ; WP-7 lazy record seq from a Reader
    :doc                 "INTERMARC-SRU (InterMARCXChange) importer — fields/subfields as :intermarc/* assertions; bibliographic core mapped to the canonical floor."})

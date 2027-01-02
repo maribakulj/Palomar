@@ -23,6 +23,7 @@
    the RDF view and in Linked Art, or why it is not. The rule here, the losses
    of both exports and the audit of both read it."
   (:require [clojure.string :as str]
+            [palomar.diagnostics :as dx]
             [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins.asides :as asides]
@@ -271,7 +272,7 @@
    the field's own event, or by what a name or a date of it says
    (`events/part-events`)."
   [{:keys [event parts] :as s}]
-  (let [said (map vector parts (events/part-events parts))
+  (let [said (map vector parts (events/part-events parts event))
         of   (fn [k kinds] (event-parts (assoc s :parts (for [[p e] said :when (= k (or e event))] p)) kinds))]
     (filter #(some seq (vals (second %)))
             [[:distribution (of :distribution [:place :agent :date])]
@@ -372,7 +373,7 @@
   [record {:keys [entity claim]} id ev {:keys [area] :as s}]
   (concat
    (when (= :performance area)
-     (for [n (distinct (keep events/clean (statements/texts s :place :theatre))) :when (and (not-empty (text/norm n)) (not (events/unnamed? n)))
+     (for [n (distinct (concat (keep events/place-name (statements/texts s :place)) (keep events/agent-name (statements/texts s :theatre)))) :when (and (not-empty (text/norm n)) (not (events/unnamed? n)))
            :let [k [id (text/norm n)] p (model/mint-entity-id :crm/E53_Place k)]
            c [(entity {:id p :kind :crm/E53_Place :key k}) (claim id :crm/P7_took_place_at (model/reference p) ev)
               (claim p :crm/P190_has_symbolic_content n ev)]]
@@ -599,3 +600,20 @@
                  ;; or not; any other value is read by no statement
                 (let [vs (if (= "041" (tags f)) (when (re-matches #"\s*(?:[a-z]{3})+\s*" value) (re-seq #"[a-z]{3}" value)) [(tx/strip-space value)])]
                   (and (seq vs) (every? #(kinds [f k %]) vs))))))))))))
+
+(defn identity-losses
+  "What `record` transcribes of an imprint or a performance and identifies no place or
+   nobody by, a loss each, of the subfield it was read from: it is written in its
+   statement, and no node is made of it, since it is no plain name
+   (`events/unidentified`, ADR 0295)."
+  [record]
+  (let [tags (into {} (map (juxt :id (comp :tag :locator))) (:fragments record))]
+    (distinct
+     (for [{:keys [subject predicate value] :as a} (:assertions record)
+           :when (and (string? value) (not (model/out-of-force? a)) (#{"marc21" "unimarc" "intermarc"} (namespace predicate)))
+           :let [[f code] (source-key a)
+                 kind (when f (statements/kind-of (keyword (namespace predicate)) (tags f) code))
+                 why  (when kind (events/unidentified kind value))]
+           :when why]
+       (dx/loss {:category :under-specified :subject subject :edge :export :source-field predicate
+                 :aspect :relation :cause :unimplemented :value value :message why})))))

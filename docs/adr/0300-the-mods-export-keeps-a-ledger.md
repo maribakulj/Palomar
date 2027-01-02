@@ -49,18 +49,16 @@ strings, which name no fact.
 
 ## Consequences
 
-Against the exporter this was written on, the document is the same, byte for
-byte, for 2 015 of 2 016 real records (Library of Congress, DNB, BnF INTERMARC
-and UNIMARC) and for the 2 874 readings of the fixtures. The other is corrected:
-`0097?-0055 av. J.-C.` keeps the full stop of its abbreviation. Four
-other corrections change a few documents: several class marks of one field each
-have the edition that follows them; the several labels of a variant title are all
-written; the printers of a field are told apart as its publishers are; and a
-number given as a barcode and as a publisher's of no stated kind is typed as the
-barcode. On two
-lots of the BnF's that were not used to write this (7 979 records), 52 documents
-differ, each by one of these. The audit found the last two there: it flagged three
-honest-looking exports, and each was at fault.
+Against the exporter it replaces, the document is the same, byte for byte, for
+1 000 records of the Library of Congress and the DNB, for the 2 874 readings of
+the fixtures, and for 7 976 of 7 979 records of the BnF not used to write this.
+The three that differ are corrected, and the audit found them: it flagged them
+when they were thought honest. One ran two printers of a field together, which
+are now told apart as publishers are; in two a number given as a barcode and as a
+publisher's of no stated kind had no type, and has the barcode's. Two more
+corrections show in none of these records: several class marks of one field each
+have the edition that follows them, and the several labels of a variant title are
+all written.
 
 Two losses nobody declared came to light, in every target: a subfield of a
 UNIMARC 610 or a MARC 21 653 other than `$a`, taken for a part of a term that is

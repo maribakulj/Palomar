@@ -14,6 +14,7 @@ Needs Python 3, `lxml`, `rdflib` (Turtle only), and `clojure` for `convert.py`. 
     python3 -I convert.py $D/run --im <intermarc-dir> --um $D/src/um   # Palomar's command line, two JVMs at most
     python3 -I accept.py $D/run --vocab $D/vocab --bnf-dc $D/src/dc   # report in $D/run/report; about 40 s and 0.5 GB for 2500 records
     python3 -I lot.py $D/lot-N --im <intermarc-dir> --um $D/src/um --vocab $D/vocab --bnf-dc $D/src/dc   # all of it: convert, check, report, verdict
+    python3 -I inject.py $D/lot-N --vocab $D/vocab                   # what would the checker let pass? faults put in copies of the outputs; some minutes (--targets, --only)
     python3 -I selftest.py --vocab $D/vocab                          # correct outputs must pass, injected errors must be seen: run it after every change here
 
 **`lot.py` is the command for a lot.** It converts in one JVM (`convert.clj`; `--palomar DIR` for another copy of the converter than this
@@ -55,8 +56,14 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `lot.py` | one lot from the records to the verdict, by the criteria |
 | `accept.py` | runs the checks on all files; `report.py` writes the report |
 | `source.py`, `tables.py`, `codes.py` | the source record as facts: the meaning of each subfield, functions, codes of countries and languages |
+| `terms.tsv` | the term of each INTERMARC code of 640, 645 and 833, learned from the 608, 329 and 333 that the BnF's UNIMARC gives to the same records: no term comes from the converter |
 | `outputs.py` (Dublin Core, MODS), `marc21.py`, `linkedart.py`, `rdf.py` | each output as claims: a value and the meaning the target gives it |
 | `text.py`, `checks.py` | is a value the source's, and in a role of its own? titles, notes, dates, coded fields |
+| `entity.py` | a place or an actor of an imprint is a plain name, not the phrase around it |
+| `form.py` (Dublin Core, MODS), `form_marc.py`, `form_graph.py` (Linked Art, RDF) | what an output says otherwise than by text: attributes, indicators, coded positions, classes, links, language tags. Each has a rule; what has none is left "to read", never passed over |
+| `rawcodes.py` | codes of the source shown as words (criterion 11) |
+| `reading.py` | the 25 records to read by hand |
+| `inject.py` | faults of every kind put in the outputs of a lot, or in the fixtures (self-test): each must be seen, or stand in `KNOWN` with its reason |
 | `events.py` | each publisher, distributor or printer with its own places and dates, in an event of its own kind; performances |
 | `agents.py` | name, authority number, ISNI, dates and function of one heading; who is said to have created what |
 | `subjects.py`, `idents.py` | headings, their list, the element an authority number identifies; standard numbers |
@@ -65,10 +72,24 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `lost.py` | what is missing, and whether it is declared |
 | `marcformat.py`, `schemas.py` | the formats themselves; `marcformat.py` and `codes.py` are generated from the loc.gov pages of MARC 21 |
 | `fixtures.py`, `selftest.py` | invented records with their correct outputs, and the errors injected in them |
-| `cases.py`, `cases_model.py`, `cases_links.py`, `cases_words.py`, `cases_lots.py`, `cases_broad.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
+| `cases.py`, `cases_model.py`, `cases_links.py`, `cases_words.py`, `cases_lots.py`, `cases_broad.py`, `cases_notes.py`, `cases_entity.py`, `cases_form.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
 | `draw.py`, `broad.plan` | draws a lot; with the plan, a broad one for development: every century, script and kind of record; `fetch.py`, `convert.py`, `pair.py` prepare and compare a corpus |
 
 ## What it cannot see
+
+`inject.py` makes the faults below and reports them as "known" (`KNOWN`, with the full list). No finding is raised, on purpose:
+
+- **Less precise, and true**: dc:format written as a description, a translated title called alternative, a MARC 21 502 written as 500, an author without his function.
+- **Order**, where the format gives it no meaning: two dc:title, two notes, two identifiers. Where it has one (main entry first, the parts of a heading, $a $b $c of one imprint) it is checked.
+- **Instructions for display**: MARC 21 247 second indicator, 773 first indicator, 520 first indicator 3.
+- **What the source does not say**: whether a body is a jurisdiction (MARC 21 110, 710 first indicator 1 or 2), the kind of a free term (653 second indicator), a plate number against another number of music (028 2 or 3), 506 against 540.
+- **A choice of model**: the author of a text on the Work or on the Expression.
+
+A fault is also unseen where the false value stands in the source as well, in the same role: the year of publication that is also the year of printing, the language of the title that is also that of the text. `inject.py` counts
+these as "partly". And it only proves the faults it makes: a kind of fault that nobody thought of is for the reading by hand.
+
+Other limits:
+
 
 - An error the BnF's own record contains: the source is taken as true.
 - The converter's loss report of a file gives totals and names no record; no option of its command line does. `lot.py` goes round it by asking for the
@@ -86,7 +107,9 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
   that of 265, the performance described, and 044 is `$e d…` (creation) when the two are one, `$c r…` (revival) when they are not.
 - The relation that an INTERMARC linking field states (`_IM` in `relations.py`) is read off the UNIMARC of the same records. Not seen in a pair, hence by their neighbours: 423, 480, 765,
   772, 775. 265 $e as the name of a house, and the second indicator of 615 as the kind of heading, rest on one record and on a few. A linking field outside the table is left "to read" when a relation is stated of it.
-- What INTERMARC 041 $b, $d, $g, $h say is not known: none was seen in a pair. A language of these subfields under any name of a part is accepted.
+- INTERMARC 041 $h and $i are, like $f, the language of the accompanying material (UNIMARC 101 $i in the pairs). What its $b, $d, $g say is not known: none was seen in a pair. A language of these subfields under any name of a part is accepted.
+- A label that the converter adds is judged by the words of the BnF's UNIMARC of the same records (304, 305, 306, 307, 315, 329) or, for a function, of its Dublin Core; the labels of coins (545, 280 $p $x) by what the field holds, for the UNIMARC has
+  none of them. The BnF's published lists were not opened. Codes 11702, 11703, 11708, 285 $g and 689 $c have no term in the pairs: shown as they are, they are neither false nor a term.
 - What 243 $p "eof" means, on 35 coins, is not known: it is taken as a code, and its absence is not counted.
 - The Linked Art website and id.loc.gov were not reachable: the model is read from its JSON Schemas and the context in the Getty's `cromulent` package.
 - A property assigned by an AttributeAssignment that is an identifier of the converter, not a relationship of the Linked Art context, is counted as a measure: JSON-LD

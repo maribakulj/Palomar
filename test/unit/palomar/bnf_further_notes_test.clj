@@ -42,12 +42,17 @@
     ["N° 1. Sarah : remix (4 min 6 s) / Sly Johnson ; S. Johnson, Composer ; N. Vella, Composer" :contents]
     ["331" "  " "n" "10 bis" "a" "MINUETTO" "f" "C. P. E. Bach"]                               ["10 bis. MINUETTO / C. P. E. Bach" :contents]
     ["044" "  " "a" "a1958    " "a" "d1959" "b" "b1982"]
-    ["Lever topographique : 1958 ; Lever photogrammétrique ou stéréographique : 1959 ; Dessin cartographique : 1982" nil]
+    ["Lever topographique : 1958 ; Lever photogrammétrique ou stéréographique : 1959" nil]
+    ["044" "  " "a" "a1958 ; d1959"]                                                          ["Lever topographique : 1958 ; Lever photogrammétrique ou stéréographique : 1959" nil]
+    ["044" "  " "b" "b1982"]                                                                  ["Dessin cartographique : 1982" nil]
+    ["044" "  " "a" "a1968" "b" "a1978"]                                                      ["Minute : 1978" nil]
     ["545" " 1" "l" "Cavalier à droite"]                                                      ["Droit : Cavalier à droite" nil]
     ["545" "  " "t" "Roman Provincial Coinage, n° 940" "v" "RPC I, 940/7"]                    ["Roman Provincial Coinage, n° 940. RPC I, 940/7" nil]
     ["280" "  " "a" "1 monnaie" "p" "4,56 g"]                                                 ["Poids : 4,56 g" nil]
     ["259" "  " "a" "denier"]                                                                 ["Dénomination : denier" nil]
     ["285" "  " "f" "dessin" "j" "crayon graphite" "j" "gouache" "g" "calque"]                ["Technique et support : dessin : crayon graphite, gouache ; calque" nil]
+    ["285" "  " "g" "pap"]                                                                    ["Technique et support : papier" nil]
+    ["286" "  " "g" "fer"]                                                                    ["Matière et technique : fer" nil]
     ["286" "  " "f" "Reliure" "g" "vélin"]                                                    ["Matière et technique : Reliure : vélin" nil]
     ["286" "  " "g" "argent" "j" "frappe"]                                                    ["Matière et technique : argent ; frappe" nil]
     ["245" "1 " "a" "Higher ground" "e" "remix" "t" "4 min 20 s" "b" "Highway child" "t" "2 min"] ["Durées : Higher ground : remix (4 min 20 s) ; Highway child (2 min)" nil]
@@ -88,10 +93,19 @@
       (doseq [to x/targets] (is (= :faithful (x/verdict to r)) to)))))
 
 (deftest a-survey-whose-letter-says-nothing-known-is-declared
-  (let [r (x/record :intermarc ["245" "1 " "a" "Un titre"] ["044" "  " "a" "t1960"])]
+  (doseq [[code v] [["a" "t1960"] ["a" "b1960"] ["b" "d1960"] ["a" "a1958 ; z1960"]]
+          :let [r (x/record :intermarc ["245" "1 " "a" "Un titre"] ["044" "  " code v])]]
     (is (empty? (notes r)))
     (doseq [to x/targets] (is (= :faithful (x/verdict to r)) to)
-           (is (contains? (set (map first (x/lost to r))) :intermarc/f044_a) to))))
+           (is (contains? (set (map first (x/lost to r))) (keyword "intermarc" (str "f044_" code))) to))))
+
+(deftest a-code-of-a-technique-is-no-word
+  (let [r (x/record :intermarc ["245" "1 " "a" "Un titre"] ["285" "  " "f" "dessin" "j" "plu" "j" "gou" "g" "pav"])]
+    (is (= ["Technique et support : dessin : gouache" nil] (first (notes r))))
+    (doseq [to x/targets]
+      (is (= :faithful (x/verdict to r)) to)
+      (is (every? (set (map first (x/lost to r))) [:intermarc/f285_j :intermarc/f285_g]) to)
+      (is (not= :faithful (x/verdict to r #(str/replace % "gouache" "gou"))) to))))
 
 (deftest the-elements-beside-a-transcribed-address-are-read
   (let [r   (x/record :intermarc ["245" "1 " "a" "Un titre"]
@@ -101,7 +115,7 @@
     (is (= ["__ $aParis :$bMichallet, Étienne,$c1693"] (x/marc m21 "260")))
     (is (str/includes? mods "<publisher>Michallet, Étienne</publisher>"))
     (is (str/includes? mods "<dateIssued>1693</dateIssued>"))
-    (is (str/includes? (x/plain :ntriples r) "\"Michallet, Étienne\""))))
+    (is (str/includes? (x/plain :ntriples r) "Michallet, Étienne"))))
 
 (deftest a-place-and-a-date-each-in-the-others-place-are-neither
   (let [r (x/record :intermarc ["245" "1 " "a" "Un titre"] ["260" "1 " "r" "M. D. LXXXV. Florentiae" "d" "[Florence]" "e" "[1585]"])]

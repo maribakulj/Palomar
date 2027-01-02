@@ -7,9 +7,20 @@
 ;; children): `$l` the genre, a UNIMARC 608 of the list `CNLJ`, `$m` the age of the
 ;; readers, a 333, `$n` the opinion, a 329 `$c`.
 ;;
+;; 285 (and 286: what an image or an object is made of and how): the words that the
+;; transcription of the same records (`280`) has for the code. A code it has none
+;; for, or more than one (`plu`, `pal`, `pav`, `cyn`), is not read.
+;;
 ;; A code not here, or that the BnF writes with no term (640 11702, 11703, 11708),
 ;; is not read.
-{"640"
+{"285"
+ {"aqr" "aquarelle"
+  "boi" "bois"
+  "cal" "calque"
+  "gou" "gouache"
+  "pap" "papier"
+  "ver" "verre"}
+ "640"
  {"10100" "bruitage"
   "10200" "chanson"
   "10201" "chanson anglophone"

@@ -3,14 +3,14 @@ clause that decides. Families start with a letter: A value absent or altered, R 
 event, G grouping of an imprint, N note, V validity of the format, X contradiction between two publications of one record."""
 import re
 from collections import Counter
-from source import toks, bare, compact
+from source import toks, bare, compact, norm
 from text import F, find, cover, judge, verdict, punct
-from agents import agent, candidates, spoken
+from agents import agent, candidates, life_stated, spoken
 from subjects import subject, element
 from relations import related, label, own_label, said
 import relations
 from idents import ident, publisher_number, qualifier, component, part_number
-import codes, events
+import codes, entity, events, form, form_graph, form_marc
 import tables as T
 
 LR = "LRMoo 1.0"
@@ -18,26 +18,26 @@ STD = {"dc": "DCMES 1.1", "mods": "MODS 3.7", "marc21": "MARC 21 Bibliographic",
 TITLE = ("title", "title_same", "title_diff", "title_rest", "title_other", "part_no", "part_title", "volume")
 ALT = ("parallel", "parallel_other", "variant", "key_title", "abbr_title", "added_title", "orig_title", "uniform", "form_title", "analytic_title")
 NOTE = ("note", "file_type", "contents", "abstract", "frequency", "numbering", "edition", "illus", "dims", "accomp", "extent", "carto_math", "resp", "repro", "variant", "music_format", "incipit",
-        "technique", "qualif", "price", "duration", "url", "parallel", "orig_title", "pubno", "label", "analytic_title", "added_title", "title_label", "collection")
+        "technique", "denomination", "weight", "die_axis", "carrier", "legend", "face", "countermark", "audience", "review", "qualif", "price", "duration", "url", "parallel", "orig_title", "pubno", "label", "analytic_title", "added_title", "title_label", "collection")
 SERIES = ("series", "link", "link_issn", "link_isbn")
 CREATED = ("prod_date", "capture_date")
 PERM = {  # meaning of the element in the target -> roles of the source subfields that have this meaning (tables.py)
  "title": TITLE, "title_any": TITLE + ALT, "title_main": ("title", "title_rest", "title_same", "title_diff", "parallel"), "subtitle": ("title_other", "title_same", "title_diff", "parallel", "parallel_other", "title_rest"),
  "part": ("part_no", "part_title", "volume"), "title_alt": ALT + ("title", "title_other", "title_diff"), "uniform": ("uniform",),
- "publisher": ("publisher",), "place": ("place",), "date": ("date",), "maker": ("publisher", "producer"), "make_place": ("place", "prod_place"), "make_date": ("date", "prod_date"),
+ "publisher": ("publisher", "printer_norm"), "place": ("place", "place_norm"), "date": ("date",), "maker": ("publisher", "producer", "printer_norm"), "make_place": ("place", "prod_place", "place_norm"), "make_date": ("date", "prod_date"),
  "made_by": ("producer", "printer"), "made_place": ("prod_place", "print_place"), "made_date": ("prod_date", "print_date"),
  "printer": ("printer",), "print_place": ("print_place",), "print_date": ("print_date",), "producer": ("producer", "publisher"), "prod_place": ("prod_place",), "prod_date": ("prod_date",),
  "distributor": ("distributor", "publisher"), "dist_place": ("dist_place", "place"), "dist_date": ("dist_date", "date"), "copyright_date": ("copyright_date", "date"), "capture_date": ("capture_date",),
  "object_maker": ("publisher", "producer"), "thing_place": ("place", "prod_place", "print_place"), "thing_date": ("date", "prod_date", "print_date", "copyright_date"), "material": ("technique", "illus", "extent", "genre", "note"),
  "perf_place": ("perf_place", "theatre"), "perf_date": ("perf_date",), "creation_place": ("prod_place", "capture_place"), "creation_date": CREATED, "date_other": ("date", "print_date", "dist_date", "date_other") + CREATED,
  "lang": ("lang",), "lang_orig": ("lang_orig",), "lang_other": ("lang_other", "lang_orig"), "extent": ("extent", "illus", "dims", "accomp", "duration"), "illus": ("illus",), "dims": ("dims",), "accomp": ("accomp",),
- "note": NOTE, "abstract": ("abstract",), "contents": ("contents", "analytic_title", "note"), "series": SERIES, "edition": ("edition",), "class": ("class", "class_other"), "resp": ("resp",),
+ "note": NOTE, "abstract": ("abstract", "review"), "abstract_by": ("said_by",), "price": ("price",), "math34": ("mathcode",), "ensemble": ("ensemble",), "soloist": ("soloist",), "audience": ("audience", "note"), "contents": ("contents", "analytic_title", "note"), "series": SERIES, "edition": ("edition",), "class": ("class", "class_other"), "resp": ("resp",),
  "url": ("url", "url_id"), "frequency": ("frequency",), "numbering": ("numbering",), "carto_math": ("carto_math",), "music_format": ("music_format",), "gmd": ("gmd",), "file_type": ("file_type",), "rights": NOTE + ("copyright_date",)}
 # the definition of the element in one target is wider: DCMES publisher ("making the resource available") and date ("an event in the
 # lifecycle of the resource"); MODS publisher and MARC 21 260 $a$b$c name the distributor too
 WIDER = {("dc", "publisher"): ("distributor", "producer"), ("dc", "date"): ("prod_date", "dist_date", "copyright_date", "print_date"), ("mods", "publisher"): ("distributor",), ("mods", "place"): ("dist_place",),
          ("marc21", "publisher"): ("distributor",), ("marc21", "place"): ("dist_place",), ("marc21", "date"): ("dist_date",), ("ntriples", "make_date"): ("copyright_date",), ("linked-art", "date"): ("copyright_date",)}
-def imprint(p): return ("imprint_transcribed", "address", "date_other") + {"pub": ("place", "publisher", "date"), "dist": ("dist_place", "distributor", "dist_date"), "prod": ("prod_place", "producer", "prod_date"), "print": ("print_place", "printer", "print_date")}[p]
+def imprint(p): return ("imprint_transcribed", "address", "date_other") + {"pub": ("place", "publisher", "date", "place_norm", "printer_norm"), "dist": ("dist_place", "distributor", "dist_date"), "prod": ("prod_place", "producer", "prod_date"), "print": ("print_place", "printer", "print_date")}[p]
 STATEMENT = {"Statement of Responsibility": ("resp",), "Publication Statement": imprint("pub") + imprint("print"),      # UNIMARC 210 and ISBD area 4 hold the manufacture too
               "Distribution Statement": imprint("dist"), "Production Statement": imprint("prod"), "Manufacture Statement": imprint("print"),
              "Copyright Statement": ("copyright_date",), "Physical Statement": ("extent", "illus", "dims", "accomp", "duration"), "Edition Statement": ("edition",), "Series Statement": SERIES, "Numbering Statement": ("numbering",),
@@ -74,6 +74,8 @@ def check(rec, doc, target):
         else: text_claim(rec, c, target, add, src)
     events.events(rec, doc, target, add); record_level(rec, doc, target, add)
     if rec.performance: performance(rec, doc, target, add, src)
+    shape = {"dc": form.dublin_core, "mods": form.mods, "marc21": form_marc.marc21, "linked-art": form_graph.linked_art, "ntriples": form_graph.graph}.get(target)
+    if shape: shape(rec, doc, form.Say(rec, add, std)); form.order(rec, doc, target, add)
     return out
 def characters(rec, c, add):
     raw = c.a.get("raw") or ""
@@ -137,7 +139,7 @@ def country(rec, c, target, add, src):
     cs = [f.value.lower() for f in rec.get("country")]; v = c.value.lower()
     if v in cs and c.el == "country" or any(codes.COUNTRY.get(x) == v for x in cs): return
     add("false" if cs and all(x in codes.COUNTRY for x in cs) else "read", "A country is not the source's", c, src(rec.get("country")), "LoC UNIMARC to MARC 21, table 1" if target == "marc21" else STD[target])
-KNOWN_041 = {"im": "acef", "um": "abcdefghij"}        # the subfields whose meaning is known here
+KNOWN_041 = {"im": "acefhi", "um": "abcdefghij"}        # the subfields whose meaning is known here
 def language(rec, c, target, add, src):
     v = c.value.lower(); says = c.a.get("says")
     if says and v in [f.value.lower() for f in rec.get("lang", "lang_orig", "lang_other")] and v not in [f.value.lower() for f in relations.meant(rec, says)] and all(f.code in KNOWN_041[rec.fmt] for f in rec.get("lang_other")):
@@ -150,6 +152,7 @@ def language(rec, c, target, add, src):
     add("false", "R language in another role (%s)" % fs[0].role if fs else "A absent: language", c, src(fs or rec.get("lang")))
 def date008(rec, c, target, add, src):
     """008/06-14: the years are the source's, and the code of 008/06 says what they are."""
+    if before_our_era(rec, type("C", (), {"value": c.value[1:5], "path": c.path, "a": c.a}), add, src): return
     t, d1, d2 = c.value[:1], c.value[1:5], c.value[5:9]; have = known_years(rec); bad = lambda what, l="false": add(l, "R 008 " + what, c, src(rec.get("date", "prod_date", "dist_date", "date8")), "MARC 21 008/06-14")
     for d in (d1, d2):
         y = d.strip(" |")
@@ -195,6 +198,7 @@ LABELLED = {"Collection": SERIES}        # the word "Collection" is true of ever
 def no_place(v): return [t.lower() for t in toks(v)] in (["s", "l"], ["sl"])
 def no_name(v): return [t.lower() for t in toks(v)] in (["s", "n"], ["sn"])
 def record_level(rec, doc, target, add):
+    if target == "marc21": reviews(rec, doc, add)
     """What takes two fields of the output to see."""
     if target != "marc21": return
     last_transaction(rec, doc, add); closed(rec, doc, add)
@@ -204,6 +208,13 @@ def record_level(rec, doc, target, add):
         orig = [v for c, v in s if c == "h"]; same = set(orig) <= {v for c, v in s if c == "a"}; c = type("C", (), {"path": "041", "value": "%s# %s" % (i1, " ".join("$%s %s" % x for x in s)), "a": {}})
         if own and (i1 == "0") != (min(own) == "0") and (rec.fmt == "um" or i1 == "0") or not own and i1 == "0" and orig and not same:
             add("false", "R 041 first indicator: whether the text is a translation is not what the source says", c, rec.raw("101" if rec.fmt == "um" else "041"), "MARC 21 041 ind1; LoC UNIMARC to MARC 21, 101")
+def reviews(rec, doc, add):
+    """MARC 21 520, first indicator: blank, a summary; 1, a review. INTERMARC 833 and UNIMARC 329 are what a critic says of the document."""
+    for t, i1, _, s in doc.fields:
+        text = norm(next((v for c, v in s if c == "a"), "")) if t == "520" else ""
+        if not text: continue
+        own = {f.role for f in rec.get("abstract", "review") if f.value == text}
+        if own == {"review"} and i1 != "1" or own == {"abstract"} and i1 == "1": add("false", "R 520 first indicator: a %s presented as a %s" % (("critical review", "summary") if i1 != "1" else ("summary", "review")), at("520", "%s# $a %s" % (i1, text[:120])), rec.raw("833", "329"), "MARC 21 520 ind1: # Summary, 1 Review")
 def at(path, value): return type("C", (), {"path": path, "value": value, "a": {}})
 def last_transaction(rec, doc, add):
     """005, "date and time of latest transaction", yyyymmddhhmmss.f: the time that the converter was given for the lot (Doc.loaded). When
@@ -227,18 +238,35 @@ def text_claim(rec, c, target, add, src):
         events.fused(rec, c, add, src)
     if el.endswith("place") and no_place(v) and c.a.get("node"): add("false", "E 'sine loco' made a place", c, src(rec.get("place")), "ISBD: [S.l.] states that no place is known; CIDOC CRM E53"); return
     if el.endswith("place") and re.search(r"\d{4}|(1\d|20)\.\.", v) and any(set(toks(v)) <= set(toks(f.value)) for f in rec.get("place", "prod_place")): add("source", "A the source has a date in its place subfield", c, src(rec.get("place", "prod_place"))); return
+    if c.a.get("node") and el in ENTITY:
+        why = entity.place(rec, v) if el.endswith("place") else entity.actor(v)
+        if why: add("false", "E a phrase of the imprint made a place" if el.endswith("place") else "E a phrase of the imprint made an actor", c, src([f for f in rec.facts if toks(f.value) == toks(v)][:2] or judge(v, perm, rec)[1]), "CIDOC CRM E53, E39, P1 E41; Linked Art Place, Group: the name of the entity. ISBD 4, RDA 2.8: the wording belongs to the statement", why); return
+        if judge(v, perm, rec)[0] in ("truncated", "absent", "role") and entity.taken_out(rec, el, v): return
     if v.startswith("urn:") and el.startswith(("title", "uniform", "place", "subject")): add("false", "A internal identifier shown in place of a name or title", c, src(rec.get("title"))); return
     if re.fullmatch(r"\[no title in its source\]", v): untitled(rec, c, add, src); return
     said = re.match(r"(Collection) : (.+)", v) if el == "note" and target == "dc" else None
     if said: v, perm = said.group(2), LABELLED[said.group(1)]     # a description that names what it describes
     if el == "note" and c.a.get("display") and displayed(rec, c, target, add, src): return
+    if el == "carto_math" and scaled(rec, v): return
+    if c.path in PART_OF and any(f.role in ALT and f.code == PART_OF[c.path] and toks(f.value) == toks(v) for f in rec.facts): return
     st, fs, n = judge(v, perm, rec)
     if st == "ok": agreed(rec, c, fs, target, add, src)
     elif el == "note" and not said and (introduced(rec, c, add, src) or named(rec, c, target, add, src)): pass
     elif not explained(rec, c, st, fs, perm, target, add, src): verdict(st, fs, n, c, add, src, el)
+def thesis(rec, v):
+    """Thèse de doctorat : Médecine : Paris, 1874 ; n° 431. The number of a thesis, INTERMARC and UNIMARC 328 $u, introduced as one."""
+    m = re.search(r"\bn° ?(\S+)$", v)
+    return bool(m) and any(t == "328" and ("u", m.group(1)) in s and not cover(toks(v[:m.start()] + m.group(1)), rec.fbyn.get(n, ()))[1] for t, _, s, n in rec.fields)
+ENTITY = {"place", "make_place", "made_place", "dist_place", "print_place", "prod_place", "thing_place", "publisher", "maker", "made_by", "object_maker", "distributor", "printer", "producer"}
+PART_OF = {"246$n": "h", "246$p": "i", "titleInfo[alternative]/partNumber": "h", "titleInfo[alternative]/partName": "i"}        # the part of a variant title is in the field of that title: 750 $i New York
+def scaled(rec, v):
+    """1:25 000, a scale that the source codes as a number (INTERMARC 042 $b, UNIMARC 123 $b)."""
+    m = re.fullmatch(r"(?:échelle )?1\s?[:/]\s?([\d\s.]+)", v, re.I)
+    return bool(m) and re.sub(r"\D", "", m.group(1)) in {f.value.lstrip("0") for f in rec.get("mathcode") if f.code == "b"}
 def named(rec, c, target, add, src):
     """A note that says what it gives, with words that are not those of its field: "Reproduit comme : …", "Titre développé : …"."""
     if part_number(rec, c, add, src): return True
+    if thesis(rec, c.value): return True
     m = re.match(r"([^:]{2,70}?)\s*: (.+)", c.value)
     if not m: return False
     if spoken(rec, c, m.group(1), m.group(2), add, src): return True
@@ -394,8 +422,8 @@ def further_titles(rec, c):
 PARTS = {"um": {"a": "a", "h": "n", "i": "p", "k": "f", "l": "k", "m": "l", "n": "g", "q": "s", "r": "m", "s": "n", "t": "o", "u": "r"}, "im": {"a": "a", "h": "n", "i": "p", "m": "l", "d": "fg", "e": "g", "f": "fg", "q": "s", "b": "m", "k": "n", "n": "n", "p": "n", "l": "k", "j": "f"}}
 def uniform_parts(rec, c, add, src):
     """Each part of a uniform title in the subfield that means it; $a holds the title alone."""
-    code = c.path[-1]; where = PARTS[rec.fmt]; std = "MARC 21 240, 130; LoC UNIMARC to MARC 21, field 500"
-    fs = [f for f in judge(c.value, ("uniform", "form_title", "orig_title"), rec)[1] if f.code in where and f.tag in ("140", "144", "145", "500", "501")]
+    code = c.path[-1]; where = PARTS[rec.fmt]; std = "MARC 21 240, 130, 730; LoC UNIMARC to MARC 21, field 500"
+    fs = [f for f in judge(c.value, ("uniform", "form_title", "orig_title"), rec)[1] if f.code in where and f.tag in ("140", "144", "145", "741", "500", "501")]
     good = [f for f in rec.get("uniform", "form_title") if code in where.get(f.code, "")]
     fs = [f for f in fs if code not in where[f.code] and not any(find(toks(a.value), toks(f.value)) >= 0 for a in good)]
     if fs: add("false", "R language, form or part of the uniform title written in its $a" if code == "a" else "R part of the uniform title in the subfield of another", c, src(fs), std, "; ".join("%s belongs in $%s" % (f.value, "/".join(where[f.code])) for f in fs))
@@ -437,6 +465,7 @@ def unpublished(rec):
     k = rec.cf.get("009", "")[:2]; return is_object(rec) or (k[:1] == "t" or k in ("cd", "ed") if rec.fmt == "im" else rec.leader[6:7] in "bdf")
 def statement(rec, c, target, add, src):
     """A statement of the description, transcribed: the parts of one field, in its order."""
+    if re.fullmatch(r"\d{4}(-\d{4})?", c.value) and before_our_era(rec, c, add, src): return
     ks = [k for k in c.a["kinds"] if k in STATEMENT or k in CODED_KIND]
     if not ks and any(said(k) in relations.WORDS for k in c.a["kinds"]): c.a.update(rel=("statement", None, ""), words=c.a["kinds"][:1], vals=[c.value], numbers=relations.in_words(c.value)); related(rec, c, target, add, src); return
     if not ks and any(label(rec, c, k, c.value, add, src) for k in c.a["kinds"]):
@@ -446,6 +475,7 @@ def statement(rec, c, target, add, src):
     if not ks and set(c.a["kinds"]) & {"Number of a Part"} and part_number(rec, c, add, src): return
     if not ks and set(c.a["kinds"]) & {"Provenance Statement", "Acquisition Statement"}: provenance(rec, c, add, src); return
     if not ks: add("read", "R statement of a kind the checker does not know", c, str(c.a["kinds"])); return
+    if ks[0] == "Material Specific Statement" and scaled(rec, c.value): return
     if ks[0] in CODED_KIND: CODED_KIND[ks[0]](rec, c, target, add, src); return
     st, fs, n = judge(c.value, STATEMENT[ks[0]] + (imprint("pub") if ks[0] == "Production Statement" and unpublished(rec) else ()), rec)
     if st == "ok" and ks[0] == "Publication Statement" and fs and all(f.role in imprint("print")[3:] for f in fs): verdict("role", fs, n, c, add, src, ks[0]); return
@@ -453,6 +483,7 @@ def statement(rec, c, target, add, src):
     if st != "ok": verdict(st, fs, n, c, add, src, ks[0]); return
     if len(fs) > 1 and out_of_order(rec, c.value, fs) and not any(not out_of_order(rec, c.value, xs) for xs in rec.fbyn.values() if xs and xs[0].n >= 0): add("read", "A parts of a statement in another order", c, src(fs))
     skipped(rec, c, fs, add, src)
+    if any(f.role == "imprint_transcribed" for f in fs) and not cover(toks(c.value), rec.get("place_norm", "printer_norm", "date"))[1]: return        # the normalized forms, not the transcription of the same words
     punct(c, fs, add, src, rec.facts)
 def no_copy(rec, c, who, add, src, std):
     if not any(T.of_copy(rec.fmt, k) for _, h in candidates(rec, Counter(toks(who))) for k in h.codes): add("false", "R provenance stated of one who had no copy", c, src(rec.get("agent")), std)
@@ -474,15 +505,24 @@ def performance(rec, doc, target, add, src):
 
 DAY = re.compile(r"\d{4}-\d\d-\d\d|\d{8}")        # a day, which a year of the source does not give
 PRINTED = re.compile(r"\W*(impr(imé|ession)?|tirage)\b", re.I)       # a date of printing, by its own words, wherever it stands
+def before_our_era(rec, c, add, src):
+    """475 BC is coded -0475 (INTERMARC 008), -0474 in W3CDTF and ISO 8601, and code b with blank dates in MARC 21 008: 0475 alone is a year of our era. -> True when nothing is left to say"""
+    if not rec.bc: return False
+    ys = [(m.group(1), m.group(2)) for m in re.finditer(r"(?<!\d)(-?)(\d{4})(?!\d)", c.value)]
+    if re.fullmatch(r"-\d{4}", c.value) and "%04d" % (int(c.value[1:]) + 1) in rec.bc: return True
+    if ys and re.fullmatch(r"[-\d\s/|]+", c.value.lstrip("bcdmqrstu")) and (c.value[:1] not in "-" or len(c.value) > 5) and any(y in rec.bc and not (sign and m == 0) for m, (sign, y) in enumerate(ys)): add("false", "A a year before our era given as one of our era", c, rec.raw("008") + " " + src(rec.get("date", "prod_date")), "ISO 8601, W3CDTF: a minus sign; MARC 21 008/06 b, and 046"); return True
+    return False
 def date(rec, c, target, add, src):
+    if before_our_era(rec, c, add, src): return
     v = c.value; perm = permitted(c, target, rec) or PERM["date"]; fs = rec.get(*perm)
     if target == "mods" and rec.performance and c.path.startswith("originInfo/"): perm += GIVEN.get(c.el, ())
     if "print_date" in perm and any(PRINTED.match(f.value) and (toks(f.value) == toks(v) or re.fullmatch(r"\d{4}", v) and v in f.value) for f in rec.get("date", "dist_date", "prod_date")): return
     if "perf_date" in perm and re.fullmatch(r"[\d\s./-]+", v) and len(compact(v)) in (4, 6, 8) and any(d.startswith(compact(v)) for d in rec.described_on()): return      # 1985-03-06, 19850306
     if DAY.fullmatch(v) and not any(compact(v) in compact(f.value) for f in rec.facts if f.role.endswith("date") or f.role in ("date_other", "codeddate", "numbering")): verdict("absent", fs, "", c, add, src, "date"); return
+    if re.search(r"\d[?.]", v) and all(x in rec.dates8 for x in v.split("-")): return          # 18??, 19??-199?: unknown years as the coded field writes them
     st, u, n = judge(v, perm, rec); ys = re.findall(r"\d{4}", v)
     if st == "ok":
-        if "?" in " ".join(f.value for f in u) and "?" not in c.value: add("false", "A date: uncertainty dropped", c, src(u), "ISBD 4.4"); return
+        if "?" in " ".join(f.value for f in u) and "?" not in c.value and not c.a.get("doubt"): add("false", "A date: uncertainty dropped", c, src(u), "ISBD 4.4"); return
         punct(c, u, add, src, rec.facts); return
     if ys and re.fullmatch(r"[\d\s\-/?~\[\].]+", v) and coded_years(rec, c, fs, ys, add, src): return
     if st == "role" or ys and st != "altered":
@@ -495,7 +535,7 @@ def coded_years(rec, c, fs, ys, add, src):
     if not all(y in have for y in ys): return False
     if c.a.get("encoding"): return True        # a coded date beside the transcribed one
     said = [(f, OPEN_END.sub(r"\1", f.value)) for f in fs if any(y in f.value for y in ys)]
-    if said and not MARKED.search(v):       # brackets alone are a matter of transcription: the year is known
+    if said and not MARKED.search(v) and not c.a.get("doubt"):       # brackets alone are a matter of transcription: the year is known
         if all(UNSURE.search(x) for _, x in said): add("false", "A date: uncertainty dropped", c, src([f for f, _ in said]), "ISBD 4.4")
         elif len(ys) == 1 and all(CLOSED.search(x) for _, x in said): add("false", "A date: range reduced to one year", c, src([f for f, _ in said]), "ISBD 4.4")
     return True
@@ -503,7 +543,7 @@ MARKED = re.compile(r"[?~/]|\.\.|\d\s*-\s*\d"); OPEN_END = re.compile(r"(\d{4}\]
 UNSURE = re.compile(r"\?|\.\.|\b(ca|circa|vers|env|avant|après|entre|ou|before|after|between)\b", re.I); CLOSED = re.compile(r"\d{4}\]?\s*-\s*\[?\d{2,4}")
 
 RULE = {"agent": agent, "id": lambda r, c, t, a, s: ident(r, c, a, s), "subject": subject, "pubno": lambda r, c, t, a, s: publisher_number(r, c, a, s), "genre": genre, "ldr06": ldr06, "ldr07": ldr07, "la_type": la_type, "type": kind, "country": country, "country21": country,
-        "lang": language, "lang_orig": language, "lang_other": language, "date008": date008, "date_bound": date_bound, "unknown": unknown, "qualifier": qualifier, "component": component, "related": related, "label": field_label, "statement": statement, "class": classification, "measure": measure, "object_maker": object_maker, "subject_element": element}
+        "lang": language, "lang_orig": language, "lang_other": language, "date008": date008, "date_bound": date_bound, "unknown": unknown, "qualifier": qualifier, "component": component, "related": related, "label": field_label, "statement": statement, "class": classification, "measure": measure, "object_maker": object_maker, "subject_element": element, "life": life_stated}
 RULE.update({k: RULE["id"] for k in ("isbn", "issn", "isbn_bad")})
 RULE.update({k: skip for k in ("admin", "issuance", "rdacontent", "place_subject")})
 RULE.update({"form": kind, "holding": holding})

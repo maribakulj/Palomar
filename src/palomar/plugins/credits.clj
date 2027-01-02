@@ -26,11 +26,7 @@
    dates, and the fields it does so in."
   {"intermarc" ["d" #"[17](?:00|01|02|03|20|21|22|25|26|27)"] "unimarc" ["f" #"7[02][0-2]"] "marc21" ["d" #"[17]00"]})
 
-(defn- plain
-  "`v` without what ends its subfield before the next; the full stop of an
-   abbreviation (`av. J.-C.`, `18th cent.`) is its own."
-  [v]
-  (-> (str v) (str/replace #"[\s,;:]+$" "") (str/replace #"(?<!\.-?\p{Lu}|\bcent)\.$" "") str/trim not-empty))
+(defn- plain [v] (-> (str v) (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
 
 (defn life-dates
   "A function of an agent occurrence of `record` (`agents/occurrences`) to the
@@ -38,7 +34,7 @@
    native ones it is read from; nil when it gives none. What ends the
    subfield before the next is no part of them, unless it is the dots that the
    BnF writes for the digits of a year it does not know, `17..`, or for one to
-   come, `....`."
+   come, `....`, or the stop of an abbreviation (`0427-0348 av. J.-C.`)."
   [record]
   (let [live  (remove model/out-of-force? (:assertions record))
         frag  (fn [a] (some :fragment (model/evidence-of a)))
@@ -50,7 +46,9 @@
         (let [tag (:tag (locs f))]
           (when-let [as (seq (for [a (at f) :let [[code tags] (date-codes (namespace (:predicate a)))]
                                    :when (and tags tag (re-matches tags tag) (= (str "f" tag "_" code) (name (:predicate a))))] a))]
-            (when-let [t (let [v (str/trim (str (:value (first as))))] (if (str/ends-with? v "..") v (plain v)))]
+            (when-let [t (let [v (str/trim (str (:value (first as))))] (cond (str/ends-with? v "..")                                v
+                                                                             (re-find #"(?:\p{Lu}|Chr)\.[\s,;]*$" v) (str/replace v #"[\s,;]+$" "")
+                                                                             :else                                                   (plain v)))]
               {:text t :facts [(ledger/fact (first as))]})))))))
 
 (defn without-told

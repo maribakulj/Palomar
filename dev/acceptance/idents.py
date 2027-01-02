@@ -64,15 +64,16 @@ def labelled(rec, c, number, label, add, src):
 def qualifier(rec, c, target, add, src): labelled(rec, c, c.a["of"], c.value, add, src)
 def component(rec, c, target, add, src):
     if not no_number(c, rec.get("pubno"), add, src): labelled(rec, c, [c.value], c.a["label"], add, src)
-SPOKEN = re.compile(r"(ISBN|ISSN|ISMN|EAN|référence commerciale|issue number|publisher number|numéro d'éditeur)\s*:?\s+(.+)", re.I)
+SPOKEN = re.compile(r"((?:ISBN|ISSN|ISMN|EAN)(?: erronée?)?|référence commerciale|issue number|publisher number|numéro d'éditeur)\s*:?\s+(.+)", re.I)
 def part_number(rec, c, add, src):
     """A number of one part, in words: "ISBN 8431305614 (v. 1)", "Référence commerciale 4008 (chapitre 1)". The number is of the kind that
     the words name, its label the one the source gives to it. -> True when the value is of that form and its number is the source's"""
     m = SPOKEN.fullmatch(c.value)
     if not m: return False
-    kind = m.group(1).lower(); role = kind if kind in NUMBER else "pubno"; value = m.group(2)
+    kind = m.group(1).lower(); wrong = " erron" in kind; role = "badid" if wrong else kind if kind in NUMBER else "pubno"; value = m.group(2)
     fs = [f for f in rec.get(*NUMBER) for n in {f.value, strip_id(f.value), isbn13(strip_id(f.value))} if value == n or value.startswith(n + " (")]
     if not fs: add("false", "A absent from the source: identifier", c, src(rec.get(*NUMBER)), "", value); return True
+    if wrong and not any(f.role == "badid" or not (isbn_ok(strip_id(f.value)) or ean_ok(strip_id(f.value))) for f in fs): add("false", "R valid number called erroneous", c, src(fs)); return True
     if not any(f.role == role or {f.role, role} <= {"isbn", "ean", "badid"} for f in fs): add("false", "R number called %s, which is another kind" % m.group(1), c, src(fs)); return True
     f = max(fs, key=lambda f: len(f.value)); rest = next(value[len(n):] for n in (f.value, strip_id(f.value), isbn13(strip_id(f.value))) if value.startswith(n)).strip()
     if rest: labelled(rec, c, [f.value], re.sub(r"^\(|\)$", "", rest), add, src)
@@ -100,7 +101,7 @@ def ident(rec, c, add, src):
     if c.path == "024$a" and all(f.role in ("isbn", "issn", "issnl") for f in fs): add("breach", "V ISBN or ISSN written in 024, not in 020 / 022", c, src(fs), "MARC 21 024: only for a number that cannot be accommodated in another field (020, 022), 020 $z for an invalid ISBN"); return
     if c.path == "024$a" and c.a["ind"][0] in "23" and not any(f.role == {"2": "ismn", "3": "ean"}[c.a["ind"][0]] for f in fs): add("false", "R number of 024 given as " + {"2": "an ISMN", "3": "an EAN"}[c.a["ind"][0]], c, src(fs), "MARC 21 024 ind1")
     if c.path == "identifier" and not ty and all(f.role in ("isbn", "issn", "issnl", "ismn", "ean") for f in fs): add("read", "R standard number without its type", c, src(fs), "MODS identifier@type")
-    if roles and not any(f.role in roles or (el == "isbn" and f.role == "ean" and s[:3] in ("978", "979")) for f in fs):
+    if roles and not any(f.role in roles or c.a.get("invalid") and f.role == "badid" or (el == "isbn" and f.role == "ean" and s[:3] in ("978", "979")) for f in fs):
         add("false", "R identifier typed %s is a %s" % (el if el != "id" else ty, fs[0].role), c, src(fs)); return
     if not roles and all(f.role in ("link_issn", "link_isbn", "link_id") for f in fs): add("false", "R identifier of another resource given to this one", c, src(fs)); return
     if all(f.role == "badid" for f in fs) and not c.a.get("invalid") and el != "isbn_bad": add("false", "R cancelled or erroneous identifier given as valid", c, src(fs)); return

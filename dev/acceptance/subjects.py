@@ -1,7 +1,7 @@
 """Subject headings: whole, of their kind, in their own list of terms, with the authority number of the element it identifies."""
 import re
 from collections import Counter
-from source import toks
+from source import toks, fold
 from text import judge, cover, verdict
 from relations import label, LABELS, said
 from idents import strip_id, ark_ok
@@ -11,6 +11,14 @@ KIND = {"anyname": {"person", "family", "nametitle", "corp"}, "geo": {"geo"}, "n
 AFNOR, RAMEAU = "AFNOR NF Z 44-081", "rameau"
 IM_LIST = {"616": AFNOR, "617": AFNOR, "619": None, "620": None, "649": None}
 MARC_CODE = {"ram": RAMEAU, "cdcng": AFNOR}
+# the codes of MARC 21 6XX $2 (loc.gov/standards/sourcelist/subject.html) and the names of the same lists in the source
+LIST_NAMES = {"fast": "Faceted application of subject terminology", "fmesh": "Liste systématique et liste permutée des descripteurs français MeSH", "gnd": "Gemeinsame Normdatei", "swd": "Schlagwortnormdatei", "gtt": "GOO-trefwoorden thesaurus",
+              "rasuqam": "Répertoire d'autorités-sujet de l'UQAM", "sao": "Svenska ämnesord", "shbe": "Subject headings in business and economics", "bisacsh": "BISAC Subject Headings", "aat": "Art & architecture thesaurus", "frtav": "frTAV", "mesh": "Medical subject headings", "sears": "Sears list of subject headings",
+              "larpcal": "Lista de assuntos referente ao programa de cadastramento automatizado de livros da USP", "idszbz": "Thesaurus IDS Nebis Zentralbibliothek Zürich", "idsbb": "Thesaurus IDS Basel Bern", "ram": RAMEAU, "cdcng": AFNOR}
+NAMED_LIST = {fold(v): k for k, v in LIST_NAMES.items()}
+def same_list(a, b):
+    """One list under its code and under its name."""
+    a, b = (NAMED_LIST.get(fold(x or ""), fold(x or "")) for x in (a, b)); return a == b
 SUBDIVISION = "jxyz"
 
 def subject(rec, c, target, add, src):
@@ -107,8 +115,8 @@ def scheme(rec, c, h, add, raw, std):
     true = (voc or None if tag == "615" else IM_LIST[tag] if tag in IM_LIST else RAMEAU) if rec.fmt == "im" else voc or (RAMEAU if ids else None)
     for s in lists:
         s = MARC_CODE.get(s, s)
-        if s in listed(rec, ids) or not c.a.get("ids") and s in named_by(rec, c.value): continue
+        if any(same_list(s, x) for x in listed(rec, ids) | (named_by(rec, c.value) if not c.a.get("ids") else set())): continue
         if old_list(rec, n): add("read", "R free index term that names a list or an old authority number, stated as controlled", c, raw, std, "stated list: %s" % s)
         elif tag == "615" and true is None and s == "unnamed": pass      # MARC 21 6XX second indicator 4: source not specified
         elif kind == "free" or true is None: add("false", "R uncontrolled term stated as a controlled subject", c, raw, std, "stated list: %s" % s)
-        elif s not in (true, "unnamed"): add("false", "R subject said to come from another list", c, raw, std, "stated: %s, source: %s" % (s, true))
+        elif s != "unnamed" and not same_list(s, true): add("false", "R subject said to come from another list", c, raw, std, "stated: %s, source: %s" % (s, true))

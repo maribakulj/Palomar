@@ -74,12 +74,12 @@
 
 (def ^:private imprint-fields
   "Format -> tag of a publication area -> the codes of its agents and dates, and
-   by its second indicator the event it is of."
+   by its second indicator the event it is of, which wins over the words of its names."
   {:marc21    {"260" {:agents #{"b" "f"} :dates #{"c" "g"}}
                "264" {:agents #{"b"} :dates #{"c"} :event {"0" :production "1" :publication "2" :distribution "3" :manufacture "4" :copyright}}}
    :unimarc   {"210" {:agents #{"c" "g"} :dates #{"d" "h"}}
                "214" {:agents #{"c"} :dates #{"d"} :event {"0" :publication "1" :production "2" :distribution "3" :manufacture "4" :copyright}}}
-   :intermarc {"260" {:agents #{"c"} :dates #{"d"} :event {"2" :distribution "4" :distribution}}
+   :intermarc {"260" {:agents #{"c"} :dates #{"d"} :event {"1" :publication "2" :distribution "4" :distribution}}
                "261" {:agents #{"c"} :dates #{"d"}} "262" {:agents #{"c"} :dates #{"d"}} "263" {:agents #{"c"} :dates #{"d"}}}})
 
 ;; --- names ---------------------------------------------------------------------
@@ -100,12 +100,22 @@
 
 (def ^:private distributes
   "A name given with the function of distributing, set before it, or after it in
-   brackets or by its abbreviation; not a name that holds the word."
-  #"(?iu)^[\[(\s]*(?:distrib(?:\.|ut(?:ed|eur\s*:)|u[eé])|diff\.|diffus(?:[eé]\b|ion\s*:))|[\p{L})\]][^\[\]()]*[\[(](?:[^\[\]()]*(?<!\p{L}))?(?:distrib|diff)[^\[\]()]*[\])]|\sdistrib\.?\s?[:;,]?\s*$")
+   brackets that hold functions alone, or by its abbreviation; not a name that holds the word, nor one
+   whose brackets name somebody else (`Edilivre (distrib. Hachette)`)."
+  (let [function "(?:distrib|diff|vertrieb|[eé]d|prod|publ|d[eé]l[eé]g|ex[eé]c|assoc|et|and)\\p{L}*\\.?"]
+    (re-pattern (str "(?iu)^[\\[(\\s]*(?:distrib(?:\\.|ut(?:ed|eur\\s*:)|u[eé]|u[ií][dt][oa]s?\\s|ution\\s*:|(?-i:ution)\\s(?-i:\\p{Lu}))|diff\\.|vertrieb|difundid[oa]s? |diffus(?:[eé]\\b|[oa] |ion\\s*:|(?-i:ion)\\s(?-i:\\p{Lu})))"
+                     "|[\\p{L})\\]][^\\[\\]()]*[\\[(](?=[^\\[\\]()]*(?<!\\p{L})(?:distrib|diff|vertrieb))\\s*" function "(?:[\\s,;&/]+" function ")*\\s*[\\])]|\\sdistrib\\.?\\s?[:;,]?\\s*$"))))
 
 (def ^:private publishes-too #"(?iu)[\[(](?:[^\[\]()]*(?<!\p{L}))?(?:[eé]d|prod|publ)")
 
 (defn- distributor-only? [s] (boolean (and (re-find distributes (str s)) (not (re-find publishes-too (str s))))))
+
+(defn- further-distributor?
+  "Whether `v`, one of the agents `names` of a field of a publication, is said to distribute what the
+   first of them publishes: by a formula of its own, before it or after it."
+  [names v]
+  (boolean (and (seq names) (not= v (first names)) (not (distributor-only? (first names)))
+                (re-find #"(?iu)^[\[(\s]*(?:(?:distrib|diff)\.|(?:distribu|diffus)[^:]*\b(?:par|by|por|da)\b|(?:distribution|diffusion|distributeur)\s*:)|[\[(]\s*(?:distrib|diff)\p{L}*\.?\s*[\])]+\s*$|\sdistrib\.?\s*$" v))))
 
 (def ^:private agent-fields
   "Format -> the tag of an agent's field -> whether the agent is a main one, who
@@ -227,7 +237,7 @@
       (:copyright :distribution)
       (not (or (= event own) (empty? ins) (and (= :copyright event) (= \t coded))
                (some (fn [[e names v]] (or (= event e (date-nature v) e) (= event e) (= event (date-nature v))
-                                           (and (= :distribution event) (seq names) (every? distributor-only? names))))
+                                           (and (= :distribution event) (not= :publication e) (seq names) (every? distributor-only? names))))
                      ins)))
       false)))
 
@@ -235,8 +245,8 @@
   (let [ins (imprints fmt fs :agents n)
         as  (mapcat second (named fmt fs n))]
     (case event
-      :distribution (and (seq ins) (not-any? (fn [[e _ v]] (or (= :distribution e) (re-find distributes v))) ins) (not (some #{:distributor} as)))
-      :publication  (and (seq ins) (every? (fn [[e _ v]] (or (= :distribution e) (distributor-only? v))) ins) (not (some #{:publisher} as)))
+      :distribution (and (seq ins) (not-any? (fn [[e names v]] (or (= :distribution e) (further-distributor? names v) (and (not= :publication e) (re-find distributes v)))) ins) (not (some #{:distributor} as)))
+      :publication  (and (seq ins) (every? (fn [[e names v]] (or (= :distribution e) (further-distributor? names v) (and (not= :publication e) (distributor-only? v)))) ins) (not (some #{:publisher} as)))
       false)))
 
 (defn- maker-denied? [fmt fs n]

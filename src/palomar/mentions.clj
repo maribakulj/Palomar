@@ -580,7 +580,7 @@
                                       :selector {:type :xpath :value (marcxml/xpath-step "datafield" "tag" tag (inc occurrence))}}]}}
         role                 (assoc :role role :roles roles)
         rel                  (assoc :relator rel :relators rels)
-        (and (:responsibility sp) (= :agent typ)) (assoc :responsibility (:responsibility sp))
+        (and (:responsibility sp) (= :agent typ)) (assoc :responsibility (if (:author loc) :creator (:responsibility sp)))
         dts                  (assoc :dates dts)
         (seq parts)          (assoc :name-parts parts)
         (seq (:ids ids))     (assoc :ids (:ids ids))

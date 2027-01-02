@@ -53,3 +53,22 @@
                                           palomar.plugins.marc21.coded/record-type (fn [_] ["c" "a" "s"])]
                               (fidelity/verdict (fidelity/audit-record :marc21 r)))))))
     (is (some? r))))
+
+(deftest cartographic-data-is-cartographic-material
+  (let [src (unimarc blank one-year (content "crd"))]
+    (is (= "em" (of :unimarc src)) "bdleader 06: e, not m for being data")
+    (is (= "em" (of :unimarc (unimarc blank one-year (content "crd" "cri")))) "all its contents are cartographic")
+    (testing "and the audit refuses it written as a computer file"
+      (is (s/refused? :marc21 (s/record :unimarc src) #(str/replace % #"(<leader>.{6})e" "$1m"))))))
+
+(deftest dates-are-unknown-only-when-no-year-is-known
+  (let [dated  (fn [fmt src] (let [r (s/record fmt src)]
+                               (is (= :faithful (s/verdict :marc21 r)))
+                               (subs (second (re-find #"tag=\"008\">([^<]*)" (s/output :marc21 r))) 6 15)))
+        um     (fn [level dates] (unimarc (str "     ca" level "  22     1  450 ") ["100  " "a" (str "20240517" dates "u  y0frey50      ba")]))
+        im     (fn [level type y1] (intermarc (str "00456c0 " level " 2200027   45a ") ["008" (str "090101" type " " y1 "         frfre" (apply str (repeat 14 " ")))]))]
+    (is (= ["u1879uuuu" "u19uuuuuu" "nuuuuuuuu"] (map #(dated :unimarc (um "s" %)) ["u1879    " "u19??    " "u????    "])) "a serial of a known year")
+    (is (= ["s1879    " "nuuuuuuuu"] (map #(dated :unimarc (um "m" %)) ["u1879    " "u????    "])))
+    (is (= ["u1879uuuu" "nuuuuuuuu"] (map #(dated :intermarc (im "s" "n" %)) ["1879" "????"])))
+    (testing "and the audit refuses dates unknown beside a year"
+      (is (s/refused? :marc21 (s/record :unimarc (um "s" "u1879    ")) #(str/replace % "u1879uuuu" "n1879uuuu"))))))

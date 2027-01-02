@@ -3,7 +3,7 @@ import re
 from collections import Counter, defaultdict
 from source import toks, fold
 from text import F, judge
-from checks import TITLE, ALT
+from checks import TITLE, ALT, by_heading
 import tables as T
 LR, CR = "LRMoo 1.0", "CIDOC CRM 7.1"
 
@@ -18,7 +18,7 @@ def shared(g, docs, recs):
             if c.a.get("node") and c.el in ("place", "make_place", "print_place", "dist_place"): P[c.a["node"]].append((d, c))
             elif c.a.get("node") and c.el in ("agent", "maker"): A[c.a["node"]].append((d, c))
     def key(r):
-        u = r.get("uniform"); t = [f for f in (u or r.get("title")) if f.code == "a"]; no = sorted(v for tg, _, s, _ in r.fields if tg in ("144", "145", "500") for c, v in s if c == "3")
+        u = r.get("uniform"); t = [f for f in (u or r.get("title")) if f.code == "a"]; no = sorted(v for tg, _, s, _ in r.fields if tg in ("141", "144", "145", "500") for c, v in s if c == "3")
         return fold(t[0].value) if t else "", {i for h in r.heads if h.main for i in h.ids}, no
     for lab, X in (("Expression", M), ("Work", W)):
         for n, ds in X.items():
@@ -107,5 +107,5 @@ def bnf_dc(doc, ref, target, rec):
             main = any(h.tag in (("100", "101", "110", "111") if rec.fmt == "im" else ("700", "710")) and Counter(fold(t) for t in toks(h.name())) == n for h in rec.heads)
             if main: bad("false", "its creator, the main entry of the record, is written contributor", c.a["name"], R["creator"])
         if c.a["as_"] == "creator" and ino and not inc and not any(h.main and not Counter(fold(t) for t in toks(h.name())) - n for h in rec.heads): bad("read", "its contributor is written creator", c.a["name"], R["contributor"])
-    if A["publisher"] and R["publisher"] and not any(p in fold(x) or fold(x) in p for p in A["publisher"] for x in R["publisher"]) and not all(judge(c.value, ("publisher", "distributor", "producer"), rec)[0] in ("ok", "truncated") for c in doc.claims if c.el == "publisher"): bad("false", "publisher", A["publisher"], R["publisher"])
+    if A["publisher"] and R["publisher"] and not any(p in fold(x) or fold(x) in p for p in A["publisher"] for x in R["publisher"]) and not all(judge(c.value, ("publisher", "distributor", "producer", "printer_norm"), rec)[0] in ("ok", "truncated") or by_heading(rec, c, "publisher") for c in doc.claims if c.el == "publisher"): bad("false", "publisher", A["publisher"], R["publisher"])
     return out

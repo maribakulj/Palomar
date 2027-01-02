@@ -31,8 +31,16 @@
   (and (re-matches #"\d{12}" ds)
        (zero? (mod (reduce + (map * (cycle [3 1]) (map #(Character/digit (char %) 10) ds))) 10))))
 
+(defn isbn?
+  "Whether `ds`, without hyphens, is an ISBN: ten digits, or thirteen that begin
+   with 978 or 979, the last the check digit of the others."
+  [ds]
+  (let [n (fn [c] (if (#{\X \x} c) 10 (Character/digit (char c) 10)))]
+    (boolean (cond (re-matches #"\d{9}[\dXx]" ds) (zero? (mod (reduce + (map * (range 10 0 -1) (map n ds))) 11))
+                   (re-matches #"97[89]\d{10}" ds) (zero? (mod (reduce + (map * (cycle [1 3]) (map n ds))) 10))))))
+
 (defn- well-formed?
-  "Whether `v` has the form of its `kind`: an ISBN of ten digits, or of thirteen that begin with 978 or 979,
+  "Whether `v` has the form of its `kind`: an ISBN (`isbn?`), after that word or not,
    an ISSN of eight (the last of ten or eight an X), an EAN of eight or
    thirteen, an ISRC of two letters, three letters or digits and seven digits, or the twelve of a UPC, an EAN whose leading zero is not written
    (twelve that are no UPC lack a digit), with hyphens or spaces between; any
@@ -40,7 +48,7 @@
   [kind v]
   (let [ds (str/replace (str v) #"[\s\p{Pd}]" "")]
     (case kind
-      :isbn (boolean (re-matches #"\d{9}[\dXx]|97[89]\d{10}" ds))
+      :isbn (isbn? (str/replace ds #"(?i)^ISBN:?" ""))
       :issn (boolean (re-matches #"\d{7}[\dXx]" ds))
       :isrc (boolean (re-matches #"(?i)[A-Z]{2}[A-Z\d]{3}\d{7}" ds))
       :ean  (boolean (or (re-matches #"\d{8}|\d{13}" ds) (upc? ds)))
@@ -138,12 +146,20 @@
   [fam loc]
   (contains? #{"0" "1" "2" "3" "4"} (number-type (keyword fam) loc)))
 
+(defn- no-isbn?
+  "Whether `v`, given as an ISBN, begins with none (`isbn?`): one digit of it is wrong, or it
+   is a number of another kind."
+  [v]
+  (let [[_ n] (re-find #"(?i)^\s*(?:ISBN:?\s*)?(\d[\dXx\s\p{Pd}]*)" (str v))]
+    (not (and n (isbn? (str/replace n #"[\s\p{Pd}]" ""))))))
+
 (defn occurrences
-  "`record`'s identifiers, in order: `{:value :kind :leading :misfit :qualifier :part?
+  "`record`'s identifiers, in order: `{:value :kind :leading :misfit :wrong? :qualifier :part?
    :none? :locator}`. `:kind` is nil when the field states none or the value has not
    its form; `:misfit` is then the kind whose form it lacks, unless a number of
    that form begins it (a MARC 21 020 `$a` with its qualifier in
-   parentheses), and `:leading` the kind of that number. `:qualifier` is what the source says the number is of, in its
+   parentheses), and `:leading` the kind of that number; `:wrong?`, when it is an ISBN that is none (`no-isbn?`): the resource bears
+   it, and it identifies nothing. `:qualifier` is what the source says the number is of, in its
    words, and `:qualifies` the facts that say it; `:part?` is true when that is
    a numbered part and the record does not describe the part of that number;
    `:none?`, when the value says that there is no number (`no-number?`)."
@@ -172,6 +188,7 @@
                 q   (not-empty (str/join ", " (concat (when lead? [told]) (map (comp tx/strip-space second) qs))))
                 n   (some->> q (re-find part-number) second text/lower)]]
       {:value v :kind (when fit k) :leading (when (and (not fit) lead?) k) :misfit (when (and k (not fit) (not lead?)) k)
+       :wrong? (boolean (and (= :isbn k) (not lead?) (no-isbn? v)))
        :qualifier q :qualifies (vec (native-facts record fam from qs))
        :none? (no-number? v)
        :part? (boolean (and n (not (contains? @own (first (digits n))))))
@@ -194,11 +211,11 @@
 
 (defn of-resource?
   "A predicate on the identifier values of `record`: false for one its source
-   gives for a numbered part of the resource only, and for one that says that
-   there is no number."
+   gives for a numbered part of the resource only, for a wrong ISBN, and for one that says
+   that there is no number."
   [record]
   (let [by (group-by :value (occurrences record))]
-    (fn [v] (and (not (no-number? v)) (or (empty? (by v)) (boolean (some (complement :part?) (by v))))))))
+    (fn [v] (and (not (no-number? v)) (or (empty? (by v)) (boolean (some #(not (or (:part? %) (:wrong? %))) (by v))))))))
 
 (defn unnumbered-losses
   "One `:dropped` loss per value of `record` that says that there is no number,
@@ -212,14 +229,14 @@
 
 (defn part-losses
   "One `:dropped` loss per identifier of `record` its source gives for a part
-   of the resource, which `target` has no place for: written, it would say
+   of the resource (a wrong number is said to be one, in words), which `target` has no place for: written, it would say
    that it identifies the whole; and per value that is no identifier
    (`unnumbered-losses`)."
   [record target]
   (let [own? (of-resource? record)]
     (concat
      (unnumbered-losses record target)
-     (for [{:keys [value qualifier none? fact]} (occurrences record) :when (not (or none? (own? value)))]
+     (for [{:keys [value qualifier none? fact part?]} (occurrences record) :when (and part? (not (or none? (own? value))))]
        (ledger/about
         (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/identifier :value value :cause :inexpressible
                   :message (str (pr-str value) " is the number of a part (" qualifier "), and " target

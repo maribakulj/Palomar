@@ -47,18 +47,27 @@ def identified(d, x):
 def agent(d, a, path, lvl, direct, texts):
     n = name(a); i = a.get("id", "")
     d.add("agent", n, path, name=n, codes=[], texts=texts, fcodes=[], ids=[y.get("content") for y in a.get("identified_by", []) if y.get("type") == "Identifier"], kind={"Person": "personal", "Group": "group"}.get(a.get("type")), as_=None, lvl=lvl, direct=direct, node=i)
+def lives(d, x, k):
+    """The life dates of an actor, in words, beside his reference, which has no place for them: Equicola, Mario (1470?-1525?)."""
+    rs = x.get("referred_to_by", []); own = [r for r in rs if "Life Dates Statement" in labels(r)]
+    for r in own: aat(d, r); d.add("life", r.get("content"), k + ".referred_to_by")
+    for r in rs:
+        if r in own: continue
+        if k == "produced_by": aat(d, r); d.add("made_by", r.get("content"), k + ".referred_to_by", stated=True)
+        else: rest(d, k, {"referred_to_by": [r]}, set())
 def creation(d, x, k="created_by", what="creation"):
+    lives(d, x, k)
     lvl = "expression" if what == "creation" else None
     for a in x.get("carried_out_by", []) + x.get("participant", []):
         if what == "thing" and not labels(x): d.add("object_maker", name(a), k, name=name(a), codes=[], texts=[], node=a.get("id"), stated=True, actor=True)
         else: agent(d, a, k + ".carried_out_by", lvl, not labels(x), labels(x) if lvl else [])
     for p in x.get("part", []):
         for a in p.get("carried_out_by", []): agent(d, a, k + ".part", lvl, not labels(p), labels(p))
-        rest(d, k + ".part", p, {"carried_out_by", "classified_as", "type", "id", "_label"})
-    for y in x.get("took_place_at", []): d.add(what + "_place", name(y), k)
+        lives(d, p, k + ".part"); rest(d, k + ".part", p, {"referred_to_by", "carried_out_by", "classified_as", "type", "id", "_label"})
+    for y in x.get("took_place_at", []): d.add(what + "_place", name(y), k, stated=True)
     for v, _ in span(d, x): d.add(what + "_date", v, k)
     if k == "produced_by": d.events.append({"kind": "thing", "strict": True, "path": "produced_by", "named": False, "name": [name(a) for a in x.get("carried_out_by", [])], "place": [name(y) for y in x.get("took_place_at", [])], "date": [v for v, _ in span_names(x)]})
-    rest(d, k, x, {"carried_out_by", "participant", "took_place_at", "timespan", "part", "classified_as", "type", "id", "_label"})
+    rest(d, k, x, {"referred_to_by", "carried_out_by", "participant", "took_place_at", "timespan", "part", "classified_as", "type", "id", "_label"})
 def span_names(x): t = x.get("timespan") or []; return [(i.get("content"), "name") for t in (t if isinstance(t, list) else [t]) for i in t.get("identified_by", [])]
 def span(d, x):
     t = x.get("timespan") or []; out = []
@@ -71,7 +80,7 @@ def activity(d, x):
     """used_for: the publishing, making or distributing of the resource: one publisher, its places, its dates."""
     aat(d, x); ls = labels(x); act = next((l for l in ls if l in ACTIVITY), None); fn = [l for l in ls if l not in ACTIVITY]; path = "used_for[%s]" % "|".join(ls)
     if not act: d.valid.append(("used_for: an activity of no known type", str(x)[:80])); act = "Publishing"
-    kind, pre, who = ACTIVITY[act]; ev = {"kind": kind, "strict": True, "path": "used_for[%s]" % act, "named": bool(x.get("carried_out_by")), "name": [], "place": [], "date": []}
+    kind, pre, who = ACTIVITY[act]; ev = {"kind": kind, "strict": True, "path": "used_for[%s]" % act, "named": bool(x.get("carried_out_by") or x.get("referred_to_by")), "name": [], "place": [], "date": []}
     for a in x.get("carried_out_by", []):
         if fn: agent(d, a, path, "manifestation", False, fn)
         else: ev["name"].append(name(a)); d.add(who, name(a), path, node=a.get("id"), stated=True, actor=True)
@@ -96,10 +105,11 @@ def assignment(d, x):
             agent(d, a, "attributed_by", None, False, [x["_label"]] if x.get("_label") else [])
             if p and ":" in p: d.notes.append(("assigned_property names a term of the converter, not a relationship of the Linked Art context", p))
         else: rest(d, "attributed_by", {"assigned": a}, set())
-    rest(d, "attributed_by", x, {"assigned", "assigned_property", "type", "id", "_label"})
+    lives(d, x, "attributed_by"); rest(d, "attributed_by", x, {"referred_to_by", "assigned", "assigned_property", "type", "id", "_label"})
 def statement(d, x):
     aat(d, x); ls = labels(x)
-    if ls and ls[0] in NOTE: d.add(NOTE[ls[0]], x.get("content"), "referred_to_by")
+    if "Life Dates Statement" in ls: d.add("life", x.get("content"), "referred_to_by")
+    elif ls and ls[0] in NOTE: d.add(NOTE[ls[0]], x.get("content"), "referred_to_by")
     else: d.add("statement", x.get("content"), "referred_to_by", kinds=ls)
 def about(d, x, path="about"):
     if "created_by" in x:       # a compound heading, made of the concepts it joins: Type created_by Creation influenced_by …

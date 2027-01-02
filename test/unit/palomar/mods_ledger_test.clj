@@ -270,3 +270,18 @@
     (is (str/includes? (output r) "<identifier type=\"ean\" displayLabel=\"pochette\">075678598890<"))
     (is (= :faithful (verdict r)))
     (is (empty? (:misattributed (fid/audit-record :mods r))))))
+
+(deftest a-review-is-labelled-one-and-no-other-abstract-is
+  (let [review (rec :marc21 (df "245" "00" "a" "T") (df "520" "1 " "a" "A fine book"))
+        plain  (rec :marc21 (df "245" "00" "a" "T") (df "520" "  " "a" "A book"))
+        label  "<abstract displayLabel=\"Review\">"]
+    (is (str/includes? (output review) label))
+    (is (= [:faithful :faithful] [(verdict review) (verdict plain)]))
+    (is (= :flagged (written-as review #(str/replace % label "<abstract>"))))
+    (is (= :flagged (written-as plain #(str/replace % "<abstract>" label))))))
+
+(deftest an-isbn-whose-check-digit-is-wrong-is-invalid
+  (let [r (rec :marc21 (df "245" "00" "a" "T") (df "020" "  " "a" "9780877790014"))]
+    (is (str/includes? (output r) "invalid=\"yes\">9780877790014<"))
+    (is (= :faithful (verdict r)))
+    (is (= :flagged (written-as r #(str/replace % " invalid=\"yes\"" ""))))))

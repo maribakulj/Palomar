@@ -524,10 +524,19 @@
      :holding             (fn [t] (copy-note nil t))}))
 
 (defn- note-elements
-  "An element for each of `record`'s notes, by `:canon/note-kind`."
+  "An element for each of `record`'s notes, by `:canon/note-kind`; an abstract that is
+   a review (`marcxml/review?`) is labelled one, as the Library of Congress maps a 520."
   [record]
-  (for [{:keys [value coord] :as o} (qualified/values record :canon/note :canon/note-kind)]
-    ((get note-kind->element coord (partial el "note" nil)) (txt value [[(qualified/subject o) :canon/note value]]))))
+  (let [fmt     (mentions/source-format record)
+        fields  (into {} (map (juxt :id :locator)) (:fragments record))
+        reviews (into #{} (for [a (:assertions record)
+                                :when (and (= :canon/note (:predicate a)) (some #(marcxml/review? fmt (fields %)) (keep :fragment (model/evidence-of a))))]
+                            (:subject a)))]
+    (for [{:keys [value coord] :as o} (qualified/values record :canon/note :canon/note-kind)
+          :let [t (txt value [[(qualified/subject o) :canon/note value]])]]
+      (if (and (= :abstract coord) (reviews (qualified/subject o)))
+        (el "abstract" [["displayLabel" "Review"]] t)
+        ((get note-kind->element coord (partial el "note" nil)) t)))))
 
 (defn- subject-facts
   "The fact of `predicate` and `value` on the subject of agent occurrence `o`."

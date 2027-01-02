@@ -18,6 +18,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A phrase of an imprint is no name** (ADR 0295): only a text that is certainly a plain name is a
+  Place or an actor of the graph and of Linked Art. `impr. en Espagne` and `Lyon chez Brunet`
+  are transcribed, and declared. **Breaking:** the graph has fewer places and actors of
+  imprints.
+- **A code says what its list says** (ADR 0296): the surveys of a map, the review of a book (520 with first
+  indicator 1), the type of a date, the list of a genre, a technique, and 37 more functions
+  by name.
+- **An annotator of a copy is of the copy** in UNIMARC too, and the body that drew a map none heads
+  is its creator (ADR 0297).
+- **A wrong ISBN is said to be wrong in every target**, and the years of a coin before our
+  era are no longer years of ours (ADR 0298).
+- **The audit holds the kind of a text** (ADR 0299), and not its words only.
 - **An id does not depend on the printer's options of the caller**: with a `*print-length*` set, as
   many a REPL has, two entities could take one id.
 - **MARC 21 has records it refused** (ADR 0290): a recording with no content type, a UNIMARC record
@@ -249,7 +261,6 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   several, and every label of a variant title (ADR 0300).
 - **MODS gives each printer of a field its own `originInfo`**, as it does each publisher, and a
   number given both as a barcode and as a publisher's of no stated kind the type of the barcode (ADR 0300).
-- **The dates of a life keep the full stop of an abbreviation**: `0055 av. J.-C.` (ADR 0300).
 - **Two losses nobody declared are declared**, in every target (ADR 0300): a subfield of a
   UNIMARC 610 or a MARC 21 653 other than `$a`, and the control subfield `$w` of an
   INTERMARC 723.
