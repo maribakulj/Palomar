@@ -25,6 +25,7 @@
             [palomar.mentions :as mentions]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.coded-terms :as coded-terms]
             [palomar.model :as model]
             [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.qualified :as qualified]
@@ -75,15 +76,18 @@
 
 (defn survey-text
   "What the native value `v` of `predicate` is written as where a code of it is put in
-   words: a year of a map's 044 (`intermarc/survey-text`)."
+   words: a year of a map's 044 (`intermarc/survey-text`), a code that stands for a
+   term (`coded-terms/native-term`)."
   [predicate v]
-  (or (when (#{:intermarc/f044_a :intermarc/f044_b} predicate) (intermarc/survey-text v)) v))
+  (or (when (#{:intermarc/f044_a :intermarc/f044_b} predicate) (intermarc/survey-text v))
+      (coded-terms/native-term predicate v)
+      v))
 
 (defn native-text
-  "`survey-text`, and the label of a BnF coded value of a heading
-   (`subjects/coded-label`)."
+  "`survey-text`, and the term or the label of a BnF coded value of a heading
+   (`subjects/native-label`)."
   [predicate v]
-  (if (contains? subjects/heading-natives predicate) (subjects/coded-label v) (survey-text predicate v)))
+  (if (contains? subjects/heading-natives predicate) (subjects/native-label predicate v) (survey-text predicate v)))
 
 (def coord-bases
   "Qualifier coord → the canonical fields it qualifies. A coord is covered by
@@ -174,7 +178,7 @@
    the ISBD punctuation and brackets that end or wrap a heading, nor the parenthesis
    it opens and does not close."
   [s]
-  (-> (str s) (str/replace #"^\(([^()]+)$" "$1") (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
+  (-> (or (tx/strip-space (str s)) "") (str/replace #"^\(([^()]+)$" "$1") (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
 
 (defn source-keys
   "The source places fact `a` was read from: each evidence's fragment, or,
@@ -283,6 +287,9 @@
                      (dx/losses (:diagnostics record)))
         held?  (fn [a p v]
                  (cond
+                   ;; a code of no known meaning
+                   (contains? coded-terms/natives p)
+                   (some? (coded-terms/native-term p v))
                    ;; a fact that cites no place of its source: its subject's
                    (empty? (source-keys a))
                    (some #(and (= (:subject a) (:subject %)) (= v (:value %)) (contains? (native-targets p) (:predicate %))) live)

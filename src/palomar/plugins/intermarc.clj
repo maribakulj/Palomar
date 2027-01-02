@@ -31,6 +31,7 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [palomar.input :as input]
+            [palomar.plugins.coded-terms :as coded-terms]
             [palomar.plugins.content :as content]
             [palomar.plugins.marcxml :as marcxml]))
 
@@ -117,6 +118,13 @@
   [v]
   (let [ps (map survey-text (str/split (str v) #" ; "))]
     (when (every? some? ps) (str/join " ; " ps))))
+
+(defn- review-term
+  "The age or the opinion of a review, its code at the end of `v`, after a label or
+   not, in words (`coded-terms/term`), or nil when the code is not known."
+  [v]
+  (let [[_ label code] (re-matches #"(.* )?(\S+)" (str v))]
+    (some->> (coded-terms/term "833" code) (str label))))
 
 (defn- moving-images?
   "Whether the record element `e` codes moving images: a 009 that begins with `h`."
@@ -230,13 +238,23 @@
     :mapping/combine-repeated #{:intermarc/f144_b :intermarc/f144_k :intermarc/f144_l :intermarc/f144_n :intermarc/f144_p :intermarc/f144_q}
     :mapping/transform [:trim]
     :mapping/doc "144, the uniform title of a musical work, which the BnF converts to a UNIMARC 500, element by element; its $u, a number to sort by, and its $w, codes, are no part of it (ADR 0234)."}
+   {:mapping/id :map/intermarc-uniform-141 :mapping/from [:intermarc/f141_a :intermarc/f141_h :intermarc/f141_i :intermarc/f141_j :intermarc/f141_l :intermarc/f141_m :intermarc/f141_q] :mapping/to :canon/uniform-title
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/combine-repeated #{:intermarc/f141_h :intermarc/f141_i :intermarc/f141_j :intermarc/f141_l :intermarc/f141_m :intermarc/f141_q}
+    :mapping/transform [:trim]
+    :mapping/doc "141, the uniform title of an anonymous classic or a sacred text, which the BnF converts to a UNIMARC 500, element by element; its $n, which the BnF does not convert, is no part of it (ADR 0285)."}
+   {:mapping/id :map/intermarc-uniform-741 :mapping/from [:intermarc/f741_a :intermarc/f741_h :intermarc/f741_i :intermarc/f741_j :intermarc/f741_l :intermarc/f741_m :intermarc/f741_q] :mapping/to :canon/uniform-title
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/combine-repeated #{:intermarc/f741_h :intermarc/f741_i :intermarc/f741_j :intermarc/f741_l :intermarc/f741_m :intermarc/f741_q}
+    :mapping/transform [:trim]
+    :mapping/doc "741, another text of the kind a 141 names that the resource holds, a UNIMARC 500 too (ADR 0285)."}
    {:mapping/id :map/intermarc-uniform-145 :mapping/from [:intermarc/f145_a :intermarc/f145_d :intermarc/f145_e :intermarc/f145_f :intermarc/f145_h :intermarc/f145_i :intermarc/f145_l :intermarc/f145_m :intermarc/f145_q] :mapping/to :canon/uniform-title
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-order :source
     :mapping/combine-repeated #{:intermarc/f145_d :intermarc/f145_e :intermarc/f145_f :intermarc/f145_h :intermarc/f145_i :intermarc/f145_l :intermarc/f145_m :intermarc/f145_q}
     :mapping/transform [:trim]
     :mapping/doc "145, the uniform title of a work that is no music, which the BnF converts to a UNIMARC 500, element by element; its $u, a number to sort by, and its $w, codes, are no part of it (ADR 0234)."}
    {:mapping/id :map/intermarc-agent
-    :mapping/from [:intermarc/f100_a :intermarc/f100_m :intermarc/f100_h :intermarc/f100_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field
+    :mapping/from [:intermarc/f100_a :intermarc/f100_m :intermarc/f100_h :intermarc/f100_e] :mapping/combine [", " " " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:intermarc/f100_e}
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
@@ -536,6 +554,9 @@
     :mapping/combine-repeated {:intermarc/f324_b {:intermarc/f324_b " ; " :intermarc/f324_c " ; "} :intermarc/f324_c " ; "} :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/doc "324, the original of a reproduction, in words, or its imprint after the words of `$k`, which the BnF converts to a UNIMARC 324 (ADR 0277)."}
+   {:mapping/id :map/intermarc-award-317 :mapping/from :intermarc/f317_p :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/doc "317 $p, a prize the resource had, which the BnF converts to a UNIMARC 334."}
    {:mapping/id :map/intermarc-found-at-317 :mapping/label "Provenance : "
     :mapping/from [:intermarc/f317_d] :mapping/to :canon/note
     :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
@@ -641,10 +662,10 @@
     :mapping/transform [:trim]
     :mapping/doc "285, what kind of image it is, its technique and what it is made on, in the source's own words, those of one field together (ADR 0279)."}
    {:mapping/id :map/intermarc-material-286 :mapping/label "Matière et technique : "
-    :mapping/from [:intermarc/f286_f :intermarc/f286_g :intermarc/f286_j] :mapping/to :canon/note
+    :mapping/from [:intermarc/f286_f :intermarc/f286_g :intermarc/f286_j :intermarc/f286_h] :mapping/to :canon/note
     :mapping/combine-anchor :any
-    :mapping/combine [" : " " ; "] :mapping/combine-within :field
-    :mapping/combine-repeated {:intermarc/f286_f ", " :intermarc/f286_g ", " :intermarc/f286_j ", "}
+    :mapping/combine [" : " " ; " " ; "] :mapping/combine-within :field
+    :mapping/combine-repeated {:intermarc/f286_f ", " :intermarc/f286_g ", " :intermarc/f286_j ", " :intermarc/f286_h ", "}
     :mapping/transform [:trim]
     :mapping/doc "286, what an object, or the part of it `$f` names (its binding), is made of and how: together, as the matter of a binding is not the object's."}
    {:mapping/id :map/intermarc-durations-245 :mapping/label "Durées : "
@@ -652,6 +673,46 @@
     :mapping/combine [[" (" ")"] " ; " " ; " " : "] :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/doc "245 $t, how long each of the titles of a recording lasts, beside them: the BnF puts it after each title of its UNIMARC 200, where it is no part of the title."}
+   {:mapping/id :map/intermarc-watermark-308 :mapping/label "Filigranes : "
+    :mapping/from [:intermarc/f308_a :intermarc/f308_b] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine ", " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "308, the watermark of the paper and its place, in the words of the BnF's UNIMARC 307."}
+   {:mapping/id :map/intermarc-place-245 :mapping/label "Numéro ou place dans l'ensemble : "
+    :mapping/from [:intermarc/f245_v] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "245 $v, the place of a print in the book or the set it is from (`T. II, p. 67`), which is no part of its title."}
+   {:mapping/id :map/intermarc-countermark-545 :mapping/label "Contremarque : "
+    :mapping/from [:intermarc/f545_c] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "545 $c, what was struck on a coin after it was made."}
+   {:mapping/id :map/intermarc-audience-833 :mapping/from :intermarc/f833_m :mapping/to :canon/note
+    :mapping/transform [:trim :review-term]
+    :mapping/qualifier {:value :audience :as :canon/note-kind}
+    :mapping/doc "833 $m, the age of the readers a review gives, by its code, which the BnF converts to a UNIMARC 333."}
+   {:mapping/id :map/intermarc-review-833 :mapping/from :intermarc/f833_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :abstract :as :canon/note-kind}
+    :mapping/doc "833 $a, the text of a review, which the BnF converts to a UNIMARC 329."}
+   {:mapping/id :map/intermarc-opinion-833 :mapping/label "Avis critique : "
+    :mapping/from [:intermarc/f833_n] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field
+    :mapping/transform [:trim :review-term]
+    :mapping/doc "833 $n, the opinion of a review, by its code, a UNIMARC 329 $c."}
+   {:mapping/id :map/intermarc-incipit-520 :mapping/label "Incipit : "
+    :mapping/from [:intermarc/f520_a :intermarc/f520_e] :mapping/to :canon/note
+    :mapping/combine ["" [" (" ")"]] :mapping/combine-within :field
+    :mapping/transform [:trim]
+    :mapping/doc "520 $a, the first words sung, and $e, the part of the work they open (`rondeau`)."}
+   {:mapping/id :map/intermarc-musical-incipit-524 :mapping/label "Incipit musical : "
+    :mapping/from [:intermarc/f524_t :intermarc/f524_a] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine " : " :mapping/combine-within :field
+    :mapping/transform [:trim]
+    :mapping/doc "524 $t, the key of a piece, and $a, its first notes in the code of the source."}
    {:mapping/id :map/intermarc-incipit-522 :mapping/label "Incipit : "
     :mapping/from [:intermarc/f522_t] :mapping/to :canon/note
     :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
@@ -687,7 +748,7 @@
    :id                  :palomar/intermarc
    :input-format        :xml
    :mapping             mapping
-   :transforms          {:surveys surveys}
+   :transforms          {:surveys surveys :review-term review-term}
    :importer            importer
    :stream-importer     stream                          ; WP-7 lazy record seq from a Reader
    :doc                 "INTERMARC-SRU (InterMARCXChange) importer — fields/subfields as :intermarc/* assertions; bibliographic core mapped to the canonical floor."})

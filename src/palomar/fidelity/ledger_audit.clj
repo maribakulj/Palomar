@@ -135,7 +135,8 @@
       :canon/uniform-title  (when (contains? #{"240" "730"} tag) {})
       :canon/agent          (cond (and name-field (not (in? #{"0" "1" "4"}))) {:canon/role #{name-field}}
                                   (and imprint? (in? #{"b"}))                 {:canon/role #{:publisher}})
-      :canon/relator        (when (and name-field (in? #{"4" "e"})) {})
+      ;; the `$e` of a meeting is a subordinate unit
+      :canon/relator        (when (and name-field (in? #{"4" (if (#{"111" "711"} tag) "j" "e")})) {})
       :canon/agent-authority (when (and name-field (in? #{"0"})) {})
       :canon/agent-id       (when (and name-field (in? #{"1"})) {})
       :canon/date           (when (and imprint? (in? #{"c"}))
@@ -481,7 +482,7 @@
                {:class (if (= org (:value (fields ["003" 0]))) :present :misread)}
                ;; a function of another list than MARC's, by the name that list
                ;; gives it
-               (and (= :canon/relator predicate) (not marc21?) (every? #(= "e" (:code %)) at))
+               (and (= :canon/relator predicate) (not marc21?) (every? #(and (not= "4" (:code %)) (standard % nil predicate)) at))
                {:class (if (every? #(= (wording/function-name (nth f 2)) (norm (:value %))) at) :present :misread)}
                ;; one that has not the form of its kind, which the reader of
                ;; its \"invalid\" subfield takes for no identifier
@@ -582,8 +583,8 @@
                                  ;; a function by its name, which is judged as written
                                  (and (= :canon/relator p)
                                       (some #(and (= p (second %)) (some->> (wording/function-name (nth % 2)) (str "marc21:") (.equalsIgnoreCase (str v)))) (get stated place)))
-                                 ;; a note that says a trade mark, whose subfields claim it
-                                 (and (= :canon/note p) (some #(re-find #"/f7(?:23|16)_" (str (second %))) (get stated place)))
+                                 ;; a note that says a trade mark or a label, whose subfields claim it
+                                 (and (= :canon/note p) (some #(re-find #"/f(?:723|716)_|/f028_e|/f071_b" (str (second %))) (get stated place)))
                                  ;; one that says a class mark, a part
                                  (and (= :canon/note p) (= "500" (first place)) (some #(= :canon/statement-part (second %)) (get stated place)))
                                  ;; the agent of a copy, whose subfields claim it

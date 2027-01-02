@@ -339,6 +339,14 @@
   [record]
   (some #(when (= :creator (:role %)) (:name %)) (resource-agents record)))
 
+(defn- with-relator-term
+  "Agent field `f`, the name of a function in the subfield its tag has for it: `$e`,
+   but `$j` of a meeting's, whose `$e` is a subordinate unit."
+  [f]
+  (cond-> f
+    (#{"111" "711"} (:tag f))
+    (update :subfields (partial mapv (fn [s] (cond-> s (and (= "e" (:code s)) (seq (:facts s)) (every? #(= :canon/relator (second %)) (:facts s))) (assoc :code "j")))))))
+
 (defn- copy-agent-fields
   "An added entry for each agent of one copy of the resource (`of-copy`): its
    heading, its function, by its MARC relator (`asides/copy-relators`) or its
@@ -520,8 +528,8 @@
                   facts)))
 
 (defn- mark-fields
-  "A 500 for each trade mark `record` names (`palomar.plugins.trade-marks`), in
-   words: MARC 21 has no heading for a mark."
+  "A 500 for each trade mark `record` names (`palomar.plugins.trade-marks`), and for
+   each label it gives with no number, in words: MARC 21 has no heading for a mark."
   [record]
   (for [{:keys [note facts]} (asides/occurrences record :marc21)]
     (field "500" [(piece "a" note facts)])))
@@ -965,7 +973,7 @@
    point in its own subfield (`own-uniform-title`, `laid-uniform-title`): the 240, the
    one MARC 21 has for the title of the main entry, and, when a UNIMARC or an
    INTERMARC source has several, a 730 for each but the one it says is the main one
-   (UNIMARC 500, second indicator 1); for all, when it says it of none. A
+   (UNIMARC 500, second indicator 1; INTERMARC 141, 144 or 145); for all, when it says it of none. A
    MARC21 source's 240 gives its own indicators. Else printed or displayed (1),
    and its nonfiling characters (`indicators/filing`)."
   [record]
@@ -974,7 +982,7 @@
         titles  (literals record :canon/uniform-title)
         main    (if (or marc21? (= 1 (count titles)))
                   (constantly true)
-                  #{(some (fn [[v]] (let [l (locs v)] (when (and (= "500" (:tag l)) (= "1" (str (:ind2 l)))) v))) titles)})]
+                  #{(some (fn [[v]] (let [l (locs v)] (when (or (and (= "500" (:tag l)) (= "1" (str (:ind2 l)))) (#{"141" "144" "145"} (:tag l))) v))) titles)})]
     (for [[v facts] titles
           :let [loc (locs v) main? (main v)]]
       (field (if main? "240" "730")
@@ -1069,7 +1077,7 @@
                      f (case p
                          :canon/title (title-fields record written? (some #(= "245" (:tag %)) own) main?)
                          :canon/uniform-title (uniform-title-fields record)
-                         :canon/agent (concat (agent-fields record written?) (copy-agent-fields record))
+                         :canon/agent (map with-relator-term (concat (agent-fields record written?) (copy-agent-fields record)))
                          :canon/note  (concat (note-fields record) (mark-fields record))
                          :canon/date  (date-fields record written?)
                          :canon/rights (rights-fields record)

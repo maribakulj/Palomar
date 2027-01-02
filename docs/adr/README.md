@@ -261,3 +261,8 @@ decision from being read as shipped code (an audit honesty rule).
 | [0282](./0282-an-isni-is-an-address-and-a-function-has-its-name.md) | An ISNI is an address, and a function has its name | Accepted |
 | [0283](./0283-a-field-marc-21-has-once.md) | A field MARC 21 has once | Accepted |
 | [0284](./0284-a-value-is-judged-in-its-own-field.md) | A value is judged in its own field | Accepted |
+| [0285](./0285-the-uniform-title-of-an-anonymous-work.md) | The uniform title of an anonymous work | Accepted |
+| [0286](./0286-a-code-is-its-term.md) | A code is its term, and a heading is whole | Accepted |
+| [0287](./0287-who-made-the-words-of-a-score.md) | Who made the words of a score did not make the work | Accepted |
+| [0288](./0288-what-the-other-subfields-say.md) | What the other subfields say | Accepted |
+| [0289](./0289-what-marc-21-has-a-field-for.md) | What MARC 21 has a field for | Accepted |

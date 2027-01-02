@@ -35,6 +35,7 @@
             [palomar.diagnostics :as dx]
             [palomar.ledger :as ledger]
             [palomar.model :as model]
+            [palomar.plugins.coded-terms :as coded-terms]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.transforms :as tx]
@@ -110,7 +111,8 @@
             "605" {:kind :work}
             "606" {:kind :topic}
             "607" {:kind :place}
-            "608" {:kind :genre :relation :form}
+            ;; `$k` says who gives the term, not what it is
+            "608" {:kind :genre :relation :form :control (conj (:control unimarc) "k")}
             ;; a category of subject of the system `$2` names (the BnF's
             ;; cartographic and audiovisual lists)
             "615" {:kind :topic}
@@ -232,7 +234,8 @@
    before it is. In 619, `$z` is a period when it is a date, and otherwise the
    mark of the former catalogue the term comes from (`:dated-only`), which
    follows the heading, as in the BnF's UNIMARC 610; `$2` is the term's source
-   (`:sources`)."
+   (`:sources`), as a 689's. A 640, a 645 or an 833 is `:codes`: each subfield a term
+   of its own, by its code (`coded-terms/term`)."
   (let [subdivisions {"x" :topic "y" :place "z" :period}
         spec (fn [kind relation scheme parts & [subs]]
                {:kind kind :relation relation :scheme scheme :parts (cond-> (set (map str parts)) (contains? (or subs subdivisions) "y") (conj "yy"))
@@ -255,10 +258,17 @@
                         {"x" :topic "y" :place "i" :period "z" :period})
                   :dated-only #{"z"} :sources #{"2"})
      ;; a term of no list, which the BnF converts to a UNIMARC 610; a 649 is
-     ;; one of the recorded sound's older catalogues
+     ;; one of the recorded sound's older catalogues, its `$b` a precision of it
      "620" (spec :term :index-term nil "a" {})
-     "649" (spec :term :index-term nil "a" {})
+     "649" (spec :term :index-term nil "ab" {})
      "641" (spec :genre :form "frTICO" "a" {"z" :period})
+     ;; the codes of the audiovisual catalogue, each a term of its own
+     "640" (assoc (spec :genre :form "frTAV" "ab" {}) :codes true)
+     "645" (assoc (spec :genre :form "frTAV" "abcdefg" {}) :codes true)
+     ;; the genre of a book for children, as its review has it
+     "833" (assoc (spec :genre :form "CNLJ" "l" {}) :codes true)
+     ;; the class a bookseller or a publisher puts the resource in, in words
+     "689" (assoc (spec :term :index-term nil "aq" {}) :sources #{"2"})
      "646" (spec :genre :form "frTICO" "a" {})
      "647" (spec :genre :form "frTCP" "a" {})}))
 
@@ -269,6 +279,12 @@
   [v]
   (or (some-> (or (re-matches #"\+\*.*\+:(.*):" v) (re-matches #":(.+):\+.*\+" v)) second tx/strip-space)
       v))
+
+(defn native-label
+  "What a heading has for the value `v` of the native subfield `predicate`: the term
+   of a code, else the label of a coded value."
+  [predicate v]
+  (or (coded-terms/native-term predicate v) (coded-label v)))
 
 (defn- coded-data
   "What a BnF coded value says beside its label (`coded-label`): the bounds of
@@ -388,8 +404,11 @@
     :intermarc
     (fn [{:keys [tag occurrence] :as loc}]
       (when-let [spec (get intermarc-fields tag)]
-        (when-let [s (read-intermarc spec loc)]
-          [[s (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")]])))
+        (let [xp (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")]
+          (if (:codes spec)
+            (for [[c v] (:subfields loc) :when (contains? (:parts spec) c) :let [t (coded-terms/term tag v)] :when t]
+              [{:heading t :kind (:kind spec) :relation (:relation spec) :scheme (:scheme spec) :subdivisions []} xp])
+            (when-let [s (read-intermarc spec loc)] [[s xp]])))))
     (let [specs (get fields fmt)]
       (fn [{:keys [tag occurrence] :as loc}]
         (when-let [spec (get specs tag)]
@@ -401,8 +420,14 @@
    `record` hold, read by `read-subject` (`reader`)."
   [read-subject record]
   (let [rid (:id record)
-        found (mapcat (fn [{fid :id loc :locator}] (when loc (for [[s xp] (read-subject loc)] [fid s xp])))
-                      (:fragments record))]
+        found (mapcat (fn [{fid :id loc :locator}] (when loc (for [[s xp] (read-subject loc)] [fid s xp (:tag loc)])))
+                      (:fragments record))
+        ;; a code that several fields repeat is one term
+        found (second (reduce (fn [[seen out] [_ s _ tag :as x]]
+                                (if (:codes (get intermarc-fields tag))
+                                  (if (seen (:heading s)) [seen out] [(conj seen (:heading s)) (conj out x)])
+                                  [seen (conj out x)]))
+                              [#{} []] found))]
     (vec
      (apply concat
             (map-indexed

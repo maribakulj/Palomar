@@ -142,8 +142,9 @@
                 "<dateOther encoding=\"w3cdtf\" point=\"start\">1981</dateOther><dateOther encoding=\"w3cdtf\" point=\"end\">1985</dateOther>")))
     (testing "the second year of a reprint is no end of a period"
       (is (= ["1981"] (elements (dc/->dc-xml (r "r" "1981" "1885")) "date"))))
-    (testing "a year partly unknown is no year"
-      (is (empty? (elements (dc/->dc-xml (r "s" "19.." "    ")) "date")))))
+    (testing "a year partly unknown is said as it is coded, and is no W3CDTF date"
+      (is (= ["19.."] (elements (dc/->dc-xml (r "s" "19.." "    ")) "date")))
+      (is (has? (mods/->mods-xml (r "s" "19.." "    ")) "<dateOther>19..</dateOther>"))))
   (testing "a copyright date dates no publication: it leaves the coded one"
     (let [r (record :marc21 ["008" "150506s1968    fr            000 0 fre d"] ["245" "10" "a" "T"] ["264" " 4" "c" "P 1968"])]
       (is (= ["1968" "P 1968"] (elements (dc/->dc-xml r) "date")))

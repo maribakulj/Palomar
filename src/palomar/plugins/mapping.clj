@@ -537,9 +537,13 @@
                   found  (if (and per-field? in-source-order?)
                            (let [code  (fn [p] (second (re-find #"_([^_]+)$" (name p))))
                                  field (some #(:subfields (locs (:fragment %))) (mapcat evidence-of found))
-                                 by    (into {} (map (fn [[_ p v :as t]] [[(code p) (str/trim (str v))] t])) found)
-                                 held  (keep (fn [[c v]] (by [c (str/trim (str v))])) field)]
-                             (concat held (remove (set held) found)))
+                                 exact (into {} (map (fn [[_ p v :as t]] [[(code p) (str v)] t])) found)
+                                 plain (fn [c v] [c (str/trim (str v))])
+                                 by    (into {} (map (fn [[_ p v :as t]] [(plain (code p) v) t])) found)
+                                 held  (keep (fn [[c v]] (or (exact [c (str v)]) (by (plain c v)))) field)
+                                 ;; two that differ by a space at an edge are one value
+                                 at    (into #{} (map (fn [[_ p v]] (plain (code p) v))) held)]
+                             (concat held (remove (fn [[_ p v]] (at (plain (code p) v))) found)))
                            found)
                   ;; a separator per predicate, the one before its part
                   ;; (ADR 0147), or one for all
@@ -553,7 +557,7 @@
                             (let [[open close on] (let [a (get again p)
                                                         x (or (if (map? a) (a (second prev)) (when (= p (second prev)) a)) (sep-of p))] (if (vector? x) x [x ""]))]
                               [open (str (when (zero? i) (when (seq close) (str/triml open)))
-                                         (cond-> (str v) (vector? sep) str/trim on (unopened open))
+                                         (cond-> (str v) (vector? sep) (-> tx/strip-space (or "")) on (unopened open))
                                          close)
                                (contains? numerals p) close on]))
                           (map vector (cons nil found) found))

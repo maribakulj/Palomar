@@ -85,10 +85,17 @@
   [record fam loc qs]
   (for [[c v] qs] [(:id record) (keyword fam (str "f" (:tag loc) "_" c)) v]))
 
+(def ^:private binding-words
+  "How a book is bound, as the BnF's records say it beside its number."
+  #"(?iu)(?:br|broch[ée]|rel|reli[ée]|cart|cartonn[ée])\.?")
+
 (defn- qualifiers
   "Value -> the `[code text]` that qualify it, of the field of family `fam` at
    `loc`: those after it and before the next value, right or wrong (`$a X $b
-   rectifié $z Y $b br.`). A field that begins with a qualifier and ends with a value (`$b chapitre 1 $a 4008 $b chapitre 2 $a
+   vol. $z Y $b coffret`). A binding said after a wrong number that
+   follows a right one is that of the right one, which has none of its own (`$a X
+   $b rectifié $z Y $b br.`): both are given for the one book, and the formats
+   define a qualifier as the right number's. A field that begins with a qualifier and ends with a value (`$b chapitre 1 $a 4008 $b chapitre 2 $a
    4009`) says what each number is of before it: those between it and the value
    before."
   [fam {:keys [tag subfields]}]
@@ -96,12 +103,15 @@
         q?     (get-in qualifier-codes [fam tag] #{})
         sfs    (filter (fn [[c x]] (or (value? c) (and (q? c) (tx/strip-space (str x))))) subfields)
         first? (and (q? (ffirst sfs)) (value? (first (last sfs))))
-        by     (second
-                (reduce (fn [[v m] [c x]]
-                          (cond (value? c) [(tx/strip-space (str x)) m]
-                                v          [v (update m v (fnil conj []) [c x])]
-                                :else      [v m]))
-                        [nil {}] (if first? (reverse sfs) sfs)))]
+        right? (get-in value-codes [fam tag] #{"a"})
+        bound? (fn [[_ x]] (boolean (re-matches binding-words (tx/strip-space (str x)))))
+        by     (nth (reduce (fn [[v of m] [c x :as sf]]
+                              (cond (value? c) (let [n (tx/strip-space (str x))] [n (if (or first? (right? c)) n of) m])
+                                    (and of (not= v of) (bound? sf) (not-any? bound? (m of))) [v of (update m of (fnil conj []) sf)]
+                                    v          [v of (update m v (fnil conj []) sf)]
+                                    :else      [v of m]))
+                            [nil nil {}] (if first? (reverse sfs) sfs))
+                    2)]
     (if first? (update-vals by (comp vec reverse)) by)))
 
 (def ^:private part-number
