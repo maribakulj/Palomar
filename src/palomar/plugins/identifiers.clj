@@ -138,6 +138,14 @@
                         (digits (get-in value [:value/fields :text])))))
         (:assertions record)))
 
+(declare number-type)
+
+(defn- stated-number?
+  "Whether the field of `loc` says which of a publisher's numbers it gives (a
+   matrix number, a plate number)."
+  [fam loc]
+  (contains? #{"0" "1" "2" "3" "4"} (number-type (keyword fam) loc)))
+
 (defn- no-isbn?
   "Whether `v`, given as an ISBN, begins with none (`isbn?`): one digit of it is wrong, or it
    is a number of another kind."
@@ -146,12 +154,14 @@
     (not (and n (isbn? (str/replace n #"[\s\p{Pd}]" ""))))))
 
 (defn occurrences
-  "`record`'s identifiers, in order: `{:value :kind :misfit :wrong? :qualifier :part?
+  "`record`'s identifiers, in order: `{:value :kind :leading :misfit :wrong? :qualifier :part?
    :none? :locator}`. `:kind` is nil when the field states none or the value has not
    its form; `:misfit` is then the kind whose form it lacks, unless a number of
    that form begins it (a MARC 21 020 `$a` with its qualifier in
-   parentheses); `:wrong?`, when it is an ISBN that is none (`no-isbn?`): the resource bears
-   it, and it identifies nothing. `:qualifier` is what the source says the number is of, in its
+   parentheses), and `:leading` the kind of that number; `:wrong?`, when it is
+   an ISBN that is none (`no-isbn?`): the resource bears it, and it identifies
+   nothing. `:published` are the other fields that give it as a publisher's
+   number, of another kind than `:locator` says. `:qualifier` is what the source says the number is of, in its
    words, and `:qualifies` the facts that say it; `:part?` is true when that is
    a numbered part and the record does not describe the part of that number;
    `:none?`, when the value says that there is no number (`no-number?`)."
@@ -163,20 +173,29 @@
     (for [a (:assertions record)
           :when (and (= :canon/identifier (:predicate a)) (string? (:value a)) (not (model/out-of-force? a)))
           :let [v   (:value a)
-                loc (some frags (keep :fragment (model/evidence-of a)))
-                k   (get-in kinds [fam (or (:type loc) (:tag loc))])
+                locs (keep frags (keep :fragment (model/evidence-of a)))
+                of  (fn [loc] (get-in kinds [fam (or (:type loc) (:tag loc))]))
+                ;; of the fields that give one number, one whose kind it has
+                ;; the form of says the most; a publisher's of no stated kind, the least
+                loc (or (some #(when (and (some-> (of %) (well-formed? v)) (or (not= :publisher-number (of %)) (stated-number? fam %))) %) locs)
+                        (some #(when (some-> (of %) (well-formed? v)) %) locs) (first locs))
+                k   (of loc)
                 fit (and k (well-formed? k v))
                 [_ lead told] (re-matches #"([^(]*[^(\s])\s*\((.*)\)\s*" v)
                 lead? (boolean (and k lead (well-formed? k lead)))
-                qs  (when (:subfields loc) ((quals loc) v))
+                ;; what another of those fields says it is the number of, when this one
+                ;; does not
+                from (or (some #(when (and (:subfields %) (seq ((quals %) v))) %) (cons loc locs)) loc)
+                qs  (when (:subfields from) ((quals from) v))
                 q   (not-empty (str/join ", " (concat (when lead? [told]) (map (comp tx/strip-space second) qs))))
                 n   (some->> q (re-find part-number) second text/lower)]]
-      {:value v :kind (when fit k) :misfit (when (and k (not fit) (not lead?)) k)
+      {:value v :kind (when fit k) :leading (when (and (not fit) lead?) k) :misfit (when (and k (not fit) (not lead?)) k)
        :wrong? (boolean (and (= :isbn k) (not lead?) (no-isbn? v)))
-       :qualifier q :qualifies (vec (native-facts record fam loc qs))
+       :qualifier q :qualifies (vec (native-facts record fam from qs))
        :none? (no-number? v)
        :part? (boolean (and n (not (contains? @own (first (digits n))))))
-       :fact (ledger/fact a) :locator loc})))
+       :fact (ledger/fact a) :locator loc
+       :published (remove #(or (not= :publisher-number (of %)) (and (= :publisher-number k) (= (number-type (keyword fam) loc) (number-type (keyword fam) %)))) locs)})))
 
 (defn wrong-numbers
   "The numbers `record` gives as wrong ones (`wrong-codes`), in order: `{:value

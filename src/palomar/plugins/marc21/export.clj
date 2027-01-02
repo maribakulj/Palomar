@@ -847,7 +847,8 @@
 (defn- identifier-fields
   "A field for each identifier of `record` (ADR 0196): a MARC 21 source's in
    its own field, its indicators and the source of its number; any other
-   by its kind (`kind-fields`), a publisher's number in an 028 with its label.
+   by its kind (`kind-fields`), a publisher's number in an 028 with its label, also
+   when another field gives it as a number of another kind.
    What a number is the number of is its `$q`, the prices of it one `$c`
    (`prices-of`); one that has not the form of its
    kind is in the field of its kind, as invalid (`malformed-codes`)."
@@ -858,7 +859,13 @@
                                  :when (and (= c x) (tx/strip-space v))]
                              [(tx/strip-space v) [[(:id record) (keyword (name fmt) (str "f" (:tag loc) "_" c)) v]]]))
         ids    (identifiers/occurrences record)
-        quals  (fn [{:keys [qualifies]}] (for [[_ _ v :as f] qualifies] (piece "q" (tx/strip-space v) [f])))]
+        quals  (fn [{:keys [qualifies]}] (for [[_ _ v :as f] qualifies] (piece "q" (tx/strip-space v) [f])))
+        publisher (fn [{:keys [value fact] :as id} loc]
+                    (field "028"
+                           (into [(piece "a" value [fact])]
+                                 (concat (when-let [[l fs] (some->> (label-codes [fmt (:tag loc)]) (native loc) first)] [(piece "b" l fs)])
+                                         (quals id)))
+                           (publisher-number-indicators fmt loc type (content/types record) (quals id))))]
     (if (= :marc21 fmt)
       (for [[loc os] (in-groups :locator ids)
             :let [{:keys [tag ind1 ind2 subfields]} loc]]
@@ -874,18 +881,17 @@
                                   [[] os] subfields))
                    [(str (or ind1 " ")) (str (or ind2 " "))]))))
       (merge-same
-       (for [{:keys [value kind misfit locator fact] :as id} ids
+       (for [{:keys [value kind misfit locator published fact] :as id} ids
              ;; the number of a record: its own is the 001, and its persistent
              ;; one an 024 (`palomar.plugins.marc21.source`)
              :let  [n (when (and (= :record-number kind) (not (own-number? record id))) (source/authority-number record value))]
-             :when (or n (not= :record-number kind))]
+             :when (or n (not= :record-number kind))
+             ;; a barcode, or a matrix number, that is another number of the
+             ;; publisher's too is in the field of each
+             loc   (cons locator published)]
          (cond
-           (= :publisher-number kind)
-           (field "028"
-                  (into [(piece "a" value [fact])]
-                        (concat (when-let [[l fs] (some->> (label-codes [fmt (:tag locator)]) (native locator) first)] [(piece "b" l fs)])
-                                (quals id)))
-                  (publisher-number-indicators fmt locator type (content/types record) (quals id)))
+           (or (= :publisher-number kind) (not (identical? loc locator)))
+           (publisher id loc)
            n
            (field "035" [(piece "a" n [fact])] [" " " "])
            :else
