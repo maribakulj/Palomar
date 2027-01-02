@@ -77,6 +77,7 @@ def unsupported(rec):
             said = letters(" ".join(v for _, _, s in hit for c, v in s if code in (None, "4", c) or tag[0] in "67"))
             value, _, role = f.value.partition(" : ") if f.aspect == "intervenant" else (f.value, "", "")
             value = value.split(" @ ")[0]
-            if not all(letters(w) in said for w in re.split(r"[,.\s]+", value)) and not (f.kind == "jamais" and f.why):      # a value that a conversion could make up is explained out.append((f, fmt, "not in %s" % f.zones[fmt]))
+            found = all(letters(w) in said for w in re.split(r"[,.\s]+", value))
+            if not found and not (f.kind == "jamais" and f.why): out.append((f, fmt, "not in %s" % f.zones[fmt]))      # a value that only a faulty conversion would make up is explained
             if fn and not any(("4", fn) in s and all(letters(w) in letters("".join(v for _, v in s)) for w in value.split()) for _, _, s in hit): out.append((f, fmt, "no function %s for this name" % fn))
     return out

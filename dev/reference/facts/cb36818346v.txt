@@ -6,7 +6,8 @@ doute | titre | [Horae ad usum Romanum. Lat. et fr.] | 245 $a | 200 $a | | Titre
 dit | auteur principal | Église catholique | 110 | 710
 dit | titre uniforme | Heures | 745 $a | 500 $a
 jamais | notice liée | Heures | 745 $a | 500 $a | | La zone 745 donne le titre uniforme de ce livre, pas une autre œuvre à laquelle il serait lié.
-dit | langue | mul | 008 | 101 $a
+dit | langue | mul | 008 | 101 $a | dc mods marc21
+signale | langue | mul | 008 | 101 $a | graphe | « mul » (plusieurs langues) n'est pas une langue : le graphe peut le taire, s'il le déclare.
 dit | lieu d'édition | Paris | 260 $a | 210 $a
 dit | adresse transcrite | Philippe Pigouchet pour Simon Vostre | 260 $c | 210 $c
 jamais | éditeur | Philippe Pigouchet pour Simon Vostre | 260 $c | 210 $c | graphe | Cette phrase nomme deux hommes : aucune personne ne s'appelle ainsi.

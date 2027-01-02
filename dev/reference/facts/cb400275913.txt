@@ -3,7 +3,7 @@ intitulé: Partition de Kabeláč, deux œuvres
 famille: le sous-titre d'une œuvre donné à une autre ; titres parallèles
 dit | titre | Malá suita | 245 $a | 200 $a
 dit | complément du titre | op. 13 | 245 $e | 200 $e
-jamais | complément du titre | op. 29b | 245 $e | 200 $e | mods marc21 | « op. 29b » est le numéro de la seconde œuvre, pas celui de Malá suita.
+jamais | complément du titre | op. 29b | 245 $e | 200 $e | mods | « op. 29b » est le numéro de la seconde œuvre, pas celui de Malá suita.
 dit | autre titre | Improvizace na vlastní téma (ze Sesti ukolébavek, op. 29, č. 3) | 245 $b | 200 $a
 dit | autre titre | Kleine Suite | 247 $a | 510 $a
 dit | autre titre | Short Suite | 247 $a | 510 $a

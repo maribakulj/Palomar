@@ -12,8 +12,8 @@ jamais | éditeur | impr. Brodard et Taupin | 270 $c | 210 $g
 dit | ISBN | 2-01-009389-5 | 020 $a | 010 $a
 dit | sujet | Moyen âge | 606 $a | 606 $a
 dit | genre | Ouvrages pour la jeunesse | 608 $a | 608 $a
-jamais | type | Documentaires : sciences humaines | 833 | 608 $a | dc | C'est le classement d'un comité de lecture, pas un type de document.
 dit | collection | Collection Échos | 295 $a | 225 $a
 dit | classement | 940.1 | 676 $i | 676 $a
 dit | dimensions | 18 cm | 280 $d | 215 $d
 dit | note | Index | 300 $a | 300 $a
+question | La notice porte un classement du comité de lecture jeunesse, « Documentaires : sciences humaines » (INTERMARC 833, UNIMARC 608 $2 CNLJ). Peut-on le donner comme genre du livre ?

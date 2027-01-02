@@ -1,0 +1,29 @@
+# Facts of the reference records that Palomar does not respect yet. This list may only shrink: a failure that is not here is a
+# regression, and a line whose fact is now respected must be removed (check.py --update does it). Never add a line to let a change pass.
+# notice, source, target, kind, aspect, value, what is wrong
+cb32780280j	im	dc	dit	date	1884-1886	not said, loss declared
+cb32780280j	im	linked-art	dit	date	1884-1886	not said, loss declared
+cb32780280j	im	marc21	dit	date	1884-1886	not said, loss declared
+cb32780280j	im	mods	dit	date	1884-1886	not said, loss declared
+cb32780280j	im	ntriples	dit	date	1884-1886	not said, loss declared
+cb36818346v	im	dc	dit	titre uniforme	Heures	said, but with another meaning, and not declared lost
+cb36818346v	im	dc	jamais	notice liée	Heures	says it: dc:relation = Heures : Rome : latin et français
+cb36818346v	im	linked-art	dit	titre uniforme	Heures	said, but with another meaning, and not declared lost
+cb36818346v	im	linked-art	jamais	notice liée	Heures	says it: referred_to_by = Heures : Rome : latin et français
+cb36818346v	im	marc21	dit	titre uniforme	Heures	said, but with another meaning, and not declared lost
+cb36818346v	im	marc21	jamais	notice liée	Heures	says it: 787 = Heures : Rome : latin et français
+cb36818346v	im	mods	dit	titre uniforme	Heures	said, but with another meaning, and not declared lost
+cb36818346v	im	mods	jamais	notice liée	Heures	says it: relatedItem[None] = Heures Rome latin et français
+cb36818346v	im	ntriples	dit	titre uniforme	Heures	said, but with another meaning, and not declared lost
+cb36818346v	im	ntriples	jamais	notice liée	Heures	says it: F3 P67i E33 = Heures : Rome : latin et français
+cb38564274n	im	linked-art	dit	publié par	Gaumont Columbia Tristar home vidéo @ Boulogne-Billancourt	said, but with another meaning, and not declared lost
+cb38564274n	im	ntriples	dit	publié par	Gaumont Columbia Tristar home vidéo @ Boulogne-Billancourt	said, but with another meaning, and not declared lost
+cb38564274n	um	linked-art	dit	publié par	Gaumont Columbia Tristar home vidéo @ Boulogne-Billancourt	said, but with another meaning, and not declared lost
+cb38564274n	um	ntriples	dit	publié par	Gaumont Columbia Tristar home vidéo @ Boulogne-Billancourt	said, but with another meaning, and not declared lost
+cb411789688	im	marc21	jamais	numéro de disque	M 04525	says it: 028$a = M 04525
+cb411789688	um	marc21	jamais	numéro de disque	M 04525	says it: 028$a = M 04525
+cb43609665b	im	marc21	jamais	référence commerciale	[sans réf.]	says it: 028$a = [sans réf.]
+cb43609665b	um	marc21	jamais	référence commerciale	[sans réf.]	says it: 028$a = [sans réf.]
+cb46770320d	im	dc	dit	notice liée	1253-1545	not said, loss declared
+cb46770320d	um	dc	dit	notice liée	1253-1545	said, but with another meaning
+cb48695100z	im	dc	dit	date d'édition	2026	not said, loss declared

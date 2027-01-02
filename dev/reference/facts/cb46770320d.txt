@@ -7,7 +7,7 @@ dit | éditeur | Dares | 260 $c | 214 $c
 dit | lieu d'édition | Paris | 260 $a | 214 $a
 dit | date d'édition | 1990 | 260 $d | 214 $d
 dit | type | texte | 051 $a | 181 $c
-dit | étendue | 1 ressource électronique | 257 $a | 230 $a
+signale | étendue | 1 ressource électronique | 257 $a | 230 $a
 jamais | adresse web | 553531 | 950 $a | 856 $u | | C'est le numéro interne d'une image de couverture, pas une adresse.
 dit | sujet | Mobilité de la main-d'oeuvre | 606 $a | 606 $a
 dit | sujet | Contrat de travail | 606 $a | 606 $a

@@ -5,7 +5,8 @@ Licensed under the Apache License, Version 2.0. See the LICENSE file for the
 full terms.
 
 Third-party material redistributed in this repository keeps its own licence and
-is not covered by the above. It lives under test/fixtures/, where each
+is not covered by the above. It lives under test/fixtures/ and dev/reference/,
+where each
 directory's README.md names the source and the licence it carries, and under
 resources/palomar/models/: agent-match.edn holds parameters fitted on BnF
 records and authorities (Licence Ouverte / Etalab 2.0, "Source :
