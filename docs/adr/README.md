@@ -241,6 +241,7 @@ decision from being read as shipped code (an audit honesty rule).
 | [0257](./0257-the-other-subject-lists-of-the-bnf-are-subjects.md) | The other subject lists of the BnF are subjects | Accepted |
 | [0258](./0258-another-title-and-a-related-resource-say-what-they-are.md) | Another title and a related resource say what they are | Accepted |
 | [0259](./0259-a-class-mark-has-its-scheme.md) | A class mark has its scheme | Accepted |
+| [0260](./0260-the-mods-export-keeps-a-ledger.md) | The MODS export keeps a ledger | Accepted |
 | [0270](./0270-an-agent-has-its-dates-its-function-and-its-number.md) | An agent has its dates, its function and its number in every document format | Accepted |
 | [0271](./0271-a-made-thing-is-no-manifestation.md) | A made thing is no Manifestation | Accepted |
 | [0272](./0272-a-performance-is-an-activity.md) | A performance is an activity | Accepted |

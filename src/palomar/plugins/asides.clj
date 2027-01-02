@@ -100,7 +100,7 @@
 (defn- mark-asides [record lang]
   (for [{:keys [text fragment evidence]} (trade-marks/occurrences record)]
     {:kind :trade-mark :text text :note (str (get-in words [lang :trade-mark]) " : " text) :fragment fragment :evidence evidence
-     :facts (vec (native-facts record fragment (fn [c v] (and (not= "3" c) (str/includes? text (str (tx/strip-space v)))))))}))
+     :facts (vec (native-facts record fragment (fn [c v] (and (not (#{"3" "w"} c)) (str/includes? text (str (tx/strip-space v)))))))}))
 
 (defn- label-asides
   "The labels of the publisher's numbers that no mark of the record names: one

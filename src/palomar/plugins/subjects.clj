@@ -503,8 +503,9 @@
    `:unimarc/f606_x`, `:intermarc/f606_g`…): each value is written as a
    part of the heading."
   (into (set (for [[fmt specs] fields
-                   [tag {:keys [control]}] specs
-                   code subfield-codes
+                   [tag {:keys [control each]}] specs
+                   ;; an index term is its `$a` alone
+                   code (if each ["a"] subfield-codes)
                    :when (not (contains? control code))]
                (native fmt tag code)))
         (for [[tag {:keys [parts subdivisions]}] intermarc-fields

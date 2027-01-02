@@ -191,6 +191,15 @@
                               (some->> (:selector e) (vector :selector)))))
         (model/evidence-of a)))
 
+(defn- all-keys
+  "Every source place fact `a` was read from: its evidences' fragments and
+   selectors both (a MODS subject is read into a fragment its native heading
+   does not name), or, of a fact no evidence locates (a IIIF label), one place
+   for all such."
+  [a]
+  (or (not-empty (into #{} (mapcat #(keep (fn [k] (when-let [v (k %)] [k v])) [:fragment :selector])) (model/evidence-of a)))
+      #{::unlocated}))
+
 (defn fact-text
   "The text a canonical fact holds: its string, or the authority number of an
    element of a subject; nil for any other."
@@ -205,10 +214,12 @@
    native joined with others (`combined-natives`) (ADR 0092). The native's
    value is compared as `text` gives it, by default whole: a BnF coded date
    (`+* 1601......- 1700......+:XVIIe siècle:`) says more than its label,
-   which alone does not write it."
-  [record written? & [text]]
+   which alone does not write it. `keys-of` gives the places a fact was read
+   from."
+  [record written? & [text keys-of]]
   (let [text    (or text survey-text)
-        by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (source-keys a)))
+        keys-of (or keys-of source-keys)
+        by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (keys-of a)))
                         {} (filter #(and (= "canon" (namespace (:predicate %))) (fact-text %) (written? %))
                                    (:assertions record)))]
     (fn [{:keys [predicate value] :as a}]
@@ -220,7 +231,7 @@
                      (and (contains? to-fields (:predicate c))
                           (let [w (twin-text (fact-text c))]
                             (or (= w v) (and (contains? combined-natives predicate) (re-find word w))))))
-                   (mapcat by-frag (source-keys a)))))))))
+                   (mapcat by-frag (keys-of a)))))))))
 
 (defn written-through-twin
   "A predicate on `record`'s native string facts: true when the fact's
@@ -404,14 +415,16 @@
    than its field's (`agents/written-role`, ADR 0119, 0153): a creator whose
    coded functions do not make it an author, written a contributor."
   [record target]
-  (for [[nm role w] (distinct (for [o (agents/occurrences record)
-                                    :let [w (agents/written-role o)]
-                                    :when (and w (not= w (:role o)))]
-                                [(:name o) (:role o) w]))]
-    (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/agent
-              :value nm :aspect :qualifier :cause :inexpressible
-              :message (str (pr-str nm) " is a " (name role) " by its field, but no function the record codes for it makes it an author: "
-                            target " writes it as a " (name w))})))
+  (let [os (for [o (agents/occurrences record) :let [w (agents/written-role o)] :when (and w (not= w (:role o)))]
+             [[(:name o) (:role o) w] [(agents/subject o) :canon/agent (:name o)]])
+        by (group-by first os)]
+    (for [[nm role w :as k] (distinct (map first os))]
+      (ledger/about
+       (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/agent
+                 :value nm :aspect :qualifier :cause :inexpressible
+                 :message (str (pr-str nm) " is a " (name role) " by its field, but no function the record codes for it makes it an author: "
+                               target " writes it as a " (name w))})
+       (map second (by k))))))
 
 (defn copy-agent-losses
   "One `:dropped` loss per agent `target` does not write because its every
@@ -419,7 +432,8 @@
    binder made nothing of the resource; and one per native value its name was
    read from."
   [record target]
-  (let [names (into #{} (comp (remove agents/written?) (map :name)) (agents/occurrences record))
+  (let [off   (remove agents/written? (agents/occurrences record))
+        names (into #{} (map :name) off)
         live  (when (seq names) (filter #(and (string? (:value %)) (not (model/out-of-force? %))) (:assertions record)))
         told  (into #{} (comp (filter agents/written?) (map :name)) (agents/occurrences record))
         keys  (into #{} (mapcat source-keys) (filter #(and (= :canon/agent (:predicate %)) (names (:value %)) (not (told (:value %)))) live))
@@ -465,7 +479,7 @@
                       (when (and (seq es) (every? #(and (seq (:losses %)) (empty? (:at %))) es))
                         {:losses (vec (distinct (mapcat :losses es)))}))))
         ;; a heading's BnF coded value is read into the floor as its label
-        of      (twins record (constantly true) native-text)
+        of      (twins record (constantly true) native-text all-keys)
         carried (group-by (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))
                           (filter #(= :import (dx/loss-edge %)) (dx/losses (:diagnostics record))))]
     (reduce (fn [m a]

@@ -47,6 +47,7 @@
             [palomar.diagnostics :as dx]
             [palomar.fidelity.description :as description]
             [palomar.fidelity.ledger-audit :as ledger-audit]
+            [palomar.fidelity.mods-ledger :as mods-ledger]
             [palomar.fidelity.rdf-standard :as rdf-standard]
             [palomar.fidelity.standard :as standard]
             [palomar.fidelity.statement-audit :as statement-audit]
@@ -1759,13 +1760,17 @@
    says, or in another role than the record's and undeclared, is
    unaccounted in `:roles`."
   [to record output entries declared]
-  (let [entries (let [told (into #{} (map #(update % :detail dissoc :loss/native)) declared)]
+  (let [;; a name is read without what else its element says of its agent
+        plain   (if (= :mods to) (:output (wording/agent-details to record output)) output)
+        entries (let [told (into #{} (map #(update % :detail dissoc :loss/native)) declared)]
                   (update-vals entries (fn [e] (cond-> e (:losses e) (update :losses (partial filterv told))))))
         back (when-not (str/blank? output)
-               (try (convert/to-wemi to (reimport-opts to) output)
+               (try (convert/to-wemi to (reimport-opts to) plain)
                     (catch clojure.lang.ExceptionInfo e {:unchecked (ex-message e)})))
         seen (if (or (str/blank? output) (:unchecked back)) #{} (into #{} (map norm) ((decoders to) output)))
-        {:keys [of invented]} (ledger-audit/judge entries record (first (:records back)))
+        {:keys [of invented]} (case to
+                                :marc21 (ledger-audit/judge entries record (first (:records back)))
+                                :mods   (mods-ledger/judge entries record output (first (:records back))))
         judged  (for [{:keys [subject predicate value whole] :as c} (checked-facts to false record)]
                   (assoc c ::j (of [subject predicate (if whole (model/structured whole) value)])))
         written #{:present :weakened :misread :misplaced}
@@ -1794,13 +1799,15 @@
                                          (cond-> {:predicate predicate :value (norm value)}
                                            (context subject) (assoc :role (context subject)))))}
              :invented (-> (vec (concat invented
-                                        (for [r (:records back) a (:assertions r)
-                                              :when (and (= :marc21/leader (:predicate a)) (not (written-leader? record (:predicate a) (:value a))))]
-                                          {:predicate (:predicate a) :value (:value a)})
-                                        (leader-faults record back)
+                                        (when (= :marc21 to)
+                                          (concat (for [r (:records back) a (:assertions r)
+                                                        :when (and (= :marc21/leader (:predicate a)) (not (written-leader? record (:predicate a) (:value a))))]
+                                                    {:predicate (:predicate a) :value (:value a)})
+                                                  (leader-faults record back)))
                                         ;; one record is exported: another one is nobody's,
                                         ;; also of the same identifier, which a reader merges
-                                        (for [_ (rest (re-seq #"<(?:\w+:)?record\b" (str output)))] {:predicate :marc21/record :value "another record"})))
+                                        (let [[tag element] (case to :marc21 [:marc21/record #"<(?:\w+:)?record\b"] :mods [:mods/mods #"<(?:\w+:)?mods\b"])]
+                                          (for [_ (rest (re-seq element (str output)))] {:predicate tag :value "another record"}))))
                            (into (kind-errors to record back)))))))
 
 (defn audit-record

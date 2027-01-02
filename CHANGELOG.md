@@ -241,6 +241,13 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   builds what it expects with the exporter's functions, so a term written for
   another, a note, an identifier or a type left out is flagged, also when the
   exporter declares it lost.
+- **The MODS export keeps a ledger too** (ADR 0260). Its audit reads each
+  element, with the attributes that say how to take it. MODS now types an ISBN
+  or an ISSN whose qualifier is in the same subfield, and tells a person from a
+  body of the same name.
+- **Two losses nobody declared are declared**, in every target (ADR 0260): a subfield of a
+  UNIMARC 610 or a MARC 21 653 other than `$a`, and the control subfield `$w` of an
+  INTERMARC 723.
 - **The V1 perimeter** (ADR 0079). The conversions the V1 guarantees are
   those the campaign measures on real corpora: seven source formats
   (MARC21, UNIMARC, INTERMARC, MODS, Dublin Core, LIDO, IIIF, and OAI-PMH

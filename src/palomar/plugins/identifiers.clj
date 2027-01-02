@@ -131,11 +131,11 @@
         (:assertions record)))
 
 (defn occurrences
-  "`record`'s identifiers, in order: `{:value :kind :misfit :qualifier :part?
+  "`record`'s identifiers, in order: `{:value :kind :leading :misfit :qualifier :part?
    :none? :locator}`. `:kind` is nil when the field states none or the value has not
    its form; `:misfit` is then the kind whose form it lacks, unless a number of
    that form begins it (a MARC 21 020 `$a` with its qualifier in
-   parentheses). `:qualifier` is what the source says the number is of, in its
+   parentheses), and `:leading` the kind of that number. `:qualifier` is what the source says the number is of, in its
    words, and `:qualifies` the facts that say it; `:part?` is true when that is
    a numbered part and the record does not describe the part of that number;
    `:none?`, when the value says that there is no number (`no-number?`)."
@@ -147,15 +147,19 @@
     (for [a (:assertions record)
           :when (and (= :canon/identifier (:predicate a)) (string? (:value a)) (not (model/out-of-force? a)))
           :let [v   (:value a)
-                loc (some frags (keep :fragment (model/evidence-of a)))
-                k   (get-in kinds [fam (or (:type loc) (:tag loc))])
+                locs (keep frags (keep :fragment (model/evidence-of a)))
+                of  (fn [loc] (get-in kinds [fam (or (:type loc) (:tag loc))]))
+                ;; of the fields that give one number, one whose kind it has
+                ;; the form of says the most
+                loc (or (some #(when (some-> (of %) (well-formed? v)) %) locs) (first locs))
+                k   (of loc)
                 fit (and k (well-formed? k v))
                 [_ lead told] (re-matches #"([^(]*[^(\s])\s*\((.*)\)\s*" v)
                 lead? (boolean (and k lead (well-formed? k lead)))
                 qs  (when (:subfields loc) ((quals loc) v))
                 q   (not-empty (str/join ", " (concat (when lead? [told]) (map (comp tx/strip-space second) qs))))
                 n   (some->> q (re-find part-number) second text/lower)]]
-      {:value v :kind (when fit k) :misfit (when (and k (not fit) (not lead?)) k)
+      {:value v :kind (when fit k) :leading (when (and (not fit) lead?) k) :misfit (when (and k (not fit) (not lead?)) k)
        :qualifier q :qualifies (vec (native-facts record fam loc qs))
        :none? (no-number? v)
        :part? (boolean (and n (not (contains? @own (first (digits n))))))

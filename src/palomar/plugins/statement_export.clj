@@ -174,11 +174,10 @@
                              " area is not written in " target ": " (:why lost))})
      [(part-fact s p)])))
 
-(defn- unread
-  "The native facts of `record` in a subfield a statement reads
-   (`statements/native-targets`) whose value is on none of the statements `ss`:
-   a code of no country, a language that is no code. Their predicate has a
-   canonical field, so nothing else says that they are not written."
+(defn- native-parts
+  "`[assertion [[statement part] …]]` for each native value of `record` in a
+   subfield a statement reads (`statements/native-targets`): the parts of the
+   statements `ss` of its field that hold it."
   [record ss]
   (let [locs (into {} (map (juxt :id :locator)) (:fragments record))
         by   (group-by :locator ss)
@@ -186,13 +185,21 @@
     (for [{:keys [predicate value] :as a} (remove model/out-of-force? (:assertions record))
           :when (and (string? value) (not (str/blank? value)) (contains? statements/native-targets predicate))
           :let [v  (norm value)
-                fs (keep locs (keep :fragment (model/evidence-of a)))]
-          :when (not-any? (fn [{:keys [area parts]}]
-                            (or (some #(= v (norm (:text %))) parts)
-                                ;; several codes run together in one subfield
-                                (and (= :language area) (some #(str/includes? v (:text %)) parts))))
-                          (mapcat by fs))]
-      a)))
+                fs (distinct (keep locs (keep :fragment (model/evidence-of a))))]]
+      [a (for [{:keys [area parts] :as s} (mapcat by fs)
+               :let [same (filter #(= v (norm (:text %))) parts)]
+               p (if (or (seq same) (not= :language area)) same
+                     ;; several codes run together in one subfield
+                     (filter #(str/includes? v (:text %)) parts))]
+           [s p])])))
+
+(defn- unread
+  "The native facts of `record` in a subfield a statement reads whose value is
+   on none of the statements `ss`: a code of no country, a language that is no
+   code. Their predicate has a canonical field, so nothing else says that they
+   are not written."
+  [record ss]
+  (for [[a sps] (native-parts record ss) :when (empty? sps)] a))
 
 (defn losses
   "One `:dropped` export loss per part of the statements `ss` of `record`
@@ -206,6 +213,8 @@
       (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field predicate :value value :cause :inexpressible
                 :message (str (pr-str predicate) " " (pr-str value) " is no value an area of the description states: not written in " target)})
       [(ledger/fact a)]))))
+
+(declare unmarked)
 
 (def coords
   "The floor's predicates of a statement, all of which an export that uses
@@ -231,10 +240,23 @@
         (some (fn [loc]
                 (some (fn [s]
                         (let [v  (str/replace value #"\s+" " ")
-                              ps (filter #(and (kinds (:kind %)) (str/includes? v (str/replace (:text %) #"\s+" " "))) (:parts s))]
+                              ps (filter #(and (kinds (:kind %)) (let [t (str/replace (:text %) #"\s+" " ") u (unmarked t)]
+                                                                ;; joined with the next part, it loses the mark before that
+                                                                   (str/includes? v (if (str/blank? u) t u)))) (:parts s))]
                           (when (seq ps) [s ps])))
                       (by [area loc])))
               (keep locs (keep :fragment (model/evidence-of a))))))))
+
+(defn through
+  "`[fact [part-fact …]]` for each fact of `record` that an export of its
+   statements writes, or loses, with their parts: a canonical title, date or
+   agent a statement says (`covered`), and a native value one was read from
+   (`palomar.ledger/ledger`)."
+  [record]
+  (let [c (covered record)]
+    (concat (for [a (:assertions record) :let [[s ps] (c a)] :when s] [(ledger/fact a) (map #(part-fact s %) ps)])
+            (for [[a sps] (native-parts record (statements/occurrences record)) :when (seq sps)]
+              [(ledger/fact a) (map #(apply part-fact %) sps)]))))
 
 (defn uncovered
   "`record` without the canonical titles, dates and agents a statement of it
