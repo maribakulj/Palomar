@@ -65,7 +65,7 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `lost.py` | what is missing, and whether it is declared |
 | `marcformat.py`, `schemas.py` | the formats themselves; `marcformat.py` and `codes.py` are generated from the loc.gov pages of MARC 21 |
 | `fixtures.py`, `selftest.py` | invented records with their correct outputs, and the errors injected in them |
-| `cases.py`, `cases_model.py`, `cases_links.py`, `cases_words.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
+| `cases.py`, `cases_model.py`, `cases_links.py`, `cases_words.py`, `cases_lots.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
 | `draw.py` | draws a lot; `fetch.py`, `convert.py`, `pair.py` prepare and compare a corpus |
 
 ## What it cannot see

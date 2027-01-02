@@ -24,8 +24,8 @@ def fold(s):
 
 def compact(s): return re.sub(r"\D", "", s)      # 2025-11-11, 20251111: one date
 
-WORDS = r"(?:prod|producteur|éd|éditeur|distrib|distributeur|distr|diff)\.?(?: délégué)?"
-AFTER = re.compile(r"\s*[\[(]+\s*%s(?:\s*[,.]\s*%s)*\s*[\])]+$" % (WORDS, WORDS), re.I); BEFORE = re.compile(r"^(\[?)\s*(?:(?:distrib|distr|diff)\. (?:by )?|(?:distributed|distribué|diffusé)e?s?\b[^:;]{0,30}? (?:by|par) )", re.I)
+WORDS = r"(?:prod|producteur|éd|éditeur|distrib|distributeur|distributor|distribution|distr|diffuseur|diffusion|diff)\.?(?: délégué)?"
+AFTER = re.compile(r"\s*[\[(]+\s*%s(?:\s*[,.]\s*%s)*\s*[\])]+$" % (WORDS, WORDS), re.I); BEFORE = re.compile(r"^(\[?)\s*(?:\[\s*(?:distrib|distr|diff)\.?\s*\]\s*|(?:distrib|distr|diff)\. (?:by |par )?|(?:distributed|distribué|diffusé)e?s?\b[^:;]{0,30}? (?:by|par) )", re.I)
 ABBREVIATED = re.compile(r"(?<=\w)\s+(?:distrib|distr)\.?$", re.I)
 def marked(s):
     """The name of a publisher without the word by which the cataloguer says what it does: Telsev [distrib.], distrib. Abeille musique."""
@@ -130,7 +130,7 @@ class Record:
                 else: m = {"*": "field_" + tag}
             for p, (c, v) in enumerate(subs):
                 if c in T.SKIP[self.fmt] and c not in m: continue
-                add(m.get(c, m.get("*", "unmapped")), v, tag, n, c, p)
+                add("title_same" if not im and tag == "200" and c == "a" and any(k == "a" for k, _ in subs[:p]) else m.get(c, m.get("*", "unmapped")), v, tag, n, c, p)      # UNIMARC 200 $a, repeated: another title by the same author
         self.byrole = {}
         for f in self.facts: self.byrole.setdefault(f.role, []).append(f)
         self.fbyn = {}

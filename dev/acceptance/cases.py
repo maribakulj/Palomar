@@ -134,6 +134,8 @@ CROSS = [
  ("another title than the other format's", LONGER, dc(title=TITLE + " : roman"), um(f("517", "1 ", a="Mémoire")), dc(title="Mémoire"), {}, "differ: title", F),
  ("the source's transcribed year, when the BnF writes the coded one", im(IMPRINT(("d", "1986"))), dc(date="1986"), um(f("210", d="1986")), dc(date="1986"), {"date": "1987"}, "Dublin Core: date", S),
  ("another year than the BnF's, and than the imprint's", im(IMPRINT(("d", "1987"))), dc(date="1978"), um(), dc(), {"date": "1987"}, "Dublin Core: date", "read"),
+ ("a 710 of INTERMARC, contributor, that is the main author in UNIMARC", im(many("710", ("3", "18181820"), ("a", "Alpha"), ("4", "0070"))), dc(contributor="Alpha"), um(many("710", ("3", "18181820"), ("a", "Alpha"), ("4", "070"), ind="02")), dc(creator="Alpha"), {}, "creator/contributor", S),
+ ("the main author of both, contributor in one", im(many("110", ("3", "18181820"), ("a", "Alpha"), ("4", "0070"))), dc(contributor="Alpha"), um(many("710", ("3", "18181820"), ("a", "Alpha"), ("4", "070"), ind="02")), dc(creator="Alpha"), {}, "creator/contributor", F),
  ("two languages, as the two sources", im(c8="010101s 1987                 frger     b  001 "), dc(language="ger"), um(), dc(language="fre"), {}, "differ: lang", S),
  ("two languages, when the two sources agree", im(), dc(language="ger"), um(), dc(language="fre"), {}, "differ: lang", F),
 ]

@@ -74,7 +74,7 @@ def verdict(st, fs, n, c, add, src, what):
     if st == "role": add("false", "R %s taken from another role: %s" % (what, "/".join(sorted({f.role for f in fs}))), c, src(fs), note=n)
     else: add("read" if st == "multi" else "false", FAMILY[st] + what, c, src(fs), note=n)
 
-BR = set("[]()<>")
+BR = set("[]()<>"); SIGNS = set("+#@%$€£=")
 def punct(c, fs, add, src, others=()):
     """Same words: are the characters between them the source's?"""
     raw = norm(c.a.get("raw"))
@@ -84,6 +84,8 @@ def punct(c, fs, add, src, others=()):
         if any(toks(o.value) == toks(f.value) and o.value in raw for o in others): continue     # another field says it so
         if f.value in raw or f.value.replace("*", "") in raw or f.value.strip(" .,;:/") in raw: continue
         lost = Counter(ch for ch in f.value if not ch.isalnum() and ch != " ") - Counter(ch for ch in raw if not ch.isalnum() and ch != " ")
+        if set(lost) & SIGNS: add("false", "A sign of the value dropped: " + "".join(sorted(set(lost) & SIGNS)), c, src([f]), "ISBD A.3.2.9: signs of the source are transcribed"); return
+        if any(o.n == x.n and o.code == "a" and x.code == "b" and toks(o.value + " " + x.value) == toks(raw) and "%s (%s)" % (o.value, x.value) in raw for o in others for x in others if o.n == x.n): return      # a key title, $a and its qualifier $b
         brackets = bool(lost) and set(lost) <= BR
         if node and brackets: continue
         fam = "A supplied-data brackets dropped" if brackets else "A query mark (uncertainty) dropped" if "?" in lost else "A punctuation changed"

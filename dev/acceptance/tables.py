@@ -9,7 +9,7 @@ import re
 IM = {
  "015": {"a": "natbib"}, "017": {"a": "extid"}, "020": {"a": "isbn", "b": "qualif", "d": "price", "z": "badid"},
  "022": {"a": "issn", "c": "issnl", "d": "price", "z": "badid"}, "023": {"a": "pubno", "e": "label"}, "024": {"a": "ismn"},
- "027": {"m": "pubno", "a": "pubno", "e": "label"}, "028": {"a": "pubno", "e": "label", "*": "qualif"}, "038": {"a": "ean"},
+ "027": {"m": "pubno", "a": "pubno", "e": "label"}, "028": {"a": "pubno", "e": "label", "*": "qualif"}, "038": {"a": "ean", "b": "qualif"},
  "041": {"a": "lang", "c": "lang_orig", "*": "lang_other"},
  "042": {"*": "mathcode"}, "044": {"*": "codeddate"}, "051": {"a": "content"}, "072": {"*": "code"},
  "140": {"*": "form_title"}, "141": {"*": "uniform"}, "142": {"a": "orig_title", "m": "lang_name", "*": "orig_title"},
@@ -18,7 +18,7 @@ IM = {
  "243": {"a": "title", "e": "title_other", "f": "resp", "g": "resp", "h": "part_no", "i": "part_title", "d": "gmd", "p": "code", "*": "title_rest"},      # $p eof: a code of the coins, on 35 of them, shown nowhere
  "245": {"a": "title", "b": "title_same", "c": "title_diff", "e": "title_other", "f": "resp", "g": "resp", "j": "resp",
          "h": "part_no", "i": "part_title", "r": "title_rest", "d": "gmd", "t": "duration", "u": "sortno", "v": "pubno"},
- "247": {"a": "parallel", "e": "parallel_other", "*": "parallel_other"},
+ "247": {"a": "parallel", "b": "parallel", "e": "parallel_other", "*": "parallel_other"},
  "250": {"a": "edition", "*": "edition"}, "255": {"*": "numbering"}, "256": {"*": "carto_math"}, "257": {"*": "file_type"}, "258": {"*": "music_format"},
  "260": {"a": "place", "b": "address", "c": "publisher", "d": "date", "e": "place_norm", "f": "printer_norm", "g": "place_norm",
          "h": "printer_norm", "i": "date_other", "j": "date_other", "r": "imprint_transcribed"},
@@ -41,7 +41,7 @@ IM = {
 UM = {
  "010": {"a": "isbn", "b": "qualif", "d": "price", "z": "badid"}, "011": {"a": "issn", "f": "issnl", "d": "price", "*": "badid"},
  "013": {"a": "ismn", "*": "qualif"}, "020": {"b": "natbib"}, "021": {"b": "natbib"}, "035": {"a": "extid"}, "036": {"*": "incipit"},
- "039": {"*": "oldid"}, "071": {"a": "pubno", "b": "label", "*": "qualif"}, "073": {"a": "ean"},
+ "039": {"*": "oldid"}, "071": {"a": "pubno", "b": "label", "*": "qualif"}, "073": {"a": "ean", "b": "qualif"},
  "101": {"a": "lang", "c": "lang_orig", "*": "lang_other"}, "102": {"a": "country"}, "120": {"*": "code"}, "123": {"*": "mathcode"},
  "181": {"c": "content"}, "182": {"c": "media"},
  "200": {"a": "title", "c": "title_diff", "e": "title_other", "f": "resp", "g": "resp", "h": "part_no", "i": "part_title", "b": "gmd", "d": "parallel", "v": "volume"},
@@ -74,7 +74,7 @@ INTRO = {("314", "2"): "Enregistrement", ("314", "3"): "Tournage", ("316", None)
 # heading subfields: name parts that make the identity (required), and qualifiers
 HEAD = {("im", "p"): ("amh", "dercqxn"), ("im", "c"): ("ab", "cdeilqnkgu"),
         ("um", "p"): ("abd", "cfgp"), ("um", "c"): ("ab", "cdefgh")}
-IM_AGENT = {t: "p" for t in "100 101 103 700 701 702 703 720 721 722 725 727".split()}
+IM_AGENT = {t: "p" for t in "100 101 103 700 701 702 703 720 721 722 725 726 727".split()}
 IM_AGENT.update({t: "c" for t in "110 111 113 710 711 712 713 730 731 732 733 734 735 736 737".split()})
 UM_AGENT = {t: "p" for t in "700 701 702 703".split()}
 UM_AGENT.update({t: "c" for t in "710 711 712 713".split()})
@@ -144,6 +144,9 @@ def _labels(t):
     out = {}
     for x in " ".join(t.split("\n")).split("|"): out.setdefault(label_key(x.strip()[len(x.split()[0]) + 1:]), set()).add(x.split()[0])
     return out
+# functions toward one copy; a word that is true of them all ("Intervenant sur l'exemplaire") is less than the function, and not false
+COPY_CODES = {"im": ("4010", "4020", "4030", "4040", "4070", "4080", "4090", "4140", "4150", "4170", "4210"), "um": ("390", "320", "110", "753", "450", "020", "280")}
+def of_copy(fmt, code): return level(fmt, code) == "item" or code in COPY_CODES[fmt]
 LABEL = {"im": _labels("""0010 Adaptateur|0050 Arrangeur|0070 Auteur du texte|0071 Auteur présumé du texte|0072 Auteur adapté|0080 Auteur de l'argument|0110 Auteur de
 lettres|0120 Auteur du commentaire|0150 Cartographe|0160 Chorégraphe|0170 Collaborateur|0190 Commanditaire du contenu|0220 Compositeur|0230
 Concepteur|0250 Conseiller scientifique|0300 Dédicateur|0310 Dessinateur|0312 Dessinateur du modèle|0314 Dessinateur de l'oeuvre reproduite|0320
@@ -155,14 +158,14 @@ Atelier monétaire|0880 Créateur de l'objet|0900 Programmateur|0920 Participant
 Acteur|1030 Chant|1040 Direction d'orchestre|1060 Danse|1080 Direction de choeur|1110 Voix parlée|1120 Soprano|1130 Mezzo-soprano|1140 Alto (voix)|1150 Ténor|1160 Baryton (voix)|1170
 Baryton-basse|1180 Basse (voix)|1240 Contrebasse|1280 Guitare|1450 Saxophone|1490 Cornet à pistons|1520 Trombone|1560 Piano|1760 Synthétiseur|1780 Orchestre|1790
 Ensemble instrumental|1797 Groupe instrumental|1800 Choeur mixte|1807 Choeur à voix égales|1817 Groupe vocal|1827 Groupe vocal et instrumental|1850
-Disc jockey|1860 Remixeur|1950 Performeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|4030 Ancien possesseur|4040 Donateur|3250 Éditeur commercial|3260 Libraire|9990
-Fonction indéterminée"""),
+Disc jockey|1860 Remixeur|1950 Performeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|4030 Ancien possesseur|4040 Donateur|4020 Auteur de l'envoi|4140 Relieur|4150 Vendeur|4210 Dépositaire|2305 Ingénieur du son|%s3250 Éditeur commercial|3260 Libraire|9990
+Fonction indéterminée""" % "".join(k + " Intervenant sur l'exemplaire|" for k in COPY_CODES["im"])),
  "um": _labels("""005 Acteur|205 Collaborateur|010 Adaptateur|030 Arrangeur|040 Artiste|070 Auteur|080 Préfacier, etc.|100 Antécédent bibliographique|160 Libraire|180 Cartographe|200
 Chorégraphe|212 Auteur du commentaire|230 Compositeur|245 Concepteur|250 Chef d'orchestre|290 Dédicateur|300 Metteur en scène ou réalisateur|310
 Distributeur|340 Éditeur scientifique|350 Graveur|440 Illustrateur|460 Personne interviewée|480 Librettiste|520 Parolier|545 Musicien|550
 Narrateur|560 Instigateur|570 Fonction indéterminée|580 Fabricant du papier|590 Interprète|600 Photographe|610 Imprimeur|630 Producteur|635
 Programmeur|650 Éditeur commercial|651 Directeur de publication|660 Destinataire de lettres|690 Scénariste|695 Conseiller scientifique|705
-Sculpteur|710 Secrétaire|721 Chanteur|730 Traducteur|390 Ancien possesseur|320 Donateur""")}
+Sculpteur|710 Secrétaire|721 Chanteur|730 Traducteur|390 Ancien possesseur|320 Donateur|275 Danseur|450 Auteur de l'envoi|670 Ingénieur du son|700 Copiste|110 Relieur|753 Vendeur|%s""" % "|".join(k + " Intervenant sur l'exemplaire" for k in COPY_CODES["um"]))}
 
 # functions that are not "primary responsibility for making the content" (DCMES creator; MARC 21 1XX; MODS usage primary)
 def secondary(fmt, code):

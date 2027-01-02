@@ -147,6 +147,7 @@ def direct(rec, c, hs, add, raw):
     if not c.a.get("direct") or c.a.get("lvl") not in ("work", "expression") or any(creates(rec, h, c.a["lvl"]) for h in hs): return
     codes = ",".join(k for h in hs for k in h.codes); raw_note = "content %s, function %s" % ("/".join(sorted(rec.content)), codes or "none")
     if "tdi" in rec.content and c.a["lvl"] == "expression" and any(k in AUTHOR_OF["words"] for h in hs for k in h.codes):      # he made a part of the film, its words
+        if c.a.get("told"): return          # beside it, in the same creation, his own part of it and its function (CIDOC CRM P9, P14, P2)
         add("read", "E author of the words of a film stated as the film's creator, without his function", c, raw, LRM + " F28", raw_note); return
     what = "a work or a text" if c.path.startswith("created_by") else "the " + c.a["lvl"].capitalize()
     add("false", "E stated as the creator of %s, neither field nor function says so" % what, c, raw, LRM + ", CIDOC CRM P14: active participation in the creation", raw_note)

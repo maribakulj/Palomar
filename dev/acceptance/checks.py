@@ -64,8 +64,9 @@ def check(rec, doc, target):
     def add(level, fam, c, s, st=std, note=""): out.append(F(level, fam, c.path, c.value, s, st, note))
     for m in doc.valid: out.append(F("breach", "V " + m[0], "record", m[1], "", std))
     for what, v in doc.notes: out.append(F("measure", "E " + what, "record", v, "", std))
+    told = {(c.value, c.a.get("lvl")) for c in doc.claims if c.el == "agent" and (c.a.get("texts") or c.a.get("fcodes"))}
     for c in doc.claims:
-        if c.el == "agent": c.a["also_creator"] = c.a.get("as_") != "creator" and tuple(sorted(toks(c.a["name"] or ""))) in cre
+        if c.el == "agent": c.a["told"] = (c.value, c.a.get("lvl")) in told; c.a["also_creator"] = c.a.get("as_") != "creator" and tuple(sorted(toks(c.a["name"] or ""))) in cre
         characters(rec, c, add)
         rule = RULE.get(c.el)
         if rule: rule(rec, c, target, add, src)
@@ -101,6 +102,7 @@ def ldr06(rec, c, target, add, src):
     if rec.leader[6:7] in "lm" if rec.fmt == "um" else rec.cf.get("009", " ")[:1] == "r" or any(f.code == "b" and f.value == "c" for f in rec.facts if f.tag == "051"): ok += "mop"     # electronic or multimedia: m, o (kit), p (LoC UNIMARC table, label/06 l, m)
     if rec.fmt == "im" and (rec.cf.get("009", " ")[:1] in ("o", "p") and v == "r" or v == "o" and (len(rec.content) > 1 or "multisupport" in " ".join(f.value for f in rec.get("gmd"))) or set(rec.cf.get("009", "")[1:3]) & set("xz") and v == "o"): return
     if v in ok: return
+    if rec.fmt == "im" and v == "a" and rec.cf.get("009", "")[:1] == "a": add("source", "R record type of the source (009/00 a, printed text) contradicts its own 051", c, "%s | %s" % (rec.cf["009"], src(rec.get("content")))); return
     if rec.fmt == "um" and rec.leader[6:7] == v: add("source", "R record type of the source leader contradicts its own 181", c, "%s | %s" % (rec.leader, src(rec.get("content")))); return
     add("false", "R record type (LDR/06) not that of the content", c, src(rec.get("content")), note="content %s calls for %s" % (sorted(rec.content), "/".join(ok)))
 def ldr07(rec, c, target, add, src):
@@ -154,12 +156,14 @@ def date008(rec, c, target, add, src):
         if own == (t if rec.fmt == "im" else {"c": "a", "d": "b", "u": "c"}[t]): bad("code of a serial, the source's own, in a record whose leader says monograph", "source")
         else: bad("type of date of a continuing resource (%s) for a monograph" % t, "breach")
     if t == "q" and not d2.strip(" |"): bad("code q without the latest possible date (one probable date is s)", "breach")
+    if t in "qcdum" and d1.isdigit() and d2.isdigit() and d1 > d2: bad("the later year written first (code %s)" % t, "source" if re.search(d1 + ".?" + d2, rec.cf.get("008", "") + rec.raw100) else "false")
     if t == "m" and own not in ("c", "m", "g") and d2.strip(" |") in ("", d1): bad("code m (several years) for a single year")
 def known_years(rec):
     out = set()
     for f in rec.get("date", "prod_date", "dist_date", "copyright_date", "print_date", "date_other", "capture_date", "date8", "numbering", "codeddate"):
-        out |= {x.replace(".", "u").replace("-", "u").replace("?", "u").replace(" ", "u") if not x.isdigit() else x for x in re.findall(r"\d{4}|\d{3}[.\-? ]|\d\d[.\-? ]{2}", f.value)}
+        out |= {x.replace(".", "u").replace("-", "u").replace("?", "u").replace(" ", "u") if not x.isdigit() else x for x in re.findall(r"\d{4}|\d{3}[.\-? ]|\d\d[.\-? ]{2}|(?<!\d)\d\.{3}", f.value)}
         out |= {y[:-2] + e for y, e in re.findall(r"(\d{4})[-/](\d{2})(?!\d)", f.value)}
+    if rec.fmt == "im": out |= set(re.findall(r"\d{4}", rec.cf.get("008", "")[8:28]))        # cq 1870 1910: the years between which it was made
     return out
 def classification(rec, c, target, add, src):
     """A class number, in the scheme its own field names: INTERMARC and UNIMARC 676 Dewey, 675 UDC, 680 and 686 another one."""
@@ -247,7 +251,7 @@ def displayed(rec, c, target, add, src):
 def holding(rec, c, target, add, src):
     """What MODS location/holdingSimple says of a copy: its words are the source's, or name one who owned, bound or gave it."""
     m = re.match(r"([^:]{2,70}?)\s*: (.+)", c.value)
-    if m and spoken(rec, c, m.group(1), m.group(2), add, src): return
+    if m and spoken(rec, c, m.group(1), m.group(2), add, src): no_copy(rec, c, m.group(2), add, src, "MODS 3.7 location: the institution that holds the resource, and its copy"); return
     st, fs, n = judge(c.value, tuple(rec.byrole), rec)
     if st in ("absent", "partial", "altered"): verdict(st, fs, n, c, add, src, "what is said of a copy")
 def field_label(rec, c, target, add, src):
@@ -293,6 +297,8 @@ def agreed(rec, c, fs, target, add, src):
     if c.path[:3] in VARIANT_FIELD: variant(rec, c, fs, add, src)
     if el != "subtitle": punct(c, fs, add, src, rec.facts)
     if c.a.get("of"): own_title(rec, c, fs, add, src)
+    skipped(rec, c, fs, add, src)
+    if el == "url" and not ADDRESS.match(c.value): add("source", "A an address that is none: the source has a number there", c, src(fs), "MARC 21 856 $u, MODS 3.7 location/url: a URI")
     if el == "note": note(rec, c, fs, add, src)
     if el in ("title", "title_main", "title_any") and fs: supplied(rec, c, fs, target, add, src)
     if el not in ("title", "title_main") or not fs: return
@@ -300,7 +306,7 @@ def agreed(rec, c, fs, target, add, src):
     first = [f for f in fs if f.role == "title"]
     if target == "dc" and not first and another_name(rec, c, fs): return
     if not first and rec.get("title") and not (target == "mods" and all(f.role in ("title_same", "title_diff") for f in fs)): add("false" if target in ("mods", "marc21") else "read", "R title without the title proper", c, src(fs))
-    if first and len(fs) > 1 and out_of_order(rec, v, fs): add("read", "A title parts in another order", c, src(fs))
+    if first and len(fs) > 1 and out_of_order(rec, v, fs) and not any(toks(f.value) == toks(v) for f in rec.facts): add("read", "A title parts in another order", c, src(fs))
     if c.path == "245$a": filing(c, fs, add, src)
 def supplied(rec, c, fs, target, add, src):
     """INTERMARC 243: a title the cataloguer made. MARC 21 and MODS, which describe what is transcribed, have a mark for it. The mark is
@@ -318,10 +324,22 @@ def out_of_order(rec, v, fs):
     return len(vt) not in ends
 def own_title(rec, c, fs, add, src):
     """A subtitle belongs to the title it follows."""
-    for f in [x for f in fs for x in rec.fbyn[f.n] if x.value == f.value]:      # the same words may follow several titles
+    for f in [x for x in rec.facts if x.value in {f.value for f in fs} and x.n >= 0]:      # the same words may follow several titles
         t = [x for x in rec.fbyn[f.n] if x.role in ("title", "title_same", "title_diff", "parallel") and x.pos < f.pos]
         if f.role not in ("title_other", "parallel_other") or not t or find(toks(t[-1].value), toks(c.a["of"])) >= 0 or find(toks(c.a["of"]), toks(t[-1].value)) >= 0: return
     add("false", "A subtitle given to another title", c, src(fs), "MODS 3.7 titleInfo: one title with its subTitle", "it follows " + t[-1].value)
+def skipped(rec, c, fs, add, src):
+    """A title and a subtitle in one value: the subtitle is that of this title, not of one that the value leaves out between them: 247 $a Kleine
+    Suite $e op. 13 $b Improvisation $e op. 29b, written "Kleine Suite : op. 13 : op. 29b"."""
+    if len({f.n for f in fs}) != 1 : return
+    own = [x for x in rec.fbyn[fs[0].n] if x.code in "abc" and x.role not in ("gmd", "resp")] if fs[0].tag in HEADS_A_TITLE[rec.fmt] else []
+    if c.path.endswith("subTitle"): return         # MODS says which title is his: own_title
+    if own and c.path.endswith("$b"): fs = fs + ([x for x in own if x.code in "ab" and toks(x.value) == toks(c.a.get("beside") or "")] or own[:1])          # the title is beside, in $a
+    for f in fs:
+        if f.code != "e" or any(x.value == f.value and x.pos != f.pos for x in rec.fbyn[f.n]): continue
+        t = [x for x in own if x.pos < f.pos]
+        if t and not any(toks(t[-1].value) == toks(x.value) for x in fs) and find(toks(t[-1].value), toks(c.value)) < 0 and find(toks(c.value), toks(t[-1].value)) < 0: add("false", "A subtitle given to another title", c, src(fs), "ISBD 1.4: other title information follows the title it belongs to", "%s follows %s" % (f.value, t[-1].value)); return
+HEADS_A_TITLE = {"im": ("245", "247"), "um": ("200", "510")}      # $a, then further titles, each with its own $e
 def filing(c, fs, add, src):
     a = [f for f in fs if f.code == "a"]; p = a[0].value.find("*") if a else -1; i2 = c.a.get("ind", "  ")[1]
     if p <= 0 or "*" in c.value: return
@@ -332,7 +350,7 @@ def note(rec, c, fs, add, src):
 def explained(rec, c, st, fs, perm, target, add, src):
     """A value that is not where its element expects it, for a reason the source gives. -> True when a finding, or none, settles it"""
     v, el = c.value, c.el
-    if st == "truncated" and el in NAMED and any(toks(bare(f.value)) == toks(v) for f in fs): return True       # Telsev, for Telsev [distrib.]
+    if st == "truncated" and el in NAMED and any(toks(bare(f.value)) == toks(v) for f in fs + rec.get(*NAMED)): return True       # Telsev, for Telsev [distrib.]
     if st == "multi" and el in ("note", "contents", "series", "extent", "title_alt", "title_any"): return True
     if st == "truncated" and el in ("note", "resp", "abstract", "contents"): add("false", "N note cut short", c, src(fs)); return True
     if el in ("title", "title_main") and (st in ("role", "multi") or st == "truncated" and el == "title"):
@@ -341,6 +359,7 @@ def explained(rec, c, st, fs, perm, target, add, src):
         if st2 == "ok": add("false" if target in ("mods", "marc21") else "read", "A title proper merged with " + "/".join(sorted({f.role for f in fs2} - {"title"})), c, src(fs2), "MODS titleInfo/subTitle, partNumber, partName" if target == "mods" else "MARC 21 245 $b $n $p"); return True
         st2, fs2, _ = judge(v, TITLE + ALT, rec)
         if st2 == "ok":
+            skipped(rec, c, fs2, add, src)
             if target != "dc" and rec.get("title"): add("false", "R title of the record taken from its " + "/".join(sorted({f.role for f in fs2} - set(TITLE)) or ["titles"]), c, src(fs2 + rec.get("title")[:1]), "ISBD 1.1; the record has a title proper of its own")
             return True
     if c.path in ("245$b", "245$c") and st in ("role", "multi") and further_titles(rec, c): return True
@@ -400,14 +419,18 @@ def stated_year(rec, c, target, add, src):
     ys = re.findall(r"\d{4}", c.value)
     if judge(c.value, ("date8", "codeddate", "date", "prod_date", "copyright_date", "perf_date"), rec)[0] != "ok" and not (ys and set(ys) <= known_years(rec)): verdict("absent", rec.get("date8", "date"), "", c, add, src, "date")
 CODED_KIND = {"Country of Publication or Production": stated_country, "Date of Publication or Production": stated_year}
+ADDRESS = re.compile(r"[a-z]+:\S|www\.|ark:", re.I)
 def is_object(rec):
-    """One object, a medal, a coin, a costume: INTERMARC 009/00 o, and 051 tdf alone. Its 260 says who made it, where and when: it was not published (RDA 2.7; CIDOC CRM E12)."""
-    return rec.content == {"tdf"} and (rec.cf.get("009", "")[:1] == "o" if rec.fmt == "im" else rec.leader[6:7] == "r")
+    """One object, a medal, a coin, a costume: INTERMARC 009/00 o or p, and 051 tdf alone. Its 260 says who made it, where and when: it was not published (RDA 2.7; CIDOC CRM E12)."""
+    return rec.content == {"tdf"} and (rec.cf.get("009", "")[:1] in ("o", "p") if rec.fmt == "im" else rec.leader[6:7] == "r")
 def statement(rec, c, target, add, src):
     """A statement of the description, transcribed: the parts of one field, in its order."""
     ks = [k for k in c.a["kinds"] if k in STATEMENT or k in CODED_KIND]
     if not ks and any(said(k) in relations.WORDS for k in c.a["kinds"]): c.a.update(rel=("statement", None, ""), words=c.a["kinds"][:1], vals=[c.value], numbers=relations.in_words(c.value)); related(rec, c, target, add, src); return
-    if not ks and any(label(rec, c, k, c.value, add, src) for k in c.a["kinds"]): return
+    if not ks and any(label(rec, c, k, c.value, add, src) for k in c.a["kinds"]):
+        st, fs, _ = judge(c.value, ("parallel", "parallel_other"), rec)
+        if st == "ok" and fs: skipped(rec, c, fs, add, src)
+        return
     if not ks and set(c.a["kinds"]) & {"Number of a Part"} and part_number(rec, c, add, src): return
     if not ks and set(c.a["kinds"]) & {"Provenance Statement", "Acquisition Statement"}: provenance(rec, c, add, src); return
     if not ks: add("read", "R statement of a kind the checker does not know", c, str(c.a["kinds"])); return
@@ -417,13 +440,15 @@ def statement(rec, c, target, add, src):
     if st == "multi" and ks[0] in ("Language Statement", "Physical Statement", "Series Statement"): return
     if st != "ok": verdict(st, fs, n, c, add, src, ks[0]); return
     if len(fs) > 1 and out_of_order(rec, c.value, fs): add("read", "A parts of a statement in another order", c, src(fs))
+    skipped(rec, c, fs, add, src)
     punct(c, fs, add, src, rec.facts)
+def no_copy(rec, c, who, add, src, std):
+    if not any(T.of_copy(rec.fmt, k) for _, h in candidates(rec, Counter(toks(who))) for k in h.codes): add("false", "R provenance stated of one who had no copy", c, src(rec.get("agent")), std)
 def provenance(rec, c, add, src):
     """Who had a copy before, in words: a note of the source on its copies, or a heading and its function."""
     m = re.match(r"([^:]{2,70}?)\s*: (.+)", c.value)
     if m and spoken(rec, c, m.group(1), m.group(2), add, src):
-        if not any(T.level(rec.fmt, k) == "item" for _, h in candidates(rec, Counter(toks(m.group(2)))) for k in h.codes): add("false", "R provenance stated of one who had no copy", c, src(rec.get("agent")), "AAT 300435438 provenance statement")
-        return
+        no_copy(rec, c, m.group(2), add, src, "AAT 300435438 provenance statement"); return
     st, fs, n = judge(c.value, ("note", "holding"), rec)
     if st != "ok": verdict(st, fs, n, c, add, src, "provenance")
 def performance(rec, doc, target, add, src):

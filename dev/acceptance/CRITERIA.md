@@ -26,9 +26,10 @@ alone give that of `accept.py`. Each holds for each source format and each targe
   resource, ARK, record number, ISBN, ISSN, ISMN, EAN. A record without one of these is not found, or is taken for another one.
 - **Access (99 %)**: (each function of an agent counts, not one for all; the ISNI counts apart from the BnF's number, and MARC 21 holds it in $0 "(isni)…" or $1) subtitle, parts, parallel, uniform and further titles, statement of responsibility, other agents, their functions and
   authority numbers, publisher, place, extent, series, edition, notes, contents, abstract, subjects and genres with their authority
-  numbers, publisher's numbers, link to the digital copy, scale, numbering, place and date of a performance. The one in a hundred is for
+  numbers, publisher's numbers, the qualifier of the name of a body or a congress ("Musée de l'Éphèbe (Agde)": without it, another body), the date of what a facsimile reproduces, link to the digital copy, scale, numbering, place and date of a performance. The one in a hundred is for
   a pattern of cataloguing met for the first time; criterion 5 still requires that it be declared.
-- **The rest (90 %)**: variant titles, dimensions, printer, distributor, classification, life dates, trade marks, index terms, copy-level agents…
+- **The rest (90 %)**: variant titles, dimensions, printer, distributor, classification, life dates, trade marks, index terms, copy-level agents, the wording of an old imprint (INTERMARC 260 and 270 $r, where $a $c are normalized), and, in RDF and Linked Art, the date of the making of an object as an event
+  (CIDOC CRM E12 and P4, Linked Art `produced_by.timespan`): in the words of a statement alone, no program can search it…
 
 **Elements a target cannot express** are left out of the count, with the reason: `NO_ELEMENT` and `NO_RECORD` in `lost.py`, printed under the
 retention tables. Dublin Core has no element for the place of publication, country, printer, function of an agent, authority
@@ -36,7 +37,7 @@ numbers, edition, numbering, scale, statement of responsibility, or the facts of
 dates and authority numbers belong to their own documents; MARC 21 has no record for a performance. To add a line to this list is a
 decision of standards: it needs the clause, never a result.
 
-**The list of a heading** ($2: frTAV, RAMEAU) is one of the rest: MODS `@authority`, CIDOC CRM P71i, MARC 21 6XX $2 when the list has a code there (`ram`, `cdcng`, `frtav`, which stands in the list of classification schemes, "may also be used" for subjects).
+**The list of a heading** ($2: frTAV, RAMEAU) is one of the rest: MODS `@authority`, CIDOC CRM P71i, MARC 21 6XX $2 when the list has a code there (`ram`, `cdcng`, `fast`, `gnd`, `mesh`, `sears`, `swd`, `lcgft`, `frtav`, which stands in the list of classification schemes, "may also be used" for subjects).
 
 **Any other subfield** is not an element of these tables, but criterion 5 holds for it: when its words stand nowhere in the output, the converter's report of the record must name its field ("other value: 676 $a").
 
@@ -78,6 +79,10 @@ What a rule asks when the converter and the checker disagreed, and the clause.
   one described, or when both are one; "Autre représentation" only when they are not.
 - **A family** is a family in MODS (`@type="family"`) and MARC 21 (first indicator 3), a group in CIDOC CRM and Linked Art, which have one class for bodies and families.
 - **An abbreviated function in the name** ("Baco distrib") is not the name (ISBD 4.3): without it the name is whole. Where nothing says that it is one, the full word stays.
+- **A distributor in a phrase** ("distribué en France par Mindscape France", "[diff. Cartothèque EGG]") is a distributor, under the name alone: MARC 21 264 second indicator 2, MODS `originInfo/@eventType`, CIDOC CRM E7.
+- **A subtitle follows its own title** (ISBD 1.4): "Kleine Suite : op. 13 : op. 29b" gives the second the subtitle of a title that the value leaves out.
+- **The number of a heading is that of its own list**: 11931301, Europe in RAMEAU, is not the number of the heading Europe of FAST, even when one record has both.
+- **An 856 $u that is no address** in the source (520480) is for the cataloguers, like a 100 whose later year comes first.
 - **One company may be publisher and distributor**: each of its statements counts.
 - **An entity of the graph may be named by another form of the same place** (Tōkyō, [Tokyo]); where the description is transcribed, MODS and MARC 21, each field keeps its own.
 - **A record whose only title is a key title** has it as title proper. Where there is a title proper, a variant in its place is false.
@@ -93,6 +98,7 @@ What a rule asks when the converter and the checker disagreed, and the clause.
 - **Random**, and drawn by someone who does not choose the seed after seeing the result: the seed of the lot is the next whole number.
 - **By document type**: 300 printed texts and 50 of each of the eleven other types, 850 records, in both formats where the BnF publishes both. A
   purely random lot would hold three shows and no museum object.
+- **Cut off** (the server of the BnF refuses, 429): the same command goes on where it stopped, from the answers kept in `<lot>.answers`; the draw is the same. That folder may be deleted afterwards.
 - **Recorded**: `lot.json` keeps the seed, the queries, the size of each type and the ARKs. Keep it with the report.
 
 ### What a lot can prove

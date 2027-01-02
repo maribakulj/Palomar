@@ -57,7 +57,7 @@ def related(rec, c, target, add, src):
     """One related resource: its words are those of one field, its relation is the one of that field."""
     std = STD.get(target, "UNIMARC 4XX, INTERMARC 4XX, 7XX: the relation of the resource"); ct = words(c); links = linked(rec)
     if not ct: return
-    fit = [(tag, n, names) for tag, n, names, fs in links if not cover(ct, fs)[1]]
+    whole = [t for v in c.a["vals"] for t in toks(v)]; fit = [(tag, n, names) for tag, n, names, fs in links if not cover(ct, fs)[1] or not cover(whole, fs)[1]]      # a title may hold the word ISSN itself
     if not fit: unlinked(rec, c, ct, links, add, src, std); return
     own = set().union(*(names for _, _, names in fit)); raw = rec.raw(*{n for _, n, _ in fit})
     for what, ok in stated(c):
@@ -102,7 +102,7 @@ _LABELS = {
  "version statement": ("=edition", "=edition"), "dewey decimal classification": ("676..", "676.."), "universal decimal classification": ("675..", "675.."), "cadre de classement de la bibliographie nationale française": ("680..", "686.."),
  "subject heading": ("=subject", "=subject"), "uniform title|titre uniforme": ("14[145]..", "500.."), "original title|titre original": ("142..|=orig_title", "454..|=orig_title"), "publisher number|issue number|numéro d'éditeur": ("=pubno", "=pubno"), "duration statement|durée": ("=duration", "=duration"), "collection": ("=series", "=series"),
  # 041 and 101, subfield by subfield: INTERMARC $c, $e, $f by the UNIMARC that the BnF makes of them ($c, $j, $i); what its $b, $d, $g, $h say is not known here
- "langue de l'original|language of the original|original language statement": ("041..$c", "101..$c"), "langue intermédiaire|language of the intermediate text": ("041..$bdgh", "101..$b"), "langue du résumé|language of the summary": ("041..$bdgh", "101..$d"),
+ "langue de l'original|language of the original|original language statement": ("041..$c", "101..$c"), "langue intermédiaire|langue de la traduction intermédiaire|language of the intermediate translation|language of the intermediate text": ("041..$bdgh", "101..$b"), "langue du résumé|language of the summary": ("041..$bdgh", "101..$d"),
  "langue des sous-titres|language of the subtitles": ("041..$e", "101..$j"), "langue du matériel d'accompagnement|language of the accompanying material": ("041..$f", "101..$i"), "langue du titre propre|language of the title proper": ("none", "101..$g"),
  "langue du livret|language of the libretto": ("041..$bdgh", "101..$h"), "langue de la table des matières|language of the table of contents": ("041..$bdgh", "101..$e"), "langue de la page de titre|language of the title page": ("none", "101..$f")}
 LABELS = {k: v for ks, v in _LABELS.items() for k in ks.split("|")}

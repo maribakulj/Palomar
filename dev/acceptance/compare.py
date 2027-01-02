@@ -62,6 +62,9 @@ def relators(rec, name):
     return {r for h in rec.heads if str(sorted(frozenset(fold(x) for x in toks(h.name())))) == name for k in h.codes for r in T.rel_ok(rec.fmt, k) or ()}
 CODED = {"lang": ("lang",), "ldr06": ("content",), "la_type": ("content",)}
 def differ(a, b, roles): return {f.value.lower() for f in a.get(*roles)} != {f.value.lower() for f in b.get(*roles)}
+def ranked(rec, name, main):
+    """Is this agent, in every heading of his, of primary responsibility (main), or of none? INTERMARC 710 may be the 710 of UNIMARC, which means another thing."""
+    hs = [h for h in rec.heads if str(sorted(frozenset(fold(x) for x in toks(h.name())))) == name]; return bool(hs) and (any(h.main for h in hs) if main else not any(h.main for h in hs))
 def own(doc, rec):
     """Each title is, word for word, one its own source gives."""
     return all(judge(t, TITLE + ALT, rec)[0] in ("ok", "multi") for t in a_title(doc))
@@ -78,7 +81,7 @@ def contradictions(a, b, recA, recB, target):
     for k in ("publisher", "place"):
         if A[k] and B[k] and not any(x in y or y in x for x in A[k] for y in B[k]): bad("false", k, A[k], B[k], ("260", "261", "270"), ("210", "214"))
     for k in set(A) & set(B):
-        if k.startswith("as:") and not A[k] & B[k]: bad("false", "creator/contributor", "%s %s" % (k[3:], A[k]), B[k], tuple(h.n for h in recA.heads), tuple(h.n for h in recB.heads))
+        if k.startswith("as:") and not A[k] & B[k]: bad("source" if A[k] == {"contributor"} and ranked(recA, k[3:], False) and ranked(recB, k[3:], True) else "false", "creator/contributor", "%s %s" % (k[3:], A[k]), B[k], tuple(h.n for h in recA.heads), tuple(h.n for h in recB.heads))
         if k.startswith("rel:") and not A[k] & B[k] and not any(x & A[k] and x & B[k] for x in T.UM_REL.values()) and not B[k] <= relators(recA, k[4:]): bad("read", "function", "%s %s" % (k[4:], A[k]), B[k], tuple(h.n for h in recA.heads), tuple(h.n for h in recB.heads))
     return out
 def a_title(d): return [c.value for c in d.claims if c.el in ("title", "title_main")]
@@ -102,6 +105,6 @@ def bnf_dc(doc, ref, target, rec):
         if c.a["as_"] == "contributor" and inc and not ino and tuple(sorted(n.elements())) not in names_:
             main = any(h.tag in (("100", "101", "110", "111") if rec.fmt == "im" else ("700", "710")) and Counter(fold(t) for t in toks(h.name())) == n for h in rec.heads)
             if main: bad("false", "its creator, the main entry of the record, is written contributor", c.a["name"], R["creator"])
-        if c.a["as_"] == "creator" and ino and not inc and not any(h.main and Counter(fold(t) for t in toks(h.name())) == n for h in rec.heads): bad("read", "its contributor is written creator", c.a["name"], R["contributor"])
+        if c.a["as_"] == "creator" and ino and not inc and not any(h.main and not Counter(fold(t) for t in toks(h.name())) - n for h in rec.heads): bad("read", "its contributor is written creator", c.a["name"], R["contributor"])
     if A["publisher"] and R["publisher"] and not any(p in fold(x) or fold(x) in p for p in A["publisher"] for x in R["publisher"]) and not all(judge(c.value, ("publisher", "distributor", "producer"), rec)[0] in ("ok", "truncated") for c in doc.claims if c.el == "publisher"): bad("false", "publisher", A["publisher"], R["publisher"])
     return out

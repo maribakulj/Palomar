@@ -27,7 +27,7 @@ def examples(f, xs):
         out += ["- `%s` %s→%s, %s = `%s`" % (x["ark"], x["from"], x["target"], x["element"], esc(x["output"])[:200]), "  - source: `%s`" % esc(x["source"] or "—")[:400], "  - %s%s" % (x["standard"], "; " + x["note"] if x["note"] else "")]
     return out + [""]
 
-STATES = ("kept", "elsewhere", "altered", "truncated", "missing", "record absent", "no element", "no record type")
+STATES = ("kept", "elsewhere", "altered", "truncated", "as text", "missing", "record absent", "no element", "no record type")
 def rows(run):
     out = {}
     for (t, fmt, name, st), n in run.miss.items(): out.setdefault((name, fmt, t), Counter())[st] += n

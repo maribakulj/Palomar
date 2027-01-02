@@ -7,8 +7,8 @@ RELATOR: term -> code, from loc.gov/marc/relators/relaterm.html.
 CLASS_SCHEME: the codes of loc.gov/standards/sourcelist/classification.html, for MARC 21 084 $2. None is that of the BnF's "Cadre de classement de la
 Bibliographie nationale française"; frbnpnav, in the examples of the page of 084, is not in the list."""
 COUNTRY = dict(p.split(":") for p in """
-ad:an ae:ts af:af ag:aq al:aa am:ai an:na ao:ao aq:ay ar:ag as:as at:au au:at az:aj ba:bn bb:bb bd:bg be:be bg:bu bh:ba bi:bd bj:dm bm:bm bn:bx bo:bo
-br:bl bs:bf bt:bt bu:br bv:bv bw:bs by:bw bz:bh ca:xxc cc:xb cd:cg cf:cx cg:cf ch:sz ci:iv ck:cw cl:cl cn:cc co:ck cr:cr cs:cs ct:cp cu:cu cv:cv cx:xa
+ad:an ae:ts af:af ag:aq al:aa am:ai an:na ao:ao aq:ay ar:ag as:as at:au au:at aw:aw az:aj ba:bn bb:bb bd:bg be:be bg:bu bh:ba bi:bd bj:dm bm:bm bn:bx bo:bo
+br:bl bs:bf bt:bt bu:br bv:bv bw:bs by:bw bz:bh ca:xxc cc:xb cd:cg cf:cx cg:cf ch:sz ci:iv ck:cw cl:cl cm:cm cn:cc co:ck cr:cr cs:cs ct:cp cu:cu cv:cv cx:xa
 cy:cy cz:xr dd:ge de:gw dj:ft dk:dk dm:dq do:dr dz:ae ec:ec ee:er eg:ua eh:ss er:ea es:sp et:et fi:fi fj:fj fk:fk fo:fa fq:fs fr:fr ga:go gb:xxk gd:gd
 ge:gs gf:fg gh:gh gi:gi gl:gl gm:gm gn:gv gp:gp gq:eg gr:gr gt:gt gu:gu gw:pg gy:gy hk:hk hm:hm hn:ho hr:ci ht:ht hu:hu hv:uv id:io ie:ie il:is in:ii
 io:bi iq:iq ir:ir is:ic it:it jm:jm jo:jo jp:ja jt:ji ke:ke kg:kg kh:cb km:cq kn:xd kp:kn kr:ko kw:ku ky:cj kz:kz la:ls lb:le lc:xk li:lh lk:ce lr:lb

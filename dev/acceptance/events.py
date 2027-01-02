@@ -4,7 +4,7 @@ from source import toks, fold, bare, marked, segment
 LRM = "LRMoo 1.0 F30/F32"
 STD = {"originInfo": "MODS 3.7 originInfo", "260": "MARC 21 260", "260$e": "MARC 21 260", "264": "MARC 21 264", "F30": LRM, "F32": LRM, "E7": "CIDOC CRM E7", "E12": "CIDOC CRM E12"}
 KINDS = {None: {"publication", "production", "distribution", "manufacture", "copyright"}, "making": {"production", "manufacture"}, "thing": {"publication", "production", "manufacture"}, "F30": {"publication", "production", "copyright"}}
-DISTRIBUTES = re.compile(r"\b(distrib|distr|diff)\b|\b(distributed|distribué|diffusé)e?s?\b[^:;]{0,30}? (by|par)\b|[\[(]\s*(distribution|diffusion|distributeur|diffuseur)\s*[\])]", re.I); MAKES_KNOWN = re.compile(r"\b(prod|éd|ed|éditeur|label)\b", re.I)
+DISTRIBUTES = re.compile(r"\b(distrib|distr|diff)\b|\b(distributed|distribué|diffusé)e?s?\b[^:;]{0,30}? (by|par)\b|[\[(]\s*(distribution|diffusion|distributeur|diffuseur|distributor)\s*[\])]", re.I); MAKES_KNOWN = re.compile(r"\b(prod|éd|ed|éditeur|label)\b", re.I)
 PAIRS = (("name", "place"), ("name", "date"), ("place", "date"))
 
 def within(v, values, date=False, entity=False):

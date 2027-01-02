@@ -30,7 +30,8 @@ def heading(rec, c, ct):
         tag, n, kind, vals, ids, voc = h
         used, res = cover(ct, [f for f in rec.fbyn[n] if f.role == "subject"])
         if res or not used: continue
-        miss = [(k, x) for k, x in vals if x and k not in ("u", "zz") and not all(t in ct for t in toks(x))]
+        miss = [(k, x) for k, x in vals if x and k not in ("u", "zz") and (tag, k) != ("619", "z")       # 619 $z HA, Factums FN: the former file that the term is of; the BnF's UNIMARC puts it in brackets, as a qualifier
+                and not all(t in ct for t in toks(x))]
         rank = (len(miss), 0 if kind in KIND.get(c.a.get("kind"), ()) else 1)
         if best is None or rank < best[0]: best = (rank, h, miss, used)
     return best and best[1:]
@@ -95,6 +96,10 @@ def old_list(rec, n):
 def listed(rec, ids):
     """The lists that the record names for an authority number, in any heading: 15225445, Hydrographie, in 615 $2 BnF Cartes et plans and in 607 $2 AFNOR NF Z 44-081."""
     return {(IM_LIST.get(t, RAMEAU) if rec.fmt == "im" else v) for t, _, _, _, num, v in rec.subj if set(num) & set(ids)} - {None, ""}
+def named_by(rec, v):
+    """The lists in which the record finds a heading of these words: 615 $a Video games, once with $2 lcsh and once with $2 lcgft. They say nothing
+    of the number of another list: RAMEAU's 11931301, Europe, is not the number of the heading Europe of FAST."""
+    return {(IM_LIST.get(t, RAMEAU) if rec.fmt == "im" and t != "615" else voc) for t, _, _, vals, _, voc in rec.subj if toks(" ".join(x for _, x in vals)) == toks(v)} - {None, ""}
 def scheme(rec, c, h, add, raw, std):
     """A term is said to come from a list of controlled terms only when the source says so, and from that list."""
     tag, n, kind, vals, ids, voc = h; lists = [x for x in [c.a.get("scheme")] + (c.a.get("vocs") or []) if x]
@@ -102,7 +107,7 @@ def scheme(rec, c, h, add, raw, std):
     true = (voc or None if tag == "615" else IM_LIST[tag] if tag in IM_LIST else RAMEAU) if rec.fmt == "im" else voc or (RAMEAU if ids else None)
     for s in lists:
         s = MARC_CODE.get(s, s)
-        if s in listed(rec, ids): continue
+        if s in listed(rec, ids) or not c.a.get("ids") and s in named_by(rec, c.value): continue
         if old_list(rec, n): add("read", "R free index term that names a list or an old authority number, stated as controlled", c, raw, std, "stated list: %s" % s)
         elif tag == "615" and true is None and s == "unnamed": pass      # MARC 21 6XX second indicator 4: source not specified
         elif kind == "free" or true is None: add("false", "R uncontrolled term stated as a controlled subject", c, raw, std, "stated list: %s" % s)
