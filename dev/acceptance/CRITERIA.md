@@ -99,6 +99,7 @@ What a rule asks when the converter and the checker disagreed, and the clause.
 - **By document type**: 300 printed texts and 50 of each of the eleven other types, 850 records, in both formats where the BnF publishes both. A
   purely random lot would hold three shows and no museum object.
 - **Cut off** (the server of the BnF refuses, 429): the same command goes on where it stopped, from the answers kept in `<lot>.answers`; the draw is the same. That folder may be deleted afterwards.
+- **For development**, `--plan broad.plan` draws about 3 400 records over 55 kinds (centuries, scripts, serials, sets, theses, games…), to find kinds of errors early. It counts for no lot, proves no rate, and its `arks.txt` joins the exclusions.
 - **Recorded**: `lot.json` keeps the seed, the queries, the size of each type and the ARKs. Keep it with the report.
 
 ### What a lot can prove

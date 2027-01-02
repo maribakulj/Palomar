@@ -12,6 +12,10 @@ catalogue gives to its bibliographic records, 200 at a time, and the SRU is aske
 the order drawn, so that every record of a type has the same chance. For a type too rare for that (fewer than RARE records), a
 position in the list of the type is drawn instead.
 
+--plan FILE, in place of --types: a lot for development, broad on purpose (broad.plan): each line is a name, a number of records and a CQL query. A
+position is drawn in the list of the query, and some of the records that stand there; neighbours resemble each other, so such a lot finds kinds of
+errors and proves no rate.
+
 Writes <dir>/im, um, dc (SRU answers, for convert.py and accept.py), arks.txt (for the next --exclude) and lot.json (seed, date,
 queries, size of each type, ARKs). The same seed draws the same numbers; the catalogue changes, so lot.json is what identifies
 a lot. One request at a time, a pause after each, a longer one when the server says that it has had too many. Each answer is kept in
@@ -72,6 +76,16 @@ def draw(kind, wanted, rng, out, log):
             numbers = [ark(rng.randrange(FIRST, LAST)) for _ in range(BATCH)]; q = "(%s) and %s" % (any_of(numbers), of_kind); said.append(q); there = set(found(ask(q, size=BATCH))); new = [a for a in numbers if a in there]
         got += [a for a in dict.fromkeys(new) if a not in out and a not in got]
     return got[:wanted]
+def planned(path):
+    with open(path, encoding="utf-8") as f: return [(n, int(k), q) for n, k, q in ([x.strip() for x in l.split("|", 2)] for l in f if l.strip() and l[0] != "#")]
+def draw_query(name, wanted, query, rng, out, log):
+    """ARKs that a query finds: GROUP of the PAGE records that follow a position drawn."""
+    size = total(ask(query)); got = []; log.append({"type": name, "query": query, "records in the catalogue": size, "positions": []})
+    for _ in range(3 * wanted // GROUP + 3):
+        if len(got) >= min(wanted, size): break
+        n = rng.randrange(1, max(1, size - PAGE) + 1); log[-1]["positions"].append(n); new = [a for a in dict.fromkeys(found(ask(query, size=PAGE, start=n))) if a not in out and a not in got]; got += rng.sample(new, min(GROUP, len(new)))
+    return got[:wanted]
+PAGE, GROUP = 20, 6
 RECEIVED = re.compile(r'<(?:\w+:)?record\b[^>]*\bid="ark:/12148/(\w+)"'), re.compile(r"recordIdentifier>\s*ark:/12148/(\w+)")
 def fetch(arks, directory):
     """The same records in the three formats. -> {format: number received}"""
@@ -84,15 +98,17 @@ def fetch(arks, directory):
     return n
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0]); ap.add_argument("directory"); ap.add_argument("--seed", type=int, required=True); ap.add_argument("--exclude", action="append", required=True)
-    ap.add_argument("--per-type", type=int, default=50); ap.add_argument("--types", default=",".join(TYPES).replace("a,", "a=300,", 1)); o = ap.parse_args()
+    ap.add_argument("--per-type", type=int, default=50); ap.add_argument("--plan"); ap.add_argument("--types", default=",".join(TYPES).replace("a,", "a=300,", 1)); o = ap.parse_args()
     if os.path.exists(o.directory): sys.exit("%s exists: a lot is drawn once" % o.directory)
     global KEPT; KEPT = o.directory.rstrip("/") + ".answers"; os.makedirs(KEPT, exist_ok=True)
     out = excluded(o.exclude); log = []; lot = {}; taken = set(out)
-    for kind, n in ((k, int(n or o.per_type)) for k, _, n in (x.partition("=") for x in o.types.split(","))):
+    for name, n, query in planned(o.plan) if o.plan else ():
+        lot[name] = draw_query(name, n, query, random.Random("%d:%s" % (o.seed, name)), taken, log); taken |= set(lot[name]); print("%s: %d of %d" % (name, len(lot[name]), n), flush=True)
+    for kind, n in () if o.plan else ((k, int(n or o.per_type)) for k, _, n in (x.partition("=") for x in o.types.split(","))):
         lot[kind] = draw(kind, n, random.Random("%d:%s" % (o.seed, kind)), taken, log); taken |= set(lot[kind]); print("%s (%s): %d of %d" % (kind, TYPES.get(kind, "?"), len(lot[kind]), n), flush=True)
     arks = [a for xs in lot.values() for a in xs]; os.makedirs(o.directory); n = fetch(arks, o.directory)
     with open(os.path.join(o.directory, "arks.txt"), "w") as f: f.write("".join("ark:/12148/%s\n" % a for a in arks))
     with open(os.path.join(o.directory, "lot.json"), "w", encoding="utf-8") as f:
-        json.dump({"seed": o.seed, "drawn": time.strftime("%Y-%m-%d"), "per type": o.per_type, "numbers": [FIRST, LAST], "excluded": {"paths": o.exclude, "arks": len(out), "sha256": hashlib.sha256("\n".join(sorted(out)).encode()).hexdigest()}, "lot": lot, "received": n, "drawing": log}, f, ensure_ascii=False, indent=1)
+        json.dump({"seed": o.seed, "drawn": time.strftime("%Y-%m-%d"), "per type": o.per_type, "plan": o.plan, "numbers": [FIRST, LAST], "excluded": {"paths": o.exclude, "arks": len(out), "sha256": hashlib.sha256("\n".join(sorted(out)).encode()).hexdigest()}, "lot": lot, "received": n, "drawing": log}, f, ensure_ascii=False, indent=1)
     print("%d records drawn, %d ARKs excluded; received: %s" % (len(arks), len(out), n))
 if __name__ == "__main__": main()
