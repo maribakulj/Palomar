@@ -194,7 +194,7 @@ _MORE = {"im": """0010 Adaptateur|0020 Agence de publicité (création)|0030 Age
 # that names both is true. 365, "Expert" in Appendix C, stands for INTERMARC 0060.
 _MORE["um"] += """|070 Auteur du texte|075 Postfacier|080 Préfacier|195 Direction de choeur|207 Humoriste|250 Direction d'orchestre|257 Continuateur|275 Danse|300 Réalisateur|330 Auteur présumé ou prétendu|330 Auteur présumé du texte|365 Expert|365 Rédaction
 d'une notice descriptive|460 Participant|560 Commanditaire du contenu|605 Présentateur|630 Producteur artistique|635 Développeur|710 Rédacteur|721 Chant"""
-_MORE["im"] += """|0030 Agence photographique|0071 Auteur du texte (incertain)|0120 Auteur du commentaire (audiovisuel)|0220 Compositeur de l'oeuvre adaptée|0312 Créateur de l'oeuvre source (Dessinateur)|0360 Éditeur intellectuel|0522 Créateur de l'oeuvre source (Peintre)|0990 Créateur de l'oeuvre"""
+_MORE["im"] += """|3150 Producteur|3160 Producteur|3170 Producteur|3310 Graveur|0030 Agence photographique|0071 Auteur du texte (incertain)|0120 Auteur du commentaire (audiovisuel)|0220 Compositeur de l'oeuvre adaptée|0312 Créateur de l'oeuvre source (Dessinateur)|0360 Éditeur intellectuel|0522 Créateur de l'oeuvre source (Peintre)|0990 Créateur de l'oeuvre"""
 def words_of(t):
     """A label and, as the BnF writes some since 2024, its feminine: "Traducteur / Traductrice"."""
     return label_key(t.split(" / ")[0]) if " / " in t else label_key(t)

@@ -1,8 +1,9 @@
 """Linked Art and RDF: the class of a node, the kind of a link, the language and the type of a literal, the label beside an identifier. A link between two kinds
 of nodes that no rule reads is left to read (SHAPES, KEYS), never passed over. See form.py."""
 import re
+import isonames
 from collections import defaultdict
-from source import toks, norm, ARK
+from source import toks, norm, fold, ARK
 from form import as_genre, of, near, spoken, tongue, kinds, double, UNKNOWN_KIND, TONGUE
 import tables as T
 
@@ -64,7 +65,7 @@ def linked_art(rec, doc, say):
             if a.get("type") == "Person" and not any(set(toks(h.parts[0][1])) <= set(toks(v)) and h.kind == "p" for h in rec.heads): say.false("E a publisher given as a person, which the source does not say", "used_for.carried_out_by", v, near(rec, v, "publisher", "printer")[:1])
     for x in o.get("language", []):
         i = x.get("id", "").rsplit("/", 1)[-1]
-        if re.fullmatch(r"[a-z]{3}", i) and x.get("_label") != i and i not in spoken(rec): say.false("E the identifier is that of another language than the label", "language", "%s: %s" % (i, x.get("_label")), rec.get("lang"))
+        if re.fullmatch(r"[a-z]{3}", i) and isonames.LANGUAGE.get(fold(x.get("_label") or ""), x.get("_label")) != i: say.false("E the identifier is that of another language than the label", "language", "%s: %s" % (i, x.get("_label")), rec.get("lang"))
     for x in o.get("subject_of", []):
         for y in x.get("digitally_carried_by", []):
             for z in y.get("access_point", []):

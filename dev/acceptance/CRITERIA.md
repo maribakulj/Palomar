@@ -82,6 +82,12 @@ What a rule asks when the converter and the checker disagreed, and the clause.
  - **A printer-bookseller in his modern form (INTERMARC 260 $e $f) may stand as place and publisher** of an old book, when the address as the book has it is given beside: the cataloguer chose him from that address.
 - **An object was made, not published**: a Production Statement drawn from INTERMARC 260 is right for a single object (009/00 o, 051 tdf alone), false for a publication.
 - **The filing mark \* is no part of a title**, in a related title neither ("Le \*Commissionnaire"): false in every target, even if the BnF's Dublin Core leaves it.
+- **Names for codes.** A language may be shown by its French name in ISO 639-2, a country by its French name in ISO 3166 (short form, or the one in use before); the name is then judged as the code. A name of no
+  list, or the name of another code, is a false value. The country of the record (102, 008) may be the place of the publication; it is not a place that the imprint names.
+- **Codes of MARC 21 048.** INTERMARC "vz", other voices, has no code in MARC 21: "vu" or "vn" with the same number of parts; any other voice is false.
+- **028 first indicator of a book with a disc or a cassette**: 5, distributor, is accepted beside the kind of the disc (4, 0), since INTERMARC 028 does not say of which part the number is. On a film or a disc alone it is false.
+- **Functions**: INTERMARC 3310 is UNIMARC 350, Graveur; 3150, 3160 and 3170 are UNIMARC 630, Producteur (every pair of the lots).
+- **An object that bears a picture or words** (a printed fan: 051 tdf with sti or txt, 009 o or p) was made, not published: its 260 is a Production Statement (RDA 2.7; MARC 21 264 second indicator 0).
 - **What a target cannot hold.** Dublin Core: the language of the original (language is that of the resource), the owner or binder of one copy (who contributed nothing to the resource). MARC 21: the number of one element of a
   compound heading ($0 is that of the heading). It **can** hold, and its absence is a loss: a class number in Dublin Core (subject: "keywords, key phrases, or classification codes"); in MODS the number of a heading (`subject/@valueURI`), and of each
   element (`topic/@valueURI`, `geographic/@valueURI`, `name/nameIdentifier`); the former owner of a copy (MODS `name` with role fmo, MARC 21 700/710 $4 fmo $5, CIDOC CRM E13, Linked Art attributed_by); the

@@ -94,6 +94,7 @@ def publisher_number(rec, say, t, i1, i2, s, g, show, main, t0):
     """The kind of a publisher's number: UNIMARC 071 first indicator; INTERMARC 027 (matrix), 023 (plate), and the content for 028."""
     fs = [f for f in of(rec, g("a"), "pubno") if f.tag in ("071", "028", "027", "023")]
     own = {NUMBER_028["um"].get(source_ind(rec, f.n)[0]) for f in fs} if rec.fmt == "um" else {{"027": "1", "023": "2"}.get(f.tag, None if "tdi" in rec.content and rec.content & {"prm", "spw", "snd"} else "4" if "tdi" in rec.content else "0" if rec.content & {"prm", "spw", "snd"} else "5" if f.tag == "028" and not "ntm" in rec.content else None) for f in fs}
+    if rec.fmt == "im" and "txt" in rec.content and rec.content & {"tdi", "prm", "spw", "snd"}: own |= {"5"}        # a book with a cassette or a disc: 028 does not say of which of them its number is (NMPP, Marabout), and the number is then that of the one who distributes the whole
     book = rec.fmt == "im" and re.match(r"(livre|livret|brochure|partition|cahier)\b", g("q"), re.I)
     if i1 == "0" and book: say.false("R number of a kind that its field does not say", "028 first indicator", i1 + " " + show, fs, "the number is that of the book, not of the recording")
     elif own and None not in own and not (book and i1 in "235") and i1 not in own and not (i1 == "3" and "2" in own): say.false("R number of a kind that its field does not say", "028 first indicator", i1 + " " + show, fs)

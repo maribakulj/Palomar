@@ -44,7 +44,7 @@ STATEMENT = {"Statement of Responsibility": ("resp",), "Publication Statement": 
              "Language Statement": ("lang",), "Language of the Original": ("lang_orig",), "Original Language Statement": ("lang_orig",), "Series Entry": SERIES, "Trade Mark": ("label",), "Imprint Statement": tuple(r for p in ("pub", "dist", "prod", "print") for r in imprint(p)) + ("copyright_date",), "Performance Statement": ("perf_place", "theatre", "perf_date", "perf_other"), "Classification": ("class",),
              "Host Publication Statement": ("link", "link_issn", "link_isbn"), "Genre or Form Term": ("genre", "form_title", "subject"), "Index Term": ("subject",),
              "Material Specific Statement": ("carto_math", "music_format", "numbering", "file_type")}
-OBJECT = {"prod_date": ("date",), "prod_place": ("place",), "made_date": ("date",), "made_place": ("place",)}       # of an object, INTERMARC 260 says where and when it was made (is_object)
+OBJECT = {"made_by": ("publisher",), "prod_date": ("date",), "prod_place": ("place",), "made_date": ("date",), "made_place": ("place",)}       # of an object, INTERMARC 260 says where and when it was made (is_object)
 def permitted(c, target, rec=None):
     p = PERM.get(c.el)
     if p and rec and c.el in OBJECT and unpublished(rec): p += OBJECT[c.el]
@@ -462,8 +462,8 @@ def stated_year(rec, c, target, add, src):
 CODED_KIND = {"Country of Publication or Production": stated_country, "Date of Publication or Production": stated_year}
 ADDRESS = re.compile(r"[a-z]+:\S|www\.|ark:", re.I)
 def is_object(rec):
-    """One object, a medal, a coin, a costume: INTERMARC 009/00 o or p, and 051 tdf alone. Its 260 says who made it, where and when: it was not published (RDA 2.7; CIDOC CRM E12)."""
-    return rec.content == {"tdf"} and (rec.cf.get("009", "")[:1] in ("o", "p") if rec.fmt == "im" else rec.leader[6:7] == "r")
+    """One object, a medal, a coin, a costume: INTERMARC 009/00 o or p, and 051 tdf, with the picture or the words that it bears (sti, txt: a fan, a hand screen). Its 260 says who made it, where and when: it was not published (RDA 2.7; CIDOC CRM E12)."""
+    return "tdf" in rec.content and rec.content <= {"tdf", "sti", "txt"} and (rec.cf.get("009", "")[:1] in ("o", "p") if rec.fmt == "im" else rec.leader[6:7] == "r")
 def unpublished(rec):
     """What was made and not published (RDA 2.7; MARC 21 264 second indicator 0): a single object, or a manuscript, whose INTERMARC 260 says where and when it was written.
     INTERMARC 009/00 t, and 009/01 d of printed music and maps; UNIMARC leader/06 b, d, f."""
@@ -547,7 +547,12 @@ def coded_years(rec, c, fs, ys, add, src):
 MARKED = re.compile(r"[?~/]|\.\.|\d\s*-\s*\d"); OPEN_END = re.compile(r"(\d{4}\]?)\s*-\s*(\[?\d\d\.\.\]?|[.\s]*)$")
 UNSURE = re.compile(r"\?|\.\.|\b(ca|circa|vers|env|avant|après|entre|ou|before|after|between)\b", re.I); CLOSED = re.compile(r"\d{4}\]?\s*-\s*\[?\d{2,4}")
 
-RULE = {"agent": agent, "id": lambda r, c, t, a, s: ident(r, c, a, s), "subject": subject, "pubno": lambda r, c, t, a, s: publisher_number(r, c, a, s), "genre": genre, "ldr06": ldr06, "ldr07": ldr07, "la_type": la_type, "type": kind, "country": country, "country21": country,
+def medium(rec, c, target, add, src):
+    """MARC 21 048, INTERMARC 048: the same codes, but that the voices of MARC 21 have no "other" (vz): theirs is vu, unknown, or vn, unspecified. The number of parts stays."""
+    v = str(c.value); own = {f.value for f in rec.get(c.el)}
+    if v[:2] in ("vu", "vn") and v not in own and "vz" + v[2:] in own: c.value = c.a["raw"] = "vz" + v[2:]
+    text_claim(rec, c, target, add, src)
+RULE = {"ensemble": medium, "soloist": medium, "agent": agent, "id": lambda r, c, t, a, s: ident(r, c, a, s), "subject": subject, "pubno": lambda r, c, t, a, s: publisher_number(r, c, a, s), "genre": genre, "ldr06": ldr06, "ldr07": ldr07, "la_type": la_type, "type": kind, "country": country, "country21": country,
         "lang": language, "lang_orig": language, "lang_other": language, "date008": date008, "date_bound": date_bound, "unknown": unknown, "qualifier": qualifier, "component": component, "related": related, "label": field_label, "statement": statement, "class": classification, "measure": measure, "object_maker": object_maker, "subject_element": element, "life": life_stated}
 RULE.update({k: RULE["id"] for k in ("isbn", "issn", "isbn_bad")})
 RULE.update({k: skip for k in ("admin", "issuance", "rdacontent", "place_subject")})

@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import argparse, glob, json, multiprocessing, re, time
 from collections import Counter, defaultdict
 from lxml import etree
-import source, outputs, marc21, linkedart, rdf, form_graph, checks, compare, lost, report, schemas, rawcodes
+import source, outputs, marc21, linkedart, rdf, form_graph, checks, compare, lost, report, schemas, isonames, rawcodes
 from text import F
 TARGETS = ["dc", "mods", "marc21", "ntriples", "turtle", "linked-art"]
 READ = {"dc": outputs.dc, "mods": outputs.mods, "marc21": marc21.marc21, "linked-art": linkedart.read}
@@ -76,8 +76,9 @@ class Run:
             d = good.get(a); refused = r.performance and target in lost.NO_RECORD
             if d is not None:
                 d.loaded = self.loaded
-                for f in checks.check(r, d, target): put(f, a)
                 for k, path, v in rawcodes.raw(r, d): self.raw[fmt, target, k].append((a, path, v))
+                isonames.decode(r, d)
+                for f in checks.check(r, d, target): put(f, a)
             elif not known: put(F("breach", "M a record is absent from the output and the converter does not say so", "record", "%d absent, %d reported" % (len(absent), refused_records(loss)), "%s | %s" % (r.leader, r.raw("245", "243", "200")[:200]), std), a)
             for name, v, k, st in lost.missing(r, d, target):
                 if d is None: st = "no record type" if refused else "record absent"
