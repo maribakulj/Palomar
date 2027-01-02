@@ -29,7 +29,7 @@ def raw(rec, doc):
     """[(kind of code, path, value as shown)]"""
     have = coded(rec); functions = {x for h in rec.heads for x in h.codes}; out = []
     for c in doc.claims if doc else ():
-        if c.el in SKIP: continue
+        if c.el in SKIP or c.path.startswith(("LDR", "00")): continue
         v = norm(str(c.value)); label, _, rest = v.partition(" : ")
         if label in functions and rest: out.append(("function", c.path, v)); continue
         parts = re.split(r"\s*(?: : |;|,)\s*", v) if len(v) < 120 else [v]

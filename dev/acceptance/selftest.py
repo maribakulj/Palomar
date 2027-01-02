@@ -5,7 +5,7 @@ findings, are tested on the count of what is missing.      python3 -I selftest.p
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re, tempfile
-import accept, cases, cases_broad, cases_entity, cases_form, cases_links, cases_lots, cases_model, cases_notes, cases_words, lot, outputs, fixtures as X, inject, lost, source, tables as T
+import accept, cases, cases_broad, cases_entity, cases_form, cases_links, cases_lots, cases_model, cases_notes, cases_words, lot, outputs, fixtures as X, inject, lost, rawcodes, reading, source, tables as T
 from fixtures import BOOK, CORP, FILM, SHOW, TWO, COPY
 
 def sub(a, b, n=1):
@@ -287,8 +287,16 @@ def judged(b):
                          ("record absent", re.sub(r"<mods version=\"3.7\"><titleInfo><title>Annuaire.*?</mods>", "", good, flags=re.S), 3), ("title lost", good.replace(X.TI("Annuaire des marées"), ""), 6)):
         v = lot.verdicts(b.run("im", "mods", out))["im", "mods"]; ok = v[n] and v[n] != clean[n] and not clean[1] and not clean[2] and (n == 1 or not v[1]); bad += not ok; print("%-7s verdict, criterion %d: %s" % ("seen" if ok else "MISSED", n, what))
     return bad
+def rules(b):
+    """What the criteria add to the findings: raw codes, small populations, the draw of the records to read, the sheet of the reader."""
+    bad = 0
+    def ask(what, got, want): nonlocal bad; bad += got != want; print("%-7s %s%s" % ("as asked" if got == want else "MISSED", what, "" if got == want else ": %r, not %r" % (got, want)))
+    for what, fmt, rec, t, out, n in cases_form.RAW: r = b.run(fmt, t, out, b.source(fmt, rec)); ask("raw code: " + what, sum(map(len, r.raw.values())), n)
+    for name, k, n, ok in (("title proper", 98, 99, False), ("publisher", 10, 11, True), ("publisher", 9, 11, False), ("publisher", 0, 1, False), ("publisher", 98, 100, False), ("publisher", 990, 1000, True), ("dimensions", 1, 2, True), ("dimensions", 90, 100, True), ("dimensions", 89, 100, False)): ask("%s kept %d/%d" % (name, k, n), lost.enough(name, k, n), ok)
+    by = {k: ["%s%02d" % (k, i) for i in range(40)] for k in "aceghv"}; x = reading.draw(by); ask("25 records to read, of each kind", (len(set(x)), sorted({k for k, _ in x}), x == reading.draw({k: v[::-1] for k, v in by.items()})), (25, list("aceghv"), True))
+    os.makedirs(os.path.join(b.d, "reading"), exist_ok=True); b.file("reading/reading.tsv", "ark\tkind\tread\tmiss\na00\tx\tyes\t\na01\tx\tyes\twrong place\na02\tx\t\t\n"); ask("the sheet of the reader", reading.result(b.d, [("a", "a00"), ("a", "a01"), ("a", "a02")]), (2, ["a01: wrong place"])); return bad
 def main():
     vocab = sys.argv[sys.argv.index("--vocab") + 1] if "--vocab" in sys.argv else None
-    with tempfile.TemporaryDirectory() as d: b = Bench(vocab, d); bad = correct(b) + seen(b) + patterns(b) + everywhere(b) + counted(b) + judged(b)
+    with tempfile.TemporaryDirectory() as d: b = Bench(vocab, d); bad = correct(b) + seen(b) + patterns(b) + everywhere(b) + counted(b) + judged(b) + rules(b)
     sys.exit(1 if bad else 0)
 if __name__ == "__main__": main()

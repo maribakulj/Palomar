@@ -22,7 +22,7 @@ def kinds(work, recs):
     return dict(out)
 def draw(by, n=N):
     """One of each kind in turn, until there are n: [(kind, ark)]"""
-    rnd = random.Random(hashlib.sha256(" ".join(sorted(a for v in by.values() for a in v)).encode()).hexdigest()); left = {k: rnd.sample(v, len(v)) for k, v in sorted(by.items())}; order = rnd.sample(sorted(left), len(left)); out = []
+    rnd = random.Random(hashlib.sha256(" ".join(sorted(a for v in by.values() for a in v)).encode()).hexdigest()); left = {k: rnd.sample(sorted(v), len(v)) for k, v in sorted(by.items())}; order = rnd.sample(sorted(left), len(left)); out = []
     while len(out) < n and any(left.values()): out += [(k, left[k].pop()) for k in order if left[k]][:n - len(out)]
     return out
 

@@ -40,3 +40,8 @@ FORM = [
  ("the note of a thesis", "um", THESIS, "marc21", marc(f("502", a="Thèse de doctorat : Lettres : Lyon 2 : 1987")), None, F), ("any note given as that of a thesis", "um", PLAIN, "marc21", marc(f("502", a="Papier vergé à grandes marges")), "note of a kind", F),
  ("the title said to be in French", "um", um(), "dc", dc().replace("<dc:title>", '<dc:title xml:lang="fr">'), None, F), ("the title said to be in German", "um", um(), "dc", dc().replace("<dc:title>", '<dc:title xml:lang="de">'), "a language given to a text", F),
 ]
+# (what, source format, record, target, output, how many raw codes it shows as words: rawcodes.py)
+PRINT = im(many("285", ("f", "estampe"), ("g", "pap"))); DUBBED = im(many("041", ("a", "fre"), ("e", "por"))); CITY = im(many("641", ("a", "payur")))
+RAW = [("the code of a material in a note", "im", PRINT, "dc", dc(description="Technique et support : pap"), 1), ("its word", "im", PRINT, "dc", dc(description="Technique et support : papier"), 0),
+ ("the code of a language in a note", "im", DUBBED, "dc", dc(description="Langue des sous-titres : por"), 1), ("its name", "im", DUBBED, "dc", dc(description="Langue des sous-titres : portugais"), 0), ("the code of a language in dc:language", "im", DUBBED, "dc", dc(), 0),
+ ("the code of a genre", "im", CITY, "mods", mods("<genre>payur</genre>"), 1), ("the code of a language in a statement", "im", DUBBED, "ntriples", nt(statements=[("Language Statement", "por")]), 1)]
