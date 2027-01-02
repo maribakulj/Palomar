@@ -11,7 +11,7 @@ def within(v, values, date=False, entity=False):
     """Is the value one of these? A date may be given as its year alone. Tōkyō and [Tokyo], in two fields 260, are one place, and one
     node in a graph; where the description is transcribed (MODS, MARC 21) each is the statement of its own field."""
     t = toks(v)
-    if any(t in (toks(x), toks(bare(x))) or entity and not date and len(fold(v)) > 2 and fold(v) == fold(x) for x in values): return True
+    if any(t in (toks(x), toks(bare(x))) or entity and not date and len(fold(v)) > 2 and fold(v) in (fold(x), fold(bare(x))) for x in values): return True
     return date and re.fullmatch(r"\d{4}", v) is not None and any(v in x for x in values)
 def fields(ev):
     """The statements of an event: one, or those its document order separates."""
@@ -37,7 +37,7 @@ def joint(ev, groups, doc):
     publish at the same date (an event has one time-span), nothing is added, and the statement is given word for word beside it."""
     if "items" in ev or len(ev["name"]) < 2: return False
     own = [g for g in groups if any(within(n, g.names) for n in ev["name"])]
-    said = [c.value for c in doc.claims if c.el == "statement" and "Publication Statement" in c.a["kinds"]]
+    said = [c.value for c in doc.claims if c.el == "statement" and set(c.a["kinds"]) & {"Publication Statement", "Manufacture Statement"}]
     return len({tuple(g.dates) for g in own}) == 1 and all(any(within(p, g.places, False, True) for g in own) for p in ev["place"]) and any(all(bare(n) in s for n in ev["name"]) for s in said)
 def events(rec, doc, target, add):
     for ev in doc.events:
@@ -45,15 +45,16 @@ def events(rec, doc, target, add):
         c = Stated(ev); std = STD.get(ev["path"], "Linked Art 1.0 Activity"); raw = rec.raw(*{g.n for g in rec.groups})
         parts = fields(ev); wrong = next((m for p in parts for m in [misplaced(p, groups, "items" not in ev)] if m), None)
         if wrong and joint(ev, groups, doc): pass
+        elif wrong and any(DISTRIBUTES.search(p) for g in rec.groups for p in g.places): add("source", "G the source has a distributor in its place subfield", c, raw, std)
         elif wrong: add("false", "G statements of several publishers mixed in one " + c.path, c, raw, std, "%s is not the source's for %s" % wrong[::-1])
         elif "items" in ev and not ev.get("sequence") and orphan(parts, groups): add("false", "G publisher left beside the place of another", c, raw, std, "%s is of %s" % orphan(parts, groups))
         names = [n for p in parts for n in p["name"]]
         if rec.performance and ev["kind"] != "production" and ev.get("issued", True): add("false", "E a performance stated as a publication", c, rec.raw("265", "260", "044"), std, "INTERMARC record type v")
-        if ev.get("named", True) and (ev["kind"] == "publication" or ev["path"] == "F30"): distributor(c, names, groups, add, raw, std)
+        if ev.get("named", True) and (ev["kind"] == "publication" or ev["path"] == "F30"): distributor(c, names, groups, add, raw, std, "items" not in ev)
         if ev.get("named", True) and ev["kind"] == "distribution": undistributed(rec, c, names, add, raw, std)
-def distributor(c, names, groups, add, raw, std):
+def distributor(c, names, groups, add, raw, std, entity=False):
     for n in names:
-        said = [x for g in groups for x in g.names if within(n, [x])]
+        said = [x for g in groups for x in g.names if within(n, [x], False, entity)]      # one company, two spellings of its name, one node
         if said and all(DISTRIBUTES.search(x) and not MAKES_KNOWN.search(x) for x in said): add("false", "G distributor, so called by the source, stated as publisher", c, raw, std, said[0])
 def undistributed(rec, c, names, add, raw, std):
     for n in names:         # one company may be both: every statement of its name counts

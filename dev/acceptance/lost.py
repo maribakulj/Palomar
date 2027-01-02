@@ -18,6 +18,7 @@ NO_ELEMENT = {**{("dc", n): DCNO for n in ("place of publication", "country", "p
               **{("linked-art", n): REF for n in ("life dates of a kept agent", "authority id of a kept agent", "authority id of a kept subject")}}
 ISNI, GENRE_ID, LIST = "ISNI of a kept agent", "authority id of a kept genre or form heading", "list that a kept heading comes from"
 NO_ELEMENT.update({("dc", n): DCNO for n in (ISNI, GENRE_ID, LIST)}); NO_ELEMENT.update({("linked-art", n): REF for n in (ISNI, GENRE_ID, LIST)})
+PLATE = "place of a print in its book or set (245 $v)"       # P. 318 a; Tome I, p. 158
 PART_ID = "authority id of an element of a kept compound subject"
 NO_ELEMENT.update({("dc", PART_ID): DCNO, ("linked-art", PART_ID): REF, ("marc21", PART_ID): "MARC 21 6XX $0 is the number of the heading; nothing says of which subfield it is (Appendix A)"})
 NO_RECORD = {"marc21": "MARC 21 Bibliographic describes resources: no record type for a performance (INTERMARC type v)"}
@@ -90,12 +91,13 @@ def agents(rec, said, out):
         seen.add(k); hit = [c for c, n in ags if not req - n]; lv = {T.level(rec.fmt, x) for x in h.codes}
         nm = "copy-level agent" if lv == {"item"} else "main author (100/110; 700/710)" if h.tag in (("100", "110") if rec.fmt == "im" else ("700", "710")) else "publisher/printer heading" if lv == {"manifestation"} else "other named agent"
         out.append((nm, h.name(), "f%s_%s" % (h.tag, h.parts[0][0]), "kept" if hit else said.state(h.name(), ()) or "missing"))
-        if hit: facets(rec, h, hit, out)
-def facets(rec, h, hit, out):
+        if hit: facets(rec, h, hit, out, said)
+def facets(rec, h, hit, out, said):
     add = lambda n, v, code, ok: out.append((n, v, "f%s_%s" % (h.tag, code), "kept" if ok else "missing"))
     for x in dict.fromkeys(h.codes):       # each of his functions; "fonction indéterminée" says nothing
         if x in ("9990", "570"): continue
         ok = any(x in c.a.get("fcodes", []) + [k for _, k in c.a.get("listed", [])] + c.a.get("texts", []) or any(r in (T.rel_ok(rec.fmt, x) or ()) for r in c.a.get("codes", [])) or any(x in m and len(m) < len(T.COPY_CODES[rec.fmt]) for t in c.a.get("texts", []) for m in [T.LABEL[rec.fmt].get(T.label_key(t), ())]) for c in hit if c.el == "agent")
+        if not ok and T.of_copy(rec.fmt, x): ok = any(c.el in ("note", "holding", "statement") and m and x in T.LABEL[rec.fmt].get(T.label_key(m.group(1)), ()) and not Counter(toks(h.name())) - Counter(toks(m.group(2))) for c in said.claims for m in [re.match(r"([^:]{2,70}?)\s*: (.+)", str(c.value))])       # Ancien possesseur : Chauvet, Jules-Adolphe, who is also named for what he drew
         add("function of a kept agent", h.name() + " " + x, "4", ok)
     for c, v in h.quals:       # Musée de l'Éphèbe (Agde, Hérault): what tells this agent from another of the same name
         if c in QUALIFIER[rec.fmt] and toks(v) and not (c == "f" and h.kind == "p"): add(QUALIFIED, h.name() + " (" + v + ")", c, any(find(toks(" ".join([x.value] + [str(y) for k, y in x.a.items() if k not in ("raw", "ids")])), toks(v)) >= 0 for x in hit))
@@ -124,7 +126,8 @@ def making(rec, doc, out, target):
     if target in ("ntriples", "linked-art") and is_object(rec) and d: out.append((MAKING, d[0].value, key(d[0]), "kept" if doc and any(e["kind"] == "thing" and e.get("date") for e in doc.events) else "as text"))
 def coded(rec, said, out):
     for r, nm, els in (("lang", "language", ("lang",)), ("lang_orig", "language of the original", ("lang_orig", "lang_other")), ("country", "country", ("country", "country21"))):
-        for v, f in {f.value.lower(): f for f in rec.get(r) if (r == "country" or f.value.lower() in codes.LANGUAGE) and f.value.lower() not in ("und", "zxx", "xx", "mul", "oo", "zz", "|||", "eu", "aa", "yy", "mmm", "ooo", "ii") and f.value.isalpha()}.items():
+        told = {f.value.lower() for f in rec.get(r) if f.tag == "041" and f.code == "a"} if r == "lang" else set()         # 041 $a says another language than 008: two sources, and the field decides
+        for v, f in {f.value.lower(): f for f in rec.get(r) if not (told and f.tag == "008" and f.value.lower() not in told) and (r == "country" or f.value.lower() in codes.LANGUAGE) and f.value.lower() not in ("und", "zxx", "xx", "mul", "oo", "zz", "|||", "eu", "aa", "yy", "mmm", "ooo", "ii") and f.value.isalpha()}.items():
             ok = any(c.value.lower() in (v, codes.COUNTRY.get(v) if r == "country" else v) for c in said.claims if c.el in els) or said.state(v, {"lang": ("st:Language Statement",), "lang_orig": ("st:Language of the Original", "st:Original Language Statement"), "country": ("st:Country of Publication or Production",)}.get(r, ())) == "kept" or r == "country" and said.state(v.upper(), ("st:Country of Publication or Production",)) == "kept"
             out.append((nm, v, key(f), "kept" if ok else "missing"))
     if rec.content: out.append(("type of resource", sorted(rec.content)[0], "f051_a" if rec.fmt == "im" else "f181_c", "kept" if any(c.el in ("type", "ldr06", "la_type", "form") for c in said.claims) else "missing"))
@@ -132,12 +135,12 @@ def numbers(rec, said, out):
     ids = [strip_id(c.value) for c in said.claims if c.el in ("id", "isbn", "issn", "pubno", "isbn_bad")]; every = [strip_id(c.value) for c in said.claims]
     for r, nm in (("ark", "ARK"), ("recno", "record number"), ("isbn", "ISBN"), ("issn", "ISSN"), ("ismn", "ISMN"), ("ean", "EAN"), ("pubno", "publisher number")):
         for v, f in {strip_id(f.value): f for f in (rec.get(r)[:1] if r == "ark" else rec.get(r)) if not NONE.fullmatch(f.value)}.items():
-            out.append((nm, f.value, key(f), "kept" if any(v in i or isbn13(v) in i for i in ids) else "elsewhere" if any(v in i for i in every) else "missing"))
+            out.append((PLATE if (rec.fmt, f.tag, f.code) == ("im", "245", "v") else nm, f.value, key(f), "kept" if any(v in i or isbn13(v) in i for i in ids) else "elsewhere" if any(v in i for i in every) else "missing"))
 def subjects(rec, said, out, target=None):
-    subs = [Counter(toks(c.value)) for c in said.claims if c.el in ("subject", "genre", "type") or c.el == "statement" and set(c.a["kinds"]) & {"Genre or Form Term", "Index Term"}]
+    subs = [Counter(toks(c.value)) for c in said.claims if c.el in ("subject", "genre", "type") or c.el == "statement" and set(c.a["kinds"]) & {"Genre or Form Term", "Index Term", "Subject Heading"}]
     for tag, n, kind, vals, ids, voc in rec.subj:
         vals = [(c, v) for c, v in vals if (tag, c) != ("619", "z")] or vals         # a mark of the former file, seen by silent()
-        need = Counter(t for c, v in vals for t in toks(v)); lead = Counter(toks(vals[0][1]))
+        need = Counter(t for v in dict.fromkeys(v for _, v in vals) for t in toks(v)); lead = Counter(toks(vals[0][1]))
         s = "kept" if any(not need - x for x in subs) else "truncated" if any(not lead - x for x in subs) else said.state(vals[0][1], ()) or "missing"
         name = "form/genre heading (608)" if kind == "genre" else "uncontrolled index term" if kind == "free" else "subject heading (6XX)"
         cut = next((c for c, v in vals if s == "truncated" and not any(not Counter(toks(v)) - x for x in subs if not lead - x)), vals[0][0])       # the subfield that is left out
@@ -170,7 +173,7 @@ def silent(rec, doc, fields, target, tally=None):
             if every is None: every = fold(" ".join([c.value for c in doc.claims] + [str(x) for c in doc.claims for x in c.a.values()]))
             gone = not any(fold(x) in every for x in {v, period(v), re.sub(r"^ISBN", "", v)}) and not any(len(p) and all(fold(y) in every for y in p) for p in [re.findall(r"\w{3,}", period(v))] if "+*" in v)
             if tally and not ADMIN.match(tag + ("u" if rec.fmt == "um" else "")): tally("%s $%s" % (tag, c), gone)
-            if gone and not named: out[("other value: %s $%s" % (tag, c), "f%s_%s" % (tag, c))] += 1
+            if gone and not named and tag[0] != "9": out[("other value: %s $%s" % (tag, c), "f%s_%s" % (tag, c))] += 1
     return out
 
 # the loss report names a field natively, or by its own canonical name

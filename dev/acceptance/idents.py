@@ -15,6 +15,7 @@ def isbn13(s):
 
 def isbn_ok(s):
     """Length and check digit (ISO 2108)."""
+    s = s.upper()
     if re.fullmatch(r"\d{9}[\dX]", s): return sum((10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(s)) % 11 == 0
     return bool(re.fullmatch(r"97[89]\d{10}", s)) and sum(int(c) * (3 if i % 2 else 1) for i, c in enumerate(s)) % 10 == 0
 NOID = "0123456789bcdfghjkmnpqrstvwxz"
@@ -37,12 +38,26 @@ def labels(rec, f):
         if x.role != "qualif": break
         out.append(x)
     return out
+def of_field(rec, f):
+    """UNIMARC 010 $b qualifies the ISBN of $a, and $z is the wrong number that the document gives for it: $a X $z Y $b br. says that X is a paperback.
+    -> (the labels that follow the number f, whatever wrong numbers stand between, and whether the field has several numbers)"""
+    xs = sorted((x for x in rec.fbyn[f.n] if x.role in NUMBER + ("qualif",)), key=lambda x: x.pos); out = []
+    for x in xs:
+        if x.pos <= f.pos: continue
+        if x.role not in ("qualif", "badid"): break
+        if x.role == "qualif": out.append(x)
+    return out, sum(x.role not in ("qualif", "badid") for x in xs) > 1
 def numbered(rec, v): return [f for f in rec.get(*NUMBER) if strip_id(f.value) == strip_id(v) or isbn13(strip_id(f.value)) == strip_id(v)]
 def labelled(rec, c, number, label, add, src):
     """A label stated beside a number is the one the source gives to that number."""
     fs = [f for n in number for f in numbered(rec, n)]
     if not fs: add("false", "A absent from the source: identifier", c, src(rec.get(*NUMBER)), "", str(number)); return
     if any(not cover(toks(label), labels(rec, f) + [x._replace(value=w) for x in [f] for w in re.findall(r"\(([^)]*)\)", f.value)])[1] for f in fs): return
+    for f in fs:
+        xs, several = of_field(rec, f) if f.role in ("isbn", "ismn") and any(x.role == "badid" for x in rec.fbyn[f.n]) else ([], False)
+        if xs and not cover(toks(label), xs)[1]:
+            if several: add("source", "R label after a wrong number, in a field of several numbers: the source does not say of which", c, src(fs), "UNIMARC 010 $b, $z")
+            return
     st, x, n = judge(label, ("qualif",), rec)
     if st in ("ok", "multi"): add("false", "R label of one number given to another", c, src(fs), "MODS 3.7 relatedItem/part; MARC 21 $q", "%s: the source says %s" % (number, [x.value for f in fs for x in labels(rec, f)]))
     else: verdict(st, x, n, c, add, src, "qualifier of a number")

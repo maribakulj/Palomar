@@ -75,12 +75,15 @@ def verdict(st, fs, n, c, add, src, what):
     else: add("read" if st == "multi" else "false", FAMILY[st] + what, c, src(fs), note=n)
 
 BR = set("[]()<>"); SIGNS = set("+#@%$€£=")
+INVISIBLE = re.compile("[\u200b-\u200f\u2060\ufeff\u00ad]")
 def punct(c, fs, add, src, others=()):
     """Same words: are the characters between them the source's?"""
-    raw = norm(c.a.get("raw"))
+    raw = norm(INVISIBLE.sub("", c.a.get("raw") or ""))
+    if any(len(toks(o.value)) > 1 and o.value in raw and all(not Counter(toks(f.value)) - Counter(toks(o.value)) for f in fs if toks(f.value) and not f.value in raw) for o in others): return     # the same title as its linking field writes it: 295 $h I. Abteilung, 410 $t … I Abteilung
     node = c.a.get("stated")      # the name of a node; the document gives the statement word for word
     if node and not any("?" in f.value for f in fs): return
     for f in fs:
+        f = f._replace(value=INVISIBLE.sub("", f.value))
         if any(toks(o.value) == toks(f.value) and o.value in raw for o in others): continue     # another field says it so
         if f.value in raw or f.value.replace("*", "") in raw or f.value.strip(" .,;:/") in raw: continue
         lost = Counter(ch for ch in f.value if not ch.isalnum() and ch != " ") - Counter(ch for ch in raw if not ch.isalnum() and ch != " ")

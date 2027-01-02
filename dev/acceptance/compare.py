@@ -73,11 +73,12 @@ def contradictions(a, b, recA, recB, target):
     A, B, out = summary(a), summary(b), []
     def bad(level, what, x, y, *tags): out.append(F(level, "X INTERMARC and UNIMARC outputs differ: " + what, what, "from INTERMARC: %s | from UNIMARC: %s" % (x, y), "IM %s | UM %s" % (recA.raw(*tags[0]), recB.raw(*tags[1])), "same record, two BnF publications"))
     bag = lambda d: [Counter(fold(x) for x in toks(t)) for t in a_title(d) if not t.startswith("urn:")]
-    if A["title"] and B["title"] and not any(not x - y or not y - x for x in bag(a) for y in bag(b)): bad("false", "title", A["title"], B["title"], ("245", "243"), ("200",))
+    one = {fold(t).replace("|", "") for t in A["title"]} & {fold(t).replace("|", "") for t in B["title"]}
+    if A["title"] and B["title"] and not one and not any(not x - y or not y - x for x in bag(a) for y in bag(b)): bad("false", "title", A["title"], B["title"], ("245", "243"), ("200",))
     elif A["title"] and B["title"] and not A["title"] & B["title"] and not (own(a, recA) and own(b, recB)): bad("read", "title (one longer)", a_title(a), a_title(b), ("245", "243"), ("200",))
     if A["year"] and B["year"] and not A["year"] & B["year"]: bad("false", "date", A["year"], B["year"], ("260", "261", "008"), ("210", "214", "100"))
     for k in ("lang", "isbn", "ldr06", "ldr07", "la_type"):     # a code may differ because the two sources do
-        if A[k] and B[k] and not A[k] & B[k]: bad("source" if k in CODED and (differ(recA, recB, CODED[k]) or k == "ldr06" and B[k] == {recB.leader[6:7]}) else "read" if k in ("ldr06", "la_type") else "false", k, A[k], B[k], ("020", "041", "008", "051"), ("010", "101", "181"))
+        if A[k] and B[k] and not A[k] & B[k]: bad("source" if k in CODED and (differ(recA, recB, CODED[k]) or k == "ldr06" and B[k] == {recB.leader[6:7]} or k == "la_type" and not (recA.content and recB.content)) else "read" if k in ("ldr06", "la_type") else "false", k, A[k], B[k], ("020", "041", "008", "051"), ("010", "101", "181"))
     for k in ("publisher", "place"):
         if A[k] and B[k] and not any(x in y or y in x for x in A[k] for y in B[k]): bad("false", k, A[k], B[k], ("260", "261", "270"), ("210", "214"))
     for k in set(A) & set(B):

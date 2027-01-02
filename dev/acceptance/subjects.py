@@ -30,9 +30,9 @@ def heading(rec, c, ct):
         tag, n, kind, vals, ids, voc = h
         used, res = cover(ct, [f for f in rec.fbyn[n] if f.role == "subject"])
         if res or not used: continue
-        miss = [(k, x) for k, x in vals if x and k not in ("u", "zz") and (tag, k) != ("619", "z")       # 619 $z HA, Factums FN: the former file that the term is of; the BnF's UNIMARC puts it in brackets, as a qualifier
+        miss = [(k, x) for k, x in vals if x and k not in ("u", "zz") and not (x.startswith("+*") and all(t in ct for t in toks(period(x)))) and (tag, k) != ("619", "z")       # 619 $z HA, Factums FN: the former file that the term is of; the BnF's UNIMARC puts it in brackets, as a qualifier
                 and not all(t in ct for t in toks(x))]
-        rank = (len(miss), 0 if kind in KIND.get(c.a.get("kind"), ()) else 1)
+        rank = (len(miss), toks(" ".join(period(x) for _, x in vals)) != toks(c.value), 0 if kind in KIND.get(c.a.get("kind"), ()) else 1)
         if best is None or rank < best[0]: best = (rank, h, miss, used)
     return best and best[1:]
 def unknown(rec, c, ct, target, add, src):

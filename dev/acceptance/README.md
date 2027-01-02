@@ -65,7 +65,7 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 | `lost.py` | what is missing, and whether it is declared |
 | `marcformat.py`, `schemas.py` | the formats themselves; `marcformat.py` and `codes.py` are generated from the loc.gov pages of MARC 21 |
 | `fixtures.py`, `selftest.py` | invented records with their correct outputs, and the errors injected in them |
-| `cases.py`, `cases_model.py`, `cases_links.py`, `cases_words.py`, `cases_lots.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
+| `cases.py`, `cases_model.py`, `cases_links.py`, `cases_words.py`, `cases_lots.py`, `cases_broad.py` | one small record for each pattern of the BnF's records: the right output that a rule must accept, the wrong one it must see |
 | `draw.py`, `broad.plan` | draws a lot; with the plan, a broad one for development: every century, script and kind of record; `fetch.py`, `convert.py`, `pair.py` prepare and compare a corpus |
 
 ## What it cannot see
@@ -97,3 +97,8 @@ read first, then examples with the raw source), `findings.jsonl` (every finding)
 - A title made by the cataloguer (INTERMARC 243) without its brackets is a false value in MARC 21 and MODS, which have a mark for it; in
   Dublin Core, RDF and Linked Art, where a title is any name of the resource, the missing mark is a loss.
 - The words "[sans réf.]" are accepted in MARC 21 028 $a, where the field is transcribed, and false as an identifier elsewhere.
+- UNIMARC 010 $b and INTERMARC 020 $b qualify the number of $a, also when its wrong number ($z) stands between them. In a field with several good numbers the source does not say which.
+- A manuscript is produced, not published: INTERMARC 260 of a record 009/00 t, and of manuscript music and maps (009 cd, ed), may be stated as its production. UNIMARC: leader/06 b, d, f.
+- INTERMARC 008/35 w on a continuing resource is read as an updating Web site, hence MARC 21 LDR/07 i: inferred from its pairs, whose UNIMARC leader has i.
+- INTERMARC 503 $h is the quality of a person ("roi de France"), not the number of a part; 245 $v is the place of a print in its book ("P. 318 a"), not a number of its publisher.
+- A responsibility in another script (a second 245, 200 $7) has its place in MARC 21 in 880 with $6; its loss counts as any other.

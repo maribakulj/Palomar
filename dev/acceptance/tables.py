@@ -8,7 +8,7 @@ import re
 # role of a subfield: tag -> {code: role}; '*' is the default for a tag. Codes left out carry no display value.
 IM = {
  "015": {"a": "natbib"}, "017": {"a": "extid"}, "020": {"a": "isbn", "b": "qualif", "d": "price", "z": "badid"},
- "022": {"a": "issn", "c": "issnl", "d": "price", "z": "badid"}, "023": {"a": "pubno", "e": "label"}, "024": {"a": "ismn"},
+ "022": {"a": "issn", "c": "issnl", "d": "price", "z": "badid"}, "023": {"a": "pubno", "e": "label"}, "024": {"a": "ismn", "b": "qualif", "d": "price", "z": "badid"},
  "027": {"m": "pubno", "a": "pubno", "e": "label"}, "028": {"a": "pubno", "e": "label", "*": "qualif"}, "038": {"a": "ean", "b": "qualif"},
  "041": {"a": "lang", "c": "lang_orig", "*": "lang_other"},
  "042": {"*": "mathcode"}, "044": {"*": "codeddate"}, "051": {"a": "content"}, "072": {"*": "code"},
@@ -60,9 +60,9 @@ UM = {
 }
 # UNIMARC 214 second indicator (IFLA update 2017): 0 publication, 1 production, 2 distribution, 3 manufacture, 4 copyright
 UM214 = {"0": UM["210"], " ": UM["210"],
-         "1": {"a": "prod_place", "c": "producer", "d": "prod_date", "*": "imprint_transcribed"},
-         "2": {"a": "dist_place", "c": "distributor", "d": "dist_date", "*": "imprint_transcribed"},
-         "3": {"a": "print_place", "c": "printer", "d": "print_date", "*": "imprint_transcribed"},
+         "1": {"a": "prod_place", "b": "address", "c": "producer", "d": "prod_date", "*": "imprint_transcribed"},
+         "2": {"a": "dist_place", "b": "address", "c": "distributor", "d": "dist_date", "*": "imprint_transcribed"},
+         "3": {"a": "print_place", "b": "address", "c": "printer", "d": "print_date", "*": "imprint_transcribed"},
          "4": {"d": "copyright_date", "*": "imprint_transcribed"}}
 # INTERMARC 260 second indicator, read off the 214 the BnF's UNIMARC gives for it: 1 → #0 publication, 2 and 4 → #2 distribution
 IM260 = {i: {"a": "dist_place", "b": "address", "c": "distributor", "d": "dist_date", "*": "date_other"} for i in "24"}
@@ -82,9 +82,9 @@ MAIN = {"im": {"100", "101", "110", "111"}, "um": {"700", "710", "701", "711", "
 FAMILY_TAGS = {"720", "721", "722"}   # UNIMARC families
 UM_AGENT.update({t: "c" for t in FAMILY_TAGS})
 
-IM_SUBJ = {"600": "person", "601": "title", "602": "corp", "603": "title", "605": "nametitle", "606": "topic", "607": "geo", "608": "genre",
+IM_SUBJ = {"600": "person", "601": "title", "602": "title", "603": "title", "605": "nametitle", "606": "topic", "607": "geo", "608": "genre",
            "609": "topic", "610": "corp", "615": "topic", "616": "topic", "617": "geo", "619": "free", "620": "free", "649": "free", "604": "nametitle"}
-KIND_615 = {"0": "person", "2": "corp", "5": "title", "6": "topic", "7": "geo"}     # INTERMARC 615, heading of another list ($2): its second indicator says of what, as the last figure of 60X
+KIND_615 = {"0": "person", "1": "corp", "2": "corp", "5": "title", "6": "topic", "7": "geo"}     # INTERMARC 615, heading of another list ($2): its second indicator says of what, as the last figure of 60X
 UM_SUBJ = {"600": "person", "601": "corp", "602": "family", "604": "nametitle", "605": "title", "606": "topic", "607": "geo", "608": "genre",
            "610": "free", "615": "topic", "616": "corp"}
 LINKS = {"im": {"410", "421", "422", "423", "430", "431", "432", "433", "440", "450", "451", "452", "455", "460", "461", "470", "480", "490", "763", "765", "770", "772", "775", "780", "785", "787", "790"},
@@ -158,14 +158,14 @@ Atelier monétaire|0880 Créateur de l'objet|0900 Programmateur|0920 Participant
 Acteur|1030 Chant|1040 Direction d'orchestre|1060 Danse|1080 Direction de choeur|1110 Voix parlée|1120 Soprano|1130 Mezzo-soprano|1140 Alto (voix)|1150 Ténor|1160 Baryton (voix)|1170
 Baryton-basse|1180 Basse (voix)|1240 Contrebasse|1280 Guitare|1450 Saxophone|1490 Cornet à pistons|1520 Trombone|1560 Piano|1760 Synthétiseur|1780 Orchestre|1790
 Ensemble instrumental|1797 Groupe instrumental|1800 Choeur mixte|1807 Choeur à voix égales|1817 Groupe vocal|1827 Groupe vocal et instrumental|1850
-Disc jockey|1860 Remixeur|1950 Performeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|4030 Ancien possesseur|4040 Donateur|4020 Auteur de l'envoi|4140 Relieur|4150 Vendeur|4210 Dépositaire|2305 Ingénieur du son|%s3250 Éditeur commercial|3260 Libraire|9990
+Disc jockey|1860 Remixeur|1950 Performeur|1990 Interprète|3050 Fabricant du papier|3060 Imprimeur|3210 Distributeur|4010 Ancien possesseur|4030 Ancien possesseur|4040 Donateur|4020 Auteur de l'envoi|4140 Relieur|4150 Vendeur|4210 Dépositaire|0200 Commissaire d'exposition|0210 Compilateur|0290 Dédicataire|2305 Ingénieur du son|%s3250 Éditeur commercial|3260 Libraire|9990
 Fonction indéterminée""" % "".join(k + " Intervenant sur l'exemplaire|" for k in COPY_CODES["im"])),
  "um": _labels("""005 Acteur|205 Collaborateur|010 Adaptateur|030 Arrangeur|040 Artiste|070 Auteur|080 Préfacier, etc.|100 Antécédent bibliographique|160 Libraire|180 Cartographe|200
 Chorégraphe|212 Auteur du commentaire|230 Compositeur|245 Concepteur|250 Chef d'orchestre|290 Dédicateur|300 Metteur en scène ou réalisateur|310
 Distributeur|340 Éditeur scientifique|350 Graveur|440 Illustrateur|460 Personne interviewée|480 Librettiste|520 Parolier|545 Musicien|550
 Narrateur|560 Instigateur|570 Fonction indéterminée|580 Fabricant du papier|590 Interprète|600 Photographe|610 Imprimeur|630 Producteur|635
 Programmeur|650 Éditeur commercial|651 Directeur de publication|660 Destinataire de lettres|690 Scénariste|695 Conseiller scientifique|705
-Sculpteur|710 Secrétaire|721 Chanteur|730 Traducteur|390 Ancien possesseur|320 Donateur|275 Danseur|450 Auteur de l'envoi|670 Ingénieur du son|700 Copiste|110 Relieur|753 Vendeur|%s""" % "|".join(k + " Intervenant sur l'exemplaire" for k in COPY_CODES["um"]))}
+Sculpteur|710 Secrétaire|721 Chanteur|730 Traducteur|390 Ancien possesseur|320 Donateur|075 Auteur de la postface, du colophon, etc.|470 Intervieweur|220 Compilateur|273 Commissaire d'exposition|280 Dédicataire|275 Danseur|450 Auteur de l'envoi|670 Ingénieur du son|700 Copiste|110 Relieur|753 Vendeur|%s""" % "|".join(k + " Intervenant sur l'exemplaire" for k in COPY_CODES["um"]))}
 
 # functions that are not "primary responsibility for making the content" (DCMES creator; MARC 21 1XX; MODS usage primary)
 def secondary(fmt, code):
@@ -183,7 +183,7 @@ def level(fmt, code):
         if code[0] == "3": return "manifestation"
         return "expression"
     if code in {"390", "320", "110"}: return "item"
-    if code in {"160", "310", "580", "610", "620", "650", "651", "750", "753", "740", "120", "130", "150"}: return "manifestation"
+    if code in {"160", "310", "580", "610", "620", "650", "750", "753", "740", "120", "130", "150"}: return "manifestation"      # 651, director of a publication: not one who issues it; the BnF writes him creator or contributor
     return "expression"
 
 LDR06 = {"si3": "kg", "txt": "at", "ntm": "cd", "cri": "ef", "crm": "ef", "prm": "j", "snd": "ij", "spw": "i", "tdi": "g", "sti": "k", "tdf": "r", "cod": "m", "cop": "m", "crd": "m", "tcm": "cd", "tct": "at"}

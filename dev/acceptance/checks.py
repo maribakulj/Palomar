@@ -29,7 +29,7 @@ PERM = {  # meaning of the element in the target -> roles of the source subfield
  "printer": ("printer",), "print_place": ("print_place",), "print_date": ("print_date",), "producer": ("producer", "publisher"), "prod_place": ("prod_place",), "prod_date": ("prod_date",),
  "distributor": ("distributor", "publisher"), "dist_place": ("dist_place", "place"), "dist_date": ("dist_date", "date"), "copyright_date": ("copyright_date", "date"), "capture_date": ("capture_date",),
  "object_maker": ("publisher", "producer"), "thing_place": ("place", "prod_place", "print_place"), "thing_date": ("date", "prod_date", "print_date", "copyright_date"), "material": ("technique", "illus", "extent", "genre", "note"),
- "perf_place": ("perf_place", "theatre"), "perf_date": ("perf_date",), "creation_place": ("prod_place", "capture_place"), "creation_date": CREATED, "date_other": ("date", "print_date", "date_other") + CREATED,
+ "perf_place": ("perf_place", "theatre"), "perf_date": ("perf_date",), "creation_place": ("prod_place", "capture_place"), "creation_date": CREATED, "date_other": ("date", "print_date", "dist_date", "date_other") + CREATED,
  "lang": ("lang",), "lang_orig": ("lang_orig",), "lang_other": ("lang_other", "lang_orig"), "extent": ("extent", "illus", "dims", "accomp", "duration"), "illus": ("illus",), "dims": ("dims",), "accomp": ("accomp",),
  "note": NOTE, "abstract": ("abstract",), "contents": ("contents", "analytic_title", "note"), "series": SERIES, "edition": ("edition",), "class": ("class", "class_other"), "resp": ("resp",),
  "url": ("url", "url_id"), "frequency": ("frequency",), "numbering": ("numbering",), "carto_math": ("carto_math",), "music_format": ("music_format",), "gmd": ("gmd",), "file_type": ("file_type",), "rights": NOTE + ("copyright_date",)}
@@ -44,10 +44,10 @@ STATEMENT = {"Statement of Responsibility": ("resp",), "Publication Statement": 
              "Language Statement": ("lang",), "Language of the Original": ("lang_orig",), "Original Language Statement": ("lang_orig",), "Series Entry": SERIES, "Trade Mark": ("label",), "Imprint Statement": tuple(r for p in ("pub", "dist", "prod", "print") for r in imprint(p)) + ("copyright_date",), "Performance Statement": ("perf_place", "theatre", "perf_date", "perf_other"), "Classification": ("class",),
              "Host Publication Statement": ("link", "link_issn", "link_isbn"), "Genre or Form Term": ("genre", "form_title", "subject"), "Index Term": ("subject",),
              "Material Specific Statement": ("carto_math", "music_format", "numbering", "file_type")}
-OBJECT = {"prod_date": ("date",), "prod_place": ("place",)}       # of an object, INTERMARC 260 says where and when it was made (is_object)
+OBJECT = {"prod_date": ("date",), "prod_place": ("place",), "made_date": ("date",), "made_place": ("place",)}       # of an object, INTERMARC 260 says where and when it was made (is_object)
 def permitted(c, target, rec=None):
     p = PERM.get(c.el)
-    if p and rec and c.el in OBJECT and is_object(rec): p += OBJECT[c.el]
+    if p and rec and c.el in OBJECT and unpublished(rec): p += OBJECT[c.el]
     if p and c.path[:4] == "243$": p = ("form_title", "uniform")        # MARC 21 243, collective uniform title: INTERMARC 140, UNIMARC 501
     if p and c.path == "F2 P1 E41": p += ("uniform",)       # LRMoo: a uniform title may name the Expression it controls
     return p and p + WIDER.get((target, c.el), ())
@@ -102,10 +102,13 @@ def ldr06(rec, c, target, add, src):
     if rec.leader[6:7] in "lm" if rec.fmt == "um" else rec.cf.get("009", " ")[:1] == "r" or any(f.code == "b" and f.value == "c" for f in rec.facts if f.tag == "051"): ok += "mop"     # electronic or multimedia: m, o (kit), p (LoC UNIMARC table, label/06 l, m)
     if rec.fmt == "im" and (rec.cf.get("009", " ")[:1] in ("o", "p") and v == "r" or v == "o" and (len(rec.content) > 1 or "multisupport" in " ".join(f.value for f in rec.get("gmd"))) or set(rec.cf.get("009", "")[1:3]) & set("xz") and v == "o"): return
     if v in ok: return
-    if rec.fmt == "im" and v == "a" and rec.cf.get("009", "")[:1] == "a": add("source", "R record type of the source (009/00 a, printed text) contradicts its own 051", c, "%s | %s" % (rec.cf["009"], src(rec.get("content")))); return
+    if rec.fmt == "im" and v in "ac" and rec.cf.get("009", "")[:1] == v: add("source", "R record type of the source (009/00 a, printed text, or c, printed music) contradicts its own 051", c, "%s | %s" % (rec.cf["009"], src(rec.get("content")))); return
     if rec.fmt == "um" and rec.leader[6:7] == v: add("source", "R record type of the source leader contradicts its own 181", c, "%s | %s" % (rec.leader, src(rec.get("content")))); return
     add("false", "R record type (LDR/06) not that of the content", c, src(rec.get("content")), note="content %s calls for %s" % (sorted(rec.content), "/".join(ok)))
 def ldr07(rec, c, target, add, src):
+    site = rec.fmt == "im" and rec.leader[8:9] == "s" and rec.cf.get("008", "")[35:36] == "w"
+    if site and c.value == "i": return
+    if site and c.value == "s": add("false", "R a Web site that is updated, INTERMARC 008 w, written serial (LDR/07 s), not integrating resource (i)", c, rec.cf["008"], "MARC 21 LDR/07 i: a bibliographic resource that is added to or changed by means of updates that do not remain discrete, as updating Web sites")
     s = rec.leader[8:9] if rec.fmt == "im" else rec.leader[7:8]
     if s.strip() and s in "msca" and c.value != s and not (s == "a" and c.value == "b"): add("false", "R bibliographic level (LDR/07) not that of the record", c, "leader %r" % rec.leader)
 LA_CLASS = {"txt": "LinguisticObject", "tct": "LinguisticObject", "spw": "LinguisticObject", "cri": "VisualItem", "sti": "VisualItem", "si3": "VisualItem", "tdi": "VisualItem", "cop": "DigitalObject", "mm9": "DigitalObject", "cod": "DigitalObject", "ntm": "PropositionalObject", "prm": "PropositionalObject", "snd": "PropositionalObject", "tdf": "HumanMadeObject"}
@@ -333,6 +336,7 @@ def skipped(rec, c, fs, add, src):
     Suite $e op. 13 $b Improvisation $e op. 29b, written "Kleine Suite : op. 13 : op. 29b"."""
     if len({f.n for f in fs}) != 1 : return
     own = [x for x in rec.fbyn[fs[0].n] if x.code in "abc" and x.role not in ("gmd", "resp")] if fs[0].tag in HEADS_A_TITLE[rec.fmt] else []
+    if any(not out_of_order(rec, c.value, xs[:1]) and not any(x.tag in HEADS_A_TITLE[rec.fmt] for x in xs) for n, xs in rec.fbyn.items() if n >= 0 and xs): return       # a field of its own says so: 750 $a
     if c.path.endswith("subTitle"): return         # MODS says which title is his: own_title
     if own and c.path.endswith("$b"): fs = fs + ([x for x in own if x.code in "ab" and toks(x.value) == toks(c.a.get("beside") or "")] or own[:1])          # the title is beside, in $a
     for f in fs:
@@ -362,6 +366,10 @@ def explained(rec, c, st, fs, perm, target, add, src):
             skipped(rec, c, fs2, add, src)
             if target != "dc" and rec.get("title"): add("false", "R title of the record taken from its " + "/".join(sorted({f.role for f in fs2} - set(TITLE)) or ["titles"]), c, src(fs2 + rec.get("title")[:1]), "ISBD 1.1; the record has a title proper of its own")
             return True
+    if c.path in ("246$n", "246$p") and st == "role" and all(f.code == {"n": "h", "p": "i"}[c.path[-1]] and f.tag not in ("143", "503") for f in fs): return True       # the part of a variant or parallel title. 503 $h is the quality of a person: Henri II, roi de France
+    if c.path in ("245$p", "246$p"):          # $b is not repeatable: the subtitle of a part stands after the title of the part, in $p (MARC 21 245 $b)
+        st2, fs2, _ = judge(v, ("part_title", "title_other"), rec)
+        if st2 == "ok" and fs2[0].role == "part_title" and not out_of_order(rec, v, fs2) and {f.role for f in fs2} == {"part_title", "title_other"}: return True
     if c.path in ("245$b", "245$c") and st in ("role", "multi") and further_titles(rec, c): return True
     if el == "uniform" and st in ("role", "multi"):
         st2, fs2, _ = judge(v, ("uniform", "form_title", "orig_title"), rec)
@@ -423,6 +431,10 @@ ADDRESS = re.compile(r"[a-z]+:\S|www\.|ark:", re.I)
 def is_object(rec):
     """One object, a medal, a coin, a costume: INTERMARC 009/00 o or p, and 051 tdf alone. Its 260 says who made it, where and when: it was not published (RDA 2.7; CIDOC CRM E12)."""
     return rec.content == {"tdf"} and (rec.cf.get("009", "")[:1] in ("o", "p") if rec.fmt == "im" else rec.leader[6:7] == "r")
+def unpublished(rec):
+    """What was made and not published (RDA 2.7; MARC 21 264 second indicator 0): a single object, or a manuscript, whose INTERMARC 260 says where and when it was written.
+    INTERMARC 009/00 t, and 009/01 d of printed music and maps; UNIMARC leader/06 b, d, f."""
+    k = rec.cf.get("009", "")[:2]; return is_object(rec) or (k[:1] == "t" or k in ("cd", "ed") if rec.fmt == "im" else rec.leader[6:7] in "bdf")
 def statement(rec, c, target, add, src):
     """A statement of the description, transcribed: the parts of one field, in its order."""
     ks = [k for k in c.a["kinds"] if k in STATEMENT or k in CODED_KIND]
@@ -435,11 +447,11 @@ def statement(rec, c, target, add, src):
     if not ks and set(c.a["kinds"]) & {"Provenance Statement", "Acquisition Statement"}: provenance(rec, c, add, src); return
     if not ks: add("read", "R statement of a kind the checker does not know", c, str(c.a["kinds"])); return
     if ks[0] in CODED_KIND: CODED_KIND[ks[0]](rec, c, target, add, src); return
-    st, fs, n = judge(c.value, STATEMENT[ks[0]] + (imprint("pub") if ks[0] == "Production Statement" and is_object(rec) else ()), rec)
+    st, fs, n = judge(c.value, STATEMENT[ks[0]] + (imprint("pub") if ks[0] == "Production Statement" and unpublished(rec) else ()), rec)
     if st == "ok" and ks[0] == "Publication Statement" and fs and all(f.role in imprint("print")[3:] for f in fs): verdict("role", fs, n, c, add, src, ks[0]); return
     if st == "multi" and ks[0] in ("Language Statement", "Physical Statement", "Series Statement"): return
     if st != "ok": verdict(st, fs, n, c, add, src, ks[0]); return
-    if len(fs) > 1 and out_of_order(rec, c.value, fs): add("read", "A parts of a statement in another order", c, src(fs))
+    if len(fs) > 1 and out_of_order(rec, c.value, fs) and not any(not out_of_order(rec, c.value, xs) for xs in rec.fbyn.values() if xs and xs[0].n >= 0): add("read", "A parts of a statement in another order", c, src(fs))
     skipped(rec, c, fs, add, src)
     punct(c, fs, add, src, rec.facts)
 def no_copy(rec, c, who, add, src, std):

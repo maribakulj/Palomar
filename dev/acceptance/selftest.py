@@ -5,7 +5,7 @@ findings, are tested on the count of what is missing.      python3 -I selftest.p
 import os, sys; sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import re, tempfile
-import accept, cases, cases_links, cases_lots, cases_model, cases_words, lot, outputs, fixtures as X, lost, source, tables as T
+import accept, cases, cases_broad, cases_links, cases_lots, cases_model, cases_words, lot, outputs, fixtures as X, lost, source, tables as T
 from fixtures import BOOK, CORP, FILM, SHOW, TWO, COPY
 
 def sub(a, b, n=1):
@@ -241,7 +241,7 @@ def tell(what, fs, fam, lv):
     print("%-8s %-70s %s" % (("FALSE ALARM" if fam is None else "MISSED") if bad else "accepted" if fam is None else "seen", what, "; ".join(sorted({f["level"] + " " + f["family"] for f in (hit if fam else fs)})) or "-")); return bad
 def patterns(b):
     """The patterns of cases.py: the right output accepted, the wrong one seen."""
-    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL + cases_links.LINKS + cases_words.WORDS + cases_lots.LOTS)
+    bad = sum(tell("%s→%s %s" % (fmt, t, what), b.run(fmt, t, out, b.source(fmt, rec)).find, fam, lv) for what, fmt, rec, t, out, fam, lv in cases.CASES + cases_model.MODEL + cases_links.LINKS + cases_words.WORDS + cases_lots.LOTS + cases_broad.BROAD)
     bad += sum(tell("im→marc21 " + what, b.run("im", "marc21", out, b.source("im", cases.im()), loaded=when).find, fam, lv) for what, when, out, fam, lv in cases_links.TIME)
     bad += sum(tell(what, b.run("im", "ntriples", out, b.source("im", *recs)).find, fam, F) for what, recs, out, fam in cases.SHARED)
     for what, a, outa, u, outu, ref, fam, lv in cases.CROSS:
@@ -252,17 +252,17 @@ def patterns(b):
     gone = X.GOOD["im", "dc"]; gone = re.sub(r"<metadata><dc:title>Annuaire.*?</metadata>", "", gone, flags=re.S)
     bad += tell("a record left out, and reported", b.run("im", "dc", gone, said="incomplete: 4 of 5 records written; refused 1").find, None, F)
     bad += tell("two records left out, one reported", b.run("im", "dc", re.sub(r"<metadata>\s*<dc:title>Volte.*?</metadata>", "", gone, flags=re.S), said="incomplete: 4 of 5 records written; refused 1").find, "does not say so", B)
-    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases_links.LINKS) + len(cases_words.WORDS) + len(cases_lots.LOTS) + len(cases_links.TIME) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
+    n = len(cases.CASES) + len(cases_model.MODEL) + len(cases_links.LINKS) + len(cases_words.WORDS) + len(cases_lots.LOTS) + len(cases_broad.BROAD) + len(cases_links.TIME) + len(cases.SHARED) + len(cases.CROSS) + 2; print("%d patterns, %d as expected" % (n, n - bad)); return bad
 def counted(b):
     bad = 0; n = lambda r, el: sum(k for (_, _, name, st), k in r.miss.items() if name == el and st in ("missing", "truncated", "altered"))
     for fmt, what, t, m, el in LOST:
         ok = n(b.run(fmt, t, m(X.GOOD[(fmt, t)])), el) == n(b.run(fmt, t, X.GOOD[(fmt, t)]), el) + 1; bad += not ok
         print("%-7s %s→%-10s %s" % ("counted" if ok else "MISSED", fmt, t, what))
-    for what, fmt, rec, t, out, el, n in cases_words.LOST + cases_lots.LOST:        # with a loss report that declares nothing
+    for what, fmt, rec, t, out, el, n in cases_words.LOST + cases_lots.LOST + cases_broad.LOST:        # with a loss report that declares nothing
         recs = b.source(fmt, rec); doc = b.run(fmt, t, out, recs).docs[(fmt, t)][BOOK]; r = next(iter(recs.values()))
-        gone = sum(name == el and st in ("missing", "as text") for name, _, _, st in lost.missing(r, doc, t)) + sum(k for (name, _), k in lost.silent(r, doc, {}, t).items() if name == el); ok = gone == n; bad += not ok
+        gone = sum(name == el and st in ("missing", "as text", "truncated") for name, _, _, st in lost.missing(r, doc, t)) + sum(k for (name, _), k in lost.silent(r, doc, {}, t).items() if name == el); ok = gone == n; bad += not ok
         print("%-7s %s→%-10s %s%s" % ("counted" if ok else "MISSED", fmt, t, what, "" if ok else ": %d, not %d" % (gone, n)))
-    k = len(LOST) + len(cases_words.LOST) + len(cases_lots.LOST); print("%d losses, %d counted as expected" % (k, k - bad))
+    k = len(LOST) + len(cases_words.LOST) + len(cases_lots.LOST) + len(cases_broad.LOST); print("%d losses, %d counted as expected" % (k, k - bad))
     short = lost.undeclared({("publisher", "f260_c"): 2, ("language", "f041_a"): 1}, {"intermarc/f260_c": 1, "intermarc/f041_a": 1}, "im")     # a report that counts one of two lost publishers
     if short != {"publisher": 1}: print("MISSED  a loss the converter's report does not count: %s" % dict(short)); bad += 1
     one = lost.unsaid({("publisher", "f260_c"): 2, ("language", "f041_a"): 1, ("subtitle", "f245_e"): 1}, {"intermarc/f260_c": 1, "canon/title": 1}, "im")      # the report of one record: a field is named, or it is not
