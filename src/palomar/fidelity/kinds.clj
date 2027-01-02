@@ -319,6 +319,21 @@
          a (get m "access_point") :let [id (get a "id")] :when (not (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:\S" (str id)))]
      {:predicate :linked-art/access_point :value id :reason :no-uri})))
 
+(defn- object-errors
+  "The class the Linked Art `output` gives to the resource of an INTERMARC `record` of objects
+   (leader, position 22) that its title field calls `Objet`, when it is not that of a made
+   thing and no number says that it was published."
+  [record output]
+  (let [ls (fields record)
+        ty (some (fn [a] (when (and (= :intermarc/leader (:predicate a)) (< 22 (count (str (:value a))))) (nth (:value a) 22))) (:assertions record))]
+    (when (and (#{\o \p} ty)
+               (some (fn [l] (and (#{"243" "245"} (:tag l)) (some (fn [[c v]] (and (= "d" c) (re-matches #"(?iu)objet" (str/trim (str v))))) (:subfields l)))) ls)
+               (some (fn [l] (and (= "051" (:tag l)) (some (fn [[c v]] (and (= "a" c) (= "tdf" (str/trim (str v))))) (:subfields l)))) ls)
+               (not-any? #(#{"020" "028" "038"} (:tag %)) ls))
+      (for [l (str/split-lines output) :when (not (str/blank? l))
+            :let [t (get (json/read-str l) "type")] :when (#{"LinguisticObject" "VisualItem" "PropositionalObject" "DigitalObject"} t)]
+        {:predicate :rdf/type :value t :reason :made-thing}))))
+
 (defn- repeated
   "The members of `xs` that are there twice."
   [xs]
@@ -352,4 +367,5 @@
        (when (and bnf? (#{:marc21 :mods} to)) (review-errors fmt record to output))
        (when (and bnf? (= :marc21 to)) (concat (linkage-errors fmt record output) (genre-list-errors output) (tracing-errors output) (entry-errors output) (when (= :intermarc fmt) (number-type-errors record output))))
        (when (and bnf? (= :dc to)) (main-errors fmt record output))
+       (when (and (= :intermarc fmt) (= :linked-art to)) (object-errors record output))
        (when (= :intermarc fmt) (concat (survey-errors record output) (heading-list-errors record to output)))))))

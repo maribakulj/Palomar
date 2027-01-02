@@ -5,7 +5,8 @@
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [palomar.mxc :as x]))
+            [palomar.mxc :as x]
+            [palomar.plugins.content :as content]))
 
 (defn- kit
   "A multimedia item of the contents `codes` with a publisher's number."
@@ -90,3 +91,17 @@
 (deftest the-access-method-is-the-one-of-the-source
   (is (every? #(str/starts-with? % "4") (x/marc (x/out :marc21 address) "856")))
   (is (= :flagged (x/verdict :marc21 address #(str/replace-first % "tag=\"856\" ind1=\"4\"" "tag=\"856\" ind1=\"1\"")))))
+
+(deftest a-thing-called-an-object-is-a-made-thing
+  (let [thing (fn [d & more] (apply x/record-of :intermarc "01099c0 m 2200027   45p " ["051" "  " "a" "tdf" "a" "sti" "b" "n"] ["051" "  " "a" "txt" "b" "n"]
+                                    ["243" "1 " "a" "Publicité pour un café" "d" d "e" "éventail"] more))
+        types (fn [r] (into #{} (map #(get (json/read-str %) "type")) (str/split-lines (x/out :linked-art r))))]
+    (is (contains? (types (thing "Objet")) "HumanMadeObject"))
+    (is (= {} (x/faults (thing "Objet"))))
+    (is (not (contains? (types (thing "Image fixe")) "HumanMadeObject")))
+    (testing "one with a publisher's number is of an edition"
+      (is (not (contains? (types (thing "Objet" ["028" "  " "a" "12345"])) "HumanMadeObject"))))
+    (is (= :flagged (x/verdict :linked-art (thing "Objet") #(str/replace % "\"type\":\"HumanMadeObject\"" "\"type\":\"PropositionalObject\""))))
+    (testing "the audit does not take the converter's word for it"
+      (with-redefs [content/object? (constantly false)]
+        (is (= :flagged (x/verdict :linked-art (thing "Objet"))))))))

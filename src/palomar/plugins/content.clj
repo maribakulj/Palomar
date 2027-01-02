@@ -93,15 +93,24 @@
   "The fields of the number a publisher or a book trade gives an edition."
   #{:intermarc/f020_a :intermarc/f028_a :intermarc/f038_a :unimarc/f010_a :unimarc/f071_a :unimarc/f073_a})
 
+(defn- designated-object?
+  "Whether the general material designation of `record` is \"Objet\"."
+  [record]
+  (boolean (some #(and (#{:intermarc/f243_d :intermarc/f245_d :unimarc/f200_b} (:predicate %)) (string? (:value %))
+                       (re-matches #"(?iu)[\s\[]*objet[\s\].:/]*" (:value %)))
+                 (:assertions record))))
+
 (defn object?
   "Whether the resource of BnF `record` is a made thing, and no edition of a
-   content: a three-dimensional form alone (`tdf`: a prop, a costume, a model, a
-   medal), of a type of record for objects, which no edition number says was
-   published in many copies."
+   content: a three-dimensional form (`tdf`: a prop, a costume, a model, a
+   medal), alone, or with the images and the text it bears when the record calls
+   it an object (a painted fan), of a type of record for objects, which no
+   edition number says was published in many copies."
   [record]
   (let [fmt (format-of record)]
     (boolean (and (contains? ({:intermarc #{\o \p} :unimarc #{\r}} fmt #{}) (leader-char record (first (leader-types fmt [nil]))))
-                  (= #{:tdf} (types record))
+                  (let [ts (types record)]
+                    (or (= #{:tdf} ts) (and (contains? ts :tdf) (every? #{:tdf :sti :txt} ts) (designated-object? record))))
                   (not-any? #(number-fields (:predicate %)) (:assertions record))))))
 
 (defn described-class
