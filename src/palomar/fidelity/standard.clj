@@ -110,7 +110,7 @@
   "Format -> the tag of an agent's field -> whether the agent is a main one, who
    may have made the content; any other made it only as its translator."
   {:marc21    (into {} (concat (for [t ["100" "110" "111"]] [t true]) (for [t ["700" "710" "711" "720"]] [t false])))
-   :unimarc   (into {} (concat (for [t ["700" "701" "710" "711" "720" "721" "716" "730"]] [t true]) (for [t ["702" "712" "722"]] [t false])))
+   :unimarc   (into {} (concat (for [t ["700" "701" "710" "711" "720" "721" "716" "730"]] [t true]) (for [t ["702" "712" "722" "703" "713" "723"]] [t false])))
    ;; an INTERMARC added entry may share the main one's function
    :intermarc (into {} (for [t ["100" "101" "110" "700" "701" "702" "703" "710" "711" "712" "720" "721" "722" "730" "732"]] [t true]))})
 

@@ -78,8 +78,8 @@
    does, in a record of `whose` (`{:fmt :org}`, its format and its
    organization): the same value; a title, a name or a date, before the mark ISBD ends
    its subfield with too; the number of an authority record, after the code of
-   its organization; a number, without its hyphens; a person, whose titles MARC
-   21 has before the dates."
+   its organization; a number, without its hyphens; the address of an ISNI; a person,
+   whose titles MARC 21 has before the dates."
   [{:keys [fmt org]} f r]
   (let [[p v :as s] (said f) [q w] r
         main  (fn [x] (let [[m & subs] (str/split (str x) #" -- ")] [(sort (re-seq #"[^\s,]+" (str m))) subs]))]
@@ -87,6 +87,9 @@
         (and (= :canon/identifier p q) (not= :marc21 fmt) (md/same-number? v w))
         (and (= :canon/subject p q) (contains? #{:unimarc :intermarc} fmt) (= (main v) (main w)))
         (and (= :canon/subject-scheme p q) (md/term-source? v w))
+        (and (= :canon/agent-id p q) (md/isni-address? v w))
+        ;; its elements are joined otherwise when they are read back
+        (and (= :canon/uniform-title p q) (not= :marc21 fmt) (= (re-seq #"[\p{L}\p{M}\p{N}]+" (str v)) (re-seq #"[\p{L}\p{M}\p{N}]+" (str w))))
         (and (= p q) (contains? #{:canon/title :canon/agent :canon/date} p) (string? v) (string? w)
              (str/starts-with? w v) (boolean (re-matches #"\s?[/:;,.=]" (subs w (count v))))))))
 
@@ -129,7 +132,8 @@
       ;; a further title is in $b, or after a responsibility in $c; a varying
       ;; one in 246, one in another script in 880
       :canon/title          (when (and (contains? #{"245" "246" "880"} tag) (in? #{"a" "b" "c" "n" "p"})) {})
-      :canon/uniform-title  (when (= "240" tag) {})
+      ;; the main one, or an added entry
+      :canon/uniform-title  (when (contains? #{"240" "730"} tag) {})
       :canon/agent          (cond (and name-field (not (in? #{"0" "1" "4"}))) {:canon/role #{name-field}}
                                   (and imprint? (in? #{"b"}))                 {:canon/role #{:publisher}})
       :canon/relator        (when (and name-field (in? #{"4" "e"})) {})
@@ -382,12 +386,13 @@
 
 (defn- title-said?
   "Whether the subfields at `places` say the title `v`: where MARC 21 holds a
-   title (`standard`), in one field, its words in their order. What else those
-   subfields say is their parts' to answer for."
+   title (`standard`), in one field, its words in their order; a title the source
+   gives twice, in each field that has it. What else those subfields say is their
+   parts' to answer for."
   [places v]
-  (and (= 1 (count (distinct (map (juxt :tag :occurrence) places))))
+  (and (seq places)
        (every? #(standard % nil :canon/title) places)
-       (in-order? (words v) (mapcat (comp words :value) (sort-by :index places)))))
+       (every? #(in-order? (words v) (mapcat (comp words :value) (sort-by :index %))) (vals (group-by (juxt :tag :occurrence) places)))))
 
 (defn- described
   "What `palomar.fidelity.marc21-description` is asked: of `record`, its
@@ -441,6 +446,9 @@
                    (if-let [bases (when-not (= :canon/statement-part p) (cov/coord-bases p))]
                      (let [hs (into #{} (mapcat #(homes [s %])) bases)] (every? #(contains? hs [(:tag %) (:occurrence %)]) at))
                      true))
+        ;; a meeting, whose number, date and place the reader of a 711 leaves out
+        ;; of its name
+        meeting? (fn [[_ p v] q field] (and (= :canon/agent p q) (not marc21?) (md/meeting-name? v field)))
         written
         (memoize
          (fn [[_ predicate _ :as f] {:keys [at losses]}]
@@ -460,6 +468,9 @@
                  {:class (if (and (part? f) (every? same? (remove #(contains? unread-tags (:tag %)) at))) :present :misread)})
                (= :canon/title predicate)
                {:class (if (title-said? at (nth f 2)) :present :misread)}
+               ;; an added entry of a uniform title, which the reader makes no title of
+               (and (= :canon/uniform-title predicate) (every? #(= "730" (:tag %)) at))
+               {:class (if (= (words (nth f 2)) (words (text-at fields at))) :present :misread)}
                (and (= :canon/identifier predicate) (seq (source f))
                     (not-every? (fn [p] (some #(md/number-ok? fmt org % (nth f 2) p (fields [(:tag p) (:occurrence p)])) (source f))) at))
                {:class :misread}
@@ -477,7 +488,9 @@
                {:class :present}
                :else
                (let [mine (full-context context f)
-                     here (for [p (distinct (map (juxt :tag :occurrence) at)) r (read-at p) :when (says? whose f (:said r))] (:context r))
+                     here (for [p (distinct (map (juxt :tag :occurrence) at)) r (read-at p)
+                                :when (or (says? whose f (:said r)) (meeting? f (first (:said r)) (fields p)))]
+                            (:context r))
                      diff (fn [theirs] (for [c (distinct (concat (keys mine) (keys theirs))) :when (not= (mine c) (theirs c))] c))
                      ;; the reading closest to the fact
                      r    (when (seq here) (apply min-key (comp count diff) here))
@@ -516,6 +529,9 @@
                   (some (fn [[{:keys [at]} _]] (word-in? (text-at fields at) v)) on) {:class :present}
                       ;; a number is its digits, judged where it is
                   (some (fn [[[_ p w] j]] (and (= :canon/identifier p) (= :present (:class j)) (not marc21?) (md/same-number? w v)))
+                        (map vector through (map second js))) {:class :present}
+                      ;; an ISNI is its address, judged where it is
+                  (some (fn [[[_ p w] j]] (and (= :canon/agent-id p) (= :present (:class j)) (not marc21?) (= (norm w) (norm value))))
                         (map vector through (map second js))) {:class :present}
                       ;; a thesaurus named in `$2` may be one the second indicator names
                   (and (some #(= :canon/subject-scheme (second %)) through)
@@ -561,7 +577,7 @@
                   :when (and ok (not (contains? ok v)))]
               {:predicate (keyword "marc21" (str "f" tag "_" (name k))) :value v})
             (for [[place rs] (sort-by key read-at) {[p v :as s] :said c :context} rs
-                  :when (not (or (some #(says? whose % s) (get stated place))
+                  :when (not (or (some #(or (says? whose % s) (meeting? % p (fields place))) (get stated place))
                                  ;; a function by its name, which is judged as written
                                  (and (= :canon/relator p)
                                       (some #(and (= p (second %)) (some->> (wording/function-name (nth % 2)) (str "marc21:") (.equalsIgnoreCase (str v)))) (get stated place)))
@@ -570,7 +586,7 @@
                                  ;; one that says a class mark, a part
                                  (and (= :canon/note p) (= "500" (first place)) (some #(= :canon/statement-part (second %)) (get stated place)))
                                  ;; the agent of a copy, whose subfields claim it
-                                 (and (#{:canon/agent :canon/relator :canon/agent-authority} p) (md/copy-entry? (fields place))
+                                 (and (#{:canon/agent :canon/relator :canon/agent-authority :canon/agent-id} p) (md/copy-entry? (fields place))
                                       (some #(not= "canon" (namespace (second %))) (get stated place)))
                                  ;; judged by the parts it is made of
                                  (= :canon/statement-part p)

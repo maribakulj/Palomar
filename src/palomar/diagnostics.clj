@@ -278,6 +278,13 @@
   [d]
   (get-in d [:detail :loss/source-field]))
 
+(defn loss-source-fields
+  "The fields a loss diagnostic is counted under: the one it names
+   (`loss-source-field`) and, when that is a canonical one, the fields of the source
+   its value was read from (`:loss/native`, `convert/with-native-fields`)."
+  [d]
+  (into (if-let [f (loss-source-field d)] #{f} #{}) (get-in d [:detail :loss/native])))
+
 (defn count-by-loss-category
   "Map loss-category → count over the loss diagnostics in the collection,
    including zeros for categories not present."
@@ -289,10 +296,11 @@
 (defn count-by-source-field
   "Map source-field → loss count over the loss diagnostics in the collection —
    the institution's native-field view (ADR 0015: 'which of *my* fields were
-   lost?'). Diagnostics with no `:loss/source-field` are omitted."
+   lost?'). A loss of a canonical field counts under it and under each source field
+   its value is of (`loss-source-fields`). Diagnostics with no `:loss/source-field`
+   are omitted."
   [diagnostics]
-  (reduce (fn [acc d]
-            (if-let [f (loss-source-field d)] (update acc f (fnil inc 0)) acc))
+  (reduce (fn [acc d] (reduce #(update %1 %2 (fnil inc 0)) acc (loss-source-fields d)))
           {}
           (losses diagnostics)))
 

@@ -93,7 +93,8 @@
    ADR 0147). `:mapping/combine-order :source` joins one field's values in
    the field's own order, not the predicates' (a uniform title's `$a $k $l`
    or `$a $m $n`, ADR 0155). A separator may be a pair, the marks before and
-   after its part (a duration, ` (` and `)`); a vector of as many separators
+   after its part (a duration, ` (` and `)`), and then the mark that joins it to
+   another such part it follows (` ; `: `(13 ; 2008 ; Marseille)`); a vector of as many separators
    as predicates gives the first predicate one too, for where it comes after
    another or again; and a map under `:mapping/combine-repeated` gives each
    predicate it names the separator between two of its values in a row (a
@@ -116,7 +117,7 @@
     [:mapping/id         :keyword]
     [:mapping/from       [:or :keyword [:vector {:min 1} :keyword]]]
     [:mapping/to         :keyword]
-    [:mapping/combine    {:optional true} [:or :string [:vector {:min 1} [:or :string [:tuple :string :string]]]]]
+    [:mapping/combine    {:optional true} [:or :string [:vector {:min 1} [:or :string [:tuple :string :string] [:tuple :string :string :string]]]]]
     [:mapping/combine-within {:optional true} [:enum :subject :field]]
     [:mapping/combine-repeated {:optional true} [:or [:enum :join] [:set :keyword] [:map-of :keyword :string]]]
     [:mapping/combine-anchor {:optional true} [:enum :first :any]]
@@ -306,6 +307,13 @@
   "A part that is a Roman numeral, up to 39, and its closing mark."
   #"(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3})[.,]?")
 
+(defn- unopened
+  "Part `v`, to stand between `open` and its close, without the mark it repeats
+   of `open` and does not close: the BnF's UNIMARC 710 `$f (2008`."
+  [v open]
+  (let [m (str/trim open)]
+    (if (and (str/starts-with? v m) (not (str/includes? v ")"))) (str/triml (subs v (count m))) v)))
+
 (defn- join-parts
   "`parts` joined by `sep`, whose leading mark is not doubled: a part that
    already ends with it (\"Indiana.\", as a source that punctuates gives
@@ -319,19 +327,25 @@
    where the numeral has its own subfield (ADR 0159). Anywhere else \"I.\",
    \"V.\" or \"X.\" is an initial (\"Linck, I.\"). A part's closing comma gives way to a
    full stop (\"Peace Conference,\" before its subordinate unit, the date
-   between them not part of the name, ADR 0164)."
+   between them not part of the name, ADR 0164). A part that closes what it opens
+   and says how it goes on (`[sep part numeral? close again]`) is joined to one of
+   its kind before it, in the same parentheses."
   [sep parts]
   (let [mark-of (fn [^String s] (when (and (seq s) (not (Character/isLetterOrDigit (.charAt s 0))) (not= \space (.charAt s 0)))
                                   (subs s 0 1)))
         pair    (fn [p] (if (vector? p) p [sep p]))]
-    (reduce (fn [acc p]
-              (let [[s v numeral?] (pair p)
-                    s     (if (and (= "," (mark-of s)) (or (str/starts-with? v "(") (and numeral? (re-matches numeral v)))) " " s)
-                    mark  (mark-of s)]
-                (str (if (and (= "." mark) (str/ends-with? acc ",")) (subs acc 0 (dec (count acc))) acc)
-                     (if (and mark (str/ends-with? acc mark)) (subs s 1) s) v)))
-            (second (pair (first parts)))
-            (rest parts))))
+    (first
+     (reduce (fn [[acc shut] p]
+               (let [[s v numeral? close again] (pair p)
+                     s     (if (and (= "," (mark-of s)) (or (str/starts-with? v "(") (and numeral? (re-matches numeral v)))) " " s)
+                     mark  (mark-of s)]
+                 [(if (and again shut)
+                    (str (subs acc 0 (- (count acc) (count shut))) again v)
+                    (str (if (and (= "." mark) (str/ends-with? acc ",")) (subs acc 0 (dec (count acc))) acc)
+                         (if (and mark (str/ends-with? acc mark)) (subs s 1) s) v))
+                  (when again close)]))
+             [(second (pair (first parts))) (let [[_ _ _ close again] (pair (first parts))] (when again close))]
+             (rest parts)))))
 
 (defn- subfield-rank
   "The rank of triple `t`'s value within its field: the occurrence index an
@@ -534,11 +548,11 @@
                   ;; ("J.-N. " before ", copiste")
                   parts  (map-indexed
                           (fn [i [prev [_ p v]]]
-                            (let [[open close] (let [x (or (when (= p (second prev)) (get again p)) (sep-of p))] (if (vector? x) x [x ""]))]
+                            (let [[open close on] (let [x (or (when (= p (second prev)) (get again p)) (sep-of p))] (if (vector? x) x [x ""]))]
                               [open (str (when (zero? i) (when (seq close) (str/triml open)))
-                                         (cond-> (str v) (vector? sep) str/trim)
+                                         (cond-> (str v) (vector? sep) str/trim on (unopened open))
                                          close)
-                               (contains? numerals p)]))
+                               (contains? numerals p) close on]))
                           (map vector (cons nil found) found))
                   ev     (mapcat evidence-of found)
                   joined (when (seq parts) (str label (join-parts sep parts)))]

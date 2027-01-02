@@ -66,7 +66,9 @@
 (deftest the-historical-engine-is-kept-by-name-and-unchanged
   (let [pool  (api/read-authorities persons)
         names (distinct (map :name (mapcat agents/occurrences @records)))
-        old   (reconcile/propose-agent-links names (:entries pool) {:threshold 0.5})
+        ;; a body is compared without what qualifies its name (`mentions/unqualified-name`)
+        bare  (fn [n] (if-let [[_ core] (re-matches #"(.*) \([^()]*\)" n)] {:name n :core core} n))
+        old   (reconcile/propose-agent-links (map bare names) (:entries pool) {:threshold 0.5})
         res   (api/reconcile @records pool {:engine :historical})]
     (testing "no engine named is the one that made no false merge in the external test"
       (is (= (api/reconcile @records pool {:engine :probabilistic}) (api/reconcile @records pool))))
@@ -139,7 +141,7 @@
       (is (some? ferat))
       (is (some? centre))
       (is (floor "Férat, Jules"))
-      (is (floor "Centre international Jules Verne")))
+      (is (floor "Centre international Jules Verne (Amiens)")))
     (testing "the probabilistic engine reads the mentions, so the 700 reaches its BnF authority (Férat's family held out)"
       (let [d (decision-of (api/reconcile @records (api/read-authorities persons)
                                           {:engine :probabilistic :model (held-out (pr/family "Férat"))})

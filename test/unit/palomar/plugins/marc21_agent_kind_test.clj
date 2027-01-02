@@ -64,7 +64,7 @@
   ;; the heading begins with the name of a country: entered under a
   ;; jurisdiction, its units in $b (ADR 0248)
   (let [x (out :intermarc intermarc)]
-    (is (re-find #"tag=\"110\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">France</subfield><subfield code=\"b\">Parlement de Paris</subfield>" x) x)
+    (is (re-find #"tag=\"110\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">France.</subfield><subfield code=\"b\">Parlement de Paris</subfield>" x) x)
     (is (not (re-find #"tag=\"720\"" x)) x)
     (is (not (re-find #"tag=\"700\"" x)) x)))
 

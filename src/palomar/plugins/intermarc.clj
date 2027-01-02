@@ -140,6 +140,19 @@
    and dates are the source's own."
   [[" (" ")"] " " ", " ", "])
 
+(def ^:private qualified-body
+  "How a body's name is joined (`body-name`): its units after full stops, and
+   what tells it from another of the same name (its place, its years, the number,
+   date and place of a meeting) in one pair of parentheses after what it follows."
+  (into [". " ". "] (repeat 5 [" (" ")" " ; "])))
+
+(defn- body-name
+  "The subfields of field `tag` that name a body: its entry element, its units and
+   what qualifies them, `$c` a place, `$q` years or a kind, `$i $d $l` the number, the date and the
+   place of a meeting."
+  [tag]
+  (mapv #(keyword "intermarc" (str "f" tag "_" %)) ["a" "b" "c" "q" "i" "d" "l"]))
+
 (def ^:private field-mappings
   "INTERMARC→canonical mapping for the bibliographic core. INTERMARC reaches the
    WEMI pivot through the *enriched* `derive-wemi` rung (the 145 $3 authority link),
@@ -196,12 +209,12 @@
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/intermarc-corporate-110
-    :mapping/from [:intermarc/f110_a :intermarc/f110_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "110") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/intermarc-performer-111
-    :mapping/from [:intermarc/f111_a :intermarc/f111_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "111") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
@@ -221,17 +234,17 @@
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-corporate-710
-    :mapping/from [:intermarc/f710_a :intermarc/f710_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "710") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-performer-711
-    :mapping/from [:intermarc/f711_a :intermarc/f711_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "711") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-collaborator-712
-    :mapping/from [:intermarc/f712_a :intermarc/f712_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "712") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
@@ -241,7 +254,7 @@
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-participant-713
-    :mapping/from [:intermarc/f713_a :intermarc/f713_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "713") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
@@ -276,32 +289,32 @@
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-publisher-730
-    :mapping/from [:intermarc/f730_a :intermarc/f730_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "730") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-distributor-731
-    :mapping/from [:intermarc/f731_a :intermarc/f731_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "731") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-sound-producer-732
-    :mapping/from [:intermarc/f732_a :intermarc/f732_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "732") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-producer-735
-    :mapping/from [:intermarc/f735_a :intermarc/f735_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "735") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-audiovisual-producer-736
-    :mapping/from [:intermarc/f736_a :intermarc/f736_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "736") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-manufacturer-737
-    :mapping/from [:intermarc/f737_a :intermarc/f737_b] :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/from (body-name "737") :mapping/combine qualified-body :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
     :mapping/where {:copy [:not #{"copy"}]}
     :mapping/to :canon/agent :mapping/transform [:trim :named]
     :mapping/qualifier {:value :contributor :as :canon/role}}

@@ -111,30 +111,29 @@
    :series      {:title "." :parallel "=" :other ":" :responsibility "/;" :part-number "." :part-name ".," :number ";" :issn ","}
    :series-entry {:title "." :part-number "." :part-name ".," :number ";" :issn ","}})
 
-(def ^:private term-codes
-  "The Subject Heading and Term Source Codes of the schemes the BnF names
-   otherwise."
-  {"rameau" "ram" "AFNOR NF Z 44-081" "cdcng"})
+(def ^:private codes (delay (edn/read-string (slurp (io/resource "palomar/vocab/loc/marc-codes.edn")))))
 
 (defn term-source?
-  "Whether `code`, what a 6XX `$2` holds, names `scheme`, as a source names it."
+  "Whether `code`, what a 6XX `$2` holds, names `scheme`, as a source names it:
+   its code, or the one the LoC or the BnF gives that name."
   [scheme code]
-  (= code (get term-codes scheme scheme)))
+  (or (= code scheme)
+      (boolean (some (fn [[n c]] (and (= c code) (.equalsIgnoreCase ^String n (str/trim (str scheme)))))
+                     (concat (:bnf-names @codes) (:term-names @codes))))))
 
 (def ^:private events {"0" :production "1" :publication "2" :distribution "3" :manufacture "4" :copyright})
-
-(def ^:private codes (delay (edn/read-string (slurp (io/resource "palomar/vocab/loc/marc-codes.edn")))))
 
 ;; --- the 008 --------------------------------------------------------------------
 
 (def ^:private date-types
   "The MARC 21 008/06 codes that say what a type of date of each source format
    says. MARC 21's own are its own."
-  {:unimarc   {"a" "c" "b" "dm" "c" "u" "d" "s" "e" "r" "f" "q" "g" "m" "h" "t" "i" "p" "j" "e" "u" "n"}
+  {:unimarc   {"a" "c" "b" "dm" "c" "usn" "d" "s" "e" "r" "f" "q" "g" "m" "h" "t" "i" "p" "j" "e" "u" "n"}
    ;; its `c`, still published: a serial's; of any other, dates that go on;
-   ;; and `d`, one that has ceased (`palomar.fidelity.wording` holds both to
-   ;; the level of the leader)
-   :intermarc {"s" "s" "q" "q" "m" "m" "d" "dm" "c" "cm" "p" "q" "n" "u"}})
+   ;; and `d`, one that has ceased; an unknown status is a serial's, and of any
+   ;; other one date or none (`palomar.fidelity.wording` holds each to the level of
+   ;; the leader)
+   :intermarc {"s" "s" "q" "q" "m" "m" "d" "dm" "c" "cm" "p" "q" "n" "usn"}})
 
 (defn- same-year?
   "Whether the four characters `v` say the coded date `text`: its digits, `u`
@@ -159,7 +158,7 @@
                   (= text code)
                   (let [says (get-in date-types [fmt text] "")]
                     (and (str/includes? (if (and alone? (= "q" says)) "s" says) code)
-                         (or (not= "s" code) (= "    " (at 11 15))))))
+                         (case code "s" (= "    " (at 11 15)) "n" (or (= "n" says) (= "uuuuuuuu" (at 7 15))) true))))
       :first    (same-year? (at 7 11) text)
       :second   (same-year? (at 11 15) text)
       :iso-3166 (= (some-> (at 15 18) str/trim) (get-in @codes [:countries text]))
@@ -183,8 +182,8 @@
        (when-not (or (= "      " (at 0 6)) (= entered (at 0 6)))              [["008/00-05" (at 0 6)]])
        (when-not (or (blank? (at 6 7)) (kinds :type))                         [["008/06" (at 6 7)]])
        (when-not (or (blank? (at 7 11)) (kinds :first) (= "uuuu" (at 7 11)))  [["008/07-10" (at 7 11)]])
-       ;; a type of date may give its second: none (s), 9999 (c), unknown (u)
-       (when-not (or (blank? (at 11 15)) (kinds :second) (contains? #{"s    " "c9999" "uuuuu"} (str (at 6 7) (at 11 15))))
+       ;; a type of date may give its second: none (s), 9999 (c), unknown (u, n)
+       (when-not (or (blank? (at 11 15)) (kinds :second) (contains? #{"s    " "c9999" "uuuuu" "nuuuu"} (str (at 6 7) (at 11 15))))
          [["008/11-14" (at 11 15)]])
        (when-not (or (blank? (at 15 18)) (kinds :iso-3166) (kinds :marc))     [["008/15-17" (at 15 18)]])
        (when-not (blank? (at 18 35))                                          [["008/18-34" (at 18 35)]])
@@ -254,15 +253,21 @@
   {:intermarc {"4010" "fmo" "4030" "fmo" "4040" "dnr" "4140" "bnd"}
    :unimarc   {"390" "fmo" "320" "dnr" "110" "bnd"}})
 
+(def ^:private provenance-functions
+  "The UNIMARC functions under which a provenance field names who owned, bound, gave
+   or sold one copy, or says nothing."
+  (into #{"120" "570" "753"} (keys (:unimarc copy-functions))))
+
 (defn- of-copy?
   "Whether the field `loc` of format `fmt` names who did something to one copy: a
-   provenance field, of no participant, or an agent's whose every function is one."
+   provenance field, of no participant and of no function that makes the resource, or an
+   agent's whose every function is one."
   [fmt {:keys [tag] :as loc}]
   (let [fs (said-in loc "4")]
     (case fmt
       :intermarc (or (and (re-matches #"7[01]3" (str tag)) (not (some #{"0920"} fs)))
                      (boolean (and (re-matches #"[17][01]0" (str tag)) (re-matches #"4\d{3}" (str (first fs))))))
-      :unimarc   (or (boolean (re-matches #"7[012]3" (str tag)))
+      :unimarc   (or (boolean (and (re-matches #"7[012]3" (str tag)) (or (empty? fs) (some provenance-functions fs))))
                      (boolean (and (re-matches #"7[012][012]" (str tag)) (seq fs) (every? (copy-functions :unimarc) fs))))
       false)))
 
@@ -288,6 +293,14 @@
                                        (and (= ["e" "Intervenant sur l'exemplaire"] [code v]) (empty? (said-in field "4"))))
                                    (some #(and (of-copy? fmt %) (str/starts-with? (str (first (said-in field "a"))) (str (first (said-in % "a"))))) locs))
           false))))
+
+(defn meeting-name?
+  "Whether the field `field`, a 111 or a 711, names the meeting `v`: its heading, with
+   its number, its date and its place, is word for word the name."
+  [v {:keys [tag subfields]}]
+  (let [words (fn [s] (re-seq #"[\p{L}\p{N}]+" (text/norm (str s))))]
+    (boolean (and (#{"111" "711"} tag)
+                  (= (words v) (words (str/join " " (for [[c x] subfields :when (#{"a" "b" "e" "q" "n" "d" "c"} c)] x))))))))
 
 (defn copy-entry?
   "Whether the field `field` is an added entry of an agent of one copy, as
@@ -327,6 +340,18 @@
   [a b]
   (let [n (fn [v] (text/upper (bare (str/replace (str v) #"^\([^()]+\)(?=.)" ""))))] (= (n a) (n b))))
 
+(defn isni-address?
+  "Whether the URI `w` is the address of the ISNI `v`, as a source writes it
+   (`ISNI0000000109102431`, `0000 0001 0910 2431`), whose last character is its check
+   character (ISO 7064 MOD 11-2)."
+  [v w]
+  (let [n  (str/replace (str/replace (text/upper (str v)) #"^(?:HTTPS?://(?:WWW\.)?ISNI\.ORG/ISNI/|ISNI:?)" "") #"[\s-]" "")
+        ok (and (re-matches #"\d{15}[\dX]" n) (re-find #"[1-9]" (subs n 0 15))
+                (let [r (reduce (fn [acc c] (rem (* 2 (+ acc (- (int c) 48))) 11)) 0 (subs n 0 15))
+                      k (rem (- 12 r) 11)]
+                  (= (subs n 15) (if (= 10 k) "X" (str k)))))]
+    (boolean (and ok (= (text/upper (str w)) (str "HTTPS://ISNI.ORG/ISNI/" n))))))
+
 (defn number-ok?
   "Whether an identifier `v` read from the source field `loc` of format `fmt`
    is, as the value `w` of subfield `code` of `field` of the output, in the field
@@ -363,7 +388,7 @@
 
 (def ^:private name-kinds
   "Source format and field of a name -> what bears it."
-  (into {} (for [[fmt ks] {:unimarc {:person ["600" "700" "701" "702"] :family ["602" "720" "721" "722"] :body ["601" "710" "711" "712"]}
+  (into {} (for [[fmt ks] {:unimarc {:person ["600" "700" "701" "702" "703"] :family ["602" "720" "721" "722" "723"] :body ["601" "710" "711" "712" "713"]}
                            :intermarc {:person ["100" "101" "600" "700" "701" "702" "703" "720" "721" "722" "725" "726" "727"]
                                        :body ["110" "111" "610" "710" "711" "712" "713" "723" "730" "731" "732" "735" "736" "737"]}}
                  [k tags] ks t tags] [[fmt t] k])))
@@ -420,15 +445,23 @@
                 [(#{"0" "1" "2"} (str ind2))]
                 (let [entry (str (first (has "a"))) said (concat (has "c") (when im? (has "q")))
                       where (some state said) what (remove state said)
+                      listed (fn [k v] (contains? (k @word-lists) (folded v)))
                       ;; `ens instr` says what the body is
                       units (remove #(re-find #"(?i)^ens\.? (instr|voc)" %) (has "b"))]
-                  [(cond (or (str/blank? entry) (re-find #", " entry))                                  nil
+                  [(cond (str/blank? entry)                                                             nil
+                         ;; a word of it names a body, and it is not the name of a jurisdiction
+                         (and (not (state entry)) (not (listed :places entry))
+                              (some #(listed :body-words %) (str/split (folded (first (str/split entry #", "))) #" "))) "2"
+                         (re-find #", " entry)                                                          nil
                          ;; what it is called after its name says that it is a body
                          (and (empty? units) (some #(= "atelier" (first (str/split (folded %) #" "))) what)) "2"
+                         (listed :places entry)                                                         (when (seq units) "1")
+                         (and where (re-find #"^\p{Lu}[\p{Lu}.-]+$" entry))                             "2"
                          (and where (or (not (re-find #" " entry)) (some #(not (re-find #"\d" %)) what)))  nil
                          (state entry)                                                                  "1"
-                         (or (empty? units) (seq said)
-                             (some (:body-words @word-lists) (str/split (folded entry) #" ")))          "2")])))))
+                         ;; a town named by where it is, or whose unit only a town has
+                         (and (seq units) (or (re-find #"(?i)^[^\s]+-(sur|sous|l[eè]s|lez|en|le|la)-[^\s]+$" entry) (listed :place-units (first units)))) "1"
+                         (or (empty? units) (seq said))                                                 "2")])))))
 
 (defn person-part-ok?
   "Whether the subfield `code` of value `v` of a person's heading is, in a
@@ -456,6 +489,7 @@
            "4" (or (and (= "4" code) (= value (get-in copy-functions [fmt v])))
                    (and (= "e" code) (nil? (get-in copy-functions [fmt v])) (= value (wording/function-name (str (name fmt) ":" v)))))
            "3" (and (= "0" code) (= value (str "(" org ")" v)))
+           ("1" "o") (and (= "1" code) (isni-address? v value))
            ("d" "f") (and (contains? #{"a" "d"} code) (str/includes? (str value) v))
            (and (contains? #{"a" "b" "c"} code) (str/includes? (str value) v))))))
 
@@ -549,6 +583,20 @@
    says what it is."
   #{:language :country :coded-date :host :related :classification})
 
+(defn- made-note?
+  "Whether `v`, a 500 `$a`, says who made the title of the statement of `area`, `event`
+   and `parts`, and nothing else: that it is a parallel title, or another one, then
+   the title and its statement of responsibility whole, in their order, the first
+   name after a slash."
+  [v {:keys [area event parts]}]
+  (let [letters (fn [s] (str/replace (text/norm (str s)) #"[^\p{L}\p{N}]" ""))
+        label   (if (= :parallel event) "Mention parallèle de titre ou de responsabilité : " "Autre titre et mention de responsabilité : ")
+        [before after] (split-with #(not= :responsibility (:kind %)) (remove #(#{:label :medium} (:kind %)) parts))]
+    (and (#{:title :variant} area) (seq before) (str/starts-with? (str v) label)
+         (let [body (subs v (count label)) end (str (last (re-seq #"[\p{L}\p{N}]+" (str (:text (last before))))))]
+           (and (= (letters body) (letters (str/join " " (map :text (concat before after)))))
+                (or (= "" end) (boolean (re-find (re-pattern (str (java.util.regex.Pattern/quote end) "[^\\p{L}\\p{N}]* / ")) body))))))))
+
 (defn statement-verdicts
   "`{part-fact true|false}` for each part of `statements` the ledger gives a
    place: whether the document says it there, in the order of its statement.
@@ -557,7 +605,7 @@
    `[tag occurrence]`."
   [statements places fields]
   (into {}
-        (for [{:keys [area event parts fmt]} statements
+        (for [{:keys [area event parts fmt] :as s} statements
               [f ok?]
               (loop [ps parts from nil out []]
                 (if-let [{:keys [kind text fact] :as p} (first ps)]
@@ -567,6 +615,7 @@
                         l   (when tag (fields [tag occurrence]))
                         v   (when index (second (get (vec (:subfields l)) index)))
                         i0  (if (= [tag occurrence index] (first from)) (second from) 0)
+                        note? (and (= "500" tag) (= :responsibility kind))
                         text* (if (= :country area) (if (= :iso-3166 kind) (get-in @codes [:countries text]) text) text)
                         ;; a title without the mark of what its 246 leaves out
                         text* (if (and v text* (= "246" tag) (not (find-from v text* i0))) (str/replace text* #"(?<!\s)\s*[/:;=,]\s*$" "") text*)
@@ -582,9 +631,10 @@
                                          (and (split-areas area) (or (not= t0 tag) (< o0 occurrence))))))
                         ok  (and (every? #(coded-ok? fmt (:value (fields ["008" (:occurrence %)])) (assoc p :alone? (not-any? (fn [q] (= :second (:kind q))) parts))) coded)
                                  (or (nil? tag)
+                                     (and note? (made-note? v s))
                                      (and pos ordered? (part-ok? l code v pos mark (assoc p :area area :event event :text text*) (not= :marc21 fmt)))))]
                     (recur (rest ps)
-                           (if (and pos (not= :medium kind)) [[tag occurrence index] (+ pos (count text*))] from)
+                           (if (and pos (not= :medium kind) (not note?)) [[tag occurrence index] (+ pos (count text*))] from)
                            (if (seq here) (conj out [fact (boolean ok)]) out)))
                   out))]
           [f ok?])))
@@ -665,7 +715,8 @@
           :when (and (contains? meanings tag) subfields)
           [i [c v]] (map-indexed vector subfields)
           :let [ps (claims [tag n i])]
-          :when (seq ps)
+          ;; a note of who made a title is judged whole (`made-note?`)
+          :when (and (seq ps) (not (and (= "500" tag) (some #(= :responsibility (:kind %)) ps))))
           :let [left (if (= "041" tag)
                        (str/join (remove (set (map :text ps)) (map str/join (partition-all 3 (str v)))))
                        (residue (str (cond-> v (= "500" tag) (str/replace (str (statements/event-label :classification :bnf) " : ") "")))

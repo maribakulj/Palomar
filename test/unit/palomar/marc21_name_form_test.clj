@@ -42,10 +42,10 @@
       (is (not (re-find #"tag=\"[17][01]0\" ind1=\" \"" m))))))
 
 (deftest the-uncontrolled-name-is-declared
-  (let [src    (unimarc (df "712" "a" "Paris" "b" "Direction du logement" "4" "340"))
+  (let [src    (unimarc (df "712" "a" "Livourne" "c" "Italie" "4" "340"))
         {:keys [records]} (convert/to-wemi :unimarc {} src)
         losses (:loss (convert/export-records :marc21 records))]
-    (is (some #(str/includes? (str (:message %)) "Paris. Direction du logement is written as a 720") losses))
+    (is (some #(str/includes? (str (:message %)) "Livourne (Italie) is written as a 720") losses))
     (is (= :faithful (fid/verdict (fid/audit {:from :unimarc :to :marc21 :source src}))))))
 
 (deftest one-name-in-two-720s-is-each-of-its-occurrences

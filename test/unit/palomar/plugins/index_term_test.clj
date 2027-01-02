@@ -52,8 +52,10 @@
 (deftest marc21-writes-it-as-an-uncontrolled-term
   (doseq [from [:marc21 :unimarc :intermarc]]
     (testing (name from)
-      (let [out (:output (convert/convert {:from from :to :marc21 :source (sources from)}))]
-        (is (str/includes? out "<datafield tag=\"653\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Champs-Elysées (Paris)</subfield></datafield>") out)
+      (let [out  (:output (convert/convert {:from from :to :marc21 :source (sources from)}))
+            ;; an INTERMARC 619 $z that is no date is the term's mark, after it
+            term (str "Champs-Elysées (Paris)" (when (= :intermarc from) " (Actes royaux)"))]
+        (is (str/includes? out (str "<datafield tag=\"653\" ind1=\" \" ind2=\" \"><subfield code=\"a\">" term "</subfield></datafield>")) out)
         (is (not (str/includes? out "tag=\"650\"")))))))
 
 (deftest mods-writes-it-as-the-loc-stylesheet-writes-a-653
@@ -89,15 +91,15 @@
 
 (def ^:private subdivided
   "An INTERMARC 619 with a subdivision, as the BnF writes its royal acts:
-   the term is the heading whole, \"Gand (Belgique) -- prise (1745)\"."
+   the term is the heading whole, \"Gand (Belgique) -- prise (1745)\", and its mark."
   (mxc "INTERMARC" ["619" " " " " "a" "Gand (Belgique)" "x" "prise (1745)" "z" "Actes royaux"]))
 
 (deftest a-subdivided-term-is-written-whole
   (testing "MARC 21 writes the heading whole in the 653 $a, never its main part alone (ADR 0145)"
     (let [{:keys [output loss]} (convert/export-records :marc21 (:records (convert/to-wemi :intermarc {} subdivided)) {})]
-      (is (str/includes? output "<datafield tag=\"653\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Gand (Belgique) -- prise (1745)</subfield></datafield>") output)
+      (is (str/includes? output "<datafield tag=\"653\" ind1=\" \" ind2=\" \"><subfield code=\"a\">Gand (Belgique) -- prise (1745) (Actes royaux)</subfield></datafield>") output)
       (is (not (str/includes? output "<subfield code=\"a\">Gand (Belgique)</subfield>")))
-      (is (some #(re-find #"subject-subdivision of subject \"Gand \(Belgique\) -- prise \(1745\)\"" (str (:message %))) loss))))
+      (is (some #(re-find #"subject-subdivision of subject \"Gand \(Belgique\) -- prise \(1745\) \(Actes royaux\)\"" (str (:message %))) loss))))
   (testing "the audit finds it faithful, and flags its main part written alone"
     (let [{:keys [records ingest]} (convert/to-wemi :intermarc {} subdivided)
           r    (first records)

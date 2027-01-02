@@ -251,3 +251,8 @@ decision from being read as shipped code (an audit honesty rule).
 | [0252](./0252-the-audit-holds-an-output-against-tables-of-its-own.md) | The audit holds an output against tables of its own | Accepted |
 | [0253](./0253-a-subfield-that-is-read-is-written-or-declared.md) | A subfield that is read is written or declared | Accepted |
 | [0254](./0254-a-record-takes-a-time-proportional-to-its-length.md) | A record takes a time proportional to its length | Accepted |
+| [0280](./0280-a-body-is-named-with-what-tells-it-from-another.md) | A body is named with what tells it from another | Accepted |
+| [0281](./0281-a-concept-is-its-list-and-its-number.md) | A concept is its list and its number | Accepted |
+| [0282](./0282-an-isni-is-an-address-and-a-function-has-its-name.md) | An ISNI is an address, and a function has its name | Accepted |
+| [0283](./0283-a-field-marc-21-has-once.md) | A field MARC 21 has once | Accepted |
+| [0284](./0284-a-value-is-judged-in-its-own-field.md) | A value is judged in its own field | Accepted |
