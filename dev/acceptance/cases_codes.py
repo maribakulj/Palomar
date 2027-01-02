@@ -23,3 +23,14 @@ CODES = [
  ("the number of a kit is the distributor's", "im", KIT, "marc21", marc(f("028", "50", a="M 04525", b="NMPP")), None, F), ("the plate number of a kit", "im", KIT, "marc21", marc(f("028", "20", a="M 04525", b="NMPP")), "number of a kind", F), ("a film has no distributor's number", "im", FILM, "marc21", marc(f("028", "50", a="M 04525", b="Gamma")), "number of a kind", F),
  ("the making of a printed fan", "im", FAN, "ntriples", nt(title=TITLE, statements=says("Production Statement", "Paris : Alpha, 1987")), None, F), ("the making of a book", "im", BOOKLET, "ntriples", nt(title=TITLE, statements=says("Production Statement", "Paris : Alpha, 1987")), "Production Statement taken", F),
 ]
+GUIDE = im(many("745", ("3", "16574662"), ("a", "The old harbour"), ("m", "français"))); PRINT = im(many("745", ("k", "Hennin, 8088")), content="sti"); SHOWN = im(many("745", ("a", "The old harbour")), leader="00000n6 m 22000271v 45a ")
+SAME_TOWN = im(many("260", ("a", "Paris"), ("c", "Alpha"), ("a", "Paris"), ("c", "distrib. Beta"), ("d", "1987"))); PAIR = im(many("040", ("a", "es"), ("a", "fr")), c8="010101s 1987                 zzfre     b  001 ")
+COUNTRY = lambda *cs: dc() if not cs else mods("".join('<originInfo><place><placeTerm type="code" authority="iso3166">%s</placeTerm></place></originInfo>' % c for c in cs))
+work = lambda label, **k: marc(f("787", "08", i=label, **k))
+def sold(*places): return la_with(used_for=[{"type": "Activity", "classified_as": [{"id": "http://vocab.getty.edu/aat/" + a, "type": "Type", "_label": l}], "referred_to_by": [{"type": "LinguisticObject", "content": n, "classified_as": [{"id": "http://vocab.getty.edu/aat/300418049", "type": "Type", "_label": "Brief Text"}]}], **({"took_place_at": [{"id": "urn:x:pl", "type": "Place", "_label": p}]} if p else {})} for (a, l, n), p in zip((("300054686", "Publishing", "Alpha"), ("300137595", "Distributing", "Beta")), places)])
+CODES += [
+ ("one more uniform title", "im", GUIDE, "marc21", marc(f("730", "0 ", a="The old harbour.", l="français")), None, F), ("a guide that performs a work", "im", GUIDE, "marc21", work("Œuvre représentée :", t="The old harbour"), "relation that is not", F), ("a print that performs the number of a catalogue", "im", PRINT, "marc21", work("Œuvre représentée :", o="Hennin, 8088"), "relation that is not", F),
+ ("one town for two", "im", SAME_TOWN, "linked-art", sold("Paris", "Paris"), None, F), ("the town of the publisher left to the distributor", "im", SAME_TOWN, "linked-art", sold(None, "Paris"), "given to the distributor alone", F),
+ ("two countries of publication", "im", PAIR, "mods", COUNTRY("ES", "FR"), None, F), ("a third one", "im", PAIR, "mods", COUNTRY("ES", "IT"), "country", F),
+]
+LOST = [("two countries of publication, kept", "im", PAIR, "mods", COUNTRY("ES", "FR"), "country", 0), ("two countries of publication, left out", "im", PAIR, "mods", COUNTRY("ES"), "country", 1)]

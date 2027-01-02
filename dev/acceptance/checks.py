@@ -140,6 +140,7 @@ def kind(rec, c, target, add, src):
 def country(rec, c, target, add, src):
     cs = [f.value.lower() for f in rec.get("country")]; v = c.value.lower()
     if v in cs and c.el == "country" or any(codes.COUNTRY.get(x) == v for x in cs): return
+    cs = [x for x in cs if x != "zz"] or cs        # zz: several countries, that 040 (102) names
     add("false" if cs and all(x in codes.COUNTRY for x in cs) else "read", "A country is not the source's", c, src(rec.get("country")), "LoC UNIMARC to MARC 21, table 1" if target == "marc21" else STD[target])
 KNOWN_041 = {"im": "acefhi", "um": "abcdefghij"}        # the subfields whose meaning is known here
 def language(rec, c, target, add, src):
@@ -428,7 +429,7 @@ def uniform_parts(rec, c, add, src):
     code = c.path[-1]; where = PARTS[rec.fmt]; std = "MARC 21 240, 130, 730; LoC UNIMARC to MARC 21, field 500"
     if code == "k" and re.match(r"arr(\.|ang)", c.value, re.I): add("false", "R part of the uniform title in the subfield of another", c, src(judge(c.value, ("uniform", "form_title"), rec)[1]), std, "an arrangement is $o, arranged statement for music; $k is a form (Selections)"); return
     if code == "o" and re.match(r"arr(\.|ang)", c.value, re.I): return
-    fs = [f for f in judge(c.value, ("uniform", "form_title", "orig_title"), rec)[1] if f.code in where and f.tag in ("140", "144", "145", "741", "500", "501")]
+    fs = [f for f in judge(c.value, ("uniform", "form_title", "orig_title"), rec)[1] if f.code in where and f.tag in ("140", "144", "145", "741", "744", "745", "500", "501")]
     good = [f for f in rec.get("uniform", "form_title") if code in where.get(f.code, "")]
     fs = [f for f in fs if code not in where[f.code] and not any(find(toks(a.value), toks(f.value)) >= 0 for a in good)]
     if fs: add("false", "R language, form or part of the uniform title written in its $a" if code == "a" else "R part of the uniform title in the subfield of another", c, src(fs), std, "; ".join("%s belongs in $%s" % (f.value, "/".join(where[f.code])) for f in fs))

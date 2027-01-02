@@ -129,6 +129,7 @@ class Record:
                 continue
             m = T.UM214.get(ind[1], T.UM["210"]) if tag == "214" and not im else roles.get(tag)
             if tag == "260" and im: m = T.IM260.get(ind[1], m)
+            if im and tag in ("744", "745") and self.leader[22:23] != "v": m = T.IM745       # the work performed is that of a show; elsewhere it is one more uniform title (UNIMARC 500, second indicator 0)
             if m is None:
                 if tag in T.LINKS[self.fmt]: m = {"0": "link_id", "3": "link_id", "x": "link_issn", "y": "link_isbn", "*": "link"}
                 elif tag[0] == "3": m = {"*": "note"}

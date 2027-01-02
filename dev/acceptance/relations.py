@@ -46,7 +46,9 @@ def linked(rec):
     item without a collective title, are those of what was issued with it (UNIMARC 423; INTERMARC 748)."""
     out = []
     for tag, ind, subs, n in rec.fields:
-        fs = [Fact("link", v, tag, n, c, p) for p, (c, v) in enumerate(subs)]; names = relation(rec.fmt, tag, ind)
+        if rec.fmt == "im" and tag in ("744", "745") and not rec.performance and not (tag == "744" and rec.content & {"prm", "snd", "spw"}): names = {"titled"}        # a uniform title; on a disc, 744 is a work that is performed there
+        else: names = relation(rec.fmt, tag, ind)
+        fs = [Fact("link", v, tag, n, c, p) for p, (c, v) in enumerate(subs)]
         if names: out.append((tag, n, names, fs))
         elif any(f.role in ("title_same", "title_diff") for f in rec.fbyn.get(n, ())): out.append((tag, n, {"with", "part"}, fs))
         elif tag in T.LINKS[rec.fmt]: out.append((tag, n, {"unknown"}, fs))

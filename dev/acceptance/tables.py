@@ -10,7 +10,7 @@ IM = {
  "015": {"a": "natbib"}, "017": {"a": "extid"}, "020": {"a": "isbn", "b": "qualif", "d": "price", "z": "badid"},
  "022": {"a": "issn", "c": "issnl", "d": "price", "z": "badid"}, "030": {"a": "extid"}, "890": {"*": "note"}, "023": {"a": "pubno", "e": "label"}, "024": {"a": "ismn", "b": "qualif", "d": "price", "z": "badid"},
  "027": {"m": "pubno", "a": "pubno", "e": "label"}, "028": {"a": "pubno", "e": "label", "*": "qualif"}, "038": {"a": "ean", "b": "qualif"},
- "041": {"a": "lang", "c": "lang_orig", "*": "lang_other"},
+ "040": {"a": "country"}, "041": {"a": "lang", "c": "lang_orig", "*": "lang_other"},
  "042": {"*": "mathcode"}, "044": {"*": "codeddate"}, "051": {"a": "content"}, "072": {"*": "code"},
  "140": {"*": "form_title"}, "141": {"*": "uniform"}, "142": {"a": "orig_title", "m": "lang_name", "*": "orig_title"},
  "143": {"*": "form_title"}, "144": {"*": "uniform"}, "145": {"*": "uniform"},
@@ -106,6 +106,7 @@ IM_SUBJ = {"600": "person", "601": "title", "602": "title", "603": "title", "605
 KIND_615 = {"0": "person", "1": "corp", "2": "corp", "5": "title", "6": "topic", "7": "geo"}     # INTERMARC 615, heading of another list ($2): its second indicator says of what, as the last figure of 60X
 UM_SUBJ = {"600": "person", "601": "corp", "602": "family", "604": "nametitle", "605": "title", "606": "topic", "607": "geo", "608": "genre",
            "610": "free", "615": "topic", "616": "corp"}
+IM745 = {"3": "link_id", "k": "note", "*": "uniform"}        # $k: the number of the print in a printed catalogue (Hennin, 8088)
 LINKS = {"im": {"410", "421", "422", "423", "430", "431", "432", "433", "440", "450", "451", "452", "455", "460", "461", "470", "480", "490", "763", "765", "770", "772", "775", "780", "785", "787", "790"},
          "um": {str(t) for t in range(410, 489)} - {"423", "454", "464"}}
 
