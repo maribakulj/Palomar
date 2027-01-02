@@ -66,7 +66,7 @@ Not proposed, for want of a fault that asks for it:
 - **A claim for each occurrence** (`record → field → value`), so that two fields of one
   value make two claims. In 5 292 records, 225 claims have several fields, and 8 join
   fields of different tags; the one wrong output known, a barcode of 028 and 038, is
-  corrected by reading every evidence (PR 178). The cost is every exporter, every
+  corrected by reading every evidence (PR 178). It would also lift two limits of the ledger (ADR 0300). The cost is every exporter, every
   id and every stored pivot.
 - **Premises of derived claims** (ADR 0201, alternatives). The place of a subfield gives
   them an address. It is a matter of curation, to be judged by faults of curation.

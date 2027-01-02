@@ -31,6 +31,14 @@ Two records of today named agents in another order than their source, and no lon
 The first version of the trial did harm: it repeated a technique coded for several pieces
 (`aquarelle, gouache, aquarelle, gouache`, 2 records). Corrected, and tested.
 
+**Measured again on main at `024f7c8`** (PR 178, the MODS ledger of ADR 0300), fields read
+whole or not: 131 false values and 131, 11 documents in another order; of the 5 292
+records, none differs in the losses its export declares, nor in
+what the ledger's audit says of it (5 291 faithful, 1 flagged, the same one). The limits
+ADR 0300 states are therefore as they were: of two equal native values the ledger cannot
+say which is lost, and a value two fields give is tied to them by its evidence. Both
+follow from a fact being `[subject predicate value]`, which this trial does not change.
+
 Other measures: no N-Triples line changes in 1 275 records. With MARC 21 and UNIMARC
 read the same way, 12 MODS documents of 9 096 change (Library of Congress, DNB, BnF).
 
