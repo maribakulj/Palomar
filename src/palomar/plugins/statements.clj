@@ -135,8 +135,8 @@
   {"421" :supplement "422" :parent "423" :issued-with "430" :continues "431" :continues-in-part "432" :supersedes "433" :supersedes-in-part
    "434" :absorbed "435" :absorbed-in-part "436" :merger-of "437" :separated-from "440" :continued-by "441" :continued-in-part-by
    "442" :superseded-by "443" :superseded-in-part-by "444" :absorbed-by "445" :absorbed-in-part-by "446" :split-into "447" :merged-to-form
-   "448" :changed-back-to "451" :other-edition "452" :other-medium "453" :translated-as "454" :translation-of "455" :reproduction-of
-   "470" :reviewed "488" :other})
+   "448" :changed-back-to "451" :other-edition "453" :translated-as "455" :reproduction-of
+   "470" :reviewed})
 
 (def ^:private link-parts
   {"t" :title "o" :other "x" :issn "y" :isbn "v" :number "d" :date})
@@ -223,6 +223,13 @@
     "463" {:area :host :parts link-tvx :where {:level #{"up"}}
            :else {:area :related :event :part :parts link-tvx :where {:level #{"down"}} :else (related :other link-tvx)}}
     ;; the reproduction, where it is held and its address
+    ;; `$b`, what kind of document the other one is (`Texte électronique`), `$p`, of
+    ;; what kind of image
+    "452" (related :other-medium (assoc link-parts "b" :other "p" :other))
+    "488" (related :other (assoc link-parts "b" :other))
+    ;; the work it was translated from, and the volume of it
+    "454" (related :translation-of (assoc link-parts "h" :number))
+    "325" (related :reproduced-as {"t" :title "x" :issn "u" :url "d" :holder})
     "456" (related :reproduced-as (assoc link-parts "u" :url "n" :holder))
     "675" {:area :classification :event :udc :parts {"a" :number "v" :edition}}
     "676" {:area :classification :event :dewey :parts {"a" :number "v" :edition}}
@@ -234,16 +241,18 @@
     "217" (variant :cartographic-series {"a" :proper "o" :other "b" :other "e" :other "n" :other "d" :date "f" :other})
     ;; `$b`, a further title of a resource that has several, as in a 245
     "247" (variant :parallel {"a" :proper "b" :proper "e" :other "f" :responsibility "g" :responsibility "h" :part-number "i" :part-name})
+    ;; another title of a serial
+    "248" (variant :other {"a" :proper "e" :other "f" :responsibility "g" :responsibility "d" :date})
     ;; the title under which the catalogue groups the publications of one form
     "140" (variant :collective {"a" :proper "m" :other "j" :date})
     "143" (variant :form form-title)
     "743" (variant :form form-title)
     "750" (variant varying {"k" :label "a" :proper "b" :qualifier "e" :other "h" :part-number "i" :part-name})
     "751" (variant {"1" :cataloguer} {"k" :label "a" :proper "b" :qualifier "e" :other "h" :part-number "i" :part-name})
-    "753" (variant :former {"a" :proper "e" :other "h" :part-number "i" :part-name})
+    "753" (variant :former {"a" :proper "e" :other "h" :part-number "i" :part-name "d" :date})
     "243" {:area :title :parts title-243}
     "245" {:area :title :parts title-245}
-    "250" {:area :edition :parts {"a" :edition "m" :edition "b" :additional "f" :responsibility "g" :responsibility}}
+    "250" {:area :edition :parts {"a" :edition "m" :edition "s" :edition "b" :additional "f" :responsibility "g" :responsibility}}
     ;; `$c` and `$d`, the same numbering in another system
     "255" {:area :numbering :parts {"a" :first "b" :last "c" :first "d" :last "e" :numbering "r" :numbering}}
     "256" {:area :material :parts {"a" :scale "b" :projection "c" :coordinates}}
@@ -284,11 +293,12 @@
     "490" {:area :host :parts link-tvx}
     "376" (related :reproduced-as {"t" :title "x" :issn "u" :url "a" :holder "n" :number})
     ;; the work it was translated from (UNIMARC 454), and, `$m`, into what
-    "142" (related :translation-of {"a" :title "e" :other})
+    "142" (related :translation-of {"a" :title "e" :other "h" :number})
     "421" (related :supplement link-parts)
     "422" (related :parent link-parts)
     "430" (related :other-edition {"t" :title "x" :issn "s" :reference "d" :date})
-    "432" (related :other-medium {"t" :title "x" :issn "s" :reference "d" :other})
+    "432" (related :other-medium {"t" :title "x" :issn "s" :reference "d" :other "f" :other "y" :isbn "1" :isbn})
+    "480" (related :other {"t" :title "x" :issn "d" :other "y" :isbn})
     ;; the show a document is about, and another performance of the same show
     "440" (related :show {"t" :title "l" :imprint "d" :date})
     "443" (related :same-show {"t" :title "l" :imprint "d" :date})
@@ -297,15 +307,19 @@
     "745" (related :performed-work {"a" :title "b" :other "e" :other "k" :reference "t" :other "l" :other "m" :other})
     "748" (related :issued-with {"a" :title "t" :title "e" :other "o" :other})
     "749" (related :contained-title {"a" :title "e" :other})
+    "761" (related :parent link-parts)
     "763" (related :parent link-parts)
     "766" (related :supplement link-parts)
+    "768" (related :supplement link-parts)
     "770" (related :other-edition link-parts)
+    "775" (related :other-edition link-parts)
     "776" (related :other-medium link-parts)
     "780" (related {"0" :continues "2" :supersedes} link-parts)
     "784" (related :merged-to-form link-parts)
     "785" (related {"0" :continued-by "2" :superseded-by "8" :merged-to-form} link-parts)
     "787" (related :other link-parts)
     "790" (related :other link-parts)
+    "675" {:area :classification :event :udc :parts {"a" :number "v" :edition}}
     "676" {:area :classification :event :dewey :parts {"i" :number "v" :edition "a" :caption}}
     ;; its other subfields give the same number divided
     "680" {:area :classification :event :bnf :parts {"a" :number}}}})
@@ -324,7 +338,7 @@
   {:marc21    ["041" {"a" :text "b" :summary "d" :sung "e" :libretto "f" :contents "g" :accompanying "h" :original "j" :subtitles "k" :intermediate}]
    :unimarc   ["101" {"a" :text "b" :intermediate "c" :original "d" :summary "e" :contents "f" :title-page "g" :title-proper "h" :libretto
                       "i" :accompanying "j" :subtitles}]
-   :intermarc ["041" {"a" :text "c" :original "f" :accompanying}]})
+   :intermarc ["041" {"a" :text "c" :original "d" :summary "e" :subtitles "f" :accompanying "h" :accompanying "i" :accompanying}]})
 
 (defn- text
   "`s` trimmed, or nil when it says nothing: blank, or ISBD's marks alone."
@@ -598,9 +612,9 @@
       :else                                {:why "its second year is not known whole"})))
 
 (defn partial-year?
-  "Whether `v` is a year the BnF codes in part: `18??`, `192?`."
+  "Whether `v` is a year the BnF codes in part: `18??`, `192?`, `16..`."
   [v]
-  (boolean (re-matches #"\d{1,3}\?{1,3}" (str v))))
+  (boolean (and (= 4 (count (str v))) (re-matches #"\d{1,3}(\?+|\.+)" (str v)))))
 
 (defn- coded-words
   "What the coded date statement `s` of a `record` of the BnF's formats says where
@@ -632,7 +646,7 @@
    says (`coded-apart`) is made of."
   [record s]
   (let [text  (coded-text record s)
-        years (when text (set (re-seq #"[\d?]{4}" text)))]
+        years (when text (set (re-seq #"[\d?.]{4}" text)))]
     (into #{} (comp (filter #(and (#{:first :second} (:kind %)) (contains? years (:text %)))) (map :kind)) (:parts s))))
 
 (def ^:private punctuation
@@ -709,6 +723,13 @@
    does not bear: an INTERMARC 243."
   [{:keys [area locator]}]
   (and (= :title area) (= "243" (:tag locator))))
+
+(defn supplied-only?
+  "Whether the cataloguer made the title `record` has: no statement gives one the
+   resource bears."
+  [record]
+  (let [ss (filter (fn [s] (some (comp #{:proper} :kind) (:parts s))) (of-area record :title))]
+    (boolean (and (seq ss) (every? supplied? ss)))))
 
 (defn balanced?
   "Whether each square bracket of `t` has its other half."

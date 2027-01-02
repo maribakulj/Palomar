@@ -293,7 +293,7 @@
    heading (`subjects/joined-fields`) is written in pieces, so it counts
    when its parts fall into runs each seen (`written-in-pieces?`); a part of
    a heading that is a BnF coded value is written as its label
-   (`subjects/coded-label`)."
+   (`subjects/native-label`)."
   [seen predicate value]
   (let [v (norm (cov/native-text predicate value))]
     (or (contains? seen v)
@@ -1866,7 +1866,7 @@
               told    (into #{} (mapcat :facts) (asides/occurrences record ({:linked-art :graph} target target)))]
           (fn [{:keys [subject predicate value] :as f}]
             (boolean (and (shared f) (not (contains? told [subject predicate value]))
-                          (let [v (unmarked (norm (cond-> value (contains? subjects/heading-natives predicate) subjects/coded-label)))]
+                          (let [v (unmarked (norm (if (contains? subjects/heading-natives predicate) (subjects/native-label predicate value) value)))]
                             (not-any? (fn [k] (some #(str/includes? % v) (by-key k))) (keys-of [subject predicate value])))))))))))
 
 (defn- audit-by-loss

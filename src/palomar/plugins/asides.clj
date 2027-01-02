@@ -34,13 +34,13 @@
 
 (def targets
   "Target -> the kinds it says in words. Only Dublin Core cannot say what a title
-   is. MODS has an element for the number of a part, for a wrong number and for a uniform title; MARC 21, for those, for a label (028 `$b`) and
-   for the agent of a copy (a 7XX of `$5`); a graph names the work with the uniform
+   is. MODS has an element for the number of a part, for a wrong number and for a uniform title; MARC 21, for those, for the label of a
+   number (028 `$b`) and for the agent of a copy (a 7XX of `$5`); a graph names the work with the uniform
    title, and says it in words only when it states
    none (`palomar.plugins.lrmoo.description`)."
   {:dc     #{:trade-mark :label :provenance :part-number :wrong-number :uniform-title :titled}
    :mods   #{:trade-mark :label :provenance :wrong-number}
-   :marc21 #{:trade-mark}
+   :marc21 #{:trade-mark :unnumbered-label}
    :graph  #{:trade-mark :label :provenance :part-number :wrong-number :uniform-title}})
 
 (def copy-agent-words
@@ -113,7 +113,7 @@
                       :when (and (re-find #"[\p{L}\p{N}]" (str t)) (not (re-matches no-label t)) (not-any? #(str/includes? % (text/norm t)) named))]
                   [t f])]
       (for [[_ fs] (group-by (comp text/norm first) found) :let [[t f] (first fs)]]
-        {:kind :label :text t :note (str (get-in words [lang :trade-mark]) " : " t) :fragment (:id f) :evidence (evidence tag f)
+        {:kind :label :numbered? (boolean (some (fn [[_ f]] (some #(= "a" (first %)) (:subfields (:locator f)))) fs)) :text t :note (str (get-in words [lang :trade-mark]) " : " t) :fragment (:id f) :evidence (evidence tag f)
          :facts (vec (mapcat (fn [[t f]] (native-facts record (:id f) (fn [c v] (and (= code c) (= t (tx/strip-space v)))))) fs))}))))
 
 ;; --- the agents of a copy ----------------------------------------------------
@@ -227,6 +227,9 @@
       (filter (comp kinds :kind)
               (concat (mark-asides record lang)
                       (when (kinds :label) (label-asides record fmt lang))
+                      ;; the label of no number, which a number's field cannot give
+                      (when (kinds :unnumbered-label)
+                        (for [a (label-asides record fmt lang) :when (not (:numbered? a))] (assoc a :kind :unnumbered-label)))
                       (when (kinds :provenance) (provenance-asides record lang))
                       (when (kinds :part-number) (number-asides record fmt lang))
                       (when (kinds :wrong-number) (wrong-number-asides record lang))

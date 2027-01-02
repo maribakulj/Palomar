@@ -775,4 +775,8 @@
   "Zhong guo fen lei zhu ti ci biao (di er ban) = Chinese classified thesaurus" "cct"
   "Zhongguo gu ji zong mu" "skbb"
   "Zine Subject Thesaurus" "zst"
-  "kubikat" "kubikat"}}
+  "kubikat" "kubikat"}
+
+ ;; MARC Instruments and Voices Code List (marcmusperf), the codes of a 048
+ :instruments
+ #{"ba" "bb" "bc" "bd" "be" "bf" "bn" "bu" "by" "bz" "ca" "cb" "cc" "cd" "cn" "cu" "cy" "ea" "eb" "ec" "ed" "en" "eu" "ez" "ka" "kb" "kc" "kd" "ke" "kf" "kn" "ku" "ky" "kz" "oa" "ob" "oc" "od" "oe" "of" "on" "ou" "oy" "oz" "pa" "pb" "pc" "pd" "pn" "pu" "py" "pz" "sa" "sb" "sc" "sd" "se" "sf" "sg" "sn" "su" "sy" "sz" "ta" "tb" "tc" "td" "tn" "tu" "ty" "tz" "va" "vb" "vc" "vd" "ve" "vf" "vg" "vh" "vi" "vj" "vn" "vu" "vy" "wa" "wb" "wc" "wd" "we" "wf" "wg" "wh" "wi" "wn" "wu" "wy" "wz" "zn" "zu"}}

@@ -50,7 +50,7 @@
 (def ^:private introductions
   "What an `$i` that no source gives may say -> the source fields that say it."
   {"Document relatif au spectacle :" #{"440"} "Autre représentation du même spectacle :" #{"443" "448"} "Œuvre représentée :" #{"744" "745"}
-   "Reproduit comme :" #{"376" "456"} "Reproduction de :" #{"455"} "Document analysé :" #{"470"} "Titre de forme :" #{"143" "503" "743"} "Titre de regroupement :" #{"140" "501"}
+   "Reproduit comme :" #{"325" "376" "456"} "Reproduction de :" #{"455"} "Document analysé :" #{"470"} "Titre de forme :" #{"143" "503" "743"} "Titre de regroupement :" #{"140" "501"}
    "Titre développé :" #{"750" "532"} "Titre en forme moderne :" #{"750" "518"} "Titre ajouté par le catalogueur :" #{"750" "751" "540"}
    "Vedette de série :" #{"217" "540"}})
 
@@ -405,10 +405,12 @@
 
 (def ^:private uniform-codes
   "Field of a uniform title -> the subfield of a 240 that takes each of its own,
-   by the Library of Congress's table of the UNIMARC 500 (an INTERMARC 144 and
+   by the Library of Congress's table of the UNIMARC 500 (an INTERMARC 141, 741, 144 and
    145 as the BnF converts them to one)."
   {"500" {"a" "a" "h" "n" "i" "p" "k" "f" "l" "k" "m" "l" "n" "g" "q" "s" "r" "m" "s" "n" "u" "r" "w" "k"}
    "144" {"a" "a" "b" "m" "k" "n" "l" "k" "n" "n" "p" "n" "q" "s"}
+   "141" {"a" "a" "h" "n" "i" "p" "j" "f" "l" "k" "m" "l" "q" "s"}
+   "741" {"a" "a" "h" "n" "i" "p" "j" "f" "l" "k" "m" "l" "q" "s"}
    "145" {"a" "a" "d" "f" "e" "g" "f" "g" "h" "n" "i" "p" "l" "k" "m" "l" "q" "s"}})
 
 (defn uniform-part-ok?
@@ -516,9 +518,10 @@
             ;; one person may have a field of a copy, and another of the resource
             (or (empty? locs) (seq (said-in field "5"))))
        (some #(copy-ok? fmt org % (subs src 5) (str/trim (str v)) place field) of-copies)
-       ;; a trade mark, which a note says is one
-       (= ({:intermarc "f723" :unimarc "f716"} fmt) (first (str/split src #"_")))
-       (and (= ["500" "a"] [tag code]) (str/starts-with? (str value) "Marque : ")
+       ;; a trade mark, or a label given with no number, which a note says is one
+       (or (= ({:intermarc "f723" :unimarc "f716"} fmt) (first (str/split src #"_")))
+           (and (= ({:intermarc "f028_e" :unimarc "f071_b"} fmt) src) (= "500" tag)))
+       (and (= ["500" "a"] [tag code]) (str/starts-with? (str value) "Marque : ") (str/includes? (str value) (str/trim (str v)))
             (boolean (some (fn [l] (every? (fn [[_ v]] (str/includes? (str value) (str/trim (str v)))) (filter #(#{"a" "b"} (first %)) (:subfields l)))) locs)))
        ;; a number its source says is wrong, in the subfield of one
        (re-find #"^f0\d\d_[yz]$" src)     (let [[want i1] (number-fields [fmt (subs src 1 4)])]
@@ -539,6 +542,9 @@
        ;; a map's coded scale and coordinates, each in the subfield of its code
        (re-find #"^f(042|123)_" src)      (and (= ["034" (subs src 5)] [tag code]) (= (str/trim (str v)) value)
                                                (= (str (:ind1 field)) (if (some #(= "b" (first %)) (:subfields field)) "1" "0")))
+       ;; the instruments and voices of a piece, a code of the MARC list each
+       (re-find #"^f(048|128)_" src)      (and (= "048" tag) (= code ({"f048_a" "a" "f048_b" "b" "f128_b" "a" "f128_c" "b"} src)) (= (str/trim (str v)) value)
+                                               (boolean (re-matches #"[a-z]{2}(\d{2})?" value)))
        (re-find #"^[167]00$" (str tag))   (and (= "d" code) (person-part-ok? fmt locs "d" value)
                                                (some (fn [l] (let [a (first (said-in l "a"))]
                                                                (and a (name-kinds [fmt (:tag l)])

@@ -15,6 +15,7 @@
    when a field contradicts a claim, never what the output should say."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
+            [palomar.plugins.coded-terms :as coded-terms]
             [palomar.xml :as rx]))
 
 ;; --- texts ---------------------------------------------------------------------
@@ -143,20 +144,20 @@
   (let [table (fn [about form index] (merge (zipmap about (repeat :about)) (zipmap form (repeat :form)) (zipmap index (repeat :index))))]
     {:marc21    (table ["600" "610" "611" "630" "647" "648" "650" "651"] ["655"] ["653"])
      :unimarc   (table ["600" "601" "602" "604" "605" "606" "607" "615"] ["608"] ["610"])
-     :intermarc (table ["600" "601" "602" "603" "604" "605" "606" "607" "610" "616" "617"] ["608" "641" "646" "647"] ["619"])}))
+     :intermarc (table ["600" "601" "602" "603" "604" "605" "606" "607" "610" "616" "617"] ["608" "640" "641" "645" "646" "647" "833"] ["619" "620" "649" "689"])}))
 
 (def ^:private content-codes
   "RDA content type code, or the BnF's `mm9` (a multimedia program) -> what it is of."
   (into {} (for [[k cs] {:text ["txt" "tct"] :speech ["spw"] :image ["sti" "tci" "si3" "cri" "crm" "tdi" "tdm"] :data ["cop" "cod" "crd" "mm9"]
-                         :other ["ntm" "tcm" "prm" "snd" "tdf" "tcf"]}
+                         :score ["ntm" "tcm"] :other ["prm" "snd" "tdf" "tcf"]}
                  c cs] [c k])))
 
 (def ^:private leader-contents
   "Format -> the position of the type of record in the leader -> what each is of."
   (let [types (fn [m] (into {} (for [[k cs] m c cs] [c k])))]
-    {:marc21    [6 (types {:text "at" :speech "i" :image "efgk" :data "m" :other "cdjr"})]
-     :unimarc   [6 (types {:text "ab" :speech "i" :image "efgk" :data "l" :other "cdjr"})]
-     :intermarc [22 (types {:text "at" :image "ehi" :data "s" :other "cgo"})]}))
+    {:marc21    [6 (types {:text "at" :speech "i" :image "efgk" :data "m" :score "cd" :other "jr"})]
+     :unimarc   [6 (types {:text "ab" :speech "i" :image "efgk" :data "l" :score "cd" :other "jr"})]
+     :intermarc [22 (types {:text "at" :image "ehi" :data "s" :score "c" :other "go"})]}))
 
 ;; --- the source ------------------------------------------------------------------
 
@@ -243,6 +244,18 @@
     (and (seq as)
          (not-any? (fn [[main? fns]] (or (some #{:translator} fns) (and main? (or (empty? fns) (some #{:unknown} fns))))) as))))
 
+(defn- words-only?
+  "Whether `n` did no more, for a score of contents `cs`, than the words of it, and
+   in an added entry: a musical work is its composer's."
+  [fmt fs cs n]
+  (let [words ({:intermarc #{"0070" "0470" "0510" "0110"} :unimarc #{"070" "480" "520"}} fmt)
+        own   (filter (fn [{:keys [subfields]}] (made-of? (letters n) (map second subfields))) (filter #(get (agent-fields fmt) (:tag %)) fs))]
+    (boolean (and words (cs :score) (not (cs :text)) (seq own)
+                  (every? (fn [{:keys [tag subfields]}]
+                            (and (not (#{["intermarc" "100"] ["intermarc" "110"] ["unimarc" "700"] ["unimarc" "710"]} [(name fmt) tag]))
+                                 (when-let [ks (seq (for [[c v] subfields :when (= "4" c)] (str/trim v)))] (every? words ks))))
+                          own)))))
+
 (defn- number-denied? [fmt fs kind t]
   (let [l (letters t)
         ks (for [f fs [_ v] (:subfields f) :when (and (seq l) (str/includes? (letters v) l)) :let [k (number-kind fmt f)] :when k] k)]
@@ -250,12 +263,19 @@
 
 (defn- subject-denied? [fmt fs relations t]
   (let [l  (letters t)
+        ;; the fields whose heading it begins with, each with how much of it
         rs (for [{:keys [tag subfields]} fs
-                 :let [r (get-in subject-relations [fmt tag])
-                       heads (for [[c v] subfields :when (= "a" c)] (letters v))]
-                 :when (and r (some #(and (seq %) (str/starts-with? l %)) heads))]
-             r)]
-    (and (seq rs) (not-any? relations rs))))
+                 :let [r     (get-in subject-relations [fmt tag])
+                       term  (fn [c v] (coded-terms/native-term (keyword (name fmt) (str "f" tag "_" c)) v))
+                       heads (for [[c v] subfields :let [t (term c v)] :when (or t (= "a" c) (and (= "689" tag) (= "q" c)))] (letters (or t v)))
+                       ;; a heading goes on with its subdivisions
+                       whole (letters (str/join (for [[c v] subfields :when (re-matches #"[a-z]" c)] v)))
+                       held  (filter #(and (seq %) (str/starts-with? l %)) heads)]
+                 :when (and r (seq held))]
+             [(apply max (count (take-while true? (map = l whole))) (map count held)) r])
+        ;; `Jazz` is not what says `jazz, blues et gospel`
+        most (when (seq rs) (apply max (map first rs)))]
+    (and most (not-any? relations (for [[n r] rs :when (= most n)] r)))))
 
 (defn- class-denied? [cs class]
   (not (case class
@@ -279,7 +299,7 @@
                              :date    (when (date-denied? fmt fs coded detail t) [:canon/date :event-of-date])
                              :agent   (when (agent-denied? fmt fs detail t) [:canon/agent :event-of-agent])
                              :name    (when (nameless? t) [:canon/agent :no-name])
-                             :maker   (when (maker-denied? fmt fs t) [:canon/agent :no-maker])
+                             :maker   (when (or (maker-denied? fmt fs t) (and (= :work detail) (words-only? fmt fs cs t))) [:canon/agent :no-maker])
                              :number  (when (number-denied? fmt fs detail t) [:canon/identifier :kind-of-number])
                              :subject (when (subject-denied? fmt fs detail t) [:canon/subject :relation-of-subject])
                              :class   (when (class-denied? cs t) [:rdf/type :resource-class]))]
@@ -380,7 +400,7 @@
      (concat
       (mapcat (fn [[e _]] (event e :publication)) (pairs (str lrmoo "R24_created")))
       (mapcat (fn [[e _]] (when (some #{"Distributing"} (mapcat names (get* e (str crm "P2_has_type")))) (event e :distribution))) (pairs (str crm "P16_used_specific_object")))
-      (for [p ["R17_created" "R16_created"] [e _] (pairs (str lrmoo p)) n (did e) w [:name :maker]] [w nil n])
+      (for [[p level] [["R17_created" nil] ["R16_created" :work]] [e _] (pairs (str lrmoo p)) n (did e) w [:name :maker]] [w level n])
       (for [[_ o] (pairs (str crm "P129_is_about")) n (take 1 (names o))] [:subject #{:about} n])
       (for [[s o] (pairs (str lrmoo "R3_is_realised_in")) x [s o] t (get* x (str crm "P2_has_type")) n (take 1 (names t))] [:subject #{:form} n])
       (for [[_ o] (pairs (str crm "P67i_is_referred_to_by"))

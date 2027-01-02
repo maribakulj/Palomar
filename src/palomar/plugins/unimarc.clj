@@ -309,10 +309,34 @@
     :mapping/qualifier {:value :abstract :as :canon/note-kind}
     :mapping/doc "329, a field of the BnF's own beside 330: a summary of the publisher's."}
    {:mapping/id :map/unimarc-incipit-036 :mapping/label "Incipit : "
-    :mapping/from [:unimarc/f036_t] :mapping/to :canon/note
+    :mapping/from [:unimarc/f036_t :unimarc/f036_q] :mapping/to :canon/note
+    :mapping/combine ["" [" (" ")"]] :mapping/combine-within :field :mapping/combine-repeated {:unimarc/f036_t " ; "}
+    :mapping/transform [:trim]
+    :mapping/doc "036 $t, the first words sung, and $q, the part of the work they open (`rondeau`)."}
+   {:mapping/id :map/unimarc-musical-incipit-036 :mapping/label "Incipit musical : "
+    :mapping/from [:unimarc/f036_g :unimarc/f036_n :unimarc/f036_o :unimarc/f036_p] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" : " " " " "] :mapping/combine-within :field
+    :mapping/transform [:trim]
+    :mapping/doc "036 $g, $n, $o and $p, the key, the key signature, the time signature and the first notes of a piece, in the code of the source."}
+   {:mapping/id :map/unimarc-transcribed-address-214 :mapping/label "Adresse transcrite : "
+    :mapping/from [:unimarc/f214_s] :mapping/to :canon/note
     :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
     :mapping/transform [:trim]
-    :mapping/doc "036 $t, the first words sung."}
+    :mapping/doc "214 $s, the address of an old resource in its own words."}
+   {:mapping/id :map/unimarc-transcribed-parts-214 :mapping/label "Mention transcrite : "
+    :mapping/from [:unimarc/f214_r] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "214 $r, a part of a printed address in its own words."}
+   {:mapping/id :map/unimarc-opinion-329 :mapping/label "Avis critique : "
+    :mapping/from [:unimarc/f329_c] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field
+    :mapping/transform [:trim]
+    :mapping/doc "329 $c, the opinion of a review (`Bravo !`)."}
+   {:mapping/id :map/unimarc-reviewer-329 :mapping/from :unimarc/f329_k :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/doc "329 $k, who gave the review, a sentence of its own (`Avis critique donné par …`)."}
    {:mapping/id :map/unimarc-thesis-328
     :mapping/from [:unimarc/f328_z :unimarc/f328_a :unimarc/f328_b :unimarc/f328_c :unimarc/f328_e :unimarc/f328_d :unimarc/f328_t] :mapping/to :canon/note
     :mapping/combine-anchor :any
@@ -325,9 +349,9 @@
   "The general notes on the resource beside 300: on its coded data, its
    description and responsibility, its edition, publication and physical
    description, availability, related titles, subject access, the original
-   it reproduces and type of electronic resource. 316 to 318 describe a
-   copy, 325 a reproduction of the resource, and are not read."
-  ["302" "303" "304" "305" "306" "307" "308" "310" "311" "312" "313" "314" "315" "324" "336"])
+   it reproduces, its awards and type of electronic resource. 316 to 318 describe a
+   copy, and are not read, 325 a reproduction of the resource, a related one."
+  ["302" "303" "304" "305" "306" "307" "308" "310" "311" "312" "313" "314" "315" "324" "334" "336"])
 
 (def mapping
   "UNIMARC→canonical mapping for the bibliographic core (ADR 0009). Several fields

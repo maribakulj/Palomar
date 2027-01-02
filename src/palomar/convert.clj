@@ -467,9 +467,9 @@
    records with one digest state the same (ADR 0127): two copies of one
    record a curator decided otherwise do not (ADR 0203)."
   [record]
-  (let [facts (sort (map pr-str (concat (map (juxt :subject :predicate :value #(or (:status %) :asserted)) (:assertions record))
-                                        (map (juxt :about :predicate :value) (:annotations record))
-                                        (map (juxt :id :kind) (:entities record)))))
+  (let [facts (sort (map model/printed (concat (map (juxt :subject :predicate :value #(or (:status %) :asserted)) (:assertions record))
+                                               (map (juxt :about :predicate :value) (:annotations record))
+                                               (map (juxt :id :kind) (:entities record)))))
         md    (java.security.MessageDigest/getInstance "SHA-256")]
     (doseq [f facts] (.update md (.getBytes ^String f "UTF-8")) (.update md (byte-array [10])))
     (.getLong (java.nio.ByteBuffer/wrap (.digest md)))))

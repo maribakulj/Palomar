@@ -769,7 +769,7 @@
         {:engine     :probabilistic
          :model      version
          :clusters   (vec (for [c (:clusters res)
-                                :let [mids (sort-by pr-str (filter ms (:members c)))]
+                                :let [mids (sort-by model/printed (filter ms (:members c)))]
                                 :when (seq mids)]
                             {:key      (:key c)
                              :authority (:authority c)

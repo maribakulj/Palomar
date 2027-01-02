@@ -40,22 +40,22 @@
             ["030" "  " "a" "FRIDO2612848"]
             ["245" "1 " "a" "Titre"]))
 
-(deftest a-qualifier-is-of-the-number-before-it
+(deftest a-binding-after-a-wrong-number-is-the-right-one-s
   (let [m (x/out :marc21 numbered)]
-    (is (= ["__ $a8887466548$qrectifié$c18 EUR" "__ $z978-88-87466-54-7$qbr."] (x/marc m "020")))
+    (is (= ["__ $a8887466548$qrectifié$qbr.$c18 EUR" "__ $z978-88-87466-54-7"] (x/marc m "020")))
     (is (some #{"0_ $aFRIDO2612848"} (x/marc m "024"))))
   (let [m (x/out :mods numbered)]
-    (is (str/includes? m "<identifier type=\"isbn\" displayLabel=\"rectifié\">8-8874-6654-8</identifier>"))
-    (is (str/includes? m "<identifier type=\"isbn\" invalid=\"yes\" displayLabel=\"br.\">978-88-87466-54-7</identifier>"))
+    (is (str/includes? m "<identifier type=\"isbn\" displayLabel=\"rectifié, br.\">8-8874-6654-8</identifier>"))
+    (is (str/includes? m "<identifier type=\"isbn\" invalid=\"yes\">978-88-87466-54-7</identifier>"))
     (is (str/includes? m "<identifier type=\"isrc\">FRIDO2612848</identifier>")))
   (testing "a wrong number identifies nothing: a target with no place for it says so in words"
-    (is (str/includes? (x/out :dc numbered) "<dc:description>ISBN erroné : 978-88-87466-54-7 (br.)</dc:description>"))
+    (is (str/includes? (x/out :dc numbered) "<dc:description>ISBN erroné : 978-88-87466-54-7</dc:description>"))
     (is (not (str/includes? (x/out :dc numbered) "<dc:identifier>978-88")))
-    (doseq [to [:ntriples :linked-art]] (is (str/includes? (x/plain to numbered) "\"ISBN erroné : 978-88-87466-54-7 (br.)\"") to)))
+    (doseq [to [:ntriples :linked-art]] (is (str/includes? (x/plain to numbered) "\"ISBN erroné : 978-88-87466-54-7\"") to)))
   (is (= {} (x/faults numbered)))
   (testing "the audit reads the order of the field too"
-    (is (= :flagged (x/verdict :marc21 numbered #(str/replace % "<subfield code=\"q\">rectifié</subfield>" "<subfield code=\"q\">rectifié</subfield><subfield code=\"q\">br.</subfield>"))))
-    (is (= :flagged (x/verdict :mods numbered #(str/replace % "displayLabel=\"rectifié\"" "displayLabel=\"rectifié, br.\""))))))
+    (is (= :flagged (x/verdict :marc21 numbered #(str/replace % "<subfield code=\"q\">br.</subfield>" ""))))
+    (is (= :flagged (x/verdict :mods numbered #(str/replace % "displayLabel=\"rectifié, br.\"" "displayLabel=\"rectifié\""))))))
 
 (deftest a-number-with-no-form-of-an-isbn-is-none
   (let [r (x/record :intermarc ["020" "  " "a" "3133093372222"] ["245" "1 " "a" "Titre"])]

@@ -2,7 +2,8 @@
   "Whether an output says of a value what its source field says of it, where that
    is said by the order of the field's subfields or by the words of the value: a
    subtitle is that of the title before it; a qualifier, of the number before it; a phrase names nobody, and
-   a distributor is no publisher; the sign a title ends with is its own.
+   a distributor is no publisher; the sign a title ends with is its own; a title is in brackets
+   when its source has it so; a field says a thing once; a heading is whole.
 
    The source is read by its own fields and the output by its structure. The
    tables here are written from the formats' definitions, and call no exporter.
@@ -84,14 +85,27 @@
 
 (defn- digits [s] (str/replace (str s) #"(?i)[^\dX]" ""))
 
+(defn- bound-after
+  "`sfs` with the binding said after a wrong number put after the right one before
+   it, where that one has none: it is the binding of the one book."
+  [sfs]
+  (let [bound? (fn [[c v]] (and (= "b" c) (re-matches #"(?i)(br|broché|rel|relié|cart|cartonné)\.?" (str/trim (str v)))))]
+    (second
+     (reduce (fn [[at out] [c _ :as sf]]
+               (cond (= "a" c) [(inc (count out)) (conj out sf)]
+                     (and at (bound? sf) (some #(= "z" (first %)) (drop at out)) (not-any? bound? (take-while #(= "b" (first %)) (drop at out))))
+                     [at (into (conj (subvec out 0 at) sf) (subvec out at))]
+                     :else [at (conj out sf)]))
+             [nil []] sfs))))
+
 (defn- qualified
   "`#{[number qualifier]}` of the fields of `record`: the digits of a number, and
    the letters of each word said after it, or, in a field that begins with
-   one and ends with a number, before it."
+   one and ends with a number, before it; a binding as `bound-after` says."
   [fmt record]
   (into #{} (for [l (fields record) :let [[number? said?] (get-in numbers [fmt (:tag l)])] :when number?
                   :let [sfs (filter (fn [[c v]] (and (or (number? c) (said? c)) (not (str/blank? (str v))))) (:subfields l))
-                        sfs (if (and (said? (ffirst sfs)) (number? (first (last sfs)))) (reverse sfs) sfs)]
+                        sfs (if (and (said? (ffirst sfs)) (number? (first (last sfs)))) (reverse sfs) (bound-after sfs))]
                   p (second (reduce (fn [[n acc] [c v]] (cond (number? c) [(digits v) acc] n [n (conj acc [n (letters v)])] :else [n acc])) [nil []] sfs))]
               p)))
 
@@ -195,6 +209,46 @@
                          (not-any? #(str/includes? % f) @out))]
           {:predicate :canon/statement-part :value v :reason :sign-dropped})))))
 
+(defn- bracket-errors
+  "The transcribed titles of `record` that a graph or Linked Art gives in brackets,
+   which say that the cataloguer made them."
+  [record to output]
+  (when (#{:ntriples :linked-art} to)
+    (let [own (into #{} (for [l (fields record) :when (#{"200" "245"} (:tag l)) [c v] (:subfields l) :when (and (= "a" c) (not (str/includes? (str v) "[")))] (letters v)))]
+      (distinct (for [t (title-texts to output) :when (and (re-matches #"(?s)\[[^\[\]]*\].*" t) (own (letters (re-find #"^\[[^\]]*\]" t))))]
+                  {:predicate :canon/title :value t :reason :supplied-title})))))
+
+(defn- times [s part] (count (re-seq (re-pattern (java.util.regex.Pattern/quote part)) s)))
+
+(defn- repetition-errors
+  "What `output` says more often in one value than the note of `record` it is read from."
+  [record to output]
+  (let [notes (for [l (fields record) :when (and (re-matches #"3\d\d" (str (:tag l))) (< 1 (count (:subfields l))))]
+                (map (comp letters second) (:subfields l)))]
+    (when (seq notes)
+      (let [out (delay (map letters (strings to output)))]
+        (distinct
+         (for [n notes :let [whole (str/join n) lead (first n)] part (distinct n) :when (< 9 (count part))
+               :let [said (times whole part)] o @out
+               :when (and (str/includes? o lead) (< said (times o part)) (< (count o) (* 2 (count whole))))]
+           {:predicate :canon/note :value part :reason :said-twice}))))))
+
+(defn- heading-errors
+  "The headings of the INTERMARC `record` `output` gives without a part of them."
+  [fmt record to output]
+  (when (= :intermarc fmt)
+    (let [cut (for [l (fields record) :when (re-matches #"60[678]|6[12][0-9]|649" (str (:tag l)))
+                    :let [part (fn [cs] (for [[c v] (:subfields l) :when (and (cs c) (not (str/starts-with? (str v) "+*")) (not (str/starts-with? (str v) ":")))] (letters v)))
+                          head (str/join (part #{"a"})) more (remove str/blank? (part #{"b" "x" "y" "yy" "g"}))]
+                    :when (and (seq more) (not (str/blank? head)))]
+                [head more])]
+      (when (seq cut)
+        (let [out (delay (map letters (strings to output)))]
+          (distinct
+           (for [[head more] cut :when (some #(str/starts-with? % head) @out) m more
+                 :when (not-any? #(and (str/starts-with? % head) (str/includes? % m)) @out)]
+             {:predicate :canon/subject :value (str head " " m) :reason :heading-cut})))))))
+
 (defn- address-errors
   "An 856 `$u`, or the `url` of a MODS location, that is no URI."
   [to output]
@@ -215,4 +269,7 @@
               (number-errors fmt record to output)
               (name-errors to output)
               (address-errors to output)
+              (bracket-errors record to output)
+              (repetition-errors record to output)
+              (heading-errors fmt record to output)
               (sign-errors record to output)))))

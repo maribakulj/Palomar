@@ -277,6 +277,15 @@
     ;; one pass, not a `format` a byte: every minted id goes through here (K4)
     (subs (.formatHex (java.util.HexFormat/of) bytes) 0 n)))
 
+(defn printed
+  "`x` as EDN prints it, whatever the printer's options of the caller (the
+   `*print-length*` of a REPL, its namespace maps, its metadata): what is digested,
+   ordered or compared as text is printed by this."
+  [x]
+  (binding [*print-namespace-maps* false *print-length* nil *print-level* nil *print-meta* false
+            *print-dup* false *print-readably* true]
+    (pr-str x)))
+
 (defn canonical
   "A print-stable form of a value, for hashing: equal values (`=`) give equal
    forms whatever their construction. Maps become key-sorted entry vectors and
@@ -285,27 +294,24 @@
    its type, so `\"1\"`, `1` and `:1` stay distinct. Vectors and lists keep
    their order (an uncertain value's alternatives are ordered)."
   [x]
-  (let [by-print #(binding [*print-namespace-maps* false] (pr-str %))]
-    (cond
-      (map? x)        [:map (vec (sort-by by-print (map (fn [[k v]] [(canonical k) (canonical v)]) x)))]
-      (set? x)        [:set (vec (sort-by by-print (map canonical x)))]
-      (sequential? x) [:seq (mapv canonical x)]
-      (keyword? x)    [:kw (str x)]
-      (string? x)     [:str x]
-      (int? x)        [:int (long x)]
-      (double? x)     [:dbl x]
-      (boolean? x)    [:bool x]
-      (uuid? x)       [:uuid (str x)]
-      (inst? x)       [:inst (inst-ms x)]
-      (nil? x)        [:nil]
-      :else           [:other (by-print x)])))
+  (cond
+    (map? x)        [:map (vec (sort-by printed (map (fn [[k v]] [(canonical k) (canonical v)]) x)))]
+    (set? x)        [:set (vec (sort-by printed (map canonical x)))]
+    (sequential? x) [:seq (mapv canonical x)]
+    (keyword? x)    [:kw (str x)]
+    (string? x)     [:str x]
+    (int? x)        [:int (long x)]
+    (double? x)     [:dbl x]
+    (boolean? x)    [:bool x]
+    (uuid? x)       [:uuid (str x)]
+    (inst? x)       [:inst (inst-ms x)]
+    (nil? x)        [:nil]
+    :else           [:other (printed x)]))
 
 (defn content-digest
   "`n` hex digits of the SHA-256 of `x`'s `canonical` form."
   [x n]
-  (sha256-hex (binding [*print-namespace-maps* false *print-length* nil *print-level* nil]
-                (pr-str (canonical x)))
-              n))
+  (sha256-hex (printed (canonical x)) n))
 
 (def assertion-id-hex
   "The hex digits of an assertion id's digest: 16, 64 bits. An assertion id
@@ -358,8 +364,7 @@
    `\"1\"` and `1` do. Joining parts with a separator,
    as keys once did, made distinct tuples one key. It always starts with `[`."
   [parts]
-  (binding [*print-namespace-maps* false *print-length* nil *print-level* nil]
-    (pr-str (vec parts))))
+  (printed (vec parts)))
 
 (def entity-id-scheme
   "The entity id scheme `mint-entity-id` mints (ADR 0066): 2, a 128-bit digest
@@ -381,7 +386,7 @@
                 (and (vector? key) (seq key)))
     (throw (ex-info "mint-entity-id requires a non-empty string key not starting with [, or a vector of parts"
                     {:key key})))
-  (keyword "ent" (str (name kind) "." (sha256-hex (pr-str [kind (if (vector? key) (tuple-key key) key)])
+  (keyword "ent" (str (name kind) "." (sha256-hex (printed [kind (if (vector? key) (tuple-key key) key)])
                                                   (entity-id-hex scheme)))))
 
 (defn mint-entity-id

@@ -585,8 +585,8 @@
                                  ;; a function by its name, which is judged as written
                                  (and (= :canon/relator p)
                                       (some #(and (= p (second %)) (some->> (wording/function-name (nth % 2)) (str "marc21:") (.equalsIgnoreCase (str v)))) (get stated place)))
-                                 ;; a note that says a trade mark, whose subfields claim it
-                                 (and (= :canon/note p) (some #(re-find #"/f7(?:23|16)_" (str (second %))) (get stated place)))
+                                 ;; a note that says a trade mark or a label, whose subfields claim it
+                                 (and (= :canon/note p) (some #(re-find #"/f(?:723|716)_|/f028_e|/f071_b" (str (second %))) (get stated place)))
                                  ;; one that says a class mark, a part
                                  (and (= :canon/note p) (= "500" (first place)) (some #(= :canon/statement-part (second %)) (get stated place)))
                                  ;; the agent of a copy, whose subfields claim it

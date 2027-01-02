@@ -155,7 +155,12 @@
                :value (:text p) :cause :inexpressible :message (str (pr-str (:text p)) " " why)})
      [(part-fact s p)])))
 
-(defn- latin? [s] (boolean (re-find #"\p{IsLatin}" (str/join " " (map :text (remove #(= :medium (:kind %)) (:parts s)))))))
+(defn- latin?
+  "Whether statement `s` is in Latin script: most of its letters, its medium apart,
+   for a title in Cyrillic may count in Roman numerals."
+  [s]
+  (let [t (str/join " " (map :text (remove #(= :medium (:kind %)) (:parts s))))]
+    (> (* 2 (count (re-seq #"\p{IsLatin}" t))) (count (re-seq #"\p{L}" t)))))
 
 (defn- shown
   "`[parts of]`: the parts of title statement `s` as a 245 gives them, those of

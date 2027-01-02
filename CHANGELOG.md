@@ -18,6 +18,8 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **An id does not depend on the printer's options of the caller**: with a `*print-length*` set, as
+  many a REPL has, two entities could take one id.
 - **MARC 21 has records it refused** (ADR 0290): a recording with no content type, a UNIMARC record
   whose label is blank and whose coded fields say what it is. An updated Web site
   is an integrating resource, no serial.
@@ -50,6 +52,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   canonical value under the source's own subfield too (`intermarc/f041_a`). The audit of
   Dublin Core, MODS and Linked Art no longer takes a value for written because another
   field has the same.
+- **The uniform title of an anonymous classic or a sacred text** (INTERMARC 141, 741) is in
+  every target (ADR 0285).
+- **The codes of the audiovisual catalogue and of the reviews of children's books are
+  written as their terms** (ADR 0286): `chanson`, `À partir de 9 ans`. A 649 keeps its
+  second part, and a bookseller's class is an index term.
+- **Who wrote the words of a score is no longer a maker of the Work** (ADR 0287). The binding said
+  after a wrong ISBN is the right one's, a transcribed title is in no brackets, and a value that
+  ends with a space is said once. **Breaking:** the IRI of such a Work changes.
+- **About forty more subfields of the BnF's records are written** (ADR 0288): links to parents,
+  supplements, other editions and reproductions, incipits, watermarks, the state of a print,
+  the transcribed imprint of an old book. The others are declared, each by its name.
+- **MARC 21 has the instruments of a piece in 048** and a responsibility in another script
+  in 880 (ADR 0289). The function of a meeting is in the `$j` of its 711, not in `$e`.
 - **The 005 of MARC 21 can be supplied** (ADR 0246): `--transaction-time
   2027-01-01T12:00:00`, `:transaction-time` in the library, for `convert`, `report`
   and `audit`. It is written in the records whose source has none. Without it the

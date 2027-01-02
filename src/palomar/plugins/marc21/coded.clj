@@ -340,6 +340,25 @@
              (cons (field "034" (concat kind (when b [b]) box) [(if b "1" "0") " "])
                    (for [b more] (field "034" (concat kind [b]) ["1" " "])))))))
 
+(defn instrument?
+  "Whether `v` is the code of an instrument or a voice, with its number of parts
+   (`va02`) or without, of the MARC list."
+  [v]
+  (boolean (when-let [[_ c] (re-matches #"([a-z]{2})(\d{2})?" (str v))] (contains? (:instruments @codes) c))))
+
+(defn- instruments
+  "The 048 of the coded instruments and voices of a piece of music: an INTERMARC 048,
+   which has MARC 21's subfields, or a UNIMARC 128, whose `$b` are the performers of an
+   ensemble and `$c` the soloists, as the Library of Congress converts them. A code of
+   another list is not written."
+  [record fmt]
+  (when-let [[tag cs] ({:intermarc ["048" {"a" "a" "b" "b"}] :unimarc ["128" {"b" "a" "c" "b"}]} fmt)]
+    (for [{loc :locator} (:fragments record) :when (= tag (:tag loc))
+          :let [ps (for [[c v] (:subfields loc) :let [v (str/trim (str v))] :when (and (cs c) (instrument? v))]
+                     (piece (cs c) v [[(:id record) (keyword (name fmt) (str "f" tag "_" c)) v]]))]
+          :when (seq ps)]
+      (field "048" ps))))
+
 ;; --- 041 and 044 ---------------------------------------------------------------
 
 (def ^:private language-codes
@@ -369,7 +388,8 @@
               [ind1 " "])])))
 
 (defn fields
-  "`{:fields :losses}` of `record`'s languages, countries and map data: the 041, 044 and 034
+  "`{:fields :losses}` of `record`'s languages, countries, map data and instruments: the
+   041, 044, 034 and 048
    of a UNIMARC or INTERMARC source (a MARC 21 one's 041 is written as it is,
    `palomar.plugins.marc21.description`), and a loss for each code no field
    nor the 008 writes."
@@ -381,7 +401,7 @@
         f044   (when (< 1 (count all))
                  (let [ps (for [[s p] all :let [c (country-code p)] :when c] (piece "a" c (conj (area-facts s) (part-fact s p))))]
                    (when (seq ps) [(field "044" ps)])))
-        out    (concat (mapcat (partial language-field fmt) langs) f044 (map-data record fmt))
+        out    (concat (mapcat (partial language-field fmt) langs) f044 (map-data record fmt) (instruments record fmt))
         said   (into (set (:facts (field-008 record))) (comp (mapcat :subfields) (mapcat :facts)) out)
         lost?  (fn [s p] (not (said (part-fact s p))))]
     {:fields out

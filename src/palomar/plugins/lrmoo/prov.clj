@@ -64,7 +64,7 @@
   "`v` printed with its maps' keys in order, so equal values print alike
    whatever their construction (a value read back from EDN, ADR 0034)."
   [v]
-  (pr-str (walk/postwalk #(if (and (map? %) (every? keyword? (keys %))) (into (sorted-map) %) %) v)))
+  (model/printed (walk/postwalk #(if (and (map? %) (every? keyword? (keys %))) (into (sorted-map) %) %) v)))
 
 (defn- object [idx v]
   (cond
@@ -248,7 +248,7 @@
             (when (:status a) [[st (str pal "status") {:lit (name (:status a))}]])
             ;; sorted by variable: a map's order is no fact, and an EDN round trip
             ;; changes it
-            (when (:bindings p) [[st (str pal "bindings") {:lit (pr-str (into (sorted-map-by #(compare (str %1) (str %2))) (:bindings p)))}]])
+            (when (:bindings p) [[st (str pal "bindings") {:lit (model/printed (into (sorted-map-by #(compare (str %1) (str %2))) (:bindings p)))}]])
             (mapcat (fn [d] [[st (str prov "wasDerivedFrom") {:iri (node-iri idx d)}]
                              [(node-iri idx d) (str rdf "type") {:iri (str prov "Entity")}]])
                     (:derivation p))

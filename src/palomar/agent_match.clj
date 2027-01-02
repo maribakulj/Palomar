@@ -675,7 +675,7 @@
   "The fingerprint of an authority pool: of its entries' ids, labels,
    variants and date texts, in a canonical order."
   [pool]
-  (fingerprint (vec (sort-by pr-str (map (juxt :id :label (comp vec :variants) (comp :text :dates)) pool)))))
+  (fingerprint (vec (sort-by model/printed (map (juxt :id :label (comp vec :variants) (comp :text :dates)) pool)))))
 
 (defn brier
   "The mean squared error of predictions `[{:p :y}]`, y 0 or 1."
