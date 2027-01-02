@@ -1,6 +1,7 @@
 # 0256 — Each element of a uniform title has its place
 
 - Status: Accepted
+- Amended by: [ADR 0312](./0312-the-first-indicators-of-028-and-490.md) (a 130 where no name is the main entry)
 - Date: 2027-01-01
 - Amends: [ADR 0234](./0234-a-series-has-a-heading-and-a-part-a-host.md)
 

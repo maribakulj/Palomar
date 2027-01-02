@@ -25,10 +25,15 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 - **The number of a multimedia item without sound is no sound recording's, and a 490 with its 830 says it
   is traced** (ADR 0312).
 - **An element is written once** (ADR 0313) in Dublin Core, MODS, MARC 21 and Linked Art.
-- **A phrase of an imprint is no name** (ADR 0295): only a text that is certainly a plain name is a
-  Place or an actor of the graph and of Linked Art. `impr. en Espagne` and `Lyon chez Brunet`
-  are transcribed, and declared. **Breaking:** the graph has fewer places and actors of
-  imprints.
+- **A phrase of an imprint is no name** (ADR 0295): `impr. en Espagne` and `Lyon chez Brunet` are
+  transcribed, and declared; a plain name, in lower case or in any script (`Iwanami shoten`, `서울`), is a
+  Place or an actor of the graph and of Linked Art. **Breaking:** the graph has other places
+  and actors of imprints.
+- **A uniform title is the main entry where no name is** (ADR 0312): **Breaking:** MARC 21 has a 130, and a 245
+  with first indicator 1, where it had a 240. An arrangement is `$o`; an 856 has the access
+  method of its source.
+- **An access point of Linked Art is a URI** (ADR 0311); a thing the record calls an object is a
+  `HumanMadeObject`, whatever it bears (ADR 0271).
 - **A code says what its list says** (ADR 0296): the surveys of a map, the review of a book (520 with first
   indicator 1), the type of a date, the list of a genre, a technique, and 37 more functions
   by name.

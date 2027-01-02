@@ -1,6 +1,6 @@
 (ns palomar.plugins.imprint-names
   "Whether what an imprint transcribes for a place, a publisher or a printer is a
-   plain name (ADR 0295, 0315). ISBD gives each its own subfield, so what stands there is a
+   plain name (ADR 0295). ISBD gives each its own subfield, so what stands there is a
    name unless something says that it is a phrase (`impr. en Espagne`, `Lyon chez
    Brunet`, `For the author`): a word that says what was done, for whom or where, a sign that
    sets a part apart, a street, a year, somebody who is not named. Those words are listed
@@ -253,7 +253,7 @@
           ;; line: `tip. di M. Ricci`, `a. M. Ravenstein`
           (or cap1? (uncased? w1) (re-matches #"\d{1,2}" w1) (re-find #"(?iu)^(?:libr|[eé]d|[eé]dit)\. \p{Lu}" s)
               (and (not (re-find #"^\S+\." (str w1))) (not (re-find (re-pattern (str "^(?:\\S+['’ ]\\s*)?" (java.util.regex.Pattern/quote w1) "\\.")) s))
-                                        (< 1 (count p1))))
+                   (< 1 (count p1))))
           ;; `de Gruyter`, and not `de l'Imprimerie de l'Amour`
           (not (re-find #"(?iu)^d(?:e l['’]|e la |u |es |ell['’])(?=imp|stam|off|typ|\p{Ll})" s))
           (every? true?

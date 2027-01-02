@@ -1918,11 +1918,11 @@
         written  (every-written record (cov/through-fragments record (written-in-document record reported strings)))]
     (into (if (manifest? record) [] (vec (other-name-losses record)))
           (remove #(and (= :dropped (dx/loss-category %))
-                           (= :export (dx/loss-edge %))
-                           (let [p (dx/loss-source-field %)]
-                             (and (keyword? p)
-                                  (or (not= "canon" (namespace p)) (value-by-value p))
-                                  (contains? written [(:subject %) p])))))
+                        (= :export (dx/loss-edge %))
+                        (let [p (dx/loss-source-field %)]
+                          (and (keyword? p)
+                               (or (not= "canon" (namespace p)) (value-by-value p))
+                               (contains? written [(:subject %) p])))))
           (concat ls (description/identity-losses record)))))
 
 (def ^:private written-of-a-node

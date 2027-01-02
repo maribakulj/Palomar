@@ -242,7 +242,7 @@
       ("500" "504" "506" "508" "310" "538" "540") [blank blank]
       ;; the address of a reproduction is that of a version of the resource
       "856"                          (if (some #(= :canon/statement-part (second %)) facts) [#{" " "4"} #{"1"}]
-                                       [(or (not-empty (into #{} (comp (filter #(= "856" (:tag %))) (map (comp str :ind1)) (filter #{"0" "1" "2" "3" "4"})) locs)) #{" " "4"}) blank])
+                                         [(or (not-empty (into #{} (comp (filter #(= "856" (:tag %))) (map (comp str :ind1)) (filter #{"0" "1" "2" "3" "4"})) locs)) #{" " "4"}) blank])
       "240"                          [(or (of :ind1) #{"1"}) (of :ind2)]
       ("100" "110" "111" "700" "710" "711")
       [(or (of :ind1)
