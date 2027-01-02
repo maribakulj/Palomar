@@ -20,11 +20,12 @@
 ;;
 ;; `:labels`. INTERMARC and UNIMARC: the BnF's (the comments of
 ;; `bnf/function-codes.edn`, and the labels its own Dublin Core of the same
-;; records gives the INTERMARC codes); 0340 and 3050 to 3260, that of the UNIMARC code
+;; records gives the INTERMARC codes); 0340, 2305, 3050 to 3260 and 3310, that of the UNIMARC code
 ;; the BnF converts each to; and a code of medium of performance, or another of
 ;; UNIMARC's that no comment names, that of the INTERMARC code of which it is the
 ;; conversion in the BnF's records served in both formats. MARC 21: the terms of the MARC Code List for
-;; Relators. A code with no label here is stated by its code alone.
+;; Relators. A code with no label here is stated as the identifier of its function, and is
+;; no name of it (ADR 0310).
 {:id :palomar/functions
  :makes
  [;; an author's functions: the part of one who is not the main author
@@ -64,7 +65,9 @@
   "0010" "Adaptateur"
   "0020" "Agence de publicité (création)"
   "0030" "Agence photographique (commanditaire)"
+  "0040" "Notes éditoriales"
   "0050" "Arrangeur"
+  "0060" "Rédaction d'une notice descriptive"
   "0070" "Auteur du texte"
   "0071" "Auteur présumé du texte"
   "0072" "Auteur adapté"
@@ -153,13 +156,17 @@
   "0730" "Transcripteur"
   "0740" "Monétaire"
   "0745" "Atelier monétaire"
+  "0748" "Magistrat monétaire"
+  "0750" "Orfèvre"
   "0790" "Auteur de la réduction musicale"
   "0820" "Rubricateur"
   "0840" "Secrétaire"
   "0870" "Fondateur de la publication"
   "0880" "Créateur de l'objet"
+  "0891" "Plasticien"
   "0900" "Programmateur"
   "0920" "Participant"
+  "0930" "Vidéaste"
   "0980" "Auteur ou responsable intellectuel (autre)"
   "0990" "Auteur ou responsable intellectuel"
   "0BE0" "Créateur de l'estampe"
@@ -167,6 +174,7 @@
   "1017" "Humoriste"
   "1030" "Chant"
   "1040" "Direction d'orchestre"
+  "1050" "Marionnettiste"
   "1060" "Danse"
   "1080" "Direction de choeur"
   "1110" "Voix parlée"
@@ -194,6 +202,7 @@
   "1560" "Piano"
   "1630" "Accordéon"
   "1650" "Batterie"
+  "1667" "Percussions"
   "1700" "Vibraphone"
   "1760" "Synthétiseur"
   "1767" "Instrument électronique"
@@ -202,17 +211,23 @@
   "1797" "Groupe instrumental"
   "1800" "Choeur mixte"
   "1807" "Choeur à voix égales"
+  "1810" "Ensemble vocal"
   "1817" "Groupe vocal"
   "1820" "Ensemble vocal et instrumental"
   "1827" "Groupe vocal et instrumental"
   "1850" "Disc jockey"
   "1860" "Remixeur"
   "1990" "Interprète"
+  "2305" "Ingénieur du son"
   "3050" "Fabricant du papier"
   "3060" "Imprimeur"
+  "3150" "Producteur"
+  "3160" "Producteur"
+  "3170" "Producteur"
   "3210" "Distributeur"
   "3250" "Éditeur commercial"
   "3260" "Libraire"
+  "3310" "Graveur"
   "4010" "Ancien possesseur"
   "4040" "Donateur"
   "4140" "Relieur"

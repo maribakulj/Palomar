@@ -517,19 +517,22 @@
   (let [place (get-in places [area kind view])
         [{cls :kind} & more] (view/described record)]
     (and (some? place) (some? cls) (empty? more)
-         (case place
-           :language    (not (no-language text))
-           :language-of (and (not (no-language text)) (some? (code-names/language text :fr)))
-           :country  (country? kind text)
-           :title    (some? (full-title s))
-           :date     (and (or (contains? dates (:text (events/coded-date record s))) (dated-by-code? record cls s) (statements/coded-apart record s))
-                          (contains? (statements/period-years record s) kind))
-           true))))
+         (boolean
+          (case place
+           ;; of what has no Expression, a text says it, by its name
+            :language    (and (not (no-language text)) (or (seq (view/expressions record)) (some? (code-names/language text :fr))))
+            :language-of (and (not (no-language text)) (some? (code-names/language text :fr)))
+            :country  (country? kind text)
+            :title    (some? (full-title s))
+            :date     (and (or (contains? dates (:text (events/coded-date record s))) (dated-by-code? record cls s) (statements/coded-apart record s))
+                           (contains? (statements/period-years record s) kind))
+            true)))))
 
 (defn- why [record {:keys [area] :as s} {:keys [kind text]} place]
   (or (get-in places [area kind :why])
       (case place
-        :language    (when (no-language text) (str (pr-str text) " names no language"))
+        :language    (cond (no-language text)                            (str (pr-str text) " names no language")
+                           (nil? (code-names/language text :fr)) (str (pr-str text) " is the code of no language the list names"))
         :language-of (when (or (no-language text) (nil? (code-names/language text :fr))) (str (pr-str text) " is the code of no language the list names"))
         :country  (when-not (country? kind text) (str (pr-str text) " names no country"))
         :title    "its field gives no title proper"

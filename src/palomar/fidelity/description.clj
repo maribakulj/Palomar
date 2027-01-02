@@ -259,7 +259,10 @@
   "The labels of an Activity's own kinds, which are no agent's function."
   #{"Publishing" "Production" "Distributing"})
 
-(defn- type-labels [m] (keep #(get % "_label") (get m "classified_as")))
+(defn- type-labels
+  "The names of the types of node `m`, the code of one that has none."
+  [m]
+  (keep #(or (get % "_label") (get-in % ["identified_by" 0 "content"])) (get m "classified_as")))
 
 (defn- actor-names
   "The agents `m` says, by property `k` or as statements of it, but the one that gives
@@ -334,6 +337,13 @@
           t (distinct (keep #(get m %) ["_label" "content"])) :when (codes t)]
       (error :canon/statement-part t :code-for-a-name))))
 
+(defn- function-code-errors
+  "The codes of a function that Linked Art document `d` gives a reader for its name."
+  [d]
+  (for [m (tree-seq coll? seq (select-keys d ["created_by" "attributed_by" "used_for"])) :when (and (map? m) (#{"Type" "AttributeAssignment"} (get m "type")))
+        :let [t (get m "_label")] :when (and t (re-matches #"[0-4][0-9A-Z]\d{2}" t))]
+    (error :canon/relator t :code-for-a-name)))
+
 (defn linked-art-errors
   "The errors (see the ns doc) of the Linked Art `output` of MARC-family
    `record`: those `check` finds; a class its contents do not fit
@@ -345,13 +355,14 @@
     (distinct
      (for [d (resource-docs record output)
            e (concat (check record (update (assoc (linked-art-claims d) :named? true) :languages
-                                           (partial map (fn [[own? c]] [own? (or (some->> (get d "language") (some #(when (str/ends-with? (str (get % "id")) (str c)) (get % "_label")))) c)]))))
+                                           (partial map (fn [[own? c]] [own? (or (some->> (get d "language") (some #(when (str/ends-with? (str (get % "id")) (str c)) (or (get % "_label") (get-in % ["identified_by" 0 "content"]))))) c)]))))
                      (when-not (class-fits? record (get d "type") contents)
                        [(error :rdf/type (get d "type") :resource-class)])
                      (for [[n p] (displaced (publication-groups record) d)]
                        (error :crm/P7_took_place_at (str n ", " p) :place-of-another))
                      (performance-errors record d)
                      (code-errors record d)
+                     (function-code-errors d)
                      (let [es (when-let [p (get d "produced_by")] (cons p (get p "part")))]
                        (making-errors record
                                       {:dates  (mapcat #(map (fn [n] (get n "content")) (get-in % ["timespan" "identified_by"])) es)

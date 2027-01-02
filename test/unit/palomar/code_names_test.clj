@@ -2,7 +2,8 @@
   "A code is never shown to a reader as a word (ADR 0310): the name of its language or its
    country, in the language of the catalogue, or nothing and a declared loss; and the audit
    that refuses a code in the place of a name."
-  (:require [clojure.string :as str]
+  (:require [clojure.data.json :as json]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.marc-source :as source]
             [palomar.mxc :as x]
@@ -40,6 +41,27 @@
       (is (not (str/includes? (x/plain to r) "qaa")) (name to))
       (is (contains? (into #{} (map first) (x/lost to r)) :unimarc/f101_c) (name to)))
     (is (= {} (x/faults r)))))
+
+(deftest a-language-of-no-known-name-is-identified-by-its-code
+  (let [r (x/record :unimarc ["101" "0 " "a" "xxx"] ["200" "1 " "a" "Vue"])
+        l (first (get (json/read-str (x/out :linked-art r)) "language"))]
+    (is (= ["Language" nil [{"type" "Identifier" "content" "xxx"}]] (map l ["type" "_label" "identified_by"])))
+    (is (= {} (x/faults r)))))
+
+(deftest a-function-of-no-known-name-is-identified-by-its-code
+  (let [r    (fn [code] (x/record :intermarc ["245" "1 " "a" "Vue"] ["702" "  " "a" "Petit" "m" "Jean" "4" code]))
+        type (fn [code] (let [a (first (get (json/read-str (x/out :linked-art (r code))) "attributed_by"))] [(get a "_label") (map #(dissoc % "id") (get a "classified_as"))]))]
+    (is (= ["Producteur" [{"type" "Type" "_label" "Producteur"}]] (type "3150")))
+    (is (= [nil [{"type" "Type" "identified_by" [{"type" "Identifier" "content" "3200"}]}]] (type "3200")))
+    (is (= {} (x/faults (r "3200"))))
+    (is (= {} (x/faults (r "3150"))))
+    (is (= :flagged (x/verdict :linked-art (r "3150") #(str/replace % "\"Producteur\"" "\"3150\""))))))
+
+(deftest the-language-of-no-text-is-said-by-its-name-or-declared
+  (doseq [r [(x/record :intermarc ["008" "191207q-0100-0050            aaibr     i  001 "] ["051" "  " "a" "tdf" "b" "n"] ["245" "1 " "a" "Monnaie"])
+             (x/record :unimarc ["101" "0 " "a" "xxx"] ["181" "  " "6" "01" "c" "sti" "2" "rdacontent"] ["200" "1 " "a" "Vue"])]
+          to [:ntriples :linked-art]]
+    (is (= :faithful (x/verdict to r)) (str to (x/lost to r)))))
 
 (deftest a-code-of-no-known-term-is-no-genre
   (doseq [[fmt field p] [[:intermarc ["641" "  " "a" "payur"] :intermarc/f641_a] [:unimarc ["608" "  " "a" "payur" "2" "frTICO"] :unimarc/f608_a]]

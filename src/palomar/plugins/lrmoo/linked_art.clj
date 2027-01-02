@@ -672,15 +672,22 @@
     (assoc m k [{"id" iri "type" type "_label" name}])
     (assoc m "referred_to_by" [(statement name aat-brief-text "Brief Text")])))
 
-(defn- function-ref [{:keys [type code]}]
-  (when type {"id" (or (:iri type) (export/entity-iri (:id type))) "type" "Type" "_label" (or (:label type) code)}))
+(defn- function-ref
+  "The Type of a function: by its name, or, of a code no list names, by that code as its
+   identifier, and no label (ADR 0310)."
+  [{:keys [type code]}]
+  (when type
+    (merge {"id" (or (:iri type) (export/entity-iri (:id type))) "type" "Type"}
+           (if (:label type) {"_label" (:label type)} {"identified_by" [{"type" "Identifier" "content" code}]}))))
 
 (defn- assignment
   "The AttributeAssignment of an agent by the function of reference `f`, which classifies
    it, or by none. `assigned_property` names a relationship of Linked Art, and no such
    function is one: it is left out (ADR 0311)."
   [f]
-  (cond-> {"type" "AttributeAssignment"} f (assoc "classified_as" [f] "_label" (get f "_label"))))
+  (cond-> {"type" "AttributeAssignment"}
+    f                (assoc "classified_as" [f])
+    (get f "_label") (assoc "_label" (get f "_label"))))
 
 (defn- agent-objs
   "The functions of `record`'s agents its events do not write (ADR 0199):
@@ -712,7 +719,8 @@
   "What the statements of the description say of the text `manif`, of
    Expression `expr` (ADR 0198): `{:statements :types :languages}`, texts that
    refer to it, the designations of its medium, the languages of its text as
-   `Language` references."
+   `Language` references: one whose code no list names has the code as its identifier, and
+   no label (ADR 0310)."
   [record manif expr]
   (let [;; a form the record states is a classification (`subject-refs`), not a
         ;; statement or a designation of the medium
@@ -727,7 +735,11 @@
                         {"type" "LinguisticObject" "content" t "classified_as" (types-of record n :crm/P2_has_type)}))
      :types      (types-of record manif :crm/P2_has_type)
      :languages  (vec (for [l (distinct (targets record expr :crm/P72_has_language))]
-                        {"id" (node-iri record l) "type" "Language" "_label" (node-label record l)}))}))
+                        (let [n (node-label record l)]
+                          (merge {"id" (node-iri record l) "type" "Language"}
+                                 (if (= n (first (:identifiers (view/entity-by-id record l))))
+                                   {"identified_by" [{"type" "Identifier" "content" n}]}
+                                   {"_label" n})))))}))
 
 (defn- event-assignments
   "The agents the `events` of a document that has no `used_for` name by function
@@ -803,7 +815,7 @@
                                      (typed-statement p :publication)))))
                          ;; only a text has a language: of anything else the
                          ;; record's code for it is a statement
-                         (into (when-not text? (map #(statement (get % "_label") aat-language "Language Statement") languages)))
+                         (into (when-not text? (for [n (keep #(get % "_label") languages)] (statement n aat-language "Language Statement"))))
                          (into (note-objs record))
                          (into (map rights-statement (remove right? rights)))))
         links      (when record-fields? (link-objs record))
@@ -1815,13 +1827,18 @@
   [record reported {:keys [names times actors identifiers all]}]
   (let [{:keys [links frags]} (written-subjects record)
         strs    (delay (str/join "\n" all))
-        ;; a code is written as the language or the place it names
+        ;; a code is written as the language or the place it names; the language of
+        ;; what is no text is a statement of its name
+        text?   (= "LinguisticObject" (manifestation-class record))
         code?   (fn [{:keys [predicate value]}]
-                  (contains? #{:text :sung :iso-3166 :marc}
-                             (if (string? value)
-                               (let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name predicate))]
-                                 (statements/kind-of (keyword (namespace predicate)) tag code))
-                               (get-in value [:value/fields :kind]))))
+                  (let [k (if (string? value)
+                            (let [[_ tag code] (re-matches #"f(\d{3})_(.)" (name predicate))]
+                              (statements/kind-of (keyword (namespace predicate)) tag code))
+                            (get-in value [:value/fields :kind]))]
+                    (case k
+                      (:text :sung)     (or text? (some? (code-names/language (if (string? value) value (get-in value [:value/fields :text])) :fr)))
+                      (:iso-3166 :marc) true
+                      false)))
         held?   (fn [{:keys [value] :as a}]
                   (let [t (if (string? value) value (get-in value [:value/fields :text]))]
                     (or (not (string? t)) (code? a) (str/includes? @strs (cov/twin-text t)))))
