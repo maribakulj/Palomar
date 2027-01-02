@@ -303,6 +303,22 @@
          :let [p (get m "assigned_property")] :when (and p (not (relationships p)))]
      {:predicate :linked-art/assigned_property :value p :reason :no-relationship})))
 
+(defn- entry-errors
+  "The uniform titles that the MARC 21 `output` gives as that of the work of a main entry
+   (240) where no name is that entry (100, 110, 111): it is the entry itself (130)."
+  [output]
+  (let [tags (into #{} (map #(attribute % :tag)) (elements (document output)))]
+    (when (and (tags "240") (not-any? tags ["100" "110" "111"])) [{:predicate :marc21/f240 :value "240" :reason :main-entry}])))
+
+(defn- address-errors
+  "The addresses of a digital object that the Linked Art `output` gives, and that are no URI."
+  [output]
+  (distinct
+   (for [l (str/split-lines output) :when (not (str/blank? l))
+         m (tree-seq coll? seq (json/read-str l)) :when (map? m)
+         a (get m "access_point") :let [id (get a "id")] :when (not (re-find #"^[A-Za-z][A-Za-z0-9+.-]*:\S" (str id)))]
+     {:predicate :linked-art/access_point :value id :reason :no-uri})))
+
 (defn- repeated
   "The members of `xs` that are there twice."
   [xs]
@@ -330,10 +346,10 @@
     (let [fmt (source-format record) bnf? (#{:unimarc :intermarc} fmt)]
       (concat
        (when (#{:dc :mods :marc21 :linked-art} to) (repetition-errors to output))
-       (when (= :linked-art to) (concat (range-errors output) (relationship-errors output)))
+       (when (= :linked-art to) (concat (range-errors output) (relationship-errors output) (address-errors output)))
        (when (and fmt (= :mods to))
          (concat (note-errors record output) (name-errors fmt record output) (title-errors fmt record output)))
        (when (and bnf? (#{:marc21 :mods} to)) (review-errors fmt record to output))
-       (when (and bnf? (= :marc21 to)) (concat (linkage-errors fmt record output) (genre-list-errors output) (tracing-errors output) (when (= :intermarc fmt) (number-type-errors record output))))
+       (when (and bnf? (= :marc21 to)) (concat (linkage-errors fmt record output) (genre-list-errors output) (tracing-errors output) (entry-errors output) (when (= :intermarc fmt) (number-type-errors record output))))
        (when (and bnf? (= :dc to)) (main-errors fmt record output))
        (when (= :intermarc fmt) (concat (survey-errors record output) (heading-list-errors record to output)))))))

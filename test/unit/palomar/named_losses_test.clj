@@ -38,12 +38,12 @@
 
 (deftest a-second-uniform-title-is-an-added-entry
   (let [r (um ["200 1" "a" "Malá suita"] ["50011" "a" "Malá suita" "s" "Op. 13"] ["50010" "a" "Improvizace" "s" "Op. 29b"])]
-    (is (= ["240 10 $a Malá suita. $n Op. 13"] (ms/written r "240")))
+    (is (= ["130 0_ $a Malá suita. $n Op. 13"] (ms/written r "130")))
     (is (= ["730 0_ $a Improvizace. $n Op. 29b"] (ms/written r "730")))
     (is (= [] (ms/flagged r))))
   (testing "of several none of which is the main one, all are"
     (let [r (um ["200 1" "a" "Quatuors"] ["50010" "a" "Quatuors" "s" "KV 589"] ["50010" "a" "Quatuors" "s" "KV 499"])]
-      (is (= [0 2] [(count (ms/written r "240")) (count (ms/written r "730"))]))
+      (is (= [0 2] [(count (ms/written r "130" "240")) (count (ms/written r "730"))]))
       (is (= [] (ms/flagged r))))))
 
 (defn- date-code [r] (let [[_ v] (re-find #"(?s)<controlfield tag=\"008\">(.*?)</controlfield>" (ms/output :marc21 r))] (subs v 6 15)))

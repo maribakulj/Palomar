@@ -515,7 +515,7 @@
     (concat
      (when (seq ps)
        [(field tag (concat (when words [(piece "i" (str words " :") (take 1 (coded/area-facts s)))]) (pieces-of laid)) [(unnoted s) (if (and unnamed? (nil? words)) " " i2)])])
-     (for [p urls] (field "856" [(piece "u" (:text p) (of p))] [(if (re-find #"(?i)^https?:" (:text p)) "4" " ") "1"])))))
+     (for [p urls] (field "856" [(piece "u" (:text p) (of p))] [(ind/access (:locator s) (:text p)) "1"])))))
 
 (defn- class-field
   "The field of class mark `s`: an 082, assigned by another agency than the

@@ -134,7 +134,7 @@
       ;; one in 246, one in another script in 880
       :canon/title          (when (and (contains? #{"245" "246" "880"} tag) (in? #{"a" "b" "c" "n" "p"})) {})
       ;; the main one, or an added entry
-      :canon/uniform-title  (when (contains? #{"240" "730"} tag) {})
+      :canon/uniform-title  (when (contains? #{"130" "240" "730"} tag) {})
       :canon/agent          (cond (and name-field (not (in? #{"0" "1" "4" "j"}))) {:canon/role #{name-field}}
                                   (and imprint? (in? #{"b"}))                 {:canon/role #{:publisher}})
       ;; the `$e` of a meeting is a subordinate unit
@@ -241,7 +241,8 @@
                                             none) blank])
       ("500" "504" "506" "508" "310" "538" "540") [blank blank]
       ;; the address of a reproduction is that of a version of the resource
-      "856"                          (if (some #(= :canon/statement-part (second %)) facts) [#{" " "4"} #{"1"}] [blank blank])
+      "856"                          (if (some #(= :canon/statement-part (second %)) facts) [#{" " "4"} #{"1"}]
+                                       [(or (not-empty (into #{} (comp (filter #(= "856" (:tag %))) (map (comp str :ind1)) (filter #{"0" "1" "2" "3" "4"})) locs)) #{" " "4"}) blank])
       "240"                          [(or (of :ind1) #{"1"}) (of :ind2)]
       ("100" "110" "111" "700" "710" "711")
       [(or (of :ind1)
@@ -477,7 +478,7 @@
                (= :canon/title predicate)
                {:class (if (title-said? at (nth f 2)) :present :misread)}
                ;; an added entry of a uniform title, which the reader makes no title of
-               (and (= :canon/uniform-title predicate) (every? #(= "730" (:tag %)) at))
+               (and (= :canon/uniform-title predicate) (every? #(#{"130" "730"} (:tag %)) at))
                {:class (if (= (words (nth f 2)) (words (text-at fields at))) :present :misread)}
                (and (= :canon/identifier predicate) (seq (source f))
                     (not-every? (fn [p] (some #(md/number-ok? fmt org % (nth f 2) p (fields [(:tag p) (:occurrence p)])) (source f))) at))
@@ -606,5 +607,5 @@
               (cond-> {:predicate p :value v} (:canon/role c) (assoc :role (:canon/role c))))
             (md/invented fmt fields by-place
                          {:coded   (select-keys d [:entered :language])
-                          :main?   (boolean (some #(contains? #{"100" "110" "111"} (first %)) (keys fields)))
+                          :main?   (boolean (some #(contains? #{"100" "110" "111" "130"} (first %)) (keys fields)))
                           :src     (fn [place] (distinct (mapcat #(if-let [p (parts %)] [(:source p)] (when (= "canon" (namespace (second %))) (source %))) (get stated place))))}))))}))

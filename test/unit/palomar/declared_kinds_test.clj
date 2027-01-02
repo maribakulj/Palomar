@@ -52,3 +52,41 @@
   (doseq [[to re] [[:dc #"<dc:description>Une note</dc:description>"] [:mods #"<note[^>]*>Une note</note>"]
                    [:marc21 #"(?s)<datafield tag=\"500\".*?</datafield>"]]]
     (is (= :flagged (x/verdict to repeated #(str/replace % re "$0$0"))) (str to))))
+
+(deftest a-uniform-title-with-no-name-is-the-main-entry
+  (let [title ["145" "  " "a" "Turrican" "m" "anglais"]
+        alone (x/record :intermarc title ["245" "1 " "a" "Le titre"])
+        named (x/record :intermarc ["100" "  " "a" "Petit" "m" "Jean" "4" "0070"] title ["245" "1 " "a" "Le titre"])
+        of    (fn [r] (mapv #(vec (x/marc (x/out :marc21 r) %)) ["130" "240" "245"]))]
+    (is (= [["0_ $aTurrican.$langlais"] [] ["10 $aLe titre"]] (of alone)))
+    (is (= [[] ["10 $aTurrican.$langlais"] ["10 $aLe titre"]] (of named)))
+    (doseq [r [alone named]] (is (= {} (x/faults r))))
+    (testing "the audit refuses a 240 without a name, and a title that says there is no main entry"
+      (is (= :flagged (x/verdict :marc21 alone #(str/replace % "tag=\"130\" ind1=\"0\" ind2=\" \"" "tag=\"240\" ind1=\"1\" ind2=\"0\""))))
+      (is (= :flagged (x/verdict :marc21 alone #(str/replace % "tag=\"245\" ind1=\"1\"" "tag=\"245\" ind1=\"0\"")))))))
+
+(deftest an-arrangement-has-its-own-subfield
+  (let [r (x/record :intermarc ["144" "  " "a" "Concertos" "b" "Piano" "l" "Arr. pour deux pianos"] ["245" "1 " "a" "Le titre"])]
+    (is (= ["0_ $aConcertos.$mPiano.$oArr. pour deux pianos"] (x/marc (x/out :marc21 r) "130")))
+    (is (= {} (x/faults r)))
+    (is (= :flagged (x/verdict :marc21 r #(str/replace % "code=\"o\">Arr" "code=\"k\">Arr"))))))
+
+(deftest a-number-of-a-book-is-of-no-recording
+  (let [r (x/record-of :intermarc "01295n0 m 2200027 h 45r "
+                       ["028" "  " "e" "Nathan" "a" "12345" "b" "livre" "a" "678" "b" "disque compact"] ["051" "  " "a" "prm"] ["245" "1 " "a" "Jeu"])]
+    (is (= ["5" "0"] (map #(subs % 0 1) (sort-by #(str/includes? % "678") (x/marc (x/out :marc21 r) "028")))))
+    (is (= {} (x/faults r)))))
+
+(def address
+  (x/record :unimarc ["200" "1 " "a" "Le titre"] ["856" "4 " "u" "162522"] ["856" "4 " "u" "ftp.example.org/a"] ["856" "4 " "u" "http://example.org/b"]))
+
+(deftest an-access-point-is-a-uri
+  (let [points (for [d (str/split-lines (x/plain :linked-art address)) m (tree-seq coll? seq (json/read-str d)) :when (map? m) p (get m "access_point")] (get p "id"))]
+    (is (= ["http://example.org/b"] (distinct points)))
+    (is (contains? (x/lost :linked-art address) [:canon/digital-object "162522"]))
+    (is (= {} (x/faults address)))
+    (is (= :flagged (x/verdict :linked-art address #(str/replace % #"http:(?:\\?/){2}example.org\\?/b" "162522"))))))
+
+(deftest the-access-method-is-the-one-of-the-source
+  (is (every? #(str/starts-with? % "4") (x/marc (x/out :marc21 address) "856")))
+  (is (= :flagged (x/verdict :marc21 address #(str/replace-first % "tag=\"856\" ind1=\"4\"" "tag=\"856\" ind1=\"1\"")))))
