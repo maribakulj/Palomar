@@ -42,7 +42,6 @@
    `:exporter` slot to avoid a require cycle — wiring is a later assembly step."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
-            [palomar.mentions :as mentions]
             [palomar.plugins.dc :as dc]
             [palomar.plugins.agents :as agents]
             [palomar.plugins.asides :as asides]
