@@ -1,6 +1,6 @@
 # Would keeping each field whole have prevented the faults? (2027-01-02)
 
-The question of the trial behind [ADR 0310](../adr/0310-a-rule-reads-a-field-as-it-stands.md).
+The question of the trial behind [ADR 0320](../adr/0320-a-rule-reads-a-field-as-it-stands.md).
 **Answer: no.** The fields were already whole. What was wrong was what was said of them.
 
 ## Method
@@ -11,7 +11,7 @@ The question of the trial behind [ADR 0310](../adr/0310-a-rule-reads-a-field-as-
 - Target: MODS. Judge: `dev/acceptance`, which shares no code with Palomar, as it is
   at `4108e58`, without the MARC 21 and Linked Art schemas.
 - *Before*: `20c9024`, main before the V1 corrections. *Today*: `4108e58`.
-- In each, the same tree with and without the reading of ADR 0310. In *before*, the
+- In each, the same tree with and without the reading of ADR 0320. In *before*, the
   engine is put in first without the new reading (3 documents change), so that only the
   reading differs. Its rule for the 100, which joined across the record, is given its field.
 
@@ -61,6 +61,7 @@ hold several families; it is placed by its main one.
 | Values of several fields mixed or dropped by the mapping | 0080 (part), 0083, 0097, 0099, 0101, 0155; the 100 of 0253 | **Yes.** All corrected already, most before the V1 lots |
 | The order within one field not used: which publisher at which place, which `$3` for which word, which qualifier for which number, which subtitle for which title | 0225, 0230, 0231, 0244, 0275, 0287 (part) | **No.** The order was in the locator. A rule of reading was missing, and each field has its own |
 | One value in two fields, one claim | the barcode of PR 178; 0284 (part) | **No.** It would take a claim for each occurrence |
+| One value twice in one field, one claim | open in the graph and Linked Art: `cb38564274n`, whose 260 names one place for the publisher and for the distributor | **No**, tried: the N-Triples are the same with and without it. MODS is right, for it reads the statement of ADR 0190, which keeps both parts; the graph would need to read it too |
 | The meaning of a field, an indicator, a code or a phrase | 0220 to 0224, 0240 to 0242, 0247, 0248, 0250, 0255, 0257, 0259, 0271 to 0274, 0276 to 0278, 0280, 0281, 0285, 0286, 0290, 0291, 0295 to 0298 | **No** |
 | A field not read, or a loss not declared | 0233, 0234, 0253, 0258, 0270, 0279, 0288 | **No** |
 | The form a target asks for | 0243, 0245, 0246, 0249, 0256, 0282, 0283, 0289, 0292, 0293 | **No** |

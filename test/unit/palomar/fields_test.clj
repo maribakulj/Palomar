@@ -1,5 +1,5 @@
 (ns palomar.fields-test
-  "A field is read whole, in its order, and cited by its place (ADR 0310)."
+  "A field is read whole, in its order, and cited by its place (ADR 0320)."
   (:require [clojure.test :refer [deftest is testing]]
             [palomar.model :as model]
             [palomar.plugins :as plugins]

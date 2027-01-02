@@ -748,7 +748,7 @@
 
 (def mapping
   "`field-mappings`, and one general note per field of `note-fields`, each
-   reading the fields whole (`:mapping/read`, ADR 0310)."
+   reading the fields whole (`:mapping/read`, ADR 0320)."
   (mapv #(assoc % :mapping/read :occurrence)
         (into field-mappings
               (for [t note-fields]

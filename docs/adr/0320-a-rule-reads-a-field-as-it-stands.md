@@ -1,4 +1,4 @@
-# 0310 — A rule reads a field as it stands
+# 0320 — A rule reads a field as it stands
 
 - Status: Proposed (trial on INTERMARC; measured in `docs/eval/field-occurrence-trial-2027-01.md`)
 - Date: 2027-01-02

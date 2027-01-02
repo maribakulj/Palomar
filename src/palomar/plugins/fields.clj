@@ -1,5 +1,5 @@
 (ns palomar.plugins.fields
-  "The fields of a MARC-family record, each whole (ADR 0310).
+  "The fields of a MARC-family record, each whole (ADR 0320).
 
    The importer keeps every field as a fragment, whose locator holds its tag,
    its occurrence, its indicators and its subfields in order

@@ -1,6 +1,6 @@
 (ns palomar.field-locality-property-test
   "What an INTERMARC field says does not depend on the fields beside it, nor on
-   what attests its values (ADR 0310). The fields generated are short of texts on
+   what attests its values (ADR 0320). The fields generated are short of texts on
    purpose: the faults of a reading that groups values again are those of a value
    said twice."
   (:require [clojure.string :as str]
