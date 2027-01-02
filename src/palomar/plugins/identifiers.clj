@@ -13,15 +13,15 @@
 
 (def kinds
   "Family -> source field (a MARC tag, a MODS `@type`) -> the kind it states:
-   `:isbn`, `:issn`, `:ismn`, `:ean`, `:lccn`, `:publisher-number` (a
+   `:isbn`, `:issn`, `:ismn`, `:isrc`, `:ean`, `:lccn`, `:publisher-number` (a
    publisher's, a label's, a matrix or a plate number), `:record-number` (a
    record's in a system). A field absent here states no kind a target can
    type. INTERMARC's as the BnF converts them to UNIMARC: 023 and 027 to an
-   071, 024 to an 013."
+   071, 024 to an 013, 030, the code of a recording, to an 016."
   {"marc21"    {"010" :lccn "020" :isbn "022" :issn "028" :publisher-number "035" :record-number}
-   "unimarc"   {"001" :record-number "003" :record-number "010" :isbn "011" :issn "013" :ismn "071" :publisher-number "073" :ean}
+   "unimarc"   {"001" :record-number "003" :record-number "010" :isbn "011" :issn "013" :ismn "016" :isrc "071" :publisher-number "073" :ean}
    "intermarc" {"001" :record-number "003" :record-number "020" :isbn "022" :issn "023" :publisher-number "024" :ismn
-                "027" :publisher-number "028" :publisher-number "038" :ean}
+                "027" :publisher-number "028" :publisher-number "030" :isrc "038" :ean}
    "mods"      {"isbn" :isbn "issn" :issn}})
 
 (defn- upc?
@@ -32,16 +32,17 @@
        (zero? (mod (reduce + (map * (cycle [3 1]) (map #(Character/digit (char %) 10) ds))) 10))))
 
 (defn- well-formed?
-  "Whether `v` has the form of its `kind`: an ISBN of ten or thirteen digits,
+  "Whether `v` has the form of its `kind`: an ISBN of ten digits, or of thirteen that begin with 978 or 979,
    an ISSN of eight (the last of ten or eight an X), an EAN of eight or
-   thirteen, or the twelve of a UPC, an EAN whose leading zero is not written
+   thirteen, an ISRC of two letters, three letters or digits and seven digits, or the twelve of a UPC, an EAN whose leading zero is not written
    (twelve that are no UPC lack a digit), with hyphens or spaces between; any
    other kind, any content."
   [kind v]
   (let [ds (str/replace (str v) #"[\s\p{Pd}]" "")]
     (case kind
-      :isbn (boolean (re-matches #"\d{9}[\dXx]|\d{13}" ds))
+      :isbn (boolean (re-matches #"\d{9}[\dXx]|97[89]\d{10}" ds))
       :issn (boolean (re-matches #"\d{7}[\dXx]" ds))
+      :isrc (boolean (re-matches #"(?i)[A-Z]{2}[A-Z\d]{3}\d{7}" ds))
       :ean  (boolean (or (re-matches #"\d{8}|\d{13}" ds) (upc? ds)))
       true)))
 
@@ -63,12 +64,20 @@
    listed (an INTERMARC 027 has its matrix numbers in `$m`)."
   {"intermarc" {"027" #{"m"}}})
 
+(def wrong-codes
+  "Family -> tag -> the subfields that hold a number the source says is wrong or
+   canceled: the one a resource bears by mistake (an INTERMARC 020 or a UNIMARC
+   010 `$z`). It identifies nothing, and is not among the floor's identifiers."
+  {"marc21"    {"020" #{"z"} "022" #{"y" "z"} "024" #{"z"}}
+   "unimarc"   {"010" #{"z"} "011" #{"y" "z"} "013" #{"z"} "016" #{"z"} "073" #{"z"}}
+   "intermarc" {"020" #{"z"} "022" #{"y" "z"} "024" #{"z"} "038" #{"z"}}})
+
 (def qualifier-codes
   "Family -> tag -> the subfields that say what the number beside them is the
    number of (`qualifiers`): a binding, a container, a volume."
   {"marc21"    {"020" #{"q"} "024" #{"q"} "028" #{"q"}}
    "unimarc"   {"010" #{"b"} "013" #{"b"} "071" #{"c"} "073" #{"b"}}
-   "intermarc" {"020" #{"b"} "024" #{"b"} "028" #{"b" "c"} "038" #{"b"}}})
+   "intermarc" {"020" #{"b"} "024" #{"b"} "028" #{"b" "c" "t"} "038" #{"b"}}})
 
 (defn- native-facts
   "The native facts of `record` the qualifiers `qs`, `[code text]`, of the
@@ -78,12 +87,12 @@
 
 (defn- qualifiers
   "Value -> the `[code text]` that qualify it, of the field of family `fam` at
-   `loc`: those after it and before the next value. A field that begins with a
-   qualifier and ends with a value (`$b chapitre 1 $a 4008 $b chapitre 2 $a
+   `loc`: those after it and before the next value, right or wrong (`$a X $b
+   rectifié $z Y $b br.`). A field that begins with a qualifier and ends with a value (`$b chapitre 1 $a 4008 $b chapitre 2 $a
    4009`) says what each number is of before it: those between it and the value
    before."
   [fam {:keys [tag subfields]}]
-  (let [value? (get-in value-codes [fam tag] #{"a"})
+  (let [value? (into (get-in value-codes [fam tag] #{"a"}) (get-in wrong-codes [fam tag]))
         q?     (get-in qualifier-codes [fam tag] #{})
         sfs    (filter (fn [[c x]] (or (value? c) (and (q? c) (tx/strip-space (str x))))) subfields)
         first? (and (q? (ffirst sfs)) (value? (first (last sfs))))
@@ -141,6 +150,21 @@
        :none? (no-number? v)
        :part? (boolean (and n (not (contains? @own (first (digits n))))))
        :fact (ledger/fact a) :locator loc})))
+
+(defn wrong-numbers
+  "The numbers `record` gives as wrong ones (`wrong-codes`), in order: `{:value
+   :kind :qualifier :facts :locator :fragment}`, `:qualifier` what its source says
+   it is the number of, and `:facts` the native facts that say both."
+  [record]
+  (let [fam (some #(let [ns (some-> (:predicate %) namespace)] (when (kinds ns) ns)) (:assertions record))]
+    (for [{loc :locator id :id} (:fragments record)
+          :let [{:keys [tag subfields]} loc wrong? (get-in wrong-codes [fam tag])] :when wrong?
+          :let [quals (qualifiers fam loc)]
+          [c v] subfields :when (wrong? c)
+          :let [value (tx/strip-space (str v))] :when (and value (not (no-number? value)))
+          :let [qs (quals value)]]
+      {:value value :kind (get-in kinds [fam tag]) :qualifier (not-empty (str/join ", " (map (comp tx/strip-space second) qs)))
+       :facts (vec (native-facts record fam loc (cons [c v] qs))) :locator loc :fragment id})))
 
 (defn of-resource?
   "A predicate on the identifier values of `record`: false for one its source

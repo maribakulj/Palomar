@@ -199,6 +199,9 @@
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-ismn-013 :mapping/from :unimarc/f013_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
+   {:mapping/id :map/unimarc-isrc-016 :mapping/from :unimarc/f016_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "016, the International Standard Recording Code of the recording."}
    {:mapping/id :map/unimarc-publisher-number-071 :mapping/from :unimarc/f071_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/unimarc-ean-073 :mapping/from :unimarc/f073_a :mapping/to :canon/identifier
@@ -219,7 +222,8 @@
    {:mapping/id :map/unimarc-cast-323 :mapping/from :unimarc/f323_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :credits :as :canon/note-kind}}
-   {:mapping/id :map/unimarc-frequency-326 :mapping/from :unimarc/f326_a :mapping/to :canon/note
+   {:mapping/id :map/unimarc-frequency-326 :mapping/from [:unimarc/f326_a :unimarc/f326_b] :mapping/to :canon/note
+    :mapping/combine ", " :mapping/combine-within :field
     :mapping/transform [:trim]
     :mapping/qualifier {:value :frequency :as :canon/note-kind}}
    {:mapping/id :map/unimarc-audience-333 :mapping/from :unimarc/f333_a :mapping/to :canon/note
@@ -239,15 +243,32 @@
     :mapping/qualifier {:value :access :as :canon/note-kind}
     :mapping/doc "371, the conditions of access to the resource (`libre et intégral`, `payant`)."}
    {:mapping/id :map/unimarc-piece-464
-    :mapping/from [:unimarc/f464_t :unimarc/f464_o] :mapping/to :canon/note
+    :mapping/from [:unimarc/f464_v :unimarc/f464_t :unimarc/f464_o :unimarc/f464_f :unimarc/f464_g] :mapping/to :canon/note
     :mapping/combine-anchor :any
-    :mapping/combine " : " :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/combine [". " " : " " / " " ; "] :mapping/combine-within :field
+    :mapping/combine-repeated {:unimarc/f464_f " ; " :unimarc/f464_g " ; "} :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}
-    :mapping/doc "464, a piece of the resource (a track of a recording), its title and other title information: a part of its contents (ADR 0233)."}
+    :mapping/doc "464, a piece of the resource (a track of a recording), its number, title, other title information and those responsible for it: a part of its contents (ADR 0233)."}
    {:mapping/id :map/unimarc-abstract-330 :mapping/from :unimarc/f330_a :mapping/to :canon/note
     :mapping/transform [:trim]
-    :mapping/qualifier {:value :abstract :as :canon/note-kind}}])
+    :mapping/qualifier {:value :abstract :as :canon/note-kind}}
+   {:mapping/id :map/unimarc-abstract-329 :mapping/from :unimarc/f329_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :abstract :as :canon/note-kind}
+    :mapping/doc "329, a field of the BnF's own beside 330: a summary of the publisher's."}
+   {:mapping/id :map/unimarc-incipit-036 :mapping/label "Incipit : "
+    :mapping/from [:unimarc/f036_t] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "036 $t, the first words sung."}
+   {:mapping/id :map/unimarc-thesis-328
+    :mapping/from [:unimarc/f328_z :unimarc/f328_a :unimarc/f328_b :unimarc/f328_c :unimarc/f328_e :unimarc/f328_d :unimarc/f328_t] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" " " " " : " " : " ", " ". "] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :thesis :as :canon/note-kind}
+    :mapping/doc "328, the thesis note: its text, or its introductory words, degree, discipline, body, year and title (ADR 0277)."}])
 
 (def ^:private note-fields
   "The general notes on the resource beside 300: on its coded data, its

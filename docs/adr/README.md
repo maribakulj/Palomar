@@ -246,6 +246,11 @@ decision from being read as shipped code (an audit honesty rule).
 | [0272](./0272-a-performance-is-an-activity.md) | A performance is an activity | Accepted |
 | [0273](./0273-a-trade-mark-is-a-note-where-nothing-is-made-for-it.md) | A trade mark is a note where a format has nothing for it | Accepted |
 | [0274](./0274-the-type-of-a-resource-is-said-by-its-codes.md) | The type of a resource is said by its codes too | Accepted |
+| [0275](./0275-the-order-of-a-field-says-what-goes-with-what.md) | The order of a field says what goes with what | Accepted |
+| [0276](./0276-a-coded-year-is-kept-as-it-is-coded.md) | A coded year is kept as it is coded | Accepted |
+| [0277](./0277-a-note-is-read-with-what-its-field-says-it-is.md) | A note is read with what its field says it is | Accepted |
+| [0278](./0278-the-making-of-an-object-is-a-production.md) | The making of an object is a production | Accepted |
+| [0279](./0279-what-is-measured-of-a-coin-a-track-or-a-map.md) | What is measured or credited of a coin, a track or a map is said | Accepted |
 | [0250](./0250-a-mark-says-what-a-year-is-of.md) | A mark says what a year is of | Accepted |
 | [0251](./0251-nothing-is-said-of-an-agent-whose-name-is-out-of-force.md) | Nothing is said of an agent whose name is out of force | Accepted |
 | [0252](./0252-the-audit-holds-an-output-against-tables-of-its-own.md) | The audit holds an output against tables of its own | Accepted |

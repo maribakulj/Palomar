@@ -249,6 +249,13 @@
     :mapping/transform [:trim]
     :mapping/qualifier {:value :bibliography :as :canon/note-kind}
     :mapping/doc "504 $a, the bibliography note; its $b, a count of references, is not read."}
+   {:mapping/id :map/marc21-thesis-502
+    :mapping/from [:marc21/f502_a :marc21/f502_b :marc21/f502_c :marc21/f502_d :marc21/f502_g :marc21/f502_o] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" " "--" ", " ". " ". "] :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :thesis :as :canon/note-kind}
+    :mapping/doc "502, the dissertation note: its text, or its degree, institution, year, other information and identifier, as the format's display of them (`Ph. D.--University of Louisville, 1997`)."}
    {:mapping/id :map/marc21-production-credits-508 :mapping/from :marc21/f508_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :production-credits :as :canon/note-kind}

@@ -29,7 +29,7 @@
    `<srw:record>` wrapper that has none), its id is its ARK's or its 001's, and its
    `:kind` comes from the `type` attribute."
   (:require [clojure.java.io :as io]
-            [clojure.string]
+            [clojure.string :as str]
             [palomar.input :as input]
             [palomar.plugins.content :as content]
             [palomar.plugins.marcxml :as marcxml]))
@@ -56,13 +56,26 @@
   [tag code]
   (or (copy-function? code) (and (contains? #{"703" "713"} tag) (not= "0920" code))))
 
+(defn- imprint-form
+  "How the 260 at locator `loc` gives its elements: `{:transcribed \"r\"}` when `$r` has
+   its own words, and `$e` and `$f` the place and the publisher as the catalogue has
+   them, no `$a` or `$c` giving any; `{:misplaced \"d\"}` when its `$d` has no number and
+   its `$e` is a year, each in the other's place: neither is read (ADR 0277)."
+  [{:keys [subfields]}]
+  (let [of (fn [c] (some (fn [[k v]] (when (= c k) (str v))) subfields))]
+    (cond
+      (and (of "d") (of "e") (not (re-find #"\d" (of "d"))) (re-matches #"\W*\d{4}\W*" (of "e"))) {:misplaced "d"}
+      (and (of "r") (not (of "a")) (not (of "c")))                                            {:transcribed "r"})))
+
 (defn- locate
-  "An INTERMARC datafield locator's own key: `:copy \"copy\"` when it names
+  "An INTERMARC datafield locator's own keys: `:copy \"copy\"` when it names
    someone of a copy (`of-copy?`), which the agent mappings leave out (ADR
-   0104)."
+   0104); and how a 260 gives its elements (`imprint-form`)."
   [{:keys [tag subfields] :as loc}]
-  (let [f4 (some (fn [[c v]] (when (= "4" c) (some-> v str clojure.string/trim))) subfields)]
-    (cond-> loc (of-copy? tag f4) (assoc :copy "copy"))))
+  (let [f4 (some (fn [[c v]] (when (= "4" c) (some-> v str str/trim))) subfields)]
+    (cond-> loc
+      (of-copy? tag f4) (assoc :copy "copy")
+      (= "260" tag)     (merge (imprint-form loc)))))
 
 (defn- facts-of
   "What the record element `e` says of the nature of its resource, as the native
@@ -87,6 +100,29 @@
   [e]
   (let [r (facts-of e)] (or (content/manuscript? r) (content/object? r))))
 
+(def ^:private survey-words
+  "The letter before a year of a map's 044 `$a` or `$b` -> what was done that year,
+   in the words of the BnF's UNIMARC 315 of the same records."
+  {"a" "Lever topographique" "b" "Dessin cartographique" "c" "Photographie aérienne verticale" "d" "Lever photogrammétrique ou stéréographique"})
+
+(defn survey-text
+  "The year of a 044 `v` (`a1958`) in words, or nil when its letter is of no known
+   meaning."
+  [v]
+  (let [[_ l y] (re-matches #"([a-d])(\d{4})" (str/trim (str v)))] (when l (str (survey-words l) " : " y))))
+
+(defn- surveys
+  "The years of a 044 joined (`a1958 ; d1959`) in words, or nil when one is not known
+   whole (`survey-text`)."
+  [v]
+  (let [ps (map survey-text (str/split (str v) #" ; "))]
+    (when (every? some? ps) (str/join " ; " ps))))
+
+(defn- moving-images?
+  "Whether the record element `e` codes moving images: a 009 that begins with `h`."
+  [e]
+  (boolean (some #(and (= :intermarc/f009 (:predicate %)) (str/starts-with? (:value %) "h")) (:assertions (facts-of e)))))
+
 (defn- policies
   "The MARCXChange family policies for the INTERMARC spoke (shared by
    `ingest`/`stream`): UNIMARC's, under the `ns` \"intermarc\", with the
@@ -98,6 +134,7 @@
          ;; a record of no 245 is named by its 243, and one of neither by its key title
          :record-locate (fn [e] (let [tags (into #{} (comp (filter map?) (map #(marcxml/attr % "tag"))) (:content e))]
                                   (merge (cond (tags "245") nil (tags "243") {:untitled "243"} (tags "222") {:untitled "222"})
+                                         (when (moving-images? e) {:moving "moving"})
                                          (when (unpublished? e) {:unpublished "unpublished"}))))))
 
 (defn ingest
@@ -307,22 +344,26 @@
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/intermarc-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"2" "4"}] :unpublished :absent}
+    :mapping/where {:ind2 [:not #{"2" "4"}] :unpublished :absent :misplaced :absent}
     :mapping/doc "A 260 of a publication (second indicator 1), or of none, the address: its $d is the date of publication (ADR 0167)."}
    {:mapping/id :map/intermarc-production-date-260 :mapping/from :intermarc/f260_d :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 [:not #{"2" "4"}] :unpublished #{"unpublished"}}
+    :mapping/where {:ind2 [:not #{"2" "4"}] :unpublished #{"unpublished"} :misplaced :absent}
     :mapping/qualifier {:value :production :as :canon/role}
     :mapping/doc "The 260 $d of a manuscript or of a made thing dates its production: it was not published (ADR 0136, 0190)."}
    {:mapping/id :map/intermarc-distribution-date :mapping/from :intermarc/f260_d :mapping/to :canon/date
     :mapping/transform [:trim]
-    :mapping/where {:ind2 #{"2" "4"}}
+    :mapping/where {:ind2 #{"2" "4"} :misplaced :absent}
     :mapping/qualifier {:value :distribution :as :canon/role}
     :mapping/doc "A 260 of second indicator 2 or 4 is a distribution statement, which the BnF converts to a UNIMARC 214 #2: its $d dates a distribution, no publication (ADR 0190)."}
    {:mapping/id :map/intermarc-production-date-261 :mapping/from :intermarc/f261_d :mapping/to :canon/date
     :mapping/transform [:trim]
     :mapping/qualifier {:value :production :as :canon/role}
     :mapping/doc "261 is the production of a resource not published, which the BnF converts to a UNIMARC 214 #1 (ADR 0190)."}
+   {:mapping/id :map/intermarc-manufacture-date-270 :mapping/from :intermarc/f270_d :mapping/to :canon/date
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :manufacture :as :canon/role}
+    :mapping/doc "270 is the printing of the resource, which the BnF converts to a UNIMARC 214 #3."}
    {:mapping/id :map/intermarc-date-263 :mapping/from :intermarc/f263_d :mapping/to :canon/date
     :mapping/transform [:trim]
     :mapping/doc "263, a further address of a serial, which the BnF converts to a UNIMARC 210 (ADR 0190)."}
@@ -344,6 +385,9 @@
    {:mapping/id :map/intermarc-matrix-number-027 :mapping/from :intermarc/f027_m :mapping/to :canon/identifier
     :mapping/transform [:trim]
     :mapping/doc "027 $m, a matrix number, which the BnF converts to a UNIMARC 071 of first indicator 1 (ADR 0231)."}
+   {:mapping/id :map/intermarc-isrc-030 :mapping/from :intermarc/f030_a :mapping/to :canon/identifier
+    :mapping/transform [:trim]
+    :mapping/doc "030, the International Standard Recording Code of the recording, which the BnF converts to a UNIMARC 016."}
    {:mapping/id :map/intermarc-ean-038 :mapping/from :intermarc/f038_a :mapping/to :canon/identifier
     :mapping/transform [:trim]}
    {:mapping/id :map/intermarc-url-856 :mapping/from :intermarc/f856_u :mapping/to :canon/digital-object
@@ -352,12 +396,14 @@
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}}
    {:mapping/id :map/intermarc-contents-331
-    :mapping/from [:intermarc/f331_a :intermarc/f331_e :intermarc/f331_j :intermarc/f331_l] :mapping/to :canon/note
+    :mapping/from [:intermarc/f331_n :intermarc/f331_a :intermarc/f331_e :intermarc/f331_f :intermarc/f331_j :intermarc/f331_g :intermarc/f331_l] :mapping/to :canon/note
     :mapping/combine-anchor :any
-    :mapping/combine [" ; " " : " " / " [" (" ")"]] :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/combine [" ; " ". " " : " " / " " / " " ; " [" (" ")"]] :mapping/combine-within :field
+    :mapping/combine-repeated {:intermarc/f331_n ", " :intermarc/f331_a " ; " :intermarc/f331_e " : " :intermarc/f331_f " ; " :intermarc/f331_j " ; " :intermarc/f331_g " ; " :intermarc/f331_l " ; "}
+    :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}
-    :mapping/doc "331, one piece of the contents (a track), its title, other title information, performers and duration: the BnF converts it to a UNIMARC 464, `$t Sarah (11 min 49 s)`, without the performers (ADR 0233)."}
+    :mapping/doc "331, one piece of the contents (a track), its number, title, other title information, author, performers, others responsible for it and duration: the BnF converts it to a UNIMARC 464, `$v N° 1 $t Sarah (11 min 49 s) $g Sylvère Johnson, Composer`, without the performers (ADR 0233, 0277)."}
    {:mapping/id :map/intermarc-credits-313
     :mapping/from [:intermarc/f313_k :intermarc/f313_a] :mapping/to :canon/note
     :mapping/combine-anchor :any
@@ -371,7 +417,7 @@
     :mapping/combine event-marks :mapping/combine-within :field :mapping/combine-repeated {:intermarc/f314_d " - "} :mapping/combine-order :source
     :mapping/where {:ind1 #{"2"}}
     :mapping/transform [:trim]
-    :mapping/doc "314 of first indicator 2, the place and dates of the recording, which the BnF converts to a UNIMARC 305 opened by the same words. Of 3 the BnF writes \"Tournage\", a filming, of still images and of a print of 1714 too, and of another nothing: neither is read (ADR 0233)."}
+    :mapping/doc "314 of first indicator 2, the place and dates of the recording, which the BnF converts to a UNIMARC 305 opened by the same words. Of 3 the BnF writes \"Tournage\", a filming, of still images and of a print of 1714 too: it is read of moving images (`filming-314`), and of another indicator, of which the BnF writes nothing, no field is (ADR 0233)."}
    {:mapping/id :map/intermarc-performance-315 :mapping/label "Première représentation : "
     :mapping/from [:intermarc/f315_p :intermarc/f315_a :intermarc/f315_c :intermarc/f315_d] :mapping/to :canon/note
     :mapping/combine-anchor :any
@@ -379,6 +425,20 @@
     :mapping/where {:ind1 #{"1"}}
     :mapping/transform [:trim]
     :mapping/doc "315 of first indicator 1, the place and date of the first performance of the work (the opera's, the ballet's), which is not the one a record describes (265): worded as the first broadcast of a 316 is (ADR 0255)."}
+   {:mapping/id :map/intermarc-filming-314 :mapping/label "Tournage : "
+    :mapping/from [:intermarc/f314_p :intermarc/f314_a :intermarc/f314_c :intermarc/f314_d] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine event-marks :mapping/combine-within :field :mapping/combine-repeated {:intermarc/f314_d " - "} :mapping/combine-order :source
+    :mapping/where {:ind1 #{"3"} :moving #{"moving"}}
+    :mapping/transform [:trim]
+    :mapping/doc "314 of first indicator 3 in a record of moving images, the place and dates of the filming, which the BnF converts to a UNIMARC 305 opened by the same word (ADR 0277)."}
+   {:mapping/id :map/intermarc-filming-315 :mapping/label "Tournage : "
+    :mapping/from [:intermarc/f315_p :intermarc/f315_a :intermarc/f315_c :intermarc/f315_d] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine event-marks :mapping/combine-within :field :mapping/combine-repeated {:intermarc/f315_d " - "} :mapping/combine-order :source
+    :mapping/where {:ind1 #{"3"} :moving #{"moving"}}
+    :mapping/transform [:trim]
+    :mapping/doc "315 of first indicator 3 in a record of moving images: the same."}
    {:mapping/id :map/intermarc-first-broadcast-316 :mapping/label "Première diffusion : "
     :mapping/from [:intermarc/f316_p :intermarc/f316_a :intermarc/f316_c :intermarc/f316_d] :mapping/to :canon/note
     :mapping/combine-anchor :any
@@ -416,7 +476,8 @@
     :mapping/transform [:trim]
     :mapping/qualifier {:value :system-requirements :as :canon/note-kind}
     :mapping/doc "337, the configurations the resource needs, each `$k` followed by its requirements, which the BnF joins the same way in a UNIMARC 337."}
-   {:mapping/id :map/intermarc-frequency-326 :mapping/from :intermarc/f326_a :mapping/to :canon/note
+   {:mapping/id :map/intermarc-frequency-326 :mapping/from [:intermarc/f326_a :intermarc/f326_d] :mapping/to :canon/note
+    :mapping/combine ", " :mapping/combine-within :field
     :mapping/transform [:trim]
     :mapping/qualifier {:value :frequency :as :canon/note-kind}}
    {:mapping/id :map/intermarc-abstract-830 :mapping/from :intermarc/f830_a :mapping/to :canon/note
@@ -431,20 +492,173 @@
     :mapping/qualifier {:value :holding :as :canon/note-kind}
     :mapping/doc "393 $a, what the BnF holds of the resource, in words; its $c, a code of no published list, is not read."}
    {:mapping/id :map/intermarc-holding-385
-    :mapping/from [:intermarc/f385_k :intermarc/f385_t :intermarc/f385_v :intermarc/f385_u] :mapping/to :canon/note
-    :mapping/combine-anchor :any
-    :mapping/combine [" " " " ", " ". "] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/from [:intermarc/f385_v :intermarc/f385_k :intermarc/f385_t :intermarc/f385_u] :mapping/to :canon/note
+    :mapping/combine [", " " " " " ". "] :mapping/combine-within :field :mapping/combine-order :source
     :mapping/transform [:trim]
     :mapping/qualifier {:value :holding :as :canon/note-kind}
-    :mapping/doc "385, the volume or the set the BnF keeps the resource in, opened by its own words (`Ouvrage ou suite conservé sous la cote :`), its title, its call number and its record's address."}])
+    :mapping/doc "385, the volume or the set the BnF keeps the resource in, opened by its own words (`Ouvrage ou suite conservé sous la cote :`), its title, its call number and its record's address."}
+   {:mapping/id :map/intermarc-published-in-385
+    :mapping/from [:intermarc/f385_a :intermarc/f385_k :intermarc/f385_d :intermarc/f385_r :intermarc/f385_n] :mapping/to :canon/note
+    :mapping/combine [" : " ". " ". - " ", " ". "] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/where {:ind2 [:not #{"1"}]}
+    :mapping/transform [:trim]
+    :mapping/doc "385 of a publication, `$a`, the one the resource appeared in, opened by its own words (`Dessin publié dans`), its date, the place in it and its address, which the BnF converts to a UNIMARC 305."}
+   {:mapping/id :map/intermarc-extracted-from-385 :mapping/label "Extrait de : "
+    :mapping/from [:intermarc/f385_a :intermarc/f385_d :intermarc/f385_r :intermarc/f385_n] :mapping/to :canon/note
+    :mapping/combine [". - " ", " ". "] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/where {:ind2 #{"1"}}
+    :mapping/transform [:trim]
+    :mapping/doc "385 of second indicator 1, the publication the resource was taken from, in the words of the BnF's UNIMARC 305."}
+   {:mapping/id :map/intermarc-thesis-328
+    :mapping/from [:intermarc/f328_k :intermarc/f328_a :intermarc/f328_b :intermarc/f328_c :intermarc/f328_f :intermarc/f328_d :intermarc/f328_u] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" " " : " " : " " : " ", " " ; n° "] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :thesis :as :canon/note-kind}
+    :mapping/doc "328, the thesis the resource is, or was made from in the words of `$k`: its degree, discipline, places, year and number, which the BnF converts to a UNIMARC 328 (ADR 0277)."}
+   {:mapping/id :map/intermarc-original-324
+    :mapping/from [:intermarc/f324_k :intermarc/f324_a :intermarc/f324_b :intermarc/f324_c :intermarc/f324_g :intermarc/f324_d] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" " " " " : " " : " ", "] :mapping/combine-within :field
+    :mapping/combine-repeated {:intermarc/f324_b {:intermarc/f324_b " ; " :intermarc/f324_c " ; "} :intermarc/f324_c " ; "} :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "324, the original of a reproduction, in words, or its imprint after the words of `$k`, which the BnF converts to a UNIMARC 324 (ADR 0277)."}
+   {:mapping/id :map/intermarc-found-at-317 :mapping/label "Provenance : "
+    :mapping/from [:intermarc/f317_d] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "317 $d, the hoard, the excavation or the place a coin or another object comes from."}
+   {:mapping/id :map/intermarc-last-received-341 :mapping/label "Dernier numéro reçu au titre du dépôt légal : "
+    :mapping/from [:intermarc/f341_a :intermarc/f341_u :intermarc/f341_d] :mapping/to :canon/note
+    :mapping/combine [" " [" (" ")"]] :mapping/combine-within :field :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "341, the last issue received, its address and the date it was seen, in the words of the BnF's UNIMARC 306."}
+   {:mapping/id :map/intermarc-audience-369 :mapping/from :intermarc/f369_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :audience :as :canon/note-kind}
+    :mapping/doc "369 $a, the readers the resource is for."}
+   {:mapping/id :map/intermarc-abstract-832 :mapping/from :intermarc/f832_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :abstract :as :canon/note-kind}
+    :mapping/doc "832 $a, a summary, which the BnF converts to a UNIMARC 330 as it does an 830."}
+   {:mapping/id :map/intermarc-transcribed-address-260 :mapping/label "Adresse transcrite : "
+    :mapping/from [:intermarc/f260_r] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "260 $r, the address of an old resource in its own words, the other subfields giving its elements as the catalogue has them (ADR 0277)."}
+   {:mapping/id :map/intermarc-transcribed-printer-270 :mapping/label "Mention d'impression transcrite : "
+    :mapping/from [:intermarc/f270_r] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "270 $r, what an old resource says of its printing, in its own words."}
+   {:mapping/id :map/intermarc-surveys-044
+    :mapping/from [:intermarc/f044_a :intermarc/f044_b] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/transform [:trim :surveys]
+    :mapping/doc "044 $a and $b of a map, the years it was surveyed and drawn, each after the letter that says how, which the BnF converts to a UNIMARC 315 in words (`Lever topographique : 1968`, ADR 0279)."}
+   {:mapping/id :map/intermarc-obverse-legend-545 :mapping/label "Légende du droit : "
+    :mapping/from [:intermarc/f545_a] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:ind2 #{"1"}}
+    :mapping/transform [:trim]
+    :mapping/doc "545 of second indicator 1, the obverse of a coin, of 2, its reverse: $a what is written there, $l what is shown (ADR 0279)."}
+   {:mapping/id :map/intermarc-biography-890 :mapping/label "Biographie : "
+    :mapping/from [:intermarc/f890_n :intermarc/f890_a] :mapping/to :canon/note
+    :mapping/combine " : " :mapping/combine-within :field :mapping/combine-anchor :any
+    :mapping/transform [:trim]
+    :mapping/doc "The life of a contributor ($n), as a publisher gives it."}
+   {:mapping/id :map/intermarc-obverse-545 :mapping/label "Droit : "
+    :mapping/from [:intermarc/f545_l] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:ind2 #{"1"}}
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-reverse-legend-545 :mapping/label "Légende du revers : "
+    :mapping/from [:intermarc/f545_a] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:ind2 #{"2"}}
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-reverse-545 :mapping/label "Revers : "
+    :mapping/from [:intermarc/f545_l] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/where {:ind2 #{"2"}}
+    :mapping/transform [:trim]}
+   {:mapping/id :map/intermarc-coin-reference-545
+    :mapping/from [:intermarc/f545_t :intermarc/f545_v] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "545 $t, the work that describes the coin, and $v, its number there."}
+   {:mapping/id :map/intermarc-coin-issue-545 :mapping/from :intermarc/f545_e :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/doc "545 $e, the issue or the type of the coin (`émission 1`)."}
+   {:mapping/id :map/intermarc-weight-280 :mapping/label "Poids : "
+    :mapping/from [:intermarc/f280_p] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "280 $p, the weight of a coin or another object (ADR 0279)."}
+   {:mapping/id :map/intermarc-die-axis-280 :mapping/label "Axe des coins : "
+    :mapping/from [:intermarc/f280_x] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "280 $x, the axis of the dies of a coin, in hours."}
+   {:mapping/id :map/intermarc-denomination-259 :mapping/label "Dénomination : "
+    :mapping/from [:intermarc/f259_a :intermarc/f259_e] :mapping/to :canon/note
+    :mapping/combine [", "] :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "259 $a, the denomination of a coin, and $e, the standard it was struck to."}
+   {:mapping/id :map/intermarc-duration-282 :mapping/label "Durée : "
+    :mapping/from [:intermarc/f282_l] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "282 $l, how long a resource with no carrier lasts."}
+   {:mapping/id :map/intermarc-contents-829
+    :mapping/from [:intermarc/f829_a :intermarc/f829_l :intermarc/f829_t :intermarc/f829_f] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine " " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :contents :as :canon/note-kind}
+    :mapping/doc "829, the contents as the record of another library gives them, each part with its own marks."}
+   {:mapping/id :map/intermarc-technique-285 :mapping/label "Technique et support : "
+    :mapping/from [:intermarc/f285_f :intermarc/f285_j :intermarc/f285_g :intermarc/f285_k] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" : " " ; " " ; "] :mapping/combine-within :field
+    :mapping/combine-repeated {:intermarc/f285_f ", " :intermarc/f285_j ", " :intermarc/f285_g ", " :intermarc/f285_k ", "}
+    :mapping/transform [:trim]
+    :mapping/doc "285, what kind of image it is, its technique and what it is made on, in the source's own words, those of one field together (ADR 0279)."}
+   {:mapping/id :map/intermarc-material-286 :mapping/label "Matière et technique : "
+    :mapping/from [:intermarc/f286_f :intermarc/f286_g :intermarc/f286_j] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" : " " ; "] :mapping/combine-within :field
+    :mapping/combine-repeated {:intermarc/f286_f ", " :intermarc/f286_g ", " :intermarc/f286_j ", "}
+    :mapping/transform [:trim]
+    :mapping/doc "286, what an object, or the part of it `$f` names (its binding), is made of and how: together, as the matter of a binding is not the object's."}
+   {:mapping/id :map/intermarc-durations-245 :mapping/label "Durées : "
+    :mapping/from [:intermarc/f245_t :intermarc/f245_a :intermarc/f245_b :intermarc/f245_e] :mapping/to :canon/note
+    :mapping/combine [[" (" ")"] " ; " " ; " " : "] :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
+    :mapping/transform [:trim]
+    :mapping/doc "245 $t, how long each of the titles of a recording lasts, beside them: the BnF puts it after each title of its UNIMARC 200, where it is no part of the title."}
+   {:mapping/id :map/intermarc-incipit-522 :mapping/label "Incipit : "
+    :mapping/from [:intermarc/f522_t] :mapping/to :canon/note
+    :mapping/combine " ; " :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "522 $t, the first words sung, which the BnF converts to a UNIMARC 036 $t."}
+   {:mapping/id :map/intermarc-files-257 :mapping/label "Fichiers : "
+    :mapping/from [:intermarc/f257_n :intermarc/f257_i :intermarc/f257_f :intermarc/f257_h :intermarc/f257_d :intermarc/f257_b] :mapping/to :canon/note
+    :mapping/combine-anchor :any
+    :mapping/combine [" " ", " ", " ", " ", "] :mapping/combine-within :field :mapping/combine-repeated :join
+    :mapping/transform [:trim]
+    :mapping/doc "257 $n to $b, the number and the kind of the files of an electronic resource, their format, sampling rate, definition and size, of which the BnF's UNIMARC 230 has the number, the kind, the rate and the definition."}])
 
 (def ^:private note-fields
   "The general notes, which the BnF converts to a UNIMARC note (300, 302, 317
    and 338 to 300, 323 to 303, 350 to 304, 351 to 305, 352 to 306, 353 to
    307, 306 to 336, 310 and 324 to their own). None describes a copy; what the
-   BnF holds is a note of its own kind (385, 393). 376, a reproduction described as a
+   BnF holds is a note of its own kind (385, 393), 307 and 333, of which its
+   UNIMARC has nothing, and 354, its 313, are words on the resource too. 376, a reproduction described as a
    resource of its own, is not read."
-  ["300" "302" "306" "310" "317" "323" "324" "338" "350" "351" "352" "353"])
+  ["300" "302" "306" "307" "310" "317" "323" "333" "338" "350" "351" "352" "353" "354"])
 
 (def mapping
   "`field-mappings`, and one general note per field of `note-fields`."
@@ -460,6 +674,7 @@
    :id                  :palomar/intermarc
    :input-format        :xml
    :mapping             mapping
+   :transforms          {:surveys surveys}
    :importer            importer
    :stream-importer     stream                          ; WP-7 lazy record seq from a Reader
    :doc                 "INTERMARC-SRU (InterMARCXChange) importer — fields/subfields as :intermarc/* assertions; bibliographic core mapped to the canonical floor."})

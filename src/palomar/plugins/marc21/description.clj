@@ -20,6 +20,7 @@
             [palomar.diagnostics :as dx]
             [palomar.ledger :as ledger]
             [palomar.model :as model]
+            [palomar.plugins.events :as events]
             [palomar.plugins.marc21 :as marc21]
             [palomar.plugins.marc21.coded :as coded]
             [palomar.plugins.marc21.fields :as f :refer [field piece]]
@@ -200,7 +201,7 @@
    proper is the 245, the one field of its tag. A title field its source repeats for another
    script is the alternate graphic representation of the 245 (880, linked by
    `$6`); any other title the record gives (an INTERMARC 243 beside a 245) is
-   a 246 (`varying-title`)."
+   a 246 (`varying-title`), unless it is the title of the 245 again."
   [record ss of main?]
   (let [own    (remove #(= "243" (:tag (:locator %))) ss)
         main   (or (some #(when (some (comp #{:proper} :kind) (:parts %)) %) own) (first own) (first ss))
@@ -219,12 +220,18 @@
         ind1   (if main? "1" "0")
         link   (fn [s to] (piece "6" to (take 1 (coded/area-facts s))))
         num    (fn [i] (text/fmt "%02d" (inc i)))
-        varying (for [s others :when (not (script? s)) :let [[ps of'] (shown s (of s))]] (varying-title record (assoc s :parts ps) of'))]
+        letters (fn [pieces] (str/replace (str/join (map :value pieces)) #"[^\p{L}\p{N}]" ""))
+        again?  (fn [f] (and (= "246" (:tag f)) (= (letters (:subfields f)) (letters (remove #(#{"c" "h" "6"} (:code %)) sfs)))))
+        varying (for [s others :when (not (script? s)) :let [[ps of'] (shown s (of s))]]
+                  (varying-title record (assoc s :parts ps) of'))
+        repeated (filter again? (mapcat :fields varying))
+        ;; what the 245 says for a second field of its title too
+        sfs     (for [sf sfs] (update sf :facts into (mapcat :facts (filter #(= (:code sf) (:code %)) (mapcat :subfields repeated)))))]
     {:fields (concat
               [(field "245" (concat (map-indexed (fn [i _] (link main (str "880-" (num i)))) alts) sfs) [ind1 (digit main sfs)])]
               (map-indexed (fn [i s] (let [sfs (pieces-of (:laid (lay s)))]
                                        (field "880" (cons (link s (str "245-" (num i))) sfs) [ind1 (digit s sfs)]))) alts)
-              (mapcat :fields varying))
+              (remove again? (mapcat :fields varying)))
      :losses (concat
               (keep identity (cons (filed main "a 245") (map #(filed % "an 880") alts)))
               (for [s (cons main alts) p (:lost (lay s))] (loss-of record s p "is a second medium designation: the 245 $h is not repeatable"))
@@ -331,19 +338,31 @@
                      close (when (and (paren? p) (not (and nxt (paren? nxt)))) ")")]
                  [(cond
                     (contains? #{:address :manufacture-address} kind)
-                    (if (seq laid)
+                    ;; one after a name is that of the next name, whose place is not repeated
+                    (if (and (seq laid) (not (#{:agent :manufacturer} (:kind prev))))
                       (cond-> (join-to laid nil (statements/in-parentheses text) (of p)) close (update-in [(dec (count laid)) :value] str close))
-                      (open-new laid (if (or event (= :address kind)) "a" "e") nil (str open (statements/in-parentheses text) close) (of p)))
+                      (open-new laid (if (or event (= :address kind)) "a" "e") (if open "" " ;") (str open (statements/in-parentheses text) close) (of p)))
                     :else
                     (open-new laid code (mark-for (if open "" (marks code)) text) (str open text close) (of p)))
                   p]))
              [[] nil] (map vector ps (concat (rest ps) [nil]))))))
 
-(defn- publication-field [s of]
-  (let [ev (:event s)]
-    (field (if ev "264" "260") (pieces-of (publication-subfields ev (:parts s) (of s)))
-           [(if (contains? #{"210" "214"} (:tag (:locator s))) (sequence-ind1 (str (:ind1 (:locator s))) " ") " ")
-            (if ev (event-ind2 ev) " ")])))
+(defn- publication-fields
+  "The fields of publication statement `s`: a 260, which says no event; or a 264 of
+   the event the source's field states, and another of a distribution for the
+   names and places whose own words say so (`events/part-events`)."
+  [s of]
+  (let [ev   (:event s)
+        ps   (:parts s)
+        runs (if (and ev (not= :distribution ev))
+               (partition-by second (map (fn [p e] [p (if (= :distribution e) e ev)]) ps (events/part-events ps)))
+               [(map #(vector % ev) ps)])
+        ;; the date that closes the field stays with the event it is of
+        [main others] ((juxt filter remove) #(= ev (second (first %))) runs)]
+    (for [[ev ps] (remove (comp empty? second) (cons [ev (mapcat #(map first %) main)] (map (fn [r] [(second (first r)) (map first r)]) others)))]
+      (field (if ev "264" "260") (pieces-of (publication-subfields ev ps (of s)))
+             [(if (contains? #{"210" "214"} (:tag (:locator s))) (sequence-ind1 (str (:ind1 (:locator s))) " ") " ")
+              (if ev (event-ind2 ev) " ")]))))
 
 (defn- numbering-field
   "The 362 of a numbering statement: a first and a last issue joined by a
@@ -462,6 +481,8 @@
         [tag i2] (related-fields ev ["787" "8"])
         unnamed? (nil? (related-fields ev))
         {urls true ps false} (group-by #(= :url (:kind %)) (:parts s))
+        ;; the rest of one title is in its subfield, whatever stands between
+        ps       (if (= 1 (count (filter #(= :title (:kind %)) ps))) (sort-by #(not= "t" (related-codes (:kind %))) ps) ps)
         laid     (reduce (fn [laid {:keys [kind text] :as p}]
                            (let [code (if (and show? (= :date kind)) "n" (related-codes kind))]
                              (if (and (seq laid) (= code (:code (peek laid))) (or (= "t" code) show?))
@@ -526,7 +547,7 @@
       (one-field "254" :music-format (area :material) of)
       (fields "255" math-spec #{} (partial runs math-spec "a" #{"a" "b" "c"}) math)
       (one-field "256" :resource-type (area :material) of)
-      (for [s (area :publication)] (publication-field s of))
+      (mapcat #(publication-fields % of) (area :publication))
       (fields "300" physical-spec #{"a" "c"} (partial runs physical-spec "a" #{"b" "e"}) (area :physical))
       (for [s (area :numbering)] (numbering-field fmt s (of s)))
       ;; the first indicator of a 490 says whether its series has an entry

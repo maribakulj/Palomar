@@ -18,6 +18,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [palomar.fidelity.wording :as wording]
+            [palomar.plugins.events :as events]
             [palomar.plugins.statements :as statements]
             [palomar.text :as text]))
 
@@ -49,7 +50,7 @@
 (def ^:private introductions
   "What an `$i` that no source gives may say -> the source fields that say it."
   {"Document relatif au spectacle :" #{"440"} "Autre représentation du même spectacle :" #{"443" "448"} "Œuvre représentée :" #{"744" "745"}
-   "Reproduit comme :" #{"376" "456"} "Reproduction de :" #{"455"} "Document analysé :" #{"470"} "Titre de forme :" #{"143" "503"} "Titre de regroupement :" #{"140" "501"}
+   "Reproduit comme :" #{"376" "456"} "Reproduction de :" #{"455"} "Document analysé :" #{"470"} "Titre de forme :" #{"143" "503" "743"} "Titre de regroupement :" #{"140" "501"}
    "Titre développé :" #{"750" "532"} "Titre en forme moderne :" #{"750" "518"} "Titre ajouté par le catalogueur :" #{"750" "751" "540"}
    "Vedette de série :" #{"217" "540"}})
 
@@ -200,6 +201,8 @@
 
 (defn- said-in [{:keys [subfields]} code] (for [[c v] subfields :when (and (= c code) (not (str/blank? v)))] (str/trim v)))
 
+(defn- digits [s] (str/replace (str s) #"(?i)[^\dX]" ""))
+
 (defn- tagged [locs tag] (filter #(= tag (:tag %)) locs))
 
 (defn organization
@@ -300,10 +303,10 @@
 (def ^:private number-fields
   "Source format and field of a number -> the MARC 21 field of that kind of
    number, with the first indicator that types an 024."
-  {[:unimarc "010"] ["020"] [:unimarc "011"] ["022"] [:unimarc "013"] ["024" "2"] [:unimarc "071"] ["028"] [:unimarc "073"] ["024" "3"]
+  {[:unimarc "010"] ["020"] [:unimarc "011"] ["022"] [:unimarc "013"] ["024" "2"] [:unimarc "016"] ["024" "0"] [:unimarc "071"] ["028"] [:unimarc "073"] ["024" "3"]
    [:unimarc "001"] ["001"] [:unimarc "003"] ["024" "7"]
    [:intermarc "020"] ["020"] [:intermarc "022"] ["022"] [:intermarc "023"] ["028"] [:intermarc "024"] ["024" "2"] [:intermarc "027"] ["028"]
-   [:intermarc "028"] ["028"] [:intermarc "038"] ["024" "3"]
+   [:intermarc "028"] ["028"] [:intermarc "030"] ["024" "0"] [:intermarc "038"] ["024" "3"]
    [:intermarc "001"] ["001"] [:intermarc "003"] ["024" "7"]})
 
 (defn- bare
@@ -331,15 +334,16 @@
   "Whether an identifier `v` read from the source field `loc` of format `fmt`
    is, as the value `w` of subfield `code` of `field` of the output, in the field
    of its kind: in `$a`, as MARC 21 writes it, when it has the form of its kind
-   (an ISBN of ten or thirteen digits, the last their check digit), and as it is
+   (an ISBN of ten digits, or of thirteen from 978 or 979, the last their check digit), and as it is
    in the subfield of a malformed one when it has not; the number of a record in
    the 001, or after the code of its organization `org` in an 035."
   [fmt org loc v {:keys [code] w :value} {:keys [tag ind1] :as field}]
   (let [[want i1] (if (= :marc21 fmt) [(:tag loc)] (number-fields [fmt (:tag loc)]))
         digits    (bare v)
         formed?   (case (str want i1)
-                    "020"  (and (re-matches #"(\d{9}|\d{12})[\dXx]" digits) (checked? digits))
+                    "020"  (and (re-matches #"\d{9}[\dXx]|97[89]\d{10}" digits) (checked? digits))
                     "022"  (re-matches #"\d{7}[\dXx]" digits)
+                    "0240" (re-matches #"(?i)[a-z]{2}[a-z\d]{3}\d{7}" digits)
                     ;; twelve digits are a UPC, or an EAN that lacks one: their sum says
                     "0243" (or (re-matches #"\d{8}|\d{13}" digits)
                                (and (re-matches #"\d{12}" digits)
@@ -357,7 +361,7 @@
                              ;; a number of type 7 names its source
                              (or (not= "7" i1) (seq (said-in field "2")))
                              (= code (if formed? "a" (if (= "022" tag) "y" "z")))
-                             (= w (if (and formed? (contains? #{"020" "0242" "0243"} (str want i1))) digits v)))))))
+                             (= w (if (and formed? (contains? #{"020" "0240" "0242" "0243"} (str want i1))) digits v)))))))
 
 ;; --- names -----------------------------------------------------------------------------
 
@@ -478,6 +482,25 @@
        (= ({:intermarc "f723" :unimarc "f716"} fmt) (first (str/split src #"_")))
        (and (= ["500" "a"] [tag code]) (str/starts-with? (str value) "Marque : ")
             (boolean (some (fn [l] (every? (fn [[_ v]] (str/includes? (str value) (str/trim (str v)))) (filter #(#{"a" "b"} (first %)) (:subfields l)))) locs)))
+       ;; a number its source says is wrong, in the subfield of one
+       (re-find #"^f0\d\d_[yz]$" src)     (let [[want i1] (number-fields [fmt (subs src 1 4)])]
+                                            (and (= tag want) (or (nil? i1) (= i1 (str (:ind1 field)))) (= code (subs src 5)) (= (str/trim (str v)) value)))
+       ;; who wrote an abstract
+       (and (re-find #"^f(330|830|832)_2$" src) (= "520" tag))
+       (and (= "c" code) (= (str/trim (str v)) value)
+            (boolean (some (fn [l] (some #(= (text/norm (str (second %))) (text/norm (str/join (said-in field "a")))) (filter #(= "a" (first %)) (:subfields l)))) locs)))
+       ;; a price, beside the number it was given with
+       (and (re-find #"^f0[12]0_d$" src) (= "020" tag)) (and (= "c" code) (or (= (str/trim (str v)) value) (str/includes? (str ", " value ", ") (str ", " (str/trim (str v)) ", ")))
+                                                             (let [here (set (map digits (mapcat #(said-in field %) ["a" "z"])))]
+                                                               ;; the last one before it, else the first
+                                                               (boolean (some (fn [{sfs :subfields}]
+                                                                                (let [[before after] (split-with (fn [[c x]] (not (and (= "d" c) (= (str/trim (str x)) (str/trim (str v)))))) sfs)
+                                                                                      number (fn [l] (some (fn [[c x]] (when (= "a" c) x)) l))]
+                                                                                  (when (seq after) (contains? here (digits (or (number (reverse before)) (number after)))))))
+                                                                              locs))))
+       ;; a map's coded scale and coordinates, each in the subfield of its code
+       (re-find #"^f(042|123)_" src)      (and (= ["034" (subs src 5)] [tag code]) (= (str/trim (str v)) value)
+                                               (= (str (:ind1 field)) (if (some #(= "b" (first %)) (:subfields field)) "1" "0")))
        (re-find #"^[167]00$" (str tag))   (and (= "d" code) (person-part-ok? fmt locs "d" value)
                                                (some (fn [l] (let [a (first (said-in l "a"))]
                                                                (and a (name-kinds [fmt (:tag l)])
@@ -540,8 +563,9 @@
 
 (def ^:private split-areas
   "The areas one source field may be written in several MARC 21 fields of: a
-   300 or a 255 for each run of its subfields, a 254 or a 256 beside it."
-  #{:physical :material :related})
+   300 or a 255 for each run of its subfields, a 254 or a 256 beside it, a 264 for
+   each event."
+  #{:physical :material :related :publication})
 
 (def ^:private free-areas
   "The areas of no order between their kinds: those whose parts are codes,
@@ -559,7 +583,11 @@
   (into {}
         (for [{:keys [area event parts fmt]} statements
               [f ok?]
-              (loop [ps parts from nil out []]
+              (loop [ps (if (= :publication area)
+                                   ;; what the words of a part say it is of
+                          (map (fn [p e] (cond-> p (and event (= :distribution e)) (assoc :event e))) parts (events/part-events parts))
+                          parts)
+                     from nil out []]
                 (if-let [{:keys [kind text fact] :as p} (first ps)]
                   (let [here (places fact)
                         coded (filter #(= "008" (:tag %)) here)
@@ -579,10 +607,12 @@
                                      (let [[t0 o0 n0] (first from)]
                                        (if (and (= t0 tag) (= o0 occurrence))
                                          (<= n0 index)
-                                         (and (split-areas area) (or (not= t0 tag) (< o0 occurrence))))))
+                                         (and (split-areas area) (or (not= t0 tag) (< o0 occurrence)
+                                                                     ;; the date of the publication, after the distribution
+                                                                     (and (= "264" tag) (not= (:ind2 l) (:ind2 (fields [t0 o0])))))))))
                         ok  (and (every? #(coded-ok? fmt (:value (fields ["008" (:occurrence %)])) (assoc p :alone? (not-any? (fn [q] (= :second (:kind q))) parts))) coded)
                                  (or (nil? tag)
-                                     (and pos ordered? (part-ok? l code v pos mark (assoc p :area area :event event :text text*) (not= :marc21 fmt)))))]
+                                     (and pos ordered? (part-ok? l code v pos mark (assoc p :area area :event (:event p event) :text text*) (not= :marc21 fmt)))))]
                     (recur (rest ps)
                            (if (and pos (not= :medium kind)) [[tag occurrence index] (+ pos (count text*))] from)
                            (if (seq here) (conj out [fact (boolean ok)]) out)))

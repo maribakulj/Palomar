@@ -90,6 +90,8 @@
     (cond
       dated?                                       {:cause :unimplemented :why "the date the record transcribes is written instead"}
       (= :type kind)                               nil
+      (and (statements/partial-year? text)
+           (or (= :first kind) (contains? (get range-types (:tag locator)) type))) nil
       (not (year? text))                           {:cause :inexpressible :why "it is no year"}
       (= "9999" text)                              {:cause :inexpressible :why "it codes that no end is known"}
       (and (= :second kind)

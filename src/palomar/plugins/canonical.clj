@@ -77,6 +77,7 @@
    (MODS abstract, MARC 520, UNIMARC 330), `:contents` (MARC 505, UNIMARC 327),
    `:credits` the performers (MARC 511, UNIMARC 323), `:production-credits`
    (MARC 508, UNIMARC 322), `:bibliography` (MARC 504, UNIMARC 320),
+   `:thesis` (MARC 502, UNIMARC and INTERMARC 328; ADR 0277),
    `:frequency` (MARC 310, UNIMARC 326), `:audience` (MARC 521, UNIMARC 333),
    `:system-requirements` (MARC 538, UNIMARC 337; ADR 0233), `:access`, who may consult it (MARC 506,
    UNIMARC 371), `:holding`, what the library has of it (INTERMARC 393 and 385,
@@ -190,7 +191,7 @@
 
 (def note-kinds
   "The values a `:canon/note-kind` coord takes on a `:canon/note` fragment."
-  #{:abstract :contents :credits :attribution :production-credits :bibliography :frequency :audience :system-requirements :holding :access})
+  #{:abstract :contents :credits :attribution :production-credits :bibliography :thesis :frequency :audience :system-requirements :holding :access})
 
 (defn documentary?
   "True if `predicate` is one of the canonical documentary

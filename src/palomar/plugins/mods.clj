@@ -220,9 +220,9 @@
 (def ^:private typed-notes
   "The `note/@type` values that say a kind of note (`canonical/note-kinds`),
    as the Library of Congress's MARC conversion writes them, to the native
-   predicate of that note: a 511, a 508, a 504 and a 538."
+   predicate of that note: a 511, a 508, a 504, a 502 and a 538."
   {"performers" "performers-note" "creation/production credits" "production-credits-note"
-   "bibliography" "bibliography-note" "system details" "system-requirements-note"})
+   "bibliography" "bibliography-note" "thesis" "thesis-note" "system details" "system-requirements-note"})
 
 (defn- assertion
   "A native `:mods/<pred>` assertion, with the XPath of the element it was read
@@ -841,6 +841,9 @@
    {:mapping/id :map/mods-bibliography :mapping/from :mods/bibliography-note :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :bibliography :as :canon/note-kind}}
+   {:mapping/id :map/mods-thesis :mapping/from :mods/thesis-note :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :thesis :as :canon/note-kind}}
    {:mapping/id :map/mods-system-requirements :mapping/from :mods/system-requirements-note :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :system-requirements :as :canon/note-kind}}

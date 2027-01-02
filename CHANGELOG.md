@@ -35,6 +35,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   RDF and Linked Art (ADR 0271, 0272): an E22 and an E7, `HumanMadeObject` and
   `Activity`. The 120 performances of the acceptance records are no longer
   refused. **Breaking:** the IRI of such a resource is no longer an F3's.
+- **A field is read in its order** (ADR 0275). Each title of a field keeps its own
+  subtitle, each number its own qualifier. A wrong number is a MARC 21 `020 $z` and
+  `invalid="yes"` in MODS. An actor is stated only with a name: `distribué en France
+  par …` is transcribed. `Dokeo +` keeps its sign. The audit reads the fields again with
+  tables of its own. **Breaking:** the IRIs made from such a name change.
+- **Coded dates are kept as they are coded** (ADR 0276): `18??`, `1928-192?`, in every
+  target. The year of a copyright (INTERMARC 260 `$i`) is read.
+- **More fields of the BnF's records are read** (ADR 0277, 0279): theses (MARC 21 502,
+  read and written), originals, provenance, old imprints, filming, coins, credits and
+  durations of tracks, prices, survey dates, and the coded scale and coordinates of maps
+  (MARC 21 034).
+- **The making of an object is an E12 Production**, `produced_by` in Linked Art, with its time,
+  place and makers (ADR 0278).
 - **The type of a resource is said by its codes** (ADR 0274): MODS has a
   `typeOfResource`, RDF and Linked Art the content, when no designation says it.
   A trade mark is a description in Dublin Core and a note, `Marque : …`, in

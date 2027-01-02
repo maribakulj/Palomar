@@ -427,7 +427,7 @@
 
 (def ^:private note-kind->tag
   "MARC field for a note of a known `:canon/note-kind`; a general note is 500."
-  {:abstract "520" :contents "505" :credits "511" :production-credits "508" :bibliography "504" :frequency "310" :audience "521"
+  {:abstract "520" :contents "505" :credits "511" :production-credits "508" :bibliography "504" :thesis "502" :frequency "310" :audience "521"
    :system-requirements "538" :access "506"
    ;; of the library its `$5` names
    :holding "500"})
@@ -438,21 +438,47 @@
    of a cast (ADR 0132)."
   {"505" "8" "511" "0" "521" "8"})
 
+(def ^:private abstract-sources
+  "Format and tag of an abstract -> the subfield that says who wrote it, the
+   assigning source (`$c`) of a MARC 21 520."
+  {[:unimarc "330"] "2" [:intermarc "830"] "2" [:intermarc "832"] "2"})
+
 (defn- note-fields
   "A field for each of `record`'s notes, by `:canon/note-kind`, with the first
    indicator of the MARC 21 field it was read from, when that field has the
    same tag and its value is one MARC 21 defines (a 521 of `1`, an interest age
-   level); one of what a library holds has that library in `$5`."
+   level); one of what a library holds has that library in `$5`, and an
+   abstract its author in `$c` (`abstract-sources`)."
   [record]
-  (let [locs (if (= :marc21 (f/source-format record)) (native-locators record :canon/note :subject) {})]
+  (let [fmt  (f/source-format record)
+        all  (native-locators record :canon/note :subject)
+        locs (if (= :marc21 fmt) all {})
+        by   (fn [o] (let [{:keys [tag subfields]} (all (qualified/subject o)) c (abstract-sources [fmt tag])]
+                       (for [[x v] subfields :when (and c (= c x) (tx/strip-space v))]
+                         (piece "c" (tx/strip-space v) [[(:id record) (keyword (name fmt) (str "f" tag "_" c)) v]]))))]
     (for [{:keys [value coord] :as o} (qualified/values record :canon/note :canon/note-kind)
           :let [tag  (get note-kind->tag coord "500")
                 loc  (locs (qualified/subject o))
                 own  (when (= tag (:tag loc)) (let [i (str (:ind1 loc))] (when (contains? (first (ind/defined tag)) i) i)))
                 ind1 (or own (note-indicators tag))]]
       (field tag (cond-> [(piece "a" value [[(qualified/subject o) :canon/note value]])]
-                   (= :holding coord) (conj (piece "5" (source/organization record) nil)))
+                   (= :holding coord) (conj (piece "5" (source/organization record) nil))
+                   (= "520" tag)      (into (by o)))
              (when ind1 [ind1 nil])))))
+
+(defn- address?
+  "Whether the address `v` of `record` is one for the `$u` of an 856, a URI: the BnF has its
+   own number of an image there. A MARC 21 source's is as it has it."
+  [record v]
+  (or (= :marc21 (f/source-format record)) (boolean (re-find #"^[A-Za-z][A-Za-z0-9+.\-]*:\S" (str v)))))
+
+(defn- address-losses
+  "A loss for each digital object of `record` that is no `address?`."
+  [record]
+  (for [[v facts] (literals record :canon/digital-object) :when (not (address? record v))]
+    (ledger/about (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field :canon/digital-object :cause :inexpressible :value v
+                            :message (str (pr-str v) " is no URI, which the $u of an 856 is: not written")})
+                  facts)))
 
 (defn- mark-fields
   "A 500 for each trade mark `record` names (`palomar.plugins.trade-marks`), in
@@ -695,7 +721,7 @@
   "Kind of identifier (`palomar.plugins.identifiers`) -> the field MARC 21
    gives it, `[tag ind1 ind2]`. A number of no stated kind is an 024 of
    unspecified type."
-  {:isbn ["020" " " " "] :issn ["022" " " " "] :ismn ["024" "2" " "] :ean ["024" "3" " "]
+  {:isbn ["020" " " " "] :issn ["022" " " " "] :ismn ["024" "2" " "] :isrc ["024" "0" " "] :ean ["024" "3" " "]
    :lccn ["010" " " " "] nil ["024" "8" " "]})
 
 (def ^:private malformed-codes
@@ -705,16 +731,17 @@
   {"020" "z" "022" "y" "024" "z"})
 
 (defn- isbn?
-  "Whether `ds`, without hyphens, is an ISBN: ten or thirteen digits, the last
+  "Whether `ds`, without hyphens, is an ISBN: ten digits, or thirteen that begin
+   with 978 or 979, the last
    the check digit of the others."
   [ds]
   (let [n (fn [c] (if (#{\X \x} c) 10 (Character/digit (char c) 10)))]
     (boolean (cond (re-matches #"\d{9}[\dXx]" ds) (zero? (mod (reduce + (map * (range 10 0 -1) (map n ds))) 11))
-                   (re-matches #"\d{13}" ds)      (zero? (mod (reduce + (map * (cycle [1 3]) (map n ds))) 10))))))
+                   (re-matches #"97[89]\d{10}" ds) (zero? (mod (reduce + (map * (cycle [1 3]) (map n ds))) 10))))))
 
 (defn- standard-number
   "`[value valid?]`: how MARC 21 writes identifier `id` of `kind-fields`. Of an
-   ISBN, an ISMN and an EAN the hyphens and the spaces are not carried, nor the
+   ISBN, an ISMN, an ISRC and an EAN the hyphens and the spaces are not carried, nor the
    word ISBN before one; one that has not the form of its kind, or an ISBN whose
    check digit is not its digits', is as its source writes it, and no valid
    number (ADR 0249)."
@@ -726,7 +753,7 @@
                            ;; a number with its qualifier is as it is
                            (and kind (re-find #"[()]" ds))           [value true]
                            :else                                     [value false]))
-      (:ismn :ean) (if misfit [value false] [ds true])
+      (:ismn :isrc :ean) (if misfit [value false] [ds true])
       [value (nil? misfit)])))
 
 (defn- publisher-number-indicators
@@ -748,6 +775,21 @@
   "Format and tag of a publisher's number -> its label's subfield."
   {[:unimarc "071"] "b" [:intermarc "023"] "e" [:intermarc "027"] "e" [:intermarc "028"] "e"})
 
+(def ^:private price-codes
+  "Format and tag of a number -> the subfield that gives the price of what has it, the
+   terms of its availability: the `$c` of a MARC 21 020, by the Library of Congress's
+   table of the UNIMARC 010."
+  {[:unimarc "010"] "d" [:intermarc "020"] "d"})
+
+(defn- prices-of
+  "The subfields of code `c` of a number field's `locator` that give the price of its
+   number `v`: those after its `$a` and before the next, and those before the
+   first."
+  [{:keys [subfields]} c v]
+  (let [runs (reduce (fn [acc [x _ :as sf]] (if (and (= "a" x) (some #(= "a" (first %)) (peek acc))) (conj acc [sf]) (conj (pop acc) (conj (peek acc) sf))))
+                     [[]] subfields)]
+    (filter #(= c (first %)) (first (filter (fn [run] (some (fn [[x w]] (and (= "a" x) (= (tx/strip-space (str w)) (tx/strip-space (str v))))) run)) runs)))))
+
 (defn- own-number?
   "Whether identifier `id` of a UNIMARC or an INTERMARC `record` is the record's
    own: its control number, or the persistent identifier an 024 has."
@@ -759,7 +801,8 @@
   "A field for each identifier of `record` (ADR 0196): a MARC 21 source's in
    its own field, its indicators and the source of its number; any other
    by its kind (`kind-fields`), a publisher's number in an 028 with its label.
-   What a number is the number of is its `$q`; one that has not the form of its
+   What a number is the number of is its `$q`, the prices of it one `$c`
+   (`prices-of`); one that has not the form of its
    kind is in the field of its kind, as invalid (`malformed-codes`)."
   [record]
   (let [fmt    (f/source-format record)
@@ -801,7 +844,27 @@
            :else
            (let [[tag i1 i2] (kind-fields (or kind misfit))
                  [v valid?]  (standard-number id)]
-             (field tag (cons (piece (if valid? "a" (malformed-codes tag "a")) v [fact]) (quals id)) [i1 i2]))))))))
+             (field tag (concat [(piece (if valid? "a" (malformed-codes tag "a")) v [fact])] (quals id)
+                                (when-let [c (and (= "020" tag) (price-codes [fmt (:tag locator)]))]
+                                  (when-let [ps (seq (mapcat #(native (assoc locator :subfields [%]) c) (prices-of locator c (nth fact 2))))]
+                                    ;; the $c is not repeatable
+                                    [(piece "c" (str/join ", " (map first ps)) (mapcat second ps))])))
+                    [i1 i2]))))))))
+
+(defn- wrong-number-fields
+  "A field for each number `record` gives as a wrong one
+   (`identifiers/wrong-numbers`), in the subfield MARC 21 has for it
+   (`malformed-codes`): `020 $z`, with what it is the
+   number of, `$q`. The `$y` and `$z` of a MARC 21 022 are its own, and so are
+   the indicators of its field."
+  [record]
+  (for [{:keys [value kind locator facts]} (identifiers/wrong-numbers record)
+        :let [[tag i1 i2] (kind-fields kind)
+              [i1 i2] (if (and (= :marc21 (f/source-format record)) (= tag (:tag locator))) [(str (:ind1 locator)) (str (:ind2 locator))] [i1 i2])
+              own  (when (= :marc21 (f/source-format record)) (some (fn [[c v]] (when (and (#{"y" "z"} c) (= value (tx/strip-space (str v)))) c)) (:subfields locator)))
+              code (or own (malformed-codes tag))]
+        :when (and kind code)]
+    (field tag (cons (piece code value [(first facts)]) (for [[_ _ v :as f] (rest facts)] (piece "q" (tx/strip-space v) [f]))) [i1 i2])))
 
 (defn- number-losses
   "The losses of `record`'s numbers, from a UNIMARC or an INTERMARC source: one
@@ -962,7 +1025,8 @@
                          :canon/note  (concat (note-fields record) (mark-fields record))
                          :canon/date  (date-fields record written?)
                          :canon/rights (rights-fields record)
-                         :canon/identifier (identifier-fields record)
+                         :canon/digital-object (for [[v facts] (literals record p) :when (address? record v)] (field tag [(piece code v facts)]))
+                         :canon/identifier (concat (identifier-fields record) (wrong-number-fields record))
                          (for [[v facts] (literals record p)] (field tag [(piece code v facts)])))]
                  f)
         imprint? (fn [{:keys [tag inds]}] (or (= "260" tag) (and (= "264" tag) (= [" " "1"] inds))))
@@ -1041,7 +1105,7 @@
   [record]
   (when (coded/record-type record)
     (into #{} (filter #(= "marc21" (namespace (second %))))
-          (written-facts (concat [(coded/field-008 record)] (source/control-fields record) (source/cataloguing record) (identifier-fields record)
+          (written-facts (concat [(coded/field-008 record)] (source/control-fields record) (source/cataloguing record) (identifier-fields record) (wrong-number-fields record)
                                  (:fields (areas record)))))))
 
 (defn pivot-dropped-fields
@@ -1164,6 +1228,7 @@
    (ind/undefined-losses (:id record) (->marcxml record))
    (subjects/unwritten-coords record "MARC21" (partial subject-read-back record))
    (number-losses record)
+   (address-losses record)
    (source/losses record)
    (filing-losses record fields)
    (merged-subject-parts record)
