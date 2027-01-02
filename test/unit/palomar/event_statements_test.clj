@@ -50,7 +50,8 @@
     (let [nt (out :intermarc :ntriples (mxc "2"))]
       (is (not (str/includes? nt "F30_Manifestation_Creation")) nt))
     (let [m (out :intermarc :mods (mxc "2"))]
-      (is (str/includes? m "<originInfo eventType=\"distribution\"><dateOther type=\"distribution\">2020</dateOther></originInfo>") m)
+      (is (str/includes? m (str "<originInfo eventType=\"distribution\"><place><placeTerm type=\"text\">Paris</placeTerm></place>"
+                                "<publisher>Delsol diffusion</publisher><dateOther type=\"distribution\">2020</dateOther></originInfo>")) m)
       (is (not (str/includes? m "dateIssued")) m)))
   (testing "a publication, and a 260 of no stated event, are publications"
     (doseq [ind2 ["1" " "]]

@@ -12,7 +12,8 @@
    collection of records into such a vector. Functions are pure and never
    mutate the underlying record."
   (:require [clojure.string :as str]
-            [palomar.model :as model]))
+            [palomar.model :as model]
+            [palomar.text :as text]))
 
 ;; ---------------------------------------------------------------------------
 ;; Severity
@@ -327,11 +328,11 @@
    them on additional lines."
   ([d] (format-diagnostic d {}))
   ([d {:keys [expand-repairs?] :or {expand-repairs? false}}]
-   (let [head (format "[%s] %s on %s%s"
-                      (severity-tag (:severity d))
-                      (pr-str (:code d))
-                      (pr-str (:subject d))
-                      (if-let [m (:message d)] (str " - " m) ""))
+   (let [head (text/fmt "[%s] %s on %s%s"
+                        (severity-tag (:severity d))
+                        (pr-str (:code d))
+                        (pr-str (:subject d))
+                        (if-let [m (:message d)] (str " - " m) ""))
          reps (:repairs d)]
      (if (and expand-repairs? (seq reps))
        (str/join "\n"
@@ -344,14 +345,14 @@
        head))))
 
 (defn- header-line [sum]
-  (format "Diagnostics: %d total (errors %d, warnings %d, infos %d)"
-          (:total sum)
-          (get-in sum [:by-severity :error])
-          (get-in sum [:by-severity :warning])
-          (get-in sum [:by-severity :info])))
+  (text/fmt "Diagnostics: %d total (errors %d, warnings %d, infos %d)"
+            (:total sum)
+            (get-in sum [:by-severity :error])
+            (get-in sum [:by-severity :warning])
+            (get-in sum [:by-severity :info])))
 
 (defn- section-lines [sev bucket opts]
-  (into ["" (format "== %s (%d) ==" (severity-tag sev) (count bucket))]
+  (into ["" (text/fmt "== %s (%d) ==" (severity-tag sev) (count bucket))]
         (map #(format-diagnostic % opts))
         bucket))
 

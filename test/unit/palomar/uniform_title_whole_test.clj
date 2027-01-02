@@ -59,9 +59,9 @@
     (testing [from to]
       (is (= :faithful (fid/verdict (fid/audit {:from from :to to :source src})))))))
 
-(deftest a-uniform-title-written-in-one-subfield-is-reported
+(deftest a-uniform-title-whose-elements-are-in-one-place-is-reported
   (let [r      (first (:records (convert/to-wemi :unimarc {} unimarc)))
-        losses ((get-in (var-get #'convert/exporters) [:marc21 :losses]) r)]
+        losses ((get-in (var-get #'convert/exporters) [:mods :losses]) r)]
     (is (some #(and (= :canon/uniform-title (dx/loss-source-field %)) (str/includes? (str (:message %)) "not told apart")) losses))))
 
 (deftest the-work-is-named-by-its-work-part

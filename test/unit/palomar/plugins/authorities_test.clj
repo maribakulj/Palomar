@@ -189,6 +189,16 @@
         (is (some #{"http://catalogue.bnf.fr/ark:/12148/cb119010630"} (map :authority-id rejected)))
         (is (every? #(= :incompatible-dates (:reason %)) rejected))))))
 
+(deftest a-format-is-told-whatever-the-order-of-the-attributes
+  (let [record #(str "<mxc:collection xmlns:mxc=\"info:lc/xmlns/marcxchange-v2\"><mxc:record " % "></mxc:record></mxc:collection>")
+        sniff  #(authorities/sniff-format "a.xml" (record %))]
+    (doseq [attrs ["format=\"INTERMARC\" type=\"Authority\"" "type=\"Authority\" format=\"INTERMARC\""
+                   "type=\"Authority\" id=\"ark:/12148/cb1\"\n format=\"InterMARC\"" "type='Authority' format='Intermarc'"]]
+      (is (= :intermarc (sniff attrs)) attrs))
+    (doseq [attrs ["type=\"Bibliographic\" format=\"INTERMARC\"" "type=\"Authority\" format=\"UNIMARC\""]]
+      (is (= :rdfxml (sniff attrs)) attrs))
+    (is (= :rdfxml (authorities/sniff-format "a.xml" "<r><record type=\"Authority\"/><record format=\"INTERMARC\"/></r>")) "two elements are not one")))
+
 (deftest an-intermarc-authority-states-its-relations
   (let [{:keys [entries unread]} (authorities/read-pool :intermarc @bnf-authorities)
         by-n (into {} (map (juxt :record-number identity)) entries)]

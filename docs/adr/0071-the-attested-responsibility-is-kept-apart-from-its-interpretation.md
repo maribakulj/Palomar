@@ -1,6 +1,7 @@
 # 0071 — The responsibility a source attests is kept apart from its interpretation
 
 - Status: Accepted
+- Partially superseded by: [ADR 0220](./0220-the-main-author-made-the-whole-an-added-entry-a-part.md) (decision 2, for the MARC family)
 - Date: 2026-12-20
 - Amends: [ADR 0069](./0069-the-creator-is-the-actor-of-a-creation.md)
   (who carries out the creation),

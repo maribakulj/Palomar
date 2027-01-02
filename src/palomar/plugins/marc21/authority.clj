@@ -19,6 +19,7 @@
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.plugins.lrmoo.ntriples :as nt]
+            [palomar.plugins.marc21.source :as source]
             [palomar.plugins.record-id :as record-id]))
 
 (defn- xml-escape [s]
@@ -57,7 +58,7 @@
    stated nature included: it stays as written, in 678."
   [t d]
   (let [[a b]       (if (= "person" t) ["f" "g"] ["s" "t"])
-        [_ from to] (re-matches #"\s*(\d{4})?\s*[-–/]\s*(\d{4})?\s*" (str d))]
+        [_ from to] (re-matches #"(\d{4})?\s*[-–/]\s*(\d{4})?" (str/trim (str d)))]
     (not-empty (cond-> [] from (conj [a from]) to (conj [b to])))))
 
 (defn ->marcxml
@@ -83,6 +84,7 @@
          "  <leader>00000nz  a2200000n  4500</leader>\n"
          (when ctrl (str "  <controlfield tag=\"001\">" (xml-escape ctrl) "</controlfield>\n"))
          (when agency (str "  <controlfield tag=\"003\">" (xml-escape agency) "</controlfield>\n"))
+         (when-let [t (source/given-time)] (str "  <controlfield tag=\"005\">" t "</controlfield>\n"))
          (str/join "\n" fields)
          "\n</record>")))
 
@@ -91,6 +93,7 @@
    and an `entityId` that is no IRI."
   [record]
   (concat
+   (source/time-losses record)
    (for [p (distinct (keep #(let [p (:predicate %)] (when (and (= "eac" (namespace p)) (not (written p))) p))
                            (:assertions record)))]
      (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p

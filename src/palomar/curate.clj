@@ -91,11 +91,17 @@
 
 (defn- near? [d a] (cites? #(or (same-place? %1 %2) (nested? %1 %2)) d a))
 
+(defn- unmarked [s] (str/replace s #"(?<![\s/:;,=])[\s/:;,=]+$" ""))
+
+(defn- squashed [s] (str/trim (str/replace (str s) #"\s+" " ")))
+
 (defn- restates?
-  "Whether `d` states the very text of `a`, read in the same place or in one
-   around or inside it, or in none it names."
+  "Whether `d` states the very text of `a`, the ISBD mark that ends it aside (a
+   projection names a person `Hugo, Victor` where the floor has the field's
+   `Hugo, Victor,`), read in the same place or in one around or inside it, or in
+   none it names."
   [d a]
-  (and (string? (:value a)) (= (:value a) (:value d))
+  (and (string? (:value a)) (string? (:value d)) (= (unmarked (:value a)) (unmarked (:value d)))
        (or (empty? (model/evidence-of d)) (near? d a))))
 
 (defn- states-text?
@@ -105,15 +111,74 @@
   (let [v (:value d)]
     (and (string? s)
          (or (= s v)
+             ;; the floor trims what a source indents
+             (and (string? v) (= s (str/trim v)))
              (boolean (and (model/structured-value? v) (some #{s} (tree-seq coll? seq (:value/fields v)))))))))
 
 (defn- rests?
   "Whether `d` was derived from `a`, as far as the record tells: it restates
-   it, cites its place, or states part of its text from a place around it (a
-   date's bound, citing the event)."
+   it, cites its place, or, from a place around it, states part of its text (a
+   date's bound, citing the event) or a text that holds its (a title with its
+   parts)."
   [d a]
   (or (restates? d a) (share-evidence? d a)
-      (and (string? (:value d)) (string? (:value a)) (str/includes? (:value a) (:value d)) (near? d a))))
+      (and (string? (:value d)) (string? (:value a)) (near? d a)
+           (or (str/includes? (:value a) (:value d)) (str/includes? (:value d) (:value a))))))
+
+(defn- rests-on-part?
+  "Whether `d`, a claim of a projection, rests on `a`, a part of a statement,
+   which cites its whole field as what is made of every other part does: it says
+   that part's text, or is about the node that does. `texts` gives the strings of
+   each node."
+  [texts d a]
+  (let [t     (some-> (get-in a [:value :value/fields :text]) squashed unmarked)
+        says? (fn [s] (str/includes? (squashed s) t))
+        v     (:value d)]
+    (boolean (and (near? d a)
+                  (if (model/reference-value? v)
+                    (or (some says? (texts (:value/target v))) (and (seq (texts (:subject d))) (every? says? (texts (:subject d)))))
+                    (and (string? v) (says? v)))))))
+
+(defn- of-agent?
+  "Whether `d` was read from the whole of the field (a fragment) whose
+   subfields give the agent's name that `a` states: the agent's part in the
+   resource, its function, its birth and its death are said of the agent so
+   named."
+  [d a]
+  (boolean (and (= :canon/agent (:predicate a)) (string? (:value a))
+                (some (fn [e] (let [p (get-in e [:selector :value])]
+                                (and (:fragment e) p
+                                     (some #(and (= (:fragment e) (:fragment %)) (str/starts-with? (str (get-in % [:selector :value])) (str p "/")))
+                                           (model/evidence-of a)))))
+                      (model/evidence-of d)))))
+
+(defn- part-of?
+  "Whether `d` is a part of a statement of the description (ADR 0190) that
+   says what `a`, a claim of the floor read from the same field, says or a
+   part of it: both are readings of that field, and a title taken out of
+   force is not its statement's either."
+  [d a]
+  (let [t (when (= :canon/statement-part (:predicate d)) (get-in d [:value :value/fields :text]))]
+    (boolean (and (string? t) (string? (:value a)) (str/includes? (:value a) t) (near? d a)))))
+
+(defn- part-read-of?
+  "Whether `d` is the part of a statement of the description, or the subdivision
+   of a subject, read from the native value `a`: its very text, in the same field."
+  [d a]
+  (let [t (when (#{:canon/statement-part :canon/subject-subdivision} (:predicate d)) (get-in d [:value :value/fields :text]))]
+    (boolean (and (string? t) (string? (:value a)) (zero? (model/stage a)) (= (squashed t) (squashed (:value a))) (near? d a)))))
+
+(defn- rewritten
+  "The text of `d`, a reading joined from several values of its field (a name and
+   its forename, a title and what follows it), with `text` in place of the native
+   value `a` it holds once, as words of its own; nil when it holds none, or
+   several."
+  [d a text]
+  (let [v (:value d) old (some-> (:value a) (as-> x (when (string? x) x)) squashed unmarked)]
+    (when (and (string? v) (not (str/blank? old)) (zero? (model/stage a)) (near? d a))
+      (let [re (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote old) "(?![\\p{L}\\p{N}])"))]
+        (when (= 1 (count (re-seq re v)))
+          (str/replace v re (java.util.regex.Matcher/quoteReplacement (unmarked (squashed text)))))))))
 
 (defn- premises [as] (remove #(= 2 (model/stage %)) as))
 
@@ -126,29 +191,40 @@
       (vec (premises (remove kept (:assertions record)))))
     []))
 
-(defn- dependants
+(defn- resting
   "The assertions of `record` that `live?` accepts and that rest on one of the
    premises `gone`: of a later stage (`model/stage`) and derived from it
-   (`rests?`), or the native value one of them is the reading of. One stands
+   (`rests?`), or the native value one of them is the reading of, or a part of
+   a statement that says it (`part-of?`). One stands
    when a claim in force it can be read from supports it: one of its very
    text, a native value for the floor, a claim of the floor for the rest (a
    native value does not support a projection's claim: it is what the
    curator, who took its reading out of force, had read); for a link to a
-   node, another value in place of the withdrawn one on the same fragment."
+   node, or for what is said of an agent (`of-agent?`), another value in place
+   of the withdrawn one on the same fragment."
   [record gone live?]
   (when (seq gone)
     (let [out       (into #{} gone)
           record-id (:id record)
+          texts     (delay (reduce (fn [m a] (if (string? (:value a)) (update m (:subject a) (fnil conj []) (:value a)) m)) {} (:assertions record)))
+          ;; a correction rests on the claim it was made from, not on the one it
+          ;; replaces, whose place it cites
+          made-of?  (fn [d a] (let [[_ id] (when (= :curate/supersede (get-in d [:provenance :rule])) (get-in d [:provenance :derivation]))]
+                                (or (nil? id) (= id (model/assertion-id a)))))
+          rests-on? (fn [d a] (if (= :canon/statement-part (:predicate a)) (rests-on-part? @texts d a) (rests? d a)))
           held      (group-by model/stage (filter #(and (model/in-force? %) (not (out %))) (:assertions record)))
           values    (into #{} (map (juxt :subject :predicate)) (held 1))
           replaced? #(and (not= record-id (:subject %)) (values [(:subject %) (:predicate %)]))
           rests     (filterv (fn [d]
                                (let [s (model/stage d)]
                                  (and (live? d) (not (out d))
-                                      (some #(if (zero? s)
-                                               (and (= 1 (model/stage %)) (states-text? d (:value %)) (near? d %))
-                                               (and (< (model/stage %) s) (rests? d %)
-                                                    (not (and (model/reference-value? (:value d)) (replaced? %)))))
+                                      (some #(and (made-of? d %) (if (zero? s)
+                                                                   (and (= 1 (model/stage %)) (states-text? d (:value %)) (near? d %))
+                                                                   (or (and (= 1 (model/stage %)) (part-of? d %))
+                                                                       (and (< (model/stage %) s)
+                                                                            (or (part-read-of? d %)
+                                                                                (and (rests-on? d %) (not (and (model/reference-value? (:value d)) (replaced? %))))
+                                                                                (and (of-agent? d %) (not (replaced? %))))))))
                                             gone)
                                       (not-any? #(restates? d %) (held (if (= 1 s) 0 1))))))
                              (:assertions record))
@@ -158,6 +234,17 @@
         rests
         (let [rest? (set rests)]
           (filterv #(or (rest? %) (and (zero? (model/stage %)) (live? %) (natives (model/assertion-id %)))) (:assertions record)))))))
+
+(defn- dependants
+  "The assertions of `record` that `live?` accepts and that rest on the premises
+   `gone` (`resting`), or on a claim of the floor that rests on a native value
+   among them: what a projection made of the reading goes with the reading."
+  [record gone live?]
+  (let [ds       (resting record gone live?)
+        readings (when (some (comp zero? model/stage) gone) (seq (filter #(= 1 (model/stage %)) ds)))]
+    (if readings
+      (let [all (into #{} (concat ds (resting record (concat gone readings) live?)))] (filterv all (:assertions record)))
+      ds)))
 
 (defn- hold
   "`record` with its assertions `ds` sent to review."
@@ -325,7 +412,8 @@
 
    What was derived from `old` follows it (ADR 0201): a derived claim that
    states its very text (the Manifestation's title, copied from the
-   canonical one) is superseded by the same claim of the new text; any other
+   canonical one), or that joins the text of a native value to others of its
+   field (a name and its forename), is superseded by the same claim of the new text; any other
    that rests on it alone goes to review. Returns `{:record record'
    :transitions [..]}`, the log naming each, and `:still-stated`, the in-force
    claims, if any, that state the old text and do not derive from `old` (the
@@ -352,26 +440,67 @@
                       {:record      (-> (replace-claim r a b)
                                         (update :annotations (fnil conj []) (decision-annotation a (assoc t :replaced-by b) context curated?)))
                        :transitions (conj ts (assoc t :replaced-by (select-keys b [:subject :predicate :value])))}))
-           copies (fn [record a]
-                    (when (string? (:value new))
-                      (filter #(restates? % a)
+           copies (fn [record a b]
+                    (when (string? (:value b))
+                      (filter #(or (restates? % a) (part-read-of? % a) (rewritten % a (:value b)))
                               (dependants record [(assoc a :status :superseded)]
                                           #(and (pos? (model/stage %)) (not (model/out-of-force? %)))))))
-           copy   (fn [d] (model/assertion (-> (select-keys d [:subject :predicate :confidence :status])
-                                               (update :status #(or % :asserted))
-                                               (assoc :value (:value new)
-                                                      :provenance (cond-> {:rule :curate/supersede :pass (get-in d [:provenance :pass])
-                                                                           :derivation [(:id record) (model/assertion-id new)]}
-                                                                    (seq (model/evidence-of new)) (assoc :evidence (vec (model/evidence-of new))))))))
+           copy   (fn [d a b] (model/assertion (-> (select-keys d [:subject :predicate :confidence :status])
+                                                   (update :status #(or % :asserted))
+                                               ;; without the closing mark the copy had none of
+                                                   (assoc :value (cond (model/structured-value? (:value d)) (assoc-in (:value d) [:value/fields :text] (squashed (:value b)))
+                                                                       (not (restates? d a))                (rewritten d a (:value b))
+                                                                       (= (:value d) (unmarked (:value d))) (unmarked (:value b))
+                                                                       :else                                (:value b))
+                                                          :provenance (let [ev (or (seq (model/evidence-of new)) (when-not (restates? d a) (seq (model/evidence-of d))))]
+                                                                    ;; what is joined to the new text was read there
+                                                                        (cond-> {:rule :curate/supersede :pass (get-in d [:provenance :pass])
+                                                                                 :derivation [(:id record) (model/assertion-id new)]}
+                                                                          ev (assoc :evidence (vec ev))))))))
            ;; the copies of a claim, then theirs: the reading of a native
            ;; value, then what a projection copied from that reading
-           spread (fn spread [res [a :as item]]
+           spread (fn spread [res [a b :as item]]
                     (let [res (step res item)]
-                      (reduce spread res (for [d (copies (:record res) a)] [d (copy d) "it restates the superseded claim" false]))))
-           done   (follow record (spread {:record record :transitions []} [found new reason true]) context)
+                      (reduce spread res (for [d (copies (:record res) a b)] [d (copy d a b) "it restates the superseded claim" false]))))
+           ;; the subdivisions of a heading that its correction does not have
+           shed   (fn [{r :record ts :transitions}]
+                    (let [ds (when (and (= :canon/subject (:predicate found)) (string? (:value found)))
+                               (filter #(let [t (get-in % [:value :value/fields :text])]
+                                          (and (= :canon/subject-subdivision (:predicate %)) (model/in-force? %) (= (:subject %) (:subject found))
+                                               (str/includes? (:value found) (str t)) (not (str/includes? (str (:value new)) (str t)))))
+                                       (:assertions r)))
+                          tr (fn [d] {:subject (:subject d) :predicate (:predicate d) :from (:status d) :to :needs-review
+                                      :verdict :withhold :reason "the corrected heading does not have it"})]
+                      {:record      (cond-> (hold r ds) (seq ds) (update :annotations (fnil into []) (map #(decision-annotation % (tr %) context) ds)))
+                       :transitions (into ts (map tr) ds)}))
+           done   (follow record (shed (spread {:record record :transitions []} [found new reason true])) context)
            still  (filterv #(and (states-text? % (:value found)) (model/in-force? %))
                            (:assertions (:record done)))]
        (cond-> done (seq still) (assoc :still-stated still))))))
+
+(defn as-decided
+  "`record` with the fields of its source as its curator left them, for a target
+   of facts, whose writer reads a subfield beside the claims made of it: a native
+   value superseded gives its replacement, and one rejected or retracted nothing.
+   The record keeps its source as it was read."
+  [record]
+  (let [out (filter #(and (zero? (model/stage %)) (string? (:value %)) (model/out-of-force? %)) (:assertions record))]
+    (if (empty? out)
+      record
+      (let [by-id (into {} (map (juxt model/assertion-id identity)) (:assertions record))
+            next-of (fn [a] (some->> (history record a) (keep :replaced-by) last by-id))
+            live  (fn [a] (loop [a a seen #{}] (cond (or (nil? a) (seen a)) nil (model/out-of-force? a) (recur (next-of a) (conj seen a)) :else a)))
+            edits (reduce (fn [m a]
+                            (let [[_ code] (re-matches #"f\d{3}_(.)" (name (:predicate a)))]
+                              (reduce #(assoc-in %1 [%2 [code (squashed (:value a))]] (:value (live a))) m
+                                      (when code (distinct (keep :fragment (model/evidence-of a)))))))
+                          {} out)]
+        (update record :fragments
+                (partial mapv (fn [f]
+                                (if-let [e (edits (:id f))]
+                                  (update-in f [:locator :subfields]
+                                             (fn [sfs] (into [] (keep (fn [[c v :as s]] (let [k [c (squashed v)]] (if (contains? e k) (when-let [w (e k)] [c w]) s)))) sfs)))
+                                  f))))))))
 
 (defn decide-one
   "Apply `verdict` (`:accept`, `:reject` or `:review`), with `reason`, to the

@@ -5,6 +5,7 @@
    the report-at-ingest loss, and the WEMI projection."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [palomar.convert :as convert]
             [palomar.diagnostics :as dx]
             [palomar.plugins :as plug]
             [palomar.plugins.dc :as dc]
@@ -89,7 +90,7 @@
 (deftest the-plugin-conforms-and-composes-with-the-other-spokes
   (testing "MODS is a well-formed plugin; its mapping ids don't collide with DC/MARC21"
     (is (= :palomar/mods (:id mods/plugin)))
-    (is (= 22 (count (:mapping mods/plugin))))              ; +uniform-title, +contents, +performers, +accessCondition (2), +name-relator (ADR 0109), +name-authority, +name-identifier (ADR 0110), +dateOther of three events (ADR 0120)
+    (is (= 29 (count (:mapping mods/plugin))))              ; +uniform-title, +contents, +performers, +accessCondition (2), +name-relator (ADR 0109), +name-authority, +name-identifier (ADR 0110), +dateOther of three events (ADR 0120), +notes of access and of holdings
     (let [reg (reduce plug/register plug/empty-registry [mods/plugin dc/plugin marc21/plugin])]
       (is (some? (mapping/compile-mappings (plug/all-mappings reg)
                                            (plug/effective-transforms reg)))))))
@@ -153,3 +154,9 @@
       (is (= #{"The Annual report"} (literals canon :canon/title)))
       (is (= #{"Report of the year" "Annu. rep." "Rapport annuel"}
              (literals (first records) :mods/variant-title))))))
+
+(deftest a-nonsort-article-is-joined-as-it-is-written
+  (doseq [[ns t want] [["L'" "art" "L'art"] ["L’" "art" "L’art"] ["The " "art" "The art"] ["The" "art" "The art"] ["al-" "Kitab" "al-Kitab"] ["[" "Sans titre]" "[Sans titre]"]]
+          :let [r (first (:records (convert/to-wemi :mods {} (str "<mods xmlns=\"http://www.loc.gov/mods/v3\"><titleInfo><nonSort>" ns "</nonSort><title>" t "</title></titleInfo>"
+                                                                  "<recordInfo><recordIdentifier>m1</recordIdentifier></recordInfo></mods>"))))]]
+    (is (= [want] (distinct (keep #(when (and (= :canon/title (:predicate %)) (string? (:value %))) (:value %)) (:assertions r)))) (pr-str ns t))))

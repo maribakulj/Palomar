@@ -51,13 +51,12 @@
          (creations (pivot (marcxml (field "100" "a" "Hugo, Victor" "4" "aut")
                                     (field "700" "a" "Martin, Paul" "4" "trl")))))))
 
-(deftest an-author-is-an-author-in-whichever-field
+(deftest the-main-entry-is-the-author
   (testing "a main entry with no relator is the author, as before"
     (is (= #{[:F28_Expression_Creation "Hugo, Victor" :asserted]}
            (creations (pivot (marcxml (field "100" "a" "Hugo, Victor")))))))
-  (testing "an added entry the source calls an author is a co-author"
-    (is (= #{[:F28_Expression_Creation "Hugo, Victor" :asserted]
-             [:F28_Expression_Creation "Meurice, Paul" :asserted]}
+  (testing "an added entry the source calls an author is no creator of the whole (ADR 0220)"
+    (is (= #{[:F28_Expression_Creation "Hugo, Victor" :asserted]}
            (creations (pivot (marcxml (field "100" "a" "Hugo, Victor")
                                       (field "700" "a" "Meurice, Paul" "e" "author."))))))))
 
@@ -120,7 +119,7 @@
         r      (pivot (marcxml (field "100" "a" "Dupont, Jean" "4" "edt")))]
     (with-redefs [convert/exporters (update-in real [:linked-art :render] (fn [render] (comp credit render)))]
       (let [a (audit :linked-art r)]
-        (is (= ["Dupont, Jean"] (map :value (:misattributed a))))
+        (is (= #{"Dupont, Jean"} (set (map :value (:misattributed a)))))
         (is (= :flagged (fidelity/verdict a)))))))
 
 (def ^:private intermarc-translated
@@ -209,16 +208,17 @@
       (let [facts (:output (convert/export-records :ntriples [r] {:with-proposals? false}))
             props (:output (convert/export-records :ntriples [r] {:with-proposals? true}))]
         (is (not (str/includes? facts "P14_carried_out_by")))
+        (is (str/includes? facts "P141_assigned") "the record assigns him the resource, as its presumed author (ADR 0199)")
         (is (str/includes? props "P14_carried_out_by")))
       (doseq [to [:ntriples :crm :linked-art]]
         (let [a (audit to r)]
           (is (empty? (:misattributed a)) (str to))
           (is (= :faithful (fidelity/verdict a)) (str to)))))
-    (testing "Linked Art states no uncertain creation, and says so"
-      (is (some #(and (= :canon/agent (get-in % [:detail :loss/source-field]))
-                      (str/includes? (str (:message %)) "presumed author"))
-                (:loss (convert/export-records :linked-art [r] {}))))
-      (is (some? nm)))))
+    (testing "Linked Art states no uncertain creation, and attributes the resource to him in that function"
+      (let [doc (json/read-str (:output (convert/export-records :linked-art [r] {})))]
+        (is (nil? (get doc "created_by")))
+        (is (= [["330" [nm]]]
+               (for [a (get doc "attributed_by")] [(get a "_label") (map #(get % "_label") (get a "assigned"))])))))))
 
 ;; --- the BnF's function codes, read through the published lists (ADR 0073) ---
 

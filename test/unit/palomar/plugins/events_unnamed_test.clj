@@ -12,9 +12,11 @@
 (deftest the-unnamed-formulas-are-recognised
   (doseq [s ["[S.l.]" "S. l." "(S. l. n. d.)" "[S.l. :" "s.n.," "[s. n.]" "S.l.n.d." "o. O." "O.O."
              "[Place of publication not identified] :" "[publisher not identified]" "Sine loco"
-             "[Lieu de publication non identifié]" "[éditeur non identifié]"]]
+             "[Lieu de publication non identifié]" "[éditeur non identifié]"
+             "[Lugar de publicación no identificado] :" "[editor no identificado]" "[editorial no identificada]"
+             "[Place not identified]" "[publisher unknown]" "[no publisher]"]]
     (is (events/unnamed? s) s))
-  (doseq [s ["Paris" "Sl" "Leipzig" "Washington (D.C.)" "Snow" "Ohio" "New York" "Oo-sung"]]
+  (doseq [s ["Paris" "Sl" "Leipzig" "Washington (D.C.)" "Snow" "Ohio" "New York" "Oo-sung" "Editorial Lugar" "Unknown Press"]]
     (is (not (events/unnamed? (events/clean s))) s)))
 
 (deftest a-parenthesis-wrapping-the-value-goes
@@ -56,12 +58,13 @@
 
 (deftest an-unnamed-place-or-publisher-is-no-entity
   (doseq [[label from src] [["MARC21" :marc21 (marc "[S.l. :" "s.n.,")]
+                            ["MARC21, in Spanish" :marc21 (marc "[Lugar de publicación no identificado] :" "[editor no identificado],")]
                             ["INTERMARC" :intermarc intermarc]]
           to [:ntriples :turtle :jsonld :crm :linked-art]]
     (testing (str label " -> " (name to))
       (let [[out verdict] (audited from src to)]
         (is (not (re-find #"E53_Place|E39_Actor|E74_Group|\"Place\"|\"Group\"" out)) out)
-        (is (not (re-find #"(?i)s\.\s?[ln]\b" out)) out)
+        (is (not (re-find #"(?i)\"[(\[]?s\.\s?[ln]\.?[)\]]?\"" out)) "the formula alone names nothing; it stands in the transcribed statement")
         (is (= :faithful verdict))))))
 
 (deftest a-named-place-and-publisher-stay

@@ -62,7 +62,7 @@
    percent-encoded in UTF-8 (RFC 3986)."
   [s]
   (str/replace (str s) #"[^A-Za-z0-9._~!$&'()*+,;=@-]+"
-               (fn [run] (str/join (map #(format "%%%02X" %) (.getBytes ^String run "UTF-8"))))))
+               (fn [run] (str/join (map #(String/format java.util.Locale/ROOT "%%%02X" (object-array [%])) (.getBytes ^String run "UTF-8"))))))
 
 (defn node-iri
   "The IRI of the node of entity id `id`, of no authority IRI, under `base`
@@ -87,9 +87,12 @@
   (minted base "identifier" node v))
 
 (defn manifestation
-  "`record`'s one Manifestation, or nil when it has none or several."
+  "The one resource `record` describes, or nil when it has none or several: its
+   Manifestation, or, where it has none, the activity or the made thing keyed by
+   the record alone."
   [record]
-  (let [[m & more] (filter #(= :lrmoo/F3_Manifestation (:kind %)) (:entities record))]
+  (let [[m & more] (or (seq (filter #(= :lrmoo/F3_Manifestation (:kind %)) (:entities record)))
+                       (filter #(and (#{:crm/E7_Activity :crm/E22_Human-Made_Object} (:kind %)) (= [(:kind %) [(str (:id record))]] (:key %))) (:entities record)))]
     (when-not more m)))
 
 (defn note?
@@ -122,7 +125,8 @@
    :lrmoo/F5_Item                    #{"E24_Physical_Human-Made_Thing"}
    :lrmoo/F27_Work_Creation          #{"E65_Creation"}
    :lrmoo/F28_Expression_Creation    #{"E12_Production" "E65_Creation"}
-   :lrmoo/F30_Manifestation_Creation #{"E12_Production" "E65_Creation"}})
+   :lrmoo/F30_Manifestation_Creation #{"E12_Production" "E65_Creation"}
+   :lrmoo/F32_Item_Production_Event  #{"E12_Production"}})
 
 (def ^:private crm-properties
   "LRMoo property -> the CIDOC CRM property LRMoo 1.0 makes it a sub-property of."
@@ -131,7 +135,8 @@
    :lrmoo/R7_exemplifies    "P128_carries"
    :lrmoo/R16_created       "P94_has_created"
    :lrmoo/R17_created       "P94_has_created"
-   :lrmoo/R24_created       "P94_has_created"})
+   :lrmoo/R24_created       "P94_has_created"
+   :lrmoo/R27_materialized  "P16_used_specific_object"})
 
 (defn- in-view
   "The terms target `to` writes for the term of IRI `own` whose CRM ones are

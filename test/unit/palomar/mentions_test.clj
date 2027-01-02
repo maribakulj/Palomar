@@ -289,7 +289,9 @@
                              (mxc-df "260" "d" "1990")
                              (mxc-df "701" "a" "Callas" "m" "Maria" "d" "1923-1977" "4" "1060")
                              (mxc-df "702" "a" "Dior" "m" "Christian" "4" "2086")
-                             (mxc-df "703" "a" "Gracq" "m" "Julien" "d" "1910-2007" "4" "0920")
+                             (mxc-df "703" "a" "Gracq" "m" "Julien" "d" "1910-2007" "4" "4010")
+                             (mxc-df "703" "a" "West" "m" "Cornel" "4" "0920")
+                             (mxc-df "713" "a" "The Beatles" "4" "0920")
                              (mxc-df "700" "a" "Owner" "m" "Old" "4" "4010")
                              (mxc-df "711" "a" "Orchestre de Paris" "4" "1230")
                              (mxc-df "712" "a" "Atelier X" "4" "2010")
@@ -308,9 +310,12 @@
       (is (= {"Rothschild, famille" [:family :creator] "Callas, Maria" [:person :performer] "Dior, Christian" [:person :collaborator]
               "Orchestre de Paris" [:group :performer] "Atelier X" [:group :collaborator]
               "Pauvert, Jean-Jacques" [:person :publisher] "Diffuseur, D." [:person :distributor] "Producer, P." [:person :producer]
-              "Decca" [:group :label] "Vogue" [:group :publisher] "INA" [:group :distributor] "France-Culture" [:group :producer]}
+              ;; a 703 or a 713 of the function 0920 is a participant's (ADR 0270)
+              "West, Cornel" [:person :contributor] "The Beatles" [:group :contributor]
+              ;; a 723 is a trade mark, no agent (ADR 0241)
+              "Vogue" [:group :publisher] "INA" [:group :distributor] "France-Culture" [:group :producer]}
              (update-vals m (juxt :kind :responsibility)))))
-    (testing "703, and any 7XX whose function is a copy's (4010-4990, an owner), are provenance: left out by default"
+    (testing "a 703 of another function, and any 7XX whose function is a copy's (4010-4990, an owner), are provenance: left out by default"
       (is (not-any? #{"Gracq, Julien" "Owner, Old"} (map :name ms)))
       (let [prov (filter #(= :provenance (:type %)) (mentions/mentions r {:provenance? true}))]
         (is (= [["Gracq, Julien" "1910-2007" []] ["Owner, Old" nil []]] (map (juxt :name (comp :text :dates) :events) prov))
@@ -396,8 +401,11 @@
       (doseq [{:keys [file record mentions]} golden
               :let [r   (nth (golden-records file) record)
                     got (mentions/mentions r {:provenance? true})]]
-        (is (= (for [g mentions]
+        ;; the reader took a 723, a trade mark, for an agent (ADR 0241), and every
+        ;; 703 for a provenance, a participant's too (ADR 0270)
+        (is (= (for [g mentions :when (not= "723" (:field g))]
                  (cond-> (select-keys g [:type :name :kind :dates :relators])
+                   (and (= "703" (:field g)) (= "0920" (first (:relators g)))) (assoc :type :agent)
                    (:field g) (assoc :id [(:id r) (:field g) (:occurrence g)])
                    (:event g) (assoc :id [(:id r) "actorInRole" (:event g) (:position g)])))
                (for [m got]

@@ -39,6 +39,7 @@
    and finer attributes are a later slice."
   (:require [clojure.string :as str]
             [palomar.input :as input]
+            [palomar.isni :as isni]
             [palomar.model :as model]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.unread :as unread]
@@ -101,13 +102,6 @@
 
 (defn- first-sub [record tag code] (subfield (first (datafields record tag)) code))
 
-(defn- isni->uri
-  "The ISNI's IRI of a `100 $1` that states one (`ISNI0000000121221863`), nil
-   for an id of another authority."
-  [s]
-  (when-let [[_ digits] (re-matches #"(?i)\s*ISNI[\s:]*((?:\d\s*){15}[\dX])\s*" (str s))]
-    (str "https://isni.org/isni/" (str/upper-case (str/replace digits #"\s" "")))))
-
 ;; --- ingest -----------------------------------------------------------------
 
 (def ^:private ignored
@@ -169,7 +163,7 @@
                            :let [ark (marcxml/attr el "id")]
                            :when (and ark (= "Person" (marcxml/attr el "type")))]
                        (let [[a m isni] (map #(first-sub r "100" %) ["a" "m" "1"])
-                             iri        (isni->uri (first isni))]
+                             iri        (some-> (first isni) isni/iri)]
                          (when iri (value isni))
                          {:ark ark :id (model/mint-entity-id :crm/E21_Person ark) :iri iri
                           ;; \"Surname, Forename\"

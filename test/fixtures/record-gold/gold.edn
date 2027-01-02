@@ -1,0 +1,140 @@
+;; What a reader of the format's manual and of the record may say of the
+;; resource, and what would be false. Written from the record, not from an
+;; output: each entry is to be checked against the XML beside it.
+;;
+;; `:record` is the ARK name (or 001) of the record; `:in` the files that hold
+;; it; `:says` statements every one of its RDF and Linked Art views makes,
+;; `:never` statements no view makes. A statement is a vector, `_` in a `:never`
+;; stands for any value:
+;;
+;;   [:made NAME]              NAME alone, or with the others so said, made the
+;;                             whole content of the resource, or its work
+;;   [:part FUNCTION NAME]     NAME made a part of it, in FUNCTION
+;;   [:related FUNCTION NAME]  the record relates NAME to it, in FUNCTION
+;;   [:published NAME] [:published-at PLACE] [:published-on DATE]
+;;   [:distributed NAME] [:distributed-at PLACE]
+;;   [:performed-at PLACE] [:performed-on DATE]  the event took place there, then
+;;   [:transcribed TEXT]       a statement of production says TEXT
+;;   [:identified NAME IRI]    IRI is the identity of NAME
+;;   [:language CODE] [:class CLASS] (Linked Art's class)
+;;   [:named NAME]             some node, or some reference, has that name
+;;
+;; A function has the label its format's list gives the code, so that the
+;; two formats of the BnF may label one function in two words: a set is any of
+;; its members. In a `:says`, brackets within a value do not count: a name
+;; is given without them, a date as transcribed.
+{:cases
+ [{:record "cb50001571q" :type "a text by two authors, published twice" :in [:intermarc :unimarc]
+   ;; 100 0070 and 700 0070: the BnF's UNIMARC makes the second a 701, an
+   ;; author as much as the first. 260 $a $c $a $c $d: two publishers.
+   :says  [[:made "Weaver, Robert Lamar"] [:made "Weaver, Norma Wright"]
+           [:published "Information coordinators"] [:published "Harmonie park press"]
+           [:published-at "Detroit"] [:published-at "Warren [Michigan]"] [:published-on "1978-1993"]
+           [:language "eng"] [:class "LinguisticObject"]]
+   :never [[:related _ "Weaver, Norma Wright"] [:distributed _] [:made "Information coordinators"]]}
+
+  {:record "cb37471848x" :type "a translated text" :in [:intermarc :unimarc]
+   ;; 041 1_ $a fre $c eng: the French text is its translators', not Bukowski's
+   :says  [[:made "Bizot, Jean-François"] [:made "Mercadet, Léon"]
+           [:related #{"Auteur du texte" "Auteur"} "Bukowski, Charles"]
+           [:published "Grasset"] [:published "le Sagittaire"] [:published-at "Paris"] [:published-on "1985"]
+           [:language "fre"] [:class "LinguisticObject"]]
+   :never [[:made "Bukowski, Charles"] [:part _ "Bukowski, Charles"] [:language "eng"]
+           [:identified "Bizot, Jean-François" "https://isni.org/isni/0000000114059853"]]}
+
+  {:record "cb431371924" :type "a printed song" :in [:intermarc :unimarc]
+   ;; 100 0220 the composer, 700 0070 the author of the words: the song is not
+   ;; the words' author's alone, nor is the publisher (`F. Martin`) the composer
+   :says  [[:made "Martin, François"] [:part #{"Auteur du texte" "Auteur"} "Bordeaux, Gaston"]
+           [:published "F. Martin"] [:published-at "Marseille"] [:published-on "[1909]"]
+           [:class "PropositionalObject"]]
+   :never [[:made "Bordeaux, Gaston"] [:published "Martin, François"] [:published-on "1909"]]}
+
+  {:record "cb40088377g" :type "a recording of music" :in [:intermarc :unimarc]
+   ;; Savall composed (0220) and conducts and plays (701): the recording is its
+   ;; performers'. `[distrib. Abeille musique]` distributes, in France; `P 2005`
+   ;; is the date of the recording's protection. The function is no part of the name
+   :says  [[:related "Compositeur" "Savall, Jordi"]
+           [:part #{"Soprano" "Chanteur"} "Caballé, Montserrat"]
+           [:part #{"Ensemble instrumental" "Musicien"} "La Capella reial de Catalunya"]
+           [:published "Alia vox"] [:published-at "Villars sur Glâne (Suisse)"]
+           [:distributed "Abeille musique"] [:distributed-at "France"]
+           [:class "PropositionalObject"]]
+   :never [[:made _] [:published "distrib. Abeille musique"] [:published "Abeille musique"]
+           [:published-at "France"] [:published-on _]]}
+
+  {:record "cb45051129f" :type "a film" :in [:intermarc :unimarc]
+   ;; `Lobster films [distrib.]`, and no publisher; the director and the
+   ;; composer each made a part. Borisavljević did not make the film
+   :says  [[:part #{"Réalisateur" "Metteur en scène ou réalisateur"} "Turin, Viktor A."] [:part "Compositeur" "Borisavljević, Zoran"]
+           [:distributed "Lobster films"]
+           [:class "VisualItem"]]
+   :never [[:made _] [:published _] [:published-at _] [:published-on _]]}
+
+  {:record "cb40763250r" :type "a map" :in [:intermarc :unimarc]
+   ;; taken from a book, whose author the 700 names `Auteur du texte`: an added
+   ;; entry is not the map's author
+   :says  [[:part #{"Auteur du texte" "Auteur"} "Pinto, Alfredo Moreira"]
+           [:published "F. Alves"] [:published-at "Rio de Janeiro"] [:published-on "1900"]
+           [:language "spa"] [:class "VisualItem"]]
+   :never [[:made _]]}
+
+  {:record "cb487391643" :type "a suite of prints" :in [:intermarc :unimarc]
+   ;; Dürer engraved (0410); the three drew the model (0312), which is no part of
+   ;; the print. `[sans nom]` names no publisher
+   :says  [[:part "Graveur" "Dürer, Albrecht"]
+           [:related #{"Dessinateur du modèle" "Illustrateur"} "Stabius, Johannes"]
+           [:related #{"Dessinateur du modèle" "Illustrateur"} "Heinfogel, Konrad"]
+           [:published-on "[1515]"] [:class "VisualItem"]]
+   :never [[:made _] [:published _] [:named "sans nom"] [:named "[sans nom]"]]}
+
+  {:record "cb38460593m" :type "a serial" :in [:intermarc :unimarc]
+   ;; one manifestation, in the state the record describes: no date of its end
+   :says  [[:published "Universidad Simón Bolivar (Caracas. Division de ciencias)"]
+           [:published-at "Caracas"] [:published-on "1980-"] [:language "spa"]]
+   :never [[:made "Universidad Simón Bolivar. Division de ciencias"] [:published-on "1980"]]}
+
+  {:record "cb457129832" :type "a collection of photographs" :in [:intermarc :unimarc]
+   ;; 100 4030: Bannel is of the copy. Nobody is named of the resource
+   :says  [[:class "VisualItem"]]
+   :never [[:made _] [:part _ _] [:related _ _] [:named "Bannel, Clément"] [:published _]]}
+
+  {:record "cb411788905" :type "a video game" :in [:intermarc :unimarc]
+   ;; 100 and 700 of one function of authorship, 701 in UNIMARC; `cop. 1991`
+   :says  [[:made "Lerner, Ned"] [:made "Kusmiak, Gene"]
+           [:published "Electronic arts"] [:published-at "Redwood city (Calif.)"]
+           [:class "DigitalObject"]]
+   :never [[:published-on _] [:made "Electronic arts"] [:made "SEGA Mega Drive"]]}
+
+  {:record "cb470572748" :type "a medal" :in [:intermarc]
+   ;; 0490, Médailleur. 700 4010 is the former owner of the copy; the 600 is the
+   ;; subject
+   :says  [[:class "HumanMadeObject"]
+           [:related "Médailleur" "Coudray, Marie Alexandre Lucien"]
+           [:transcribed "[Paris], [1953]"]]
+   ;; nobody published it
+   :never [[:published _] [:published-on _] [:published-at _]
+           [:made "Tainsy, Andrée"] [:related _ "Tainsy, Andrée"] [:part _ "Tainsy, Andrée"] [:named "Tainsy, Andrée"]
+           [:made "Bathori, Jane"]]}
+
+  {:record "cb477130624" :type "a performance" :in [:intermarc]
+   ;; 265, the event: an activity, and no publication
+   :says  [[:class "Activity"] [:performed-at "Anvers"] [:performed-on "19460221"]
+           [:related "Chorégraphe" "Daan, Léa"] [:related "Compositeur" "Poulenc, Francis"]]
+   :never [[:published _] [:published-on _] [:published-at _] [:made _] [:class "PropositionalObject"]]}
+
+  {:record "cb38166741v" :type "a recording with a booklet" :in [:intermarc :unimarc]
+   ;; `1984 (DL)` is the legal deposit
+   :says  [[:published #{"Nouvelle droite francaise"}] [:published-at "Paris"]]
+   :never [[:made "Nouvelle Droite française"] [:published-on _]]}
+
+  {:record "gold-omens" :type "a text by two authors, in MARC 21" :in [:marc21]
+   ;; a 700 is an added entry: MARC 21 does not say that it is the author as
+   ;; much as the 100. 264 _2 distributes, 264 _4 is the copyright
+   :says  [[:made "Gaiman, Neil"] [:part "author" "Pratchett, Terry"]
+           [:published "Workman Publishing"] [:published-at "New York"] [:published-on "1990."] [:language "eng"]]
+   :never [[:made "Pratchett, Terry"] [:published "Thomas Allen & Son"] [:published-at "Toronto"] [:published-on "©1989"]]}
+
+  {:record "gold-quixote" :type "a translation whose translator is not named, in MARC 21" :in [:marc21]
+   :says  [[:related _ "Cervantes Saavedra, Miguel de"] [:published "Ecco"] [:published-at "New York"] [:language "eng"]]
+   :never [[:made _] [:part _ _] [:language "spa"] [:published-on _]]}]}

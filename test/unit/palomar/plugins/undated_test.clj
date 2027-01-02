@@ -18,13 +18,14 @@
        "</record></collection>"))
 
 (deftest a-formula-for-no-date-is-no-date
-  (doseq [f ["s.d." "[n.d.]" "(s. d.)" "[s.d.]" "o.J." "s.a." "[date of publication not identified]" "sans date"]]
+  (doseq [f ["s.d." "[n.d.]" "(s. d.)" "[s.d.]" "o.J." "s.a." "[date of publication not identified]" "sans date"
+             "undated" "[Undated]" "[date unknown]" "[s.f.]" "[sin fecha]" "[fecha de publicación no identificada]"]]
     (is (events/undated? f) f))
-  (doseq [d ["1985" "[1985?]" "c1985." "sd" "nd" "s.d. [1985]"]]
+  (doseq [d ["1985" "undated, 1985?" "sf" "[1985?]" "c1985." "sd" "nd" "s.d. [1985]"]]
     (is (not (events/undated? d)) d)))
 
 (deftest no-time-span-is-made-of-it
-  (doseq [f ["[n.d.]" "s.d." "(s. d.)"] to [:ntriples :linked-art]]
+  (doseq [f ["[n.d.]" "s.d." "(s. d.)" "undated" "[s.f.]"] to [:ntriples :linked-art]]
     (testing [f to]
       (let [src (marcxml f) out (:output (convert/convert {:from :marc21 :to to :source src}))]
         (is (not (str/includes? out "E52_Time-Span")) out)

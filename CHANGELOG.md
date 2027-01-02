@@ -18,6 +18,141 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **The 005 of MARC 21 can be supplied** (ADR 0246): `--transaction-time
+  2027-01-01T12:00:00`, `:transaction-time` in the library, for `convert`, `report`
+  and `audit`. It is written in the records whose source has none. Without it the
+  loss report says that the mandatory 005 is not written. The clock is never read.
+- **The other titles, the links, the class marks and the agents of a BnF record
+  say what they are** (ADR 0255 to 0259, 0270). A title the cataloguer made is
+  bracketed, or `supplied` in MODS. `[sans réf.]` is no number. Each element of a
+  uniform title has its MARC 21 subfield. Parallel, variant and form titles,
+  related resources, Dewey and UDC marks are written with their type; a part of
+  one alone in its field is declared. Dublin Core
+  and MODS have the dates of a life; MODS has authority numbers, and the
+  functions no MARC relator says, by their names. The participants of an INTERMARC
+  703 or 713 are contributors.
+- **Props, costumes and medals are objects, and performances are activities** in
+  RDF and Linked Art (ADR 0271, 0272): an E22 and an E7, `HumanMadeObject` and
+  `Activity`. The 120 performances of the acceptance records are no longer
+  refused. **Breaking:** the IRI of such a resource is no longer an F3's.
+- **The type of a resource is said by its codes** (ADR 0274): MODS has a
+  `typeOfResource`, RDF and Linked Art the content, when no designation says it.
+  A trade mark is a description in Dublin Core and a note, `Marque : …`, in
+  MARC 21 (ADR 0273).
+- **What was declared lost and can be said truly is said** (ADR 0192, 0198, 0248, 0259,
+  0270, 0272 to 0274). Former owners, donors and binders are named as such, of the copy.
+  The language of an original, of a performance or of a prop, the country and the period
+  a record codes, the number of a part and the label of a number are texts about the
+  resource in RDF and Linked Art. Dublin Core has class marks with their scheme, uniform
+  titles and copyright dates that say they are, and the coded type. MODS has the codes
+  of the functions no list names, and the ARK of each BnF authority record, computed from its
+  number. INTERMARC 385 and 393 and UNIMARC 371 are read. **Breaking:** a class mark
+  of the BnF's own scheme is a MARC 21 500 and no longer an 084 without `$2`.
+  The graph says in words a uniform title that no stated work has, Dublin Core what a
+  variant title is. The filing mark `*` is no text in the title of a link, and the
+  language of a collective title is `$l` of 243.
+
+- **A year is of what its mark says** (ADR 0250). `1976 (printemps)`, `1998
+  (Paris)` and `c. 1850` were copyright dates; `D.L. 1998` and `imp. 1888`
+  publication dates. The marks are now a table of whole words. A statement of
+  two agents in one subfield (`Le Seuil, diff. Belin`) makes no agent of that name.
+- **An agent whose name a curator took out of force is gone** from every target,
+  with its function and its dates; a corrected name is the one MARC 21 writes
+  (ADR 0251).
+- **The audit has tables of its own** for dates, names, numbers, subjects,
+  contents and functions (ADR 0252): a fault of reading that the exporters share
+  is refused. It no longer refuses a MARC 21 521 of its source's indicator, nor a
+  260 with `$b` and `$f`.
+- **Every subfield that is read is written or declared** (ADR 0253): INTERMARC
+  309, 321, 331 and UNIMARC 321, 464 without `$a` are notes; a 650 of `$x` alone, the
+  subdivisions of a 653 or a UNIMARC 610, an invalid code in an 041 and the parts of an
+  INTERMARC 265 are declared. An INTERMARC record whose first 245 has no title
+  takes the next. A second MARC 21 245 is no longer also declared lost. Punctuation
+  alone is no value. A film without 336 is no longer a text by its 100.
+- **No record takes minutes** (ADR 0254): 300 publication fields in Linked Art
+  took 21 seconds, a run of 20,000 spaces minutes; now a few seconds.
+- **The reading, the writing and the audit agree on what a BnF record says**
+  (ADR 0114, 0137, 0197, 0201, 0252, 0254, 0255, 0258). `audit` has the verdict of
+  `convert --guard` for every target. INTERMARC manuscripts of music and maps, and made
+  objects, are produced and not published. Two names, or two dates, that share a value are
+  each of their own field. In MARC 21, a former title has its ISSN in `$x`, a related
+  resource its date in `$d`, a linking entry the first indicator of its source, a
+  supplied title one pair of brackets; a 243 is not repeated. A UNIMARC 462 or 463 of no
+  stated direction is a 787. `s.n.` in a name field is no agent. A native value corrected
+  or rejected is so in every statement and joined text that holds it. The audit
+  refuses a transcribed title marked as supplied and a performance of another agent, and
+  no longer a supplied title that begins as the uniform title. 500 agents take seconds.
+- **A MARC 21 record of the BnF follows the conventions of the format** (ADR 0245
+  to 0249). Its 001 is its own number, its 003 `FrPBN`, its ARK an 024 of `$2
+  ark`; authority numbers are `(FrPBN)…`; a 040 says who catalogued it, a 005 is
+  written only when the source has one. A person's life dates are in `$d`. A
+  title's filing indicator is always a digit, and one that may begin with an article is
+  declared. Headings of the authority file leave 720 for 100 and 700;
+  the BnF's UNIMARC 71X indicators are no longer taken for the form of a name
+  (`The Beatles` was a jurisdiction). ISBNs have no hyphen. A MARC 21 source
+  keeps its 005 and its 040.
+  **Breaking:** the 001 of a converted BnF record is no longer its ARK, and its
+  numbers are no longer in 035.
+- **What a BnF record says of its publisher, its dates and its marks**
+  (ADR 0240 to 0244). A performance is described in a MODS `venue` note and a
+  Dublin Core description, and is published nowhere. A trade mark (INTERMARC
+  723, UNIMARC 716) is a text about the resource, no body. A record with no
+  imprint is dated and placed by its 008 or its 100 and 102. Each of several
+  publishers keeps its own place. A serial of no title proper has its key
+  title. INTERMARC's publisher headings (72X, 73X) reach Dublin Core, MODS and
+  MARC 21, with a MARC relator where the BnF's conversion establishes it.
+- **An imprint is called what its record says it is** in RDF and Linked Art: a
+  manuscript's is a "Production Statement", one of several possible events an
+  "Imprint Statement", no longer a "Publication Statement" (ADR 0243).
+- **Every Linked Art document validates** against the published JSON Schema of
+  its class (ADR 0243). The publication of a recording or a score is a
+  statement; the work is `conceptually_part_of` or an `AttributeAssignment`,
+  never `part_of`.
+
+- **A gold file of records read by hand** (`test/fixtures/record-gold`): what the
+  RDF view and Linked Art must and must not say of fifteen records, checked by a
+  reader of its own.
+
+- **The BnF's notes are read, each with its kind** (ADR 0233). The tracks of a
+  recording (INTERMARC 331, UNIMARC 464), performers, places and dates of
+  recording and performance, references, system requirements, frequency,
+  audience and credits reach every target; MARC 21 writes and reads 310, 504,
+  508, 521 and 538, MODS their elements. Of the 1968 INTERMARC note fields of
+  the acceptance records 1909 are read, where 987 were. A note on a copy, or
+  whose meaning is not established, is declared lost by its tag.
+- **Series headings, hosts and INTERMARC's uniform titles** (ADR 0234).
+  INTERMARC 290, 410, 450, 455, 460, 470, UNIMARC 410 and 461 are written as a
+  MARC 21 830 and 773, a MODS `relatedItem`, and statements of the graph;
+  INTERMARC 144 and 145 as a uniform title. `mul` is a language of the text.
+- **INTERMARC's plate, ISMN and matrix numbers** (023, 024, 027) are read
+  (ADR 0231).
+- **MARC 21 writes the whole description** (ADR 0195, 0196, 0197). A record
+  read from INTERMARC, UNIMARC or MARC 21 is written with its leader, its 008,
+  its languages and countries (041, 044), its title (one 245, with its parts
+  in their subfields), its edition, mathematical and music data, publication
+  (260 or 264), physical description, numbering and series, each from what its
+  source states, following the Library of Congress's UNIMARC to MARC 21
+  specifications. An ISBN is an 020, an ISSN an 022, an EAN and an ISMN an 024
+  of their type, a publisher's number an 028. A 6XX `$2` holds only a code of
+  the Library of Congress's lists. INTERMARC types that were refused are read
+  as the BnF converts them. The audit judges every new field by a table
+  written from MARC 21.
+
+- **Dublin Core and MODS write the areas of the description** (ADR 0192). A
+  record of a MARC family is written with its subtitle and parts, publishers,
+  languages, extent and series, and in MODS its places, responsibility,
+  edition, scale, numbering and typed identifiers. What a target has no
+  element for is declared lost part by part, from the table the writer uses.
+  The fidelity audit checks each part in the element that is for it.
+- **The RDF view and Linked Art say what the record describes** (ADR 0198). A
+  MARC record's language is its Expression's; its subtitle, responsibility,
+  edition, extent, series, scale and numbering are statements that refer to its
+  Manifestation; a distribution and a manufacture are events of their own. The
+  language of an original is declared lost. No id of an existing node changes.
+- **Every named agent reaches the RDF view and Linked Art, in its function**
+  (ADR 0199): a part in the creation, the publication or the manufacture, or
+  an attribute assignment where the function claims no more. A person's dates
+  are in the RDF view, a birth or a death only for a year given for certain.
 - **Every value of a document is read or reported** (ADR 0205). One shared
   step, `palomar.plugins.unread`, makes each text and attribute a LIDO, EAD,
   EAC-CPF, IIIF or INTERMARC-NG reader did not read a named import loss.
@@ -627,6 +762,52 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Fixed
 
+- **The name of an actor held its function** ("distrib. Abeille musique",
+  "Téléota prod. délégué"): it is the name alone. The ids of those actors
+  change (ADR 0244).
+- **A publisher's number was given the chapter after it** when INTERMARC 028
+  names the chapter first (ADR 0242).
+- **A loss of a part of the description named no field of the source**
+  (`:canon/statement-part`): it names the native one, `:intermarc/f245_f`, as
+  does an element's authority number (ADR 0244).
+
+- **The creator of the whole is the main author** (ADR 0220). A UNIMARC 702, a
+  MARC 21 700, the composer of a film or the author of a song's words was
+  published as the creator of the resource; each is now a part of its creation,
+  in its function. INTERMARC and UNIMARC records of one resource name the same
+  creators.
+- **The author of a work is not the maker of its translation, coded or named,
+  nor of its recording** (ADR 0221). The author is related to the resource in
+  the function the record gives.
+- **An identity IRI is a valid ISNI, and of the agent of its own field** (ADR
+  0222). `IdKantar 506205` and a number of zeros named persons, and a homonym
+  took another's ISNI. The Work proposed for an author and a title is keyed by
+  the author's authority number too. The ids of these persons, and of these
+  proposed Works, change.
+- **An INTERMARC performance is no Manifestation** (ADR 0223): the RDF views and
+  Linked Art refuse the record, and say why.
+- **Dublin Core and MODS do not name the agent of a copy**, and write a presumed
+  author of a BnF record as a contributor (ADR 0224).
+- **A distributor is no publisher, and `cop.`, `P` or `DL` no publication date**
+  (ADR 0225), in the graph, Linked Art, MODS and, for the dates, Dublin Core.
+- **One BnF record read in two formats has one Expression** (ADR 0226). The id
+  of the Expression of a UNIMARC record whose uniform title is unlike its
+  transcribed one changes. Its 500 `$3`, and an INTERMARC 144 `$3`, name the
+  Work, stated.
+- A MARC 21 300 that ends with ` +` no longer gives ` + +`, and "C++" keeps its
+  signs (ADR 0234). A MODS `nonSort` ending with an apostrophe, a hyphen or a
+  bracket is joined to its title without a space ("L'art").
+- **MODS**: a part's number and title are `partNumber` and `partName`, no
+  longer merged in the title; a `location/url` that is no URI is declared
+  lost, no longer written against the schema.
+- **A Linked Art document of an image, a recording or a program is no
+  `LinguisticObject`** (ADR 0200): its class is its content's. A record with no
+  title is labelled "[no title in its source]", no longer by an internal
+  URN, and its Manifestation embodies an Expression.
+- **An INTERMARC added entry of a body keeps its subordinate units**: a 73X
+  `$a France $b Dépôt de la guerre` was read "France".
+- **The IIIF export declares the statements of the description it does not
+  write.**
 - A conversion that withheld records exited 0. It exits 4 when any record of the
   document is missing from the output, 3 when all are; the report and the
   manifest count every record by its fate (ADR 0214). **A guarded run that
@@ -698,6 +879,14 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   its value and an argument too many: each is refused, exit 2 (ADR 0174).
 - The EAD reader kept the first title, identifier, date and abstract of a
   unit and reported nothing of the others: each is read (ADR 0175).
+- The Spanish formulas for no place, no publisher and no date (`[Lugar de publicación no identificado]`, `[editor no identificado]`, `[s.f.]`) and more English ones (`undated`, `publisher unknown`) made a Place, an actor and a time-span in the graph and Linked Art: they name nothing, as the others do (ADR 0114, 0150).
+- The format of an INTERMARC authority file was told only when `format` came before `type` in its record element: written the other way round, it was read as RDF/XML. The order of the attributes no longer matters.
+- A subject whose text is only a no-break space, a zero-width space or a format character (a joiner, a direction mark, a soft hyphen) was written as a blank subject; it is no subject, as such a name or note was already no value (ADR 0096), and a value of format characters alone is none in any field.
+- An INTERMARC or UNIMARC record without the BnF's `id` attribute was refused, although its 001 was there, so that no other library's UNIMARC could be converted; and an `id` that is no ARK was taken for one, merging the `rec1` of two files. The id is the ARK's, of the attribute or of a BnF record's 003, else the 001's, qualified by the agency of the 801 (ADR 0182).
+- A UNIMARC 214 was read with the second indicators of a MARC 21 264, so that the graph and Linked Art called a publication (214 #0) a production and a production (214 #1) a publication; and its date reached no other target. Its indicators are its own (0 publication, 1 production), and its `$d` is a date of the event they state in every target (ADR 0181).
+- A BnF main entry (INTERMARC 1XX, UNIMARC 7X0) whose only function code Palomar cannot read (a preface writer, 0550; a performer) was a creator in Dublin Core and MODS and a proposed creator in the graph, with nothing to say the role was a guess: it is a contributor, and reported; only a code the BnF defines as a presumed author's presumes one (ADR 0180).
+- A record of many names took a time cubic in their number (160 names: 41 s): the record's edition events were read again for each name, and all its occurrences for each agent of a creation. Both are read once (160 names: 0.3 s).
+- A conversion read the machine's default locale: under a Turkish one a term in capitals (`$e ILLUSTRATOR.`) was not recognised and its role vanished from MODS and MARC 21, and under one with its own digits Linked Art wrote its timestamps in them. Case folding and formatting are in the root locale (`palomar.text`); the audit (`fidelity`) and the EAD reader still format in the default one.
 - A MODS `originInfo` of a digitization, a manufacture or a distribution made its `publisher` the resource's publisher; an INTERMARC 260 of a distribution or a production was read as a publication; the MARC 21 export of a meeting wrote its session's `$0` with the series' heading; Linked Art typed ISBN a 020 `$a` holding a qualifier; a conversion that withheld the records of a collision exited 0. Each now says only what its source says, and a collision exits 4 (ADR 0167).
 - A MARC 21 main entry whose function the source abbreviates as AACR2 does (`$e ed.`, `comp.`, `tr.`) made the editor or the translator the Work's author in every target: the abbreviations are read as their terms, and a function term Palomar does not know makes its agent no author, a contributor in Dublin Core and MODS (ADR 0166).
 - The repeated `$a` of a MARC 21 653 or a UNIMARC 610 were joined into one subject heading that no source states ("Alpha Beta" for `653 $a Alpha $a Beta`): each uncontrolled term is now a subject of its own, in every target (ADR 0165).
@@ -1732,6 +1921,18 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Changed
 
+- **A subject says what its field says** (ADR 0230). Each BnF `$3` identifies
+  the element it governs: a compound heading has no number of its own and is
+  not listed by its scheme, and the RDF view gives its elements nodes with
+  their numbers. An index term (653, 610, 619) is no longer what the Expression
+  is about (P129): it is a text of type "Index Term" that refers to the
+  resource; a trade code is a `dc:description` and a MODS note. A form is the
+  type of the Manifestation or the Expression as its vocabulary states, or of
+  neither. The bounds of a coded period are declared lost.
+- **An identifier says what it is the number of** (ADR 0231). The ISBN of one
+  volume no longer identifies the set: it is an 020 with its `$q`, a MODS
+  constituent, and is declared lost elsewhere. A malformed number is an 020
+  `$z`, an 022 `$y`, an 024 `$z`, or a MODS identifier with `invalid="yes"`.
 - `reconcile` runs the probabilistic engine by default: 0 false merges in the
   external test, against 63 for the former default, which `--engine historical`
   keeps (ADR 0058, amendment). Without `--authorities` the output is the same.

@@ -32,7 +32,7 @@
    A 700 or 710 with a `$t` names a work: of second indicator 2, one the
    resource contains, whose author is a contributor; of any other, a related
    work, whose author is not read (ADR 0086).
-   | `500/505/511/520 $a`                    | `:canon/note`        |
+   | `500/504/505/508/511/520 $a`, `310/521/538 $a`, each with its kind | `:canon/note` |
 
    Every rule trims (MARC subfields can carry significant padding, e.g. the `010`
    LCCN). The richer `100 $3`-style authority WEMI derivation INTERMARC enjoys has no
@@ -108,54 +108,54 @@
     :mapping/doc "A uniform title is its whole access point, in the field's order (`$a $k $l`: \"Poems. Selections. English\"); its `$a` alone names the whole work (ADR 0155)."}
    {:mapping/id :map/marc21-author-100 :mapping/from [:marc21/f100_a :marc21/f100_b :marc21/f100_c] :mapping/to :canon/agent
     :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f100_c} :mapping/numerals #{:marc21/f100_c}
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/doc "A person's heading: its name, numeration and titles (`$a $b $c`), as the source punctuates them; its dates and fuller form are not part of the name (ADR 0147)."
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-corporate-110 :mapping/from [:marc21/f110_a :marc21/f110_b] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-meeting-111 :mapping/from [:marc21/f111_a :marc21/f111_q :marc21/f111_e] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/doc "A meeting's name is its entry element, the meeting named after a jurisdiction (`$q`) and its subordinate units (`$e`), in the field's order: \"Paris.\" alone names the city; its number, date and place stay native (ADR 0101, 0164)."
     :mapping/qualifier {:value :creator :as :canon/role}}
    {:mapping/id :map/marc21-added-700 :mapping/from [:marc21/f700_a :marc21/f700_b :marc21/f700_c] :mapping/to :canon/agent
     :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f700_c} :mapping/numerals #{:marc21/f700_c}
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/marc21-analytic-700 :mapping/from [:marc21/f700_a :marc21/f700_b :marc21/f700_c] :mapping/to :canon/agent
     :mapping/combine [" " ", "] :mapping/combine-within :field :mapping/combine-repeated #{:marc21/f700_c} :mapping/numerals #{:marc21/f700_c}
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/where {:titled #{"t"} :ind2 #{"2"}}
     :mapping/qualifier {:value :contributor :as :canon/role}
     :mapping/doc "A name/title entry of second indicator 2 (analytical) names a work the resource contains: its name contributed to the resource. Of any other indicator, it names a related work, whose author is none of the resource's (ADR 0086)."}
    {:mapping/id :map/marc21-added-corporate-710 :mapping/from [:marc21/f710_a :marc21/f710_b] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}}
    {:mapping/id :map/marc21-analytic-710 :mapping/from [:marc21/f710_a :marc21/f710_b] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/where {:titled #{"t"} :ind2 #{"2"}}
     :mapping/qualifier {:value :contributor :as :canon/role}
     :mapping/doc "As 700: an analytical name/title entry's name contributed to the resource (ADR 0086)."}
    {:mapping/id :map/marc21-added-meeting-711 :mapping/from [:marc21/f711_a :marc21/f711_q :marc21/f711_e] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}
     :mapping/doc "An added meeting contributed to the resource, as a 710 does; its name is a 111's (ADR 0118, 0164)."}
    {:mapping/id :map/marc21-analytic-711 :mapping/from [:marc21/f711_a :marc21/f711_q :marc21/f711_e] :mapping/to :canon/agent
     :mapping/combine ". " :mapping/combine-within :field :mapping/combine-repeated :join :mapping/combine-order :source
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/where {:titled #{"t"} :ind2 #{"2"}}
     :mapping/qualifier {:value :contributor :as :canon/role}
     :mapping/doc "As 710: an analytical meeting name/title entry's name contributed to the resource (ADR 0086, 0118)."}
    {:mapping/id :map/marc21-uncontrolled-720 :mapping/from :marc21/f720_a :mapping/to :canon/agent
-    :mapping/transform [:trim]
+    :mapping/transform [:trim :named]
     :mapping/where {:titled [:not #{"t"}]}
     :mapping/qualifier {:value :contributor :as :canon/role}
     :mapping/doc "An uncontrolled name added entry contributed to the resource, as a 700 does; it states no kind of agent its first indicator does not (a person, 1, or other, 2): of a blank one, no mention (ADR 0106, 0159)."}
@@ -245,6 +245,29 @@
    {:mapping/id :map/marc21-contents-505 :mapping/from :marc21/f505_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :contents :as :canon/note-kind}}
+   {:mapping/id :map/marc21-bibliography-504 :mapping/from :marc21/f504_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :bibliography :as :canon/note-kind}
+    :mapping/doc "504 $a, the bibliography note; its $b, a count of references, is not read."}
+   {:mapping/id :map/marc21-production-credits-508 :mapping/from :marc21/f508_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :production-credits :as :canon/note-kind}
+    :mapping/doc "508 $a, the creation and production credits."}
+   {:mapping/id :map/marc21-frequency-310 :mapping/from :marc21/f310_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :frequency :as :canon/note-kind}
+    :mapping/doc "310 $a, the current frequency of a serial; its date $b is not read."}
+   {:mapping/id :map/marc21-audience-521 :mapping/from :marc21/f521_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :audience :as :canon/note-kind}
+    :mapping/doc "521 $a, the target audience; its source $b is not read."}
+   {:mapping/id :map/marc21-access-506 :mapping/from :marc21/f506_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :access :as :canon/note-kind}}
+   {:mapping/id :map/marc21-system-requirements-538 :mapping/from :marc21/f538_a :mapping/to :canon/note
+    :mapping/transform [:trim]
+    :mapping/qualifier {:value :system-requirements :as :canon/note-kind}
+    :mapping/doc "538 $a, the system details."}
    {:mapping/id :map/marc21-credits-511 :mapping/from :marc21/f511_a :mapping/to :canon/note
     :mapping/transform [:trim]
     :mapping/qualifier {:value :credits :as :canon/note-kind}}

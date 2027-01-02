@@ -27,7 +27,9 @@
             [palomar.plugins.agents :as agents]
             [palomar.model :as model]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
+            [palomar.plugins.transforms :as tx]
             [palomar.spokes :as spokes]))
 
 (def native-targets
@@ -43,6 +45,7 @@
                       {}
                       (mapcat :mapping (vals spokes/plugins)))
               subjects/native-targets
+              statements/native-targets
               agent-ids/native-targets))
 
 (def conditional-natives
@@ -89,8 +92,12 @@
    :canon/subject-relation    #{:canon/subject}
    :canon/subject-scheme      #{:canon/subject}
    :canon/subject-id          #{:canon/subject}
+   :canon/subject-element-id  #{:canon/subject}
    :canon/subject-source      #{:canon/subject}
-   :canon/subject-subdivision #{:canon/subject}})
+   :canon/subject-subdivision #{:canon/subject}
+   :canon/statement-area      #{:canon/statement}
+   :canon/statement-event     #{:canon/statement}
+   :canon/statement-part      #{:canon/statement}})
 
 (defn coord
   "`predicate` when it is a qualifier coord (`coord-bases`), else nil."
@@ -153,7 +160,7 @@
   "A string as a twin's value is compared: whitespace collapsed, and without
    the ISBD punctuation and brackets that end or wrap a heading."
   [s]
-  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
+  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
 
 (defn source-keys
   "The source places fact `a` was read from: each evidence's fragment, or,
@@ -165,6 +172,12 @@
   (into #{} (keep (fn [e] (or (some->> (:fragment e) (vector :fragment))
                               (some->> (:selector e) (vector :selector)))))
         (model/evidence-of a)))
+
+(defn fact-text
+  "The text a canonical fact holds: its string, or the authority number of an
+   element of a subject; nil for any other."
+  [{:keys [predicate value]}]
+  (cond (string? value) value (= :canon/subject-element-id predicate) (get-in value [:value/fields :id])))
 
 (defn twins
   "A function of a native string fact of `record` to the canonical facts
@@ -178,7 +191,7 @@
   [record written? & [text]]
   (let [text    (or text (fn [_ v] v))
         by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (source-keys a)))
-                        {} (filter #(and (= "canon" (namespace (:predicate %))) (string? (:value %)) (written? %))
+                        {} (filter #(and (= "canon" (namespace (:predicate %))) (fact-text %) (written? %))
                                    (:assertions record)))]
     (fn [{:keys [predicate value] :as a}]
       (when-let [to-fields (and (string? value) (native-targets predicate))]
@@ -187,7 +200,7 @@
           (distinct
            (filter (fn [c]
                      (and (contains? to-fields (:predicate c))
-                          (let [w (twin-text (:value c))]
+                          (let [w (twin-text (fact-text c))]
                             (or (= w v) (and (contains? combined-natives predicate) (re-find word w))))))
                    (mapcat by-frag (source-keys a)))))))))
 
@@ -226,29 +239,53 @@
     (contains? native-targets p)     (boolean (some written (native-targets p)))
     :else                            false))
 
+(defn- squashed [s] (str/trim (str/replace (str s) #"\s+" " ")))
+
 (defn- unlifted
-  "One `:dropped` loss, naming its value, per value of a conditional native
-   (`conditional-natives`) that no canonical field of `record` holds (the
-   condition left it out), when the predicate itself is not reported
-   (`expressed?`): the value is not written."
+  "One `:dropped` loss, naming its value, per native value a spoke reads
+   (`native-targets`) that no canonical field of `record` holds, when the
+   predicate itself is not reported (`expressed?`): a condition left it out
+   (`conditional-natives`), or its field has not the subfield it is joined to (a
+   name's `$b` with no `$a`, a subject's subdivision with no heading). One its
+   reader already said it left out (an import loss of that value) is not said
+   again, nor one a part of a statement holds, whose own losses say what of it is
+   not written (`statement-export/losses`)."
   [record written own-ns target]
   (let [live   (remove model/out-of-force? (:assertions record))
-        canon  (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
+        canon  (into #{} (for [a live
+                               :let [v (case (:predicate a)
+                                         :canon/subject-element-id (get-in a [:value :value/fields :id])
+                                         :canon/statement-part     (get-in a [:value :value/fields :text])
+                                         (:value a))]
+                               :when (and (= "canon" (namespace (:predicate a))) (string? v))
                                k (source-keys a)]
-                           [(:predicate a) k (str/trim (:value a))]))
+                           [(:predicate a) k (squashed v)]))
         ;; a joined native is held by a canonical value read from its field
         by-key (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
                                k (source-keys a)]
                            [(:predicate a) k]))
+        of     (twins record (constantly true) (fn [p v] (cond-> v (contains? subjects/heading-natives p) subjects/coded-label)))
+        said   (into #{} (comp (filter #(= :import (dx/loss-edge %))) (map (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))))
+                     (dx/losses (:diagnostics record)))
         held?  (fn [a p v]
-                 (if (contains? combined-natives p)
-                   (some (fn [f] (some #(contains? by-key [f %]) (source-keys a))) (native-targets p))
+                 (cond
+                   ;; a fact that cites no place of its source: its subject's
+                   (empty? (source-keys a))
+                   (some #(and (= (:subject a) (:subject %)) (= v (:value %)) (contains? (native-targets p) (:predicate %))) live)
+                   ;; what a name read from its field leaves out of it, the
+                   ;; audit is to see
+                   (contains? combined-natives p)
+                   (or (some (fn [f] (some #(contains? by-key [f %]) (source-keys a))) (native-targets p))
+                       (and (not (contains? conditional-natives p)) (or (some #{:canon/statement-part} (native-targets p)) (said [p (str/trim v)]))))
+                   (not (contains? conditional-natives p))
+                   (or (some #{:canon/statement-part} (native-targets p)) (seq (of a)) (said [p (str/trim v)]))
                    ;; read from that very field: the same value in another
                    ;; field (one authority number of two headings) is not it
-                   (some (fn [f] (some #(contains? canon [f % (str/trim v)]) (source-keys a))) (native-targets p))))]
+                   :else
+                   (some (fn [f] (some #(contains? canon [f % (squashed v)]) (source-keys a))) (native-targets p))))]
     (for [a live
           :let [p (:predicate a) v (:value a)]
-          :when (and (contains? conditional-natives p) (string? v) (not (str/blank? v)) (not (derived? a))
+          :when (and (contains? native-targets p) (string? v) (not (str/blank? v)) (not (derived? a))
                      (expressed? written own-ns p)
                      (not (held? a p v)))]
       (ledger/about
@@ -258,7 +295,9 @@
                  :source-field p
                  :value        v
                  :cause        :unimplemented
-                 :message      (str (pr-str p) " " (pr-str v) " is on no canonical field (its mapping's condition left it out): not written by the " target " export")})
+                 :message      (str (pr-str p) " " (pr-str v) " is on no canonical field ("
+                                    (if (tx/unnamed? v) "it says that no name is known" "its field does not meet the condition it is read under")
+                                    "): not written by the " target " export")})
        [(ledger/fact a)]))))
 
 (defn unexpressed
@@ -266,7 +305,9 @@
    (non-reference), non-derived value the export does not write. `written` is the
    set of canonical fields and coords the export writes; `own-ns` (optional)
    names the target's own native namespace, whose fields the exporter accounts
-   for itself. `target` names the format in the message. Plus one loss per
+   for itself. `target` names the format in the message. A loss names the
+   predicate; of an element's authority number, the field of the source
+   (`subjects/element-id-field`). Plus one loss per
    value a conditional mapping did not lift (`unlifted`), whatever its
    namespace."
   ([record written target] (unexpressed record written nil target))
@@ -280,15 +321,16 @@
                    (map :predicate)
                    distinct
                    (remove #(= :canon/loss-marker %))
-                   (remove #(expressed? written own-ns %)))]
+                   (remove #(expressed? written own-ns %)))
+            [field as] (group-by #(if (= :canon/subject-element-id p) (subjects/element-id-field record %) p) (facts p))]
         (ledger/about
          (dx/loss {:category     :dropped
                    :subject      (:id record)
                    :edge         :export
-                   :source-field p
+                   :source-field field
                    :cause        :unimplemented
                    :message      (str (pr-str p) " is not written by the " target " export")})
-         (map ledger/fact (facts p)))))
+         (map ledger/fact as))))
     ;; a native lifted only under a condition: the values it left out
     (unlifted record written own-ns target))))
 
@@ -343,12 +385,34 @@
   [record target]
   (for [[nm role w] (distinct (for [o (agents/occurrences record)
                                     :let [w (agents/written-role o)]
-                                    :when (not= w (:role o))]
+                                    :when (and w (not= w (:role o)))]
                                 [(:name o) (:role o) w]))]
     (dx/loss {:category :under-specified :subject (:id record) :edge :export :source-field :canon/agent
               :value nm :aspect :qualifier :cause :inexpressible
               :message (str (pr-str nm) " is a " (name role) " by its field, but no function the record codes for it makes it an author: "
                             target " writes it as a " (name w))})))
+
+(defn copy-agent-losses
+  "One `:dropped` loss per agent `target` does not write because its every
+   function is one of a copy (`agents/written?`): a former owner, a donor, a
+   binder made nothing of the resource; and one per native value its name was
+   read from."
+  [record target]
+  (let [names (into #{} (comp (remove agents/written?) (map :name)) (agents/occurrences record))
+        live  (when (seq names) (filter #(and (string? (:value %)) (not (model/out-of-force? %))) (:assertions record)))
+        told  (into #{} (comp (filter agents/written?) (map :name)) (agents/occurrences record))
+        keys  (into #{} (mapcat source-keys) (filter #(and (= :canon/agent (:predicate %)) (names (:value %)) (not (told (:value %)))) live))
+        loss  (fn [p v message] (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
+                                          :value v :aspect :value :cause :inexpressible :message message}))]
+    (concat
+     (for [nm names]
+       (ledger/about (loss :canon/agent nm (str (pr-str nm) " did something to one copy, by every function the record codes for it: "
+                                                target " describes the resource, and does not name it"))
+                     (for [a live :when (and (= :canon/agent (:predicate a)) (= nm (:value a)))] (ledger/fact a))))
+     (for [{p :predicate v :value :as a} live
+           :when (and (contains? (native-targets p) :canon/agent) (some keys (source-keys a)))]
+       (ledger/about (loss p v (str (pr-str p) " " (pr-str v) " names an agent of one copy, which " target " does not name"))
+                     [(ledger/fact a)])))))
 
 (defn scope-losses
   "One `:under-specified` loss per rights statement scoped to the digital

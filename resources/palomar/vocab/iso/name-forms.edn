@@ -1,0 +1,56 @@
+;; What tells the form of the name of a body in a French heading: the names of
+;; countries in French, as a heading of the BnF may begin with one: lower case, without accents, each run of other signs one space.
+;;
+;; `:names`: the French short names of the ISO 3166-1 countries in the
+;;   Unicode CLDR, as the JDK gives them (`Locale/getDisplayCountry`), less
+;;   "Maurice", which is a person's name too; and, as the BnF's headings write
+;;   them, other forms of a name and states that are no more.
+;; `:body-words`: words that name a body (an institute, a society), not a
+;;   place, in the headings of the BnF.
+{:id :iso/name-forms
+ :names
+ #{
+  "afghanistan" "afrique du sud" "albanie" "algerie" "allemagne" "andorre" "angola" "anguilla"
+  "antarctique" "antigua et barbuda" "arabie saoudite" "argentine" "armenie" "aruba" "australie"
+  "autriche" "autriche hongrie" "azerbaidjan" "bahamas" "bahrein" "bangladesh" "barbade" "belgique"
+  "belize" "benin" "bermudes" "bhoutan" "bielorussie" "birmanie" "bolivie" "bosnie herzegovine"
+  "botswana" "bresil" "brunei" "bulgarie" "burkina faso" "burundi" "cambodge" "cameroun" "canada"
+  "cap vert" "chili" "chine" "chypre" "colombie" "comores" "congo brazzaville" "congo kinshasa"
+  "coree du nord" "coree du sud" "costa rica" "cote d ivoire" "croatie" "cuba" "curacao" "danemark"
+  "djibouti" "dominique" "egypte" "emirats arabes unis" "equateur" "erythree" "espagne" "estonie"
+  "eswatini" "etat de la cite du vatican" "etats unis" "ethiopie" "fidji" "finlande" "france"
+  "gabon" "gambie" "georgie" "georgie du sud et les iles sandwich du sud" "ghana" "gibraltar"
+  "grande bretagne" "grece" "grenade" "groenland" "guadeloupe" "guam" "guatemala" "guernesey"
+  "guinee" "guinee bissau" "guinee equatoriale" "guyana" "guyane francaise" "haiti" "honduras"
+  "hongrie" "ile bouvet" "ile christmas" "ile de man" "ile norfolk" "iles aland" "iles caimans"
+  "iles cocos" "iles cook" "iles feroe" "iles heard et macdonald" "iles malouines"
+  "iles mariannes du nord" "iles marshall" "iles mineures eloignees des etats unis" "iles pitcairn"
+  "iles salomon" "iles turques et caiques" "iles vierges britanniques"
+  "iles vierges des etats unis" "inde" "indonesie" "irak" "iran" "irlande" "islande" "israel"
+  "italie" "jamaique" "japon" "jersey" "jordanie" "kazakhstan" "kenya" "kirghizstan" "kiribati"
+  "koweit" "la reunion" "laos" "lesotho" "lettonie" "liban" "liberia" "libye" "liechtenstein"
+  "lituanie" "luxembourg" "macedoine du nord" "madagascar" "malaisie" "malawi" "maldives" "mali"
+  "malte" "maroc" "martinique" "mauritanie" "mayotte" "mexique" "micronesie" "moldavie" "monaco"
+  "mongolie" "montenegro" "montserrat" "mozambique" "myanmar birmanie" "namibie" "nauru" "nepal"
+  "nicaragua" "niger" "nigeria" "niue" "norvege" "nouvelle caledonie" "nouvelle zelande" "oman"
+  "ouganda" "ouzbekistan" "pakistan" "palaos" "panama" "papouasie nouvelle guinee" "paraguay"
+  "pays bas" "pays bas caribeens" "perou" "philippines" "pologne" "polynesie francaise"
+  "porto rico" "portugal" "prusse" "qatar" "r a s chinoise de hong kong" "r a s chinoise de macao"
+  "republique centrafricaine" "republique democratique allemande" "republique dominicaine"
+  "republique federale d allemagne" "republique tcheque" "roumanie" "royaume uni" "russie" "rwanda"
+  "sahara occidental" "saint barthelemy" "saint christophe et nieves" "saint marin" "saint martin"
+  "saint martin partie neerlandaise" "saint pierre et miquelon" "saint vincent et les grenadines"
+  "sainte helene" "sainte lucie" "salvador" "samoa" "samoa americaines" "sao tome et principe"
+  "senegal" "serbie" "seychelles" "sierra leone" "singapour" "slovaquie" "slovenie" "somalie"
+  "soudan" "soudan du sud" "sri lanka" "suede" "suisse" "suriname" "svalbard et jan mayen" "syrie"
+  "tadjikistan" "taiwan" "tanzanie" "tchad" "tchecoslovaquie" "tchequie"
+  "terres australes francaises" "territoire britannique de l ocean indien"
+  "territoires palestiniens" "thailande" "timor oriental" "togo" "tokelau" "tonga"
+  "trinite et tobago" "tunisie" "turkmenistan" "turquie" "tuvalu" "ukraine" "urss" "uruguay"
+  "vanuatu" "venezuela" "viet nam" "vietnam" "wallis et futuna" "yemen" "yougoslavie" "zambie"
+  "wurtemberg" "zimbabwe"
+ }
+ :body-words
+ #{"academie" "academy" "academia" "association" "associacao" "bibliotheque" "library" "bibliothek" "comite" "commission" "ecole" "eglise"
+  "federation" "institut" "institute" "instituto" "istituto" "ministere" "musee" "museum" "opera" "orchestre" "orchestra" "prefecture"
+  "programa" "societe" "society" "theatre" "universidad" "universidade" "universitat" "universite" "university"}}

@@ -52,9 +52,19 @@
    the heading names (`:canon/subject-kind`, `subject-kinds`), how it bears
    on the resource (`:canon/subject-relation`, `subject-relations`), its
    vocabulary (`:canon/subject-scheme`, a Subject Heading and Term Source
-   code), its authority id (`:canon/subject-id`), its indexing agency
+   code), its authority id (`:canon/subject-id`, the whole heading's; a structured
+   `:canon/subject-element-id` `{:order :id}`, one element's), its indexing agency
    (`:canon/subject-source`) and, one per subdivision, a structured
    `:canon/subject-subdivision` `{:order :kind :text}`.
+
+   Statements (added 2026-12-31, ADR 0190). `:canon/statement` is
+   documentary: one area of the resource's description as its source divides
+   it (title and responsibility, edition, publication, physical description,
+   series, language…), on a fragment the record references. Its coords say
+   which area (`:canon/statement-area`), what a publication area states
+   (`:canon/statement-event`) and, one per part, a structured
+   `:canon/statement-part` `{:order :kind :text}`. The fields are read by
+   `palomar.plugins.statements`, which holds the values each coord takes.
 
    `:canon/width` and `:canon/height` (added 2026-10-25) qualify a
    `:canon/digital-object` with the extent of the IIIF Canvas it is painted on
@@ -65,7 +75,12 @@
    `:canon/note-kind` (added 2026-10-25) is a constant qualifier on a
    `:canon/note` saying what kind of note the source field was: `:abstract`
    (MODS abstract, MARC 520, UNIMARC 330), `:contents` (MARC 505, UNIMARC 327),
-   `:credits` (MARC 511) or `:attribution` (a IIIF `requiredStatement`, written
+   `:credits` the performers (MARC 511, UNIMARC 323), `:production-credits`
+   (MARC 508, UNIMARC 322), `:bibliography` (MARC 504, UNIMARC 320),
+   `:frequency` (MARC 310, UNIMARC 326), `:audience` (MARC 521, UNIMARC 333),
+   `:system-requirements` (MARC 538, UNIMARC 337; ADR 0233), `:access`, who may consult it (MARC 506,
+   UNIMARC 371), `:holding`, what the library has of it (INTERMARC 393 and 385,
+   a MARC 500 of `$5`; ADR 0270), or `:attribution` (a IIIF `requiredStatement`, written
    \"label: value\"; added 2026-11-09). A general note has none. It lets the
    MARC, MODS and IIIF exports write each note back to its own field.
 
@@ -137,6 +152,7 @@
     :canon/relation
     :canon/note
     :canon/subject
+    :canon/statement
     :canon/digital-object
     :canon/loss-marker})
 
@@ -146,8 +162,9 @@
   #{:canon/lang :canon/role :canon/width :canon/height :canon/note-kind
     :canon/image-rights :canon/canvas-rights :canon/agent-id :canon/agent-authority :canon/rights-scope
     :canon/note-label :canon/note-label-lang :canon/relator
-    :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id
-    :canon/subject-source :canon/subject-subdivision})
+    :canon/subject-kind :canon/subject-relation :canon/subject-scheme :canon/subject-id :canon/subject-element-id
+    :canon/subject-source :canon/subject-subdivision
+    :canon/statement-area :canon/statement-event :canon/statement-part})
 
 (def rights-scopes
   "The values a `:canon/rights-scope` coord takes on a `:canon/rights` fragment:
@@ -167,12 +184,13 @@
 
 (def subject-relations
   "The values a `:canon/subject-relation` coord takes: how a subject bears on
-   the resource, what it is about, what form it has, what it shows."
-  #{:about :form :depicts})
+   the resource, what it is about, what form it has, what it shows; an
+   `:index-term` is one its source files it under and says no more of."
+  #{:about :form :depicts :index-term})
 
 (def note-kinds
   "The values a `:canon/note-kind` coord takes on a `:canon/note` fragment."
-  #{:abstract :contents :credits :attribution})
+  #{:abstract :contents :credits :attribution :production-credits :bibliography :frequency :audience :system-requirements :holding :access})
 
 (defn documentary?
   "True if `predicate` is one of the canonical documentary

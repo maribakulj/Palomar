@@ -80,7 +80,8 @@
    one before its value (a person's heading, `$a, $m $h, $e`, ADR 0147).
    With `:mapping/combine-within :field`, the values joined are those read in
    one field occurrence (the fragment their evidence names), one value per
-   field holding the first predicate (UNIMARC `7XX $a, $b`, a repeatable
+   field holding the first predicate, or any of them with
+   `:mapping/combine-anchor :any` (UNIMARC `7XX $a, $b`, a repeatable
    field: two authors keep each their own forename, ADR 0083); without it,
    one value per subject. Within one field, a predicate holding two values
    (a person heading's `$a` repeated) does not say which joins with which:
@@ -91,9 +92,16 @@
    person's titles, `$c $c`, while a repeated `$a` still names no one,
    ADR 0147). `:mapping/combine-order :source` joins one field's values in
    the field's own order, not the predicates' (a uniform title's `$a $k $l`
-   or `$a $m $n`, ADR 0155). `:mapping/numerals` names the predicates that
-   hold no forename, where a Roman numeral is a numeration and never an
-   initial (MARC 21 `$c`): no comma opens one there.
+   or `$a $m $n`, ADR 0155). A separator may be a pair, the marks before and
+   after its part (a duration, ` (` and `)`); a vector of as many separators
+   as predicates gives the first predicate one too, for where it comes after
+   another or again; and a map under `:mapping/combine-repeated` gives each
+   predicate it names the separator between two of its values in a row (a
+   configuration's `$k : $a ; $a. $k : $a`). `:mapping/label` is a text set
+   before the value, for a field whose tag or indicators say what its
+   subfields do not (\"Enregistrement : \", ADR 0233). `:mapping/numerals`
+   names the predicates that hold no forename, where a Roman numeral is a
+   numeration and never an initial (MARC 21 `$c`): no comma opens one there.
 
    `:mapping/where` (ADR 0036) restricts the rule to source values read in a
    fragment whose locator has, at each key, one of the listed strings — e.g.
@@ -108,9 +116,11 @@
     [:mapping/id         :keyword]
     [:mapping/from       [:or :keyword [:vector {:min 1} :keyword]]]
     [:mapping/to         :keyword]
-    [:mapping/combine    {:optional true} [:or :string [:vector {:min 1} :string]]]
+    [:mapping/combine    {:optional true} [:or :string [:vector {:min 1} [:or :string [:tuple :string :string]]]]]
     [:mapping/combine-within {:optional true} [:enum :subject :field]]
-    [:mapping/combine-repeated {:optional true} [:or [:enum :join] [:set :keyword]]]
+    [:mapping/combine-repeated {:optional true} [:or [:enum :join] [:set :keyword] [:map-of :keyword :string]]]
+    [:mapping/combine-anchor {:optional true} [:enum :first :any]]
+    [:mapping/label      {:optional true} :string]
     [:mapping/combine-order {:optional true} [:enum :source]]
     [:mapping/numerals {:optional true} [:set :keyword]]
     [:mapping/transform  {:optional true} [:vector :keyword]]
@@ -133,10 +143,10 @@
       (= (vector? (:mapping/from m))
          (contains? m :mapping/combine)))]
    [:fn {:error/message
-         ":mapping/combine as a vector holds one separator per `:mapping/from` predicate after the first"}
+         ":mapping/combine as a vector holds one separator per `:mapping/from` predicate, or per one after the first"}
     (fn [m]
       (or (not (vector? (:mapping/combine m)))
-          (= (count (:mapping/combine m)) (dec (count (:mapping/from m))))))]
+          (contains? #{(count (:mapping/from m)) (dec (count (:mapping/from m)))} (count (:mapping/combine m)))))]
    [:fn {:error/message
          ":mapping/qualifier :from requires a single-keyword :mapping/from (it cannot qualify a combine)"}
     (fn [m]
@@ -358,7 +368,10 @@
         in-source-order? (= :source (:mapping/combine-order mapping-rule))
         ;; the predicates whose repetition within one field joins: every
         ;; one (`:join`) or those named
-        join-repeated (let [c (:mapping/combine-repeated mapping-rule)] (if (= :join c) (constantly true) c))
+        join-repeated (let [c (:mapping/combine-repeated mapping-rule)] (if (= :join c) (constantly true) (when c #(contains? c %))))
+        ;; the separator between two values of one predicate in a row
+        again      (let [c (:mapping/combine-repeated mapping-rule)] (when (map? c) c))
+        label      (:mapping/label mapping-rule)
         to         (:mapping/to mapping-rule)
         chain      (get mapping-rule :mapping/transform [])
         transform  (tx/compose transforms-stdlib chain)
@@ -375,6 +388,7 @@
         constant?  (contains? qualifier :value)
         q-value    (:value qualifier)
         anchor     (first from-preds)
+        any-anchor? (= :any (:mapping/combine-anchor mapping-rule))
         where      (:mapping/where mapping-rule)
 
         assert-at  (fn assert-at
@@ -491,8 +505,10 @@
           (if-let [lost (ambiguous s triples evidence-of)]
             (vec lost)
             (let [;; one value read in several fields is one triple per
-                  ;; field read: a value once
-                  of-pred (fn [fp] (distinct (filter (fn [[s2 p2 v2]] (and (= s2 s) (= p2 fp) (model/primitive-value? v2))) triples)))
+                  ;; field read: a value once; a blank one is no part
+                  of-pred (fn [fp] (distinct (filter (fn [[s2 p2 v2]] (and (= s2 s) (= p2 fp) (model/primitive-value? v2)
+                                                                           (not (and (string? v2) (str/blank? v2)))))
+                                                     triples)))
                   ;; within one field, every value of a repeated subfield, in
                   ;; the field's order (a body's subordinate units, `$b $b`,
                   ;; ADR 0101); across a record, the first
@@ -501,23 +517,31 @@
                            (keep #(first (of-pred %)) from-preds))
                   ;; in the field's own order (ADR 0155): each value at the
                   ;; place of its subfield among the field's
+                  ;; one it says twice, at both (a configuration's two screens)
                   found  (if (and per-field? in-source-order?)
-                           (sort-by (fn [[_ p _ :as t]]
-                                      (let [code (second (re-find #"_([^_]+)$" (name p)))
-                                            sfs  (some #(:subfields (locs (:fragment %))) (evidence-of t))
-                                            at   (keep-indexed (fn [i [c _]] (when (= c code) i)) sfs)]
-                                        (or (nth at (max 0 (dec (subfield-rank evidence-of t))) nil) Long/MAX_VALUE)))
-                                    found)
+                           (let [code  (fn [p] (second (re-find #"_([^_]+)$" (name p))))
+                                 field (some #(:subfields (locs (:fragment %))) (mapcat evidence-of found))
+                                 by    (into {} (map (fn [[_ p v :as t]] [[(code p) (str/trim (str v))] t])) found)
+                                 held  (keep (fn [[c v]] (by [c (str/trim (str v))])) field)]
+                             (concat held (remove (set held) found)))
                            found)
                   ;; a separator per predicate, the one before its part
                   ;; (ADR 0147), or one for all
-                  sep-of (if (vector? sep) (zipmap from-preds (cons (first sep) sep)) (constantly sep))
+                  sep-of (cond (not (vector? sep))                       (constantly sep)
+                               (= (count sep) (count from-preds)) (zipmap from-preds sep)
+                               :else                              (zipmap from-preds (cons (first sep) sep)))
                   ;; a part's own spaces are no part of the name
                   ;; ("J.-N. " before ", copiste")
-                  parts  (map #(vector (sep-of (nth % 1)) (cond-> (str (nth % 2)) (vector? sep) str/trim)
-                                       (contains? numerals (nth % 1))) found)
+                  parts  (map-indexed
+                          (fn [i [prev [_ p v]]]
+                            (let [[open close] (let [x (or (when (= p (second prev)) (get again p)) (sep-of p))] (if (vector? x) x [x ""]))]
+                              [open (str (when (zero? i) (when (seq close) (str/triml open)))
+                                         (cond-> (str v) (vector? sep) str/trim)
+                                         close)
+                               (contains? numerals p)]))
+                          (map vector (cons nil found) found))
                   ev     (mapcat evidence-of found)
-                  joined (when (seq parts) (join-parts sep parts))]
+                  joined (when (seq parts) (str label (join-parts sep parts)))]
               (when joined
                 (let [v' (if (empty? chain) joined (transform joined))]
                   (if (some? v')
@@ -553,14 +577,17 @@
                                                              (vector? vs)   (not (contains? (second vs) (get loc k)))
                                                              :else          (contains? vs (get loc k))))
                                           where)))
-                where?  (fn [t] (some ev-ok? (ev-of t)))
+                ;; what attests the value where this rule reads it: one value
+                ;; stands in two fields, of which `where` may take one only
+                taken   (if where (fn [t] (filter ev-ok? (ev-of t))) ev-of)
+                where?  (fn [t] (seq (taken t)))
                 ;; two rules may read one native predicate, each the field
                 ;; occurrences its `where` takes (a 700 and an analytical
                 ;; 700/$t): each places a value by the first occurrence it
                 ;; takes, not by its rank among its own matches, which
                 ;; restarts at 0 in each rule and minted one fragment for two
                 ;; fields' names (ADR 0099)
-                occ-of  (fn [i t] (or (some->> (ev-of t) (filter ev-ok?) (keep #(:occurrence (locs (:fragment %)))) seq (apply min))
+                occ-of  (fn [i t] (or (some->> (taken t) (keep #(:occurrence (locs (:fragment %)))) seq (apply min))
                                       i))
                 triples (if where
                           (filterv #(or (not (from-set (second %))) (where? %)) triples)
@@ -571,22 +598,23 @@
                     ;; its evidence names. One value read in two fields (two
                     ;; 702 $a "Boydell") is one triple with two attestations,
                     ;; one per field (ADR 0097)
-                    frags-of (fn [t] (distinct (keep :fragment (ev-of t))))
+                    frags-of (fn [t] (distinct (keep :fragment (taken t))))
                     groups   (if per-field?
                                ;; a field without the first predicate gives no
                                ;; value (a forename alone is no name); one read
                                ;; without evidence joins on its subject
-                               (for [s subjects
-                                     :let [ts  (filter (fn [[s2 p2 _]] (and (= s2 s) (from-set p2))) triples)
-                                           ats (filter (fn [[_ p2 _]] (= p2 anchor)) ts)
+                               (for [[s ts] (let [by (group-by first (filter (comp from-set second) triples))] (map (juxt identity by) subjects))
+                                     :let [by-field (reduce (fn [m t] (reduce (fn [m [f evs]] (-> m (update-in [f :triples] (fnil conj []) t) (assoc-in [f :evidence t] evs)))
+                                                                              m (group-by :fragment (taken t))))
+                                                            {} ts)
+                                           ats (if any-anchor? ts (filter (fn [[_ p2 _]] (= p2 anchor)) ts))
                                            fs  (mapcat frags-of ats)]
                                      f  (if (some #(empty? (frags-of %)) ats) [nil] (distinct fs))]
                                  (if f
                                    ;; each value, and its attestation, of that field only
-                                   [s (filter #(some #{f} (frags-of %)) ts)
-                                    (fn [t] (filter #(= f (:fragment %)) (ev-of t)))]
-                                   [s ts ev-of]))
-                               (for [s subjects] [s triples ev-of]))
+                                   [s (get-in by-field [f :triples]) #(get-in by-field [f :evidence %])]
+                                   [s ts taken]))
+                               (for [s subjects] [s triples taken]))
                     prods    (into [] (apply concat
                                              (map-indexed (fn [i [s ts ev]]
                                                             ;; by its field's occurrence, as a rename (ADR 0099)
@@ -599,7 +627,7 @@
                                    constant? (distinct-placements transform chain))
                     base-prods   (if (seq from-matches)
                                    (into [] (apply concat
-                                                   (map-indexed #(emit-rename-match rid ev-of (if where (occ-of %1 %2) %1) %2) from-matches)))
+                                                   (map-indexed #(emit-rename-match rid taken (if where (occ-of %1 %2) %1) %2) from-matches)))
                                    (emit-on-empty rid))]
                 (if q-from
                   ;; only the coords of a subject that carries `from`: another

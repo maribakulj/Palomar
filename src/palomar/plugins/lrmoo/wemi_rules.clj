@@ -21,8 +21,12 @@
    Expression key; and it attaches the titles' source evidence (ADR 0031) to
    the strings. A fourth reads what no floor triple holds: the part of a
    uniform title that names the work (not its language, nor \"Selections\"),
-   which the subfield codes of its source field tell (ADR 0155). An equivalence test (`wemi-rules-test`) shows the two agree on
-   every fixture record those choices do not touch."
+   which the subfield codes of its source field tell (ADR 0155). Three more
+   follow the source's fields (ADR 0222, 0226): the authority numbers of the
+   creator, which join the key of the Work; the Expression of a UNIMARC record,
+   keyed by the transcribed title whatever its uniform title; and the Work a BnF
+   record links in its 500 `$3`. An equivalence test (`wemi-rules-test`) shows
+   the two agree on every fixture record those choices do not touch."
   (:require [palomar.rules :as rules]))
 
 (def ^:private key-title

@@ -24,7 +24,7 @@ The `yul_10801219` example the first version relied on is precisely a *copy*
 
 | WEMI | Linked Art type | linked by | source example |
 |------|-----------------|-----------|----------------|
-| **F3 Manifestation** + its **F2 Expression** (the text as published, carries the ARK) | `LinguisticObject` | `part_of` → the Work | `example/text/koot_nightwatch/1`, `/2` |
+| **F3 Manifestation** + its **F2 Expression** (the text as published, carries the ARK) | `LinguisticObject`; an image, a map or a video `VisualItem`, a program `DigitalObject`, a recording or a score `PropositionalObject` (ADR 0200) | `part_of` → the Work | `example/text/koot_nightwatch/1`, `/2` |
 | **F1 Work** (the abstract conceptualization) | `PropositionalObject` | — | `koot_idea`; matches our CRM choice F1 → E89 |
 | **F5 Item** (a physical copy) | `HumanMadeObject` | `carries` → the text | `example/object/yul_10801219/1` |
 
@@ -46,6 +46,9 @@ identifiers) cannot be attributed to one of them and are reported, not guessed.
 | ARK / `:canon/identifier` | `identified_by` → `Identifier` | `aat:300435704` System-Assigned Number |
 | creator (`:canon/agent`, role `:creator` or unstated) | `created_by` → `Creation` → `carried_out_by` → `Person` | — |
 | publisher (`:canon/agent`, role `:publisher`) | `used_for` → `Activity` (Publishing) → `carried_out_by` → `Group` | `aat:300054686` Publishing |
+| another agent, in its function (ADR 0199) | `created_by.part` → `Creation`, or `attributed_by` → `AttributeAssignment` with `assigned_property` the function | — |
+| language of a text | `language` → `Language` | — |
+| edition, extent, other areas of the description (ADR 0198) | `referred_to_by` → `LinguisticObject` | `aat:300435435` Edition Statement, `aat:300435452` Physical Statement, `aat:300435433` Language Statement; the others have no AAT term |
 | note (`:canon/note`) | `referred_to_by` → `LinguisticObject` | `aat:300435416` Description / `aat:300418049` Brief Text |
 | digital (`:canon/digital-object`) | `representation` → `VisualItem` → `digitally_shown_by` → `DigitalObject` | `aat:300215302` Digital Image |
 
@@ -100,8 +103,9 @@ with the same ISNI already mint the same agent id by content).
   *stricter than real Linked Art* (it models `carries`/`part_of` as id-only refs and
   is `additionalProperties:false`), so even Getty's own Mona Lisa example fails it.
   Manifestation documents are validated against `text.json`, Item documents
-  against `object.json`. The MARC21 sample validates with **zero errors**. A
-  richer record deviates in exactly two known ways: a Person or Group with no
+  against `object.json`. The MARC21 sample, a recording and a web site read as
+  texts, has no error but its class. A richer record deviates in known ways
+  (ADR 0200 lists those of its classes): a Person or Group with no
   authority id lacks the `id` a schema reference requires (the floor holds no
   authority for it, and minting one would fabricate an identity), and `part_of` →
   `PropositionalObject` follows Linked Art's own published example although the
@@ -110,7 +114,8 @@ with the same ISNI already mint the same agent id by content).
   only part that still needs a partnership.
 - `created_by` is emitted whenever the record names a creator (a `:canon/agent`
   with role `:creator`, or with no stated role). A publisher goes to the
-  Publishing activity; a contributor is reported as export loss. When the creator
+  Publishing activity; any other agent is stated in its function
+  (ADR 0199). When the creator
   carries an authority id (INTERMARC's ISNI) the `Person` carries it as `id` (see
   *Identified agents* above); otherwise it is label-only.
 - Dates, relations and native predicates are not expressed; they are reported as

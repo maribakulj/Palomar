@@ -83,12 +83,12 @@
       (is (= :flagged (audit-of edited-and-translated))))))
 
 (deftest a-target-that-cannot-write-the-relator-declares-it-lost
-  (let [r (pivot :marc21 edited-and-translated)]
-    ;; MODS writes a MARC relator as a role term (ADR 0109)
-    (doseq [to [:dc :ntriples]]
-      (testing (name to)
-        (is (some #(= :canon/relator (get-in % [:detail :loss/source-field]))
-                  (:loss (convert/export-records to [r] {}))))))))
+  ;; MODS writes a MARC relator as a role term (ADR 0109)
+  (let [r    (pivot :marc21 edited-and-translated)
+        lost (fn [to] (some #(= :canon/relator (get-in % [:detail :loss/source-field]))
+                            (:loss (convert/export-records to [r] {}))))]
+    (is (lost :dc))
+    (is (not (lost :ntriples)) "the graph states each agent's function (ADR 0199)")))
 
 (deftest marc21-writes-no-relator-the-source-does-not-attest
   ;; campaign E1 (review of 2026-12-20): a 7XX that repeats the main entry's

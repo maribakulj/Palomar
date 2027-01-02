@@ -51,7 +51,8 @@
       (is (not (str/includes? dc "dc:creator")) dc)))
   (testing "Linked Art and RDF create nothing by the editor"
     (is (empty? (created-by editor)) (out :linked-art editor))
-    (is (not (str/includes? (out :ntriples editor) "F28_Expression_Creation")) (out :ntriples editor)))
+    (is (not (re-find #"F28_Expression_Creation\.[0-9a-f]+> <[^>]*P14_carried_out_by" (out :ntriples editor)))
+        "the editor has a part in the creation, and carries it not out (ADR 0199)"))
   (testing "MARC 21 writes the editor's function"
     (is (str/includes? (out :marc21 editor) "<subfield code=\"4\">edt</subfield>") (out :marc21 editor)))
   (testing "a compiler is an author (RDA's compiler creates the Work)"

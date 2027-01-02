@@ -26,7 +26,7 @@
   (testing "Linked Art names the publisher as the events rule cleans it"
     (let [out (:output (convert/convert {:from :marc21 :to :linked-art :source record}))]
       (is (re-find #"\"Gesellschaft Deutscher Metallh(ü|\\u00fc)tten und Bergleute\"" out) out)
-      (is (not (str/includes? out "(Gesellschaft"))))
+      (is (not (str/includes? out "\"(Gesellschaft")) "its parentheses stand in the transcribed statement only"))
     (is (= :faithful (verdict :linked-art identity))))
   (testing "a name altered is still flagged"
     (is (= :flagged (verdict :linked-art #(str/replace % " und Bergleute\"" "\""))))))

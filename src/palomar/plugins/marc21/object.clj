@@ -9,7 +9,7 @@
    | its stable id                          | `001`, and `003` the ISIL of its source    |
    | the inventory number                   | `099 $a` local call number                 |
    | the production's actors                | `720` `$a`, `$e` role, `$0` authority URI, first indicator 1 (a person) or 2 (a group), blank of no stated kind: LIDO does not state the form of the name a `1XX`/`7XX` says, so no main entry; the life dates not written, a 720 has no `$d` (ADR 0159) |
-   | the first title, the others            | `245` `$a`, its first indicator 0, no main entry being written, its second the nonfiling characters when certain (`indicators/nonfiling`), `246` 1# `$a` |
+   | the first title, the others            | `245` `$a`, its first indicator 0, no main entry being written, its second the count of nonfiling characters (`indicators/filing`), `246` 1# `$a` |
    | the production's place and date        | `264` #0 `$a`, `$c` (a production, not a publication); #3 for a printed book, music or map (its manufacture) |
    | the measurements as displayed          | `300 $c`                                   |
    | the materials as displayed             | `340 $a`                                   |
@@ -30,6 +30,7 @@
             [palomar.model :as model]
             [palomar.plugins.export-coverage :as cov]
             [palomar.plugins.lido :as lido]
+            [palomar.plugins.marc21.source :as source]
             [palomar.plugins.record-id :as record-id]))
 
 (defn- xml-escape [s]
@@ -205,9 +206,9 @@
                  (map name-f creators)
                  (map name-f others)
                  ;; the first indicator says no main entry is written
-                 ;; (ADR 0159); the second, the nonfiling characters, is
-                 ;; written when certain (ADR 0132)
-                 (when (seq titles) [(datafield "245" "0" (or (ind/nonfiling (first titles)) " ") [["a" (first titles)]])])
+                 ;; (ADR 0159); the second, the nonfiling characters: none
+                 ;; its source states (ADR 0247)
+                 (when (seq titles) [(datafield "245" "0" (:digit (ind/filing (first titles))) [["a" (first titles)]])])
                  (for [t (rest titles)] (datafield "246" "1" " " [["a" t]]))
                  (when prod
                    (let [places (distinct (event-strings record :lido/event-place (:index prod)))]
@@ -264,6 +265,7 @@
          (when ctrl (str "  <controlfield tag=\"001\">" (xml-escape ctrl) "</controlfield>\n"))
          ;; whose 001 it is
          (when (and ctrl org) (str "  <controlfield tag=\"003\">" (xml-escape org) "</controlfield>\n"))
+         (when-let [t (source/given-time)] (str "  <controlfield tag=\"005\">" t "</controlfield>\n"))
          ;; in tag order, as MARC has its fields
          (str/join "\n" (sort-by #(re-find #"tag=\"\d+\"" %) fields*))
          "\n</record>")))
@@ -281,7 +283,7 @@
                     :message (str "no MARC 21 record written: no work type says whether the object is a two-dimensional graphic"
                                   " or a three-dimensional artefact, and Leader/06 has no code for an object of unknown type")})
           (map #(assoc-in % [:detail :loss/cause] :inexpressible) (cov/unexpressed record #{} "MARC21 object")))
-    (export-losses* record)))
+    (concat (source/time-losses record) (export-losses* record))))
 
 (defn- export-losses*
   [record]
@@ -301,6 +303,7 @@
                             (str "the lidoRecID's source " (pr-str s) " is written as its ISIL, " c ", in 003")
                             (str "the lidoRecID's source " (pr-str s) " is no MARC organization code: no 003 says whose the 001 is, and another institution's record with the same id has the same 001"))}))
      (ind/undefined-losses (:id record) (->marcxml record))
+     (keep #(ind/filing-loss (:id record) "a 245" %) (take 1 (strings record :lido/title)))
      ;; a creator is a 720, as every actor: no main entry (ADR 0159)
      (for [a (distinct (filter #(= "creator" (:responsibility %)) (fields record :lido/actor)))
            :when (or (lido/group-types (:type a)) (lido/person-type? (:type a)))]

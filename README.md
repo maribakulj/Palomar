@@ -445,6 +445,10 @@ clojure -M:run audit path/to/record.xml --from marc21 --to turtle
 # minted nodes under the institution's IRI instead of urn:palomar:.
 clojure -M:run convert record.xml --from intermarc --to ntriples --require-provenance --base-iri https://data.example.org/id/
 
+# MARC 21 for a catalogue: the time the records are loaded is their 005, which the
+# national level requires and a BnF record does not state (ADR 0246).
+clojure -M:run convert record.xml --from intermarc --to marc21 --transaction-time 2027-01-01T12:00:00
+
 # Entity ids, scheme 2 (ADR 0066): map an old (scheme 1) IR's ids onto a
 # re-import's, as TSV; --migrate writes the old IR on the new ids, its curation
 # decisions with it.

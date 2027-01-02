@@ -3,8 +3,11 @@
    0119): a 100 whose every function says it made none of the content (an
    editor, a translator) or that its part is presumed or alleged (a BnF
    presumed author) is written a contributor by Dublin Core and MODS, and
-   the change is reported; the floor and MARC21 keep the field's role."
-  (:require [clojure.string :as str]
+   the change is reported; the floor and MARC21 keep the field's role. A BnF
+   record's main entry is the creator there whatever its function, as the
+   BnF's own Dublin Core writes it (ADR 0191)."
+  (:require [clojure.data.json :as json]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
             [palomar.fidelity :as fid]
@@ -31,12 +34,16 @@
   (is (agents/creation-unasserted? :creator ["egr"]) "an engraver is no author (ADR 0153)")
   (is (agents/creation-unasserted? :creator ["ill"]) "nor an illustrator")
   (is (not (agents/creation-unasserted? :creator ["cmp"])) "a composer is one")
-  (is (not (agents/creation-unasserted? :creator ["unimarc:999"])) "a code Palomar cannot read: a presumed author, the field says")
+  (is (agents/creation-unasserted? :creator ["unimarc:999"]) "a code Palomar cannot read states a function, which may be no author's (ADR 0180)")
   (is (not (agents/creation-unasserted? :creator [])) "no function coded: the field says")
   (is (not (agents/creation-unasserted? :contributor ["edt"])))
   (is (agents/creation-unasserted? :creator ["intermarc:0071"]) "a presumed author of the text")
   (is (agents/creation-unasserted? :creator ["unimarc:330" "edt"]))
-  (is (not (agents/creation-unasserted? :creator ["intermarc:0070"])) "a code not read as uncertain"))
+  (is (agents/creation-unasserted? :creator ["intermarc:0071" "intermarc:0550"]) "a presumed author is stated a creator nowhere")
+  (is (agents/presumed-author? :creator ["intermarc:0071" "intermarc:0550"]))
+  (is (not (agents/presumed-author? :creator ["intermarc:0550"])) "a function not read presumes nothing")
+  (is (not (agents/presumed-author? :creator ["intermarc:0411"])) "nor does a presumed engraver presume an author")
+  (is (not (agents/presumed-author? :contributor ["intermarc:0071"]))))
 
 (deftest a-main-entry-of-an-editor-is-written-a-contributor
   (let [r (rec editor)]
@@ -93,8 +100,8 @@
        "<mxc:datafield tag=\"245\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"a\">Almanach</mxc:subfield></mxc:datafield>"
        "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
 
-(deftest a-main-entry-of-a-presumed-author-is-written-a-contributor
-  (testing "INTERMARC 0071, Auteur présumé du texte: the BnF's own Dublin Core writes a contributor"
+(deftest a-bnf-main-entry-of-a-presumed-author-is-a-contributor
+  (testing "INTERMARC 0071, Auteur présumé du texte: the BnF's own Dublin Core writes a contributor (ADR 0119, 0224)"
     (let [r   (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0071"))))
           out (:output (convert/export-records :dc [r] {}))]
       (is (str/includes? out "<dc:contributor>Maréchal, Sylvain</dc:contributor>") out)
@@ -104,6 +111,28 @@
   (testing "INTERMARC 0070, Auteur du texte, stays a creator"
     (let [r (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0070"))))]
       (is (str/includes? (:output (convert/export-records :dc [r] {})) "<dc:creator>Maréchal, Sylvain</dc:creator>")))))
+
+(deftest a-bnf-main-entry-of-a-function-palomar-cannot-read-is-the-creator-and-makes-no-work
+  (testing "INTERMARC 0550, a preface writer (ADR 0180): the function may be no author's, so the graph names no creator; Dublin Core and MODS name the main entry (ADR 0191)"
+    (let [r (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0550"))))]
+      (is (= [:creator] (map :role (agents/occurrences r))) "the floor keeps the field's role")
+      (is (= ["intermarc:0550"] (:relators (first (agents/occurrences r)))) "and the function")
+      (doseq [to [:dc :mods] :let [{:keys [output loss]} (convert/export-records to [r] {})]]
+        (is (re-find (if (= :dc to) #"<dc:creator>Maréchal" #"Maréchal, Sylvain</namePart><role><roleTerm[^>]*>creator<") output) (str (name to) output))
+        (is (not-any? #(str/includes? (str (:message %)) "writes it as a contributor") loss) (name to))
+        (if (= :dc to)
+          (is (some #(re-find #"0550|:canon/relator" (str (:message %))) loss) "the function is reported")
+          (is (str/includes? output "<roleTerm type=\"text\">Préfacier</roleTerm>") "the function is said by its name (ADR 0270)")))
+      (doseq [p? [false true]
+              :let [nt (:output (convert/export-records :ntriples [r] {:with-proposals? p?}))]]
+        (is (not (re-find #"F2[78]_[A-Za-z_]+\.[0-9a-f]+> <[^>]*P14_carried_out_by" nt))
+            "no creation, not even proposed")
+        (is (str/includes? nt "P14_carried_out_by") "a part of it, in the function (ADR 0199)"))
+      (let [created (get (json/read-str (:output (convert/export-records :linked-art [r] {}))) "created_by")]
+        (is (nil? (get created "carried_out_by")))
+        (is (= ["Préfacier"] (for [p (get created "part") t (get p "classified_as")] (get t "_label")))))
+      (doseq [to [:dc :mods :marc21 :linked-art :ntriples]]
+        (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to))))))
 
 (def ^:private illustrator
   (marc (df "100" "1" "a" "Roe, Richard," "4" "ill") (df "245" "1" "a" "Pictures /")
@@ -118,6 +147,18 @@
         (is (some #(str/includes? (str (:message %)) "writes it as a contributor") loss)))
       (let [out (:output (convert/export-records :mods [r] {}))]
         (is (not (re-find #"Roe[\s\S]*?>creator</roleTerm>[\s\S]*?</name>" (first (str/split out #"Poe")))) out))
-      (is (not (str/includes? (:output (convert/export-records :linked-art [r] {})) "\"Roe, Richard\"")))
+      (let [docs    (map json/read-str (str/split-lines (:output (convert/export-records :linked-art [r] {}))))
+            creates (for [d docs e (cons d (get d "used_for")) a (get-in e ["created_by" "carried_out_by"])] (get a "_label"))]
+        (is (not-any? #{"Roe, Richard"} creates) "its illustrator has a part in the creation, and carries it not out"))
       (doseq [to [:dc :mods :marc21 :linked-art :ntriples]]
         (is (= :faithful (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to))))))
+
+(deftest a-bnf-main-entry-written-a-contributor-is-flagged
+  (testing "ADR 0191: the audit holds Dublin Core and MODS to the creator, whatever its function"
+    (let [r (first (:records (convert/to-wemi :intermarc {} (intermarc-of "0550"))))
+          mutate {:dc   #(str/replace % "dc:creator" "dc:contributor")
+                  :mods #(str/replace % #"<role><roleTerm[^>]*>creator</roleTerm></role>" "")}]
+      (doseq [[to f] mutate]
+        (with-redefs [palomar.convert/exporters
+                      (update-in (var-get #'palomar.convert/exporters) [to :render] (fn [g] (comp f g)))]
+          (is (= :flagged (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to)))))))

@@ -12,7 +12,8 @@
    See ADR 0001 (assertion-based IR), ADR 0003 (vocabulary layering) and
    ADR 0005 (status model)."
   (:require [clojure.string :as str]
-            [malli.core :as m]))
+            [malli.core :as m]
+            [palomar.text :as text]))
 
 ;; ---------------------------------------------------------------------------
 ;; Structural vocabulary
@@ -337,7 +338,7 @@
           (fn [i c]
             (if (re-matches (if (zero? i) #"[A-Za-z]" #"[A-Za-z0-9-]") c)
               c
-              (apply str (map #(format "_%02X" (bit-and (int %) 0xff)) (.getBytes ^String c "UTF-8")))))
+              (apply str (map #(text/fmt "_%02X" (bit-and (int %) 0xff)) (.getBytes ^String c "UTF-8")))))
           (map #(String. (Character/toChars (int %))) (.toArray (.codePoints (str s)))))))
 
 (defn decode-name
@@ -884,7 +885,8 @@
    authority `:iri` nor stated `:identifiers` that some dropped assertion mentioned, and no kept one does,
    goes too: it existed only through the dropped claims (a Work or Expression
    inferred by a proposal a curator rejected). Entities the dropped assertions
-   never mentioned are left alone."
+   never mentioned are left alone. What was dropped is known of the result
+   (`dropped`)."
   [record keep?]
   (if-let [as (seq (:assertions record))]
     (let [[kept dropped]
@@ -899,10 +901,18 @@
                 [kept dropped])))
           still   (into #{} (mapcat referenced-ids) kept)
           orphans (into #{} (comp (mapcat referenced-ids) (remove still)) dropped)]
-      (cond-> (assoc record :assertions (vec kept))
+      (cond-> (-> (assoc record :assertions (vec kept))
+                  (vary-meta update ::dropped (fnil into []) dropped))
         (and (seq orphans) (:entities record))
         (update :entities (partial filterv #(or (:iri %) (seq (:identifiers %)) (not (contains? orphans (:id %))))))))
     record))
+
+(defn dropped
+  "The assertions `filter-assertions` left out of `record`: a reader of its
+   source fields tells by them a field no claim reads from one whose reading
+   was taken out. They are metadata, no part of the record."
+  [record]
+  (::dropped (meta record)))
 
 (defn without-out-of-force
   "`record` without its out-of-force assertions (`out-of-force?`), nor the

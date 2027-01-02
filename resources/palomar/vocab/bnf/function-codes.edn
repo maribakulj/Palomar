@@ -13,12 +13,17 @@
 ;;   code's MARC21 equivalent, unless the BnF's own conversion (a record
 ;;   served in both formats) gives it another UNIMARC code. 0070 (Auteur du
 ;;   texte) and 0680 (Traducteur) are stated as before (ADR 0071); the BnF
-;;   converts them to 070 and 730.
+;;   converts them to 070 and 730. 0590 (Développeur) has no UNIMARC code of its
+;;   label; the BnF converts it to 635 (Programmeur), as it does 0600 (ADR 0220).
+;;   The codes of who published, distributed, produced or manufactured the
+;;   resource (list "Distributeurs") are those the BnF converts, in the records
+;;   it serves in both formats, to one UNIMARC code of this table (ADR 0242):
+;;   3200 and 3300 are in no such pair, or in none of one code, and are not here.
 ;;
 ;; No code is equated by its label alone with a MARC21 term. A qualified
 ;; INTERMARC code (presumed, alleged, of the model, of the reproduced work)
 ;; has no MARC21 equivalent and is not here; nor is any code of the lists
-;; "Collaborateurs", "Distributeurs" and "Interprètes". A code not here is
+;; "Collaborateurs" and "Interprètes". A code not here is
 ;; kept in its scheme (`unimarc:350` if it were absent): Palomar does not
 ;; read it (ADR 0072, 0073). The comment after each code is the BnF's label.
 {:id :bnf/function-codes
@@ -155,6 +160,7 @@
    "0480" "ltg"  ; Lithographe
    "0510" "lyr"  ; Parolier
    "0530" "pht"  ; Photographe
+   "0590" "prg"  ; Développeur
    "0600" "prg"  ; Programmeur
    "0630" "sce"  ; Scénariste
    "0640" "scl"  ; Sculpteur
@@ -162,6 +168,14 @@
    "0710" "ilu"  ; Enlumineur
    "0820" "rbr"  ; Rubricateur
    "0840" "sec"  ; Secrétaire
+   "3050" "ppm"  ; Fabricant du papier
+   "3060" "prt"  ; Imprimeur
+   "3150" "pro"  ; (UNIMARC 630, Producteur)
+   "3160" "pro"  ; (UNIMARC 630, Producteur)
+   "3170" "pro"  ; (UNIMARC 630, Producteur)
+   "3210" "dst"  ; Distributeur
+   "3250" "pbl"  ; Éditeur commercial
+   "3260" "bsl"  ; Libraire
    "4010" "fmo"  ; Ancien possesseur
    "4040" "dnr"  ; Donateur
    "4140" "bnd"  ; Relieur

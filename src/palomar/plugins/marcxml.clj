@@ -30,6 +30,7 @@
             [palomar.diagnostics :as dx]
             [palomar.model :as model]
             [palomar.plugins.record-id :as record-id]
+            [palomar.text :as text]
             [palomar.xml :as rx])
   (:import [clojure.data.xml.event EmptyElementEvent EndElementEvent StartElementEvent]))
 
@@ -58,10 +59,48 @@
    sorting instructions, no text."
   #"[\u0088\u0089\u0098\u009C]")
 
+(def ^:private filing-fields
+  "The title fields where the BnF writes a filing mark, per family."
+  {"unimarc" #{"200" "540"} "intermarc" #{"222" "243" "245"}})
+
+(def ^:private filing-link?
+  "Per family, the fields of a link to another resource, whose `$t` is the title of its
+   record, filing mark included: the UNIMARC 4XX, the INTERMARC 4XX and 76X to 79X."
+  {"unimarc" #"4\d\d" "intermarc" #"4\d\d|7[6-9]\d"})
+
+(defn filing-position
+  "Where the text of a title subfield `v` of field `tag` starts filing by the
+   BnF's `*` (`The *Cambridge historical journal`: 4), or nil when it has no
+   such mark: one `*` alone, before a letter or a digit, at the start or after
+   a space, an apostrophe or a bracket (ADR 0190)."
+  [ns tag v]
+  (when (or (contains? (filing-fields ns) tag) (some-> (filing-link? ns) (re-matches (str tag))))
+    (when-let [[_ skipped] (re-matches #"((?:[^*]*[\s'’\[(])?)\*(?=[\p{L}\p{N}])[^*]*" (str v))]
+      (count skipped))))
+
+(def ^:private title-tags
+  "The fields of titles, per family: a title may be a mark alone (`=`, `/`)."
+  {"marc21"    #{"130" "210" "222" "240" "242" "243" "245" "246" "247" "440" "490" "730" "740" "773" "830"}
+   "unimarc"   #{"200" "225" "410" "461" "464" "500" "501" "510" "512" "513" "514" "515" "516" "517" "518" "520" "530" "531" "532" "540" "541" "545"}
+   "intermarc" #{"144" "145" "222" "225" "243" "245" "247" "295" "410" "461" "464" "740" "745" "749"}})
+
+(defn marks-alone?
+  "Whether `v`, a subfield of field `tag` of family `ns`, is nothing but the
+   punctuation ISBD sets between two elements (`:`, ` / `), what is left of a
+   subfield that lost its text. A full stop, a dash, a question mark may be a
+   value."
+  [ns tag v]
+  (boolean (and v (not (contains? (title-tags ns) tag)) (re-matches #"[\s:;,/=]*[:;,/=][\s:;,/=]*" v))))
+
 (defn read-value
-  "A subfield's text as Palomar reads it: without its non-sorting marks."
-  [v]
-  (some-> v (str/replace non-sorting-mark "")))
+  "A subfield's text as Palomar reads it: without its non-sorting marks and,
+   in a title field `tag` of family `ns`, its filing mark
+   (`filing-position`): they are sorting instructions, no text. Nil when it has
+   none but punctuation (`marks-alone?`)."
+  [ns tag v]
+  (when (and v (not (marks-alone? ns tag v)))
+    (let [t (str/replace v non-sorting-mark "")]
+      (if-let [n (filing-position ns tag t)] (str (subs t 0 n) (subs t (inc n))) t))))
 
 (defn- non-sorting-losses
   "One import-edge loss per subfield of `elem`'s data fields whose text marks
@@ -71,16 +110,32 @@
   (for [field (:content elem)
         :when (= "datafield" (local-name field))
         sf    (:content field)
-        :let  [code (attr sf "code") v (text-of sf)]
+        :let  [code (attr sf "code") v (text-of sf) tag (attr field "tag")]
         :when (and (= "subfield" (local-name sf)) code v (re-find non-sorting-mark v))]
     (dx/loss {:category     :dropped
               :subject      record-id
               :edge         :import
-              :source-field (keyword ns (str "f" (attr field "tag") "_" code))
+              :source-field (keyword ns (str "f" tag "_" code))
               :aspect       :qualifier
-              :value        (read-value v)
-              :message      (str "the non-sorting part marked in " (pr-str (read-value v))
+              :value        (read-value ns tag v)
+              :message      (str "the non-sorting part marked in " (pr-str (read-value ns tag v))
                                  " is not kept: the value is read without its marks")})))
+
+(defn- marks-alone-losses
+  "One import-edge loss per subfield of `elem`'s data fields that holds
+   punctuation alone (`marks-alone?`): it says nothing, and is not read."
+  [ns record-id elem]
+  (for [field (:content elem)
+        :when (= "datafield" (local-name field))
+        sf    (:content field)
+        :let  [code (attr sf "code") v (text-of sf) tag (attr field "tag")]
+        :when (and (= "subfield" (local-name sf)) code (marks-alone? ns tag v))]
+    (dx/loss {:category     :dropped
+              :subject      record-id
+              :edge         :import
+              :source-field (keyword ns (str "f" tag "_" code))
+              :value        v
+              :message      (str (pr-str v) " is punctuation alone, and no value: not read")})))
 
 (defn elements
   "Depth-first seq of every element map in a parsed data.xml `tree`."
@@ -134,7 +189,7 @@
          (first
           (reduce (fn [[acc seen] sf]
                     (let [code (attr sf "code")
-                          v    (read-value (text-of sf))
+                          v    (read-value ns tag (text-of sf))
                           k    (inc (get seen code 0))]
                       (if (and (= "subfield" (local-name sf)) code v)
                         [(conj acc (model/assertion
@@ -153,7 +208,7 @@
 (def ^:private part-codes
   "Per MARC family, the title field and the codes of the part it names:
    MARC 21 245 `$n $p`, UNIMARC 200 `$h $i`, INTERMARC 245 `$h $i` (ADR 0151)."
-  {"marc21" {"245" #{"n" "p"}} "unimarc" {"200" #{"h" "i"}} "intermarc" {"245" #{"h" "i"}}})
+  {"marc21" {"245" #{"n" "p"}} "unimarc" {"200" #{"h" "i"}} "intermarc" {"245" #{"h" "i"} "243" #{"h" "i"}}})
 
 (defn parted-titles
   "`[[title locator] …]`: each `:canon/title` of `record` read from a title
@@ -182,7 +237,24 @@
   "Per family, the uniform-title field and the codes of its access point's
    elements, `$a` first (ADR 0155)."
   {"marc21"  {"240" #{"a" "d" "f" "g" "h" "k" "l" "m" "n" "o" "p" "r" "s"}}
-   "unimarc" {"500" #{"a" "h" "i" "k" "l" "m" "n" "q" "r" "s" "u" "w"}}})
+   "unimarc" {"500" #{"a" "h" "i" "k" "l" "m" "n" "q" "r" "s" "u" "w"}}
+   "intermarc" {"144" #{"a" "b" "k" "l" "n" "p" "q"} "145" #{"a" "d" "e" "f" "h" "i" "l" "m" "q"}}})
+
+(def uniform-title-elements
+  "Per uniform-title field of the BnF's formats, what each subfield of its
+   access point is: a UNIMARC 500's as the format defines them, an INTERMARC
+   144's and 145's as the BnF converts them to it."
+  {"500" {"a" :title "h" :part-number "i" :part-name "k" :date "l" :form "m" :language "n" :misc "q" :version "r" :medium
+          "s" :designation "u" :key "w" :form}
+   "144" {"a" :title "b" :medium "k" :designation "l" :form "n" :designation "p" :designation "q" :version}
+   "145" {"a" :title "d" :date "e" :misc "f" :misc "h" :part-number "i" :part-name "l" :form "m" :language "q" :version}})
+
+(defn uniform-title-parts
+  "The elements `[kind text]` of the access point of the uniform-title field at
+   `loc`, in order; nil for a field of no BnF format."
+  [{:keys [tag subfields]}]
+  (when-let [kinds (uniform-title-elements tag)]
+    (not-empty (vec (for [[c v] subfields :let [k (kinds c) t (some-> v str str/trim not-empty)] :when (and k t)] [k t])))))
 
 (def ^:private work-codes
   "Per uniform-title field, the codes of the elements that name the work,
@@ -192,7 +264,17 @@
    an arrangement, a date) name what of the work an expression is
    (ADR 0155)."
   {"240" [#{"a" "d" "m" "n" "p" "r"} " "]
-   "500" [#{"a" "h" "i" "r" "s" "u"} ". "]})
+   "500" [#{"a" "h" "i" "r" "s" "u"} ". "]
+   "144" [#{"a" "b" "k" "n" "p"} ". "]
+   "145" [#{"a" "h" "i"} ". "]})
+
+(defn work-title
+  "The title of the work the uniform-title field at `loc` names (`work-codes`), or
+   nil."
+  [loc]
+  (let [[codes sep] (get work-codes (:tag loc))
+        vs          (when codes (keep (fn [[c v]] (when (codes c) (some-> v str/trim not-empty))) (:subfields loc)))]
+    (when (seq vs) (str/join sep vs))))
 
 (defn uniform-work-title
   "The title of the work `record`'s first uniform title names, read from
@@ -203,11 +285,9 @@
     (first
      (for [a (:assertions record)
            :when (and (= :canon/uniform-title (:predicate a)) (string? (:value a)))
-           :let [loc          (some frags (keep :fragment (model/evidence-of a)))
-                 [codes sep]  (get work-codes (:tag loc))
-                 vs           (when codes (keep (fn [[c v]] (when (codes c) (some-> v str/trim not-empty))) (:subfields loc)))]
-           :when (seq vs)]
-       (str/join sep vs)))))
+           :let [t (work-title (some frags (keep :fragment (model/evidence-of a))))]
+           :when t]
+       t))))
 
 (defn- composed-uniform-titles
   "`[[uniform-title locator] …]`: each `:canon/uniform-title` of `record`
@@ -239,7 +319,8 @@
    for a datafield, `:ind1`/`:ind2`, the ordered `:subfields` `[[code value] …]`
    and, when it has a `$3` (materials specified), `:materials`, its first `$3`
    trimmed, when it has a `$t` (a title), `:titled \"t\"`, and when it is a
-   title field that names a part (`part-codes`), `:parted \"p\"`: a mapping
+   title field that names a part (`part-codes`), `:parted \"p\"`, and, when
+   its title marks it, `:filing`, where filing starts: a mapping
    can be restricted by any (`:mapping/where`). A family's `locate` policy adds
    its own keys to a datafield's locator."
   [ns locate record-id field n]
@@ -251,14 +332,17 @@
                  {:tag tag :occurrence n :value (text-of field)}
                  (let [sfs (vec (for [sf (:content field)
                                       :when (= "subfield" (local-name sf))]
-                                  [(attr sf "code") (read-value (text-of sf))]))
-                       m3  (some (fn [[c v]] (when (= "3" c) (some-> v str/trim))) sfs)]
+                                  [(attr sf "code") (read-value ns tag (text-of sf))]))
+                       m3  (some (fn [[c v]] (when (= "3" c) (some-> v str/trim))) sfs)
+                       filing (some->> (filter #(= "a" (attr % "code")) (:content field)) first text-of (filing-position ns tag))]
                    (cond-> {:tag        tag
                             :occurrence n
                             :ind1       (attr field "ind1")
                             :ind2       (attr field "ind2")
                             :subfields  sfs}
                      m3 (assoc :materials m3)
+                     ;; where its title starts filing, said by its mark
+                     filing (assoc :filing filing)
                      (some (fn [[c _]] (= "t" c)) sfs) (assoc :titled "t")
                      (when-let [cs (get-in part-codes [ns tag])]
                        (some (fn [[c v]] (and (cs c) (not (str/blank? v)))) sfs)) (assoc :parted "p")
@@ -345,7 +429,7 @@
       :fragments  (field-fragments ns locate rid elem)
       :assertions (vec (concat (leader-assertion ns rid elem)
                                (field-occurrence-assertions ns rid elem)))
-      :diagnostics (cond-> (vec (non-sorting-losses ns rid elem)) none (conj none))})))
+      :diagnostics (cond-> (into (vec (non-sorting-losses ns rid elem)) (marks-alone-losses ns rid elem)) none (conj none))})))
 
 (defn parse-records
   "Parse a MARCXML `xml-string` into a vector of IR Records. The caller supplies
@@ -448,22 +532,59 @@
            (some #(contains? #{"leader" "controlfield" "datafield"} (local-name %))
                  (filter map? (:content elem))))))
 
-(defn- record-id-from-ark
-  "`:bnf/<cb-number>` from an ARK like \"ark:/12148/cb304403926\"."
-  [ark]
-  (keyword "bnf" (last (str/split ark #"/"))))
+(def ^:private ark
+  "An ARK, whole or at the end of an IRI: its naming authority and its name."
+  #"(?:^|/)(ark:/?(\d{5})/(\S+))$")
+
+(defn- identifier-of
+  "Where a MARCXChange record element of family `ns` states what identifies
+   it, as `{:id record-id :source text}`, or nil when it states nothing
+   (ADR 0182). In this order:
+   - the ARK of its `id` attribute: `:bnf/<name>` for a BnF ARK (12148),
+     else an id of the whole ARK. An `id` that is no ARK is the document's
+     own, and identifies nothing outside it;
+   - the ARK of its 003, when that is a BnF ARK and its 001 a BnF number
+     (`FRBNF…`): the BnF writes in the 003 the ARK it gives the `id`
+     attribute. A 003 beside another library's 001 names the record it was
+     copied from;
+   - its 001, qualified by the agency of its 801 `$b` when it has one: a
+     control number is unique only within the agency that issued it. Of
+     several 801s, the one of the last function (second indicator: 3 issuing,
+     2 modifying, 1 transcribing, 0 original cataloguing)."
+  [ns elem]
+  (let [read-ark (fn [s] (when-let [[_ whole naan nm] (some->> s str/trim (re-find ark))]
+                           {:naan naan :name nm :source whole}))
+        bnf?     #(and (= "12148" (:naan %)) (re-matches #"[A-Za-z0-9]+" (:name %)))
+        named    (fn [a] {:id     (if (bnf? a) (keyword "bnf" (:name a)) (record-id/from-identifier ns "a" (:source a)))
+                          :source (:source a)})
+        own      (read-ark (attr elem "id"))
+        n001     (some-> (control-value elem "001") str/trim not-empty)
+        n003     (read-ark (control-value elem "003"))]
+    (cond
+      own                                                               (named own)
+      (and n001 n003 (bnf? n003) (str/starts-with? n001 "FRBNF"))       (named n003)
+      n001 (let [agency (->> (:content elem)
+                             (filter #(and (= "datafield" (local-name %)) (= "801" (attr % "tag"))))
+                             (keep (fn [f] (when-let [b (some #(when (= "b" (attr % "code")) (some-> (text-of %) str/trim not-empty))
+                                                              (filter map? (:content f)))]
+                                             [(str (attr f "ind2")) b])))
+                             (sort-by first) last second)]
+             {:id     (if agency
+                        (record-id/from-qualified-identifier ns "o" agency n001)
+                        (record-id/from-identifier ns "r" n001))
+              :source n001}))))
 
 (defn mxc-policies
   "The `parse-records`/`stream-records` policies for a BnF MARCXChange spoke under
-   predicate/kind namespace `ns` (a string): a record is an `<mxc:record>`, its id is
-   `:bnf/<cb-number>` from the ARK, its `:kind` is `(keyword ns (lower-case type))`
-   (or `opts`'s `:kind`), and its `:source` is the ARK. INTERMARC and UNIMARC differ
-   only in `ns`."
+   predicate/kind namespace `ns` (a string): a record is an `<mxc:record>`, its
+   id and its `:source` what its ARK or its 001 states (`identifier-of`), and
+   its `:kind` `(keyword ns (lower-case type))` (or `opts`'s `:kind`).
+   INTERMARC and UNIMARC differ only in `ns`."
   [ns opts]
   {:ns        ns
    :record?   mxc-record?
-   :record-id (fn [e] (some-> (attr e "id") record-id-from-ark))
-   :no-id     "no ARK in its id attribute"
+   :record-id (fn [e] (:id (identifier-of ns e)))
+   :no-id     "no ARK in its id attribute, and no 001"
    :kind      (fn [e] (or (:kind opts)
-                          (keyword ns (str/lower-case (or (attr e "type") "record")))))
-   :source    (fn [e] (attr e "id"))})
+                          (keyword ns (text/lower (or (attr e "type") "record")))))
+   :source    (fn [e] (:source (identifier-of ns e)))})

@@ -109,8 +109,9 @@
       (is (= #{"http://creativecommons.org/licenses/by/4.0/"} (floor-literals c1 :canon/rights)))
       (is (str/includes? out "<accessCondition type=\"use and reproduction\">http://creativecommons.org/licenses/by/4.0/</accessCondition>"))
       (is (= out (mex/->mods-xml (->canonical out nil))) "the trip is idempotent")
-      (testing "an access restriction is no rights statement: it is reported"
-        (is (some #(= :mods/accessCondition (dx/loss-source-field %)) (dx/losses diagnostics)))))))
+      (testing "an access restriction is no rights statement: it is a note of access"
+        (is (empty? (dx/losses diagnostics)))
+        (is (str/includes? out "<accessCondition type=\"restriction on access\">Reading room only.</accessCondition>"))))))
 
 (deftest rights-given-as-xlink-href-are-read
   (testing "an accessCondition's xlink:href is a rights URI, kept beside its text; an empty one is reported (M1 review)"

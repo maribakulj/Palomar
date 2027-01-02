@@ -13,21 +13,18 @@
 
    What the differential shows on the LoC sample collection (2 records):
 
-   - **Shared documentary spine (4 of the oracle's 9 element types).** Both emit
-     `title date description identifier`. On `date` the two crosswalks agree
-     *exactly* (same values). title agrees in count.
+   - **Shared element types (8 of the oracle's 9).** Both emit `title date
+     description identifier publisher subject language type`. On `date` the two
+     crosswalks agree *exactly* (same values). title agrees in count.
    - **The agents agree, their role does not (deliberately).** Both sample records
      credit their agent only in an *added entry* (700 performer `prf`, 710), with no
      1XX main entry. The LoC stylesheet flattens every 1XX/7XX to `dc:creator`;
      Palomar keeps the MARC responsibility (`:canon/role`) and emits added entries as
      `dc:contributor` (DCMES: \"an entity responsible for making contributions\").
      Same two agents, same count, a different element — recorded, not hidden.
-   - **The gap is the coded / controlled axes (4 types): `language publisher
-     subject type`.** This is not an accident of coverage — it is ADR 0003's scope:
-     the canonical floor models *transcribed documentary statements*, not coded
-     fields (`language` ← 008/35-37, `type` ← leader 06/07), controlled vocabularies
-     (`subject` ← 6xx), or the 260 $b publisher, which the MARC21 spoke does not map
-     yet. Palomar drops these at import by design; the oracle decodes them.
+   - **The type differs.** The oracle's `type` is the Leader's (06/07), a DCMI
+     type; Palomar's is the medium the title area states (245 `$h`, ADR 0192).
+     Palomar also writes the physical description as `format`.
    - **Identifier provenance diverges (and disjointly).** Palomar keys
      `dc:identifier` on the bibliographic numbers (010 LCCN, 035 control#); the
      oracle keys it on the 856 access URL and 020 ISBN. Palomar deliberately routes
@@ -39,12 +36,8 @@
      ($d $4); Palomar strips to the proper element / controlled name. So Palomar is
      *not* a strict subset — it is cleaner on some fields, thinner on others.
 
-   Honest headline: **4/9 element types shared exactly with the LoC oracle, plus its
-   `creator` agents emitted as `dc:contributor`** — the missing 4 being the
-   coded/controlled axes the floor does not model. Measured, not claimed. (Before
-   agent roles, 2026-10-25, the agents also came out as `dc:creator`: 5/9.)
-   Closing the gap is future work (a controlled-vocab / fixed-field layer), not a
-   silent omission."
+   Honest headline: **8/9 element types shared with the LoC oracle, plus its
+   `creator` agents emitted as `dc:contributor`**. Measured, not claimed."
   (:require [clojure.data.xml :as xml]
             [clojure.set :as set]
             [clojure.string :as str]
@@ -102,27 +95,26 @@
            (freq @oracle))
         "the LoC oracle emits its 9 known DC element types over the sample collection")))
 
-(deftest shared-documentary-spine-six-of-nine
-  (testing "Palomar and the LoC oracle share exactly the documentary spine and the subjects (ADR 0077)"
-    (is (= #{"title" "date" "description" "identifier" "publisher" "subject"}
+(deftest shared-documentary-spine-eight-of-nine
+  (testing "Palomar and the LoC oracle share the documentary spine, the subjects (ADR 0077), the language and the type (ADR 0192)"
+    (is (= #{"title" "date" "description" "identifier" "publisher" "subject" "language" "type"}
            (set/intersection (types @oracle) (types @palomar)))))
-  (testing "the only element Palomar emits that the oracle does not is contributor — the oracle's creators"
-    (is (= #{"contributor"} (set/difference (types @palomar) (types @oracle))))
-    (is (every? (fn [c] (some #(str/starts-with? % c) (values @oracle "creator")))
+  (testing "the only element Palomar emits that the oracle does not are contributor — the oracle's creators — format, the physical description, and relation, the address of an 856, its identifier"
+    (is (= #{"contributor" "format" "relation"} (set/difference (types @palomar) (types @oracle))))
+    (is (every? (fn [c] (some #(str/starts-with? % (str/replace c #",? \(.*" "")) (values @oracle "creator")))
                 (values @palomar "contributor"))
-        "each Palomar contributor is one of the oracle's creators (oracle keeps $d/$4 on top)"))
+        "each Palomar contributor is one of the oracle's creators (oracle keeps $d/$4 on top; Palomar has the dates in parentheses)"))
   (testing "each Palomar publisher (260 $b) is in an oracle publisher (which adds the place, $a)"
     (is (every? (fn [p] (some #(str/includes? % p) (values @oracle "publisher")))
                 (values @palomar "publisher"))
         (str (values @palomar "publisher") " vs " (values @oracle "publisher"))))
-  (testing "honest headline: 6 of the oracle's 9 element types are shared exactly"
+  (testing "honest headline: 8 of the oracle's 9 element types are shared exactly"
     (is (= 9 (count (types @oracle))))
-    (is (= 6 (count (set/intersection (types @oracle) (types @palomar)))))))
+    (is (= 8 (count (set/intersection (types @oracle) (types @palomar)))))))
 
-(deftest the-gap-is-the-coded-and-controlled-axes
-  (testing "the uncovered types are language/type — the floor's deliberate scope (ADR 0003) —
-            plus creator, whose agents Palomar emits as contributor"
-    (is (= #{"creator" "language" "type"}
+(deftest the-gap-is-the-creator
+  (testing "the uncovered type is creator, whose agents Palomar emits as contributor"
+    (is (= #{"creator"}
            (set/difference (types @oracle) (types @palomar))))))
 
 (deftest date-agrees-exactly

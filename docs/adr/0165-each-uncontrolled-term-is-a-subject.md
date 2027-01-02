@@ -1,6 +1,6 @@
 # 0165 — Each uncontrolled term is a subject
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0230](./0230-a-subject-says-what-its-field-says.md))
 - Date: 2026-12-31
 - Amends: [ADR 0084](./0084-an-index-term-of-no-stated-type.md)
 

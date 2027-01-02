@@ -23,9 +23,11 @@
             [palomar.plugins.eac :as eac]
             [palomar.plugins.ead :as ead]
             [palomar.plugins.lido :as lido]
+            [palomar.plugins.contributions :as contributions]
             [palomar.plugins.creation :as creation]
             [palomar.plugins.relators :as relators]
             [palomar.plugins.agent-ids :as agent-ids]
+            [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
             [palomar.plugins.events :as events]
             [palomar.plugins.export-coverage :as export-coverage]
@@ -36,6 +38,7 @@
             [palomar.input :as input]
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
+            [palomar.ledger :as ledger]
             [palomar.model :as model]
             [palomar.plugins :as plug]
             [palomar.plugins.dc.export :as dc-export]
@@ -43,6 +46,7 @@
             [palomar.plugins.intermarc.wemi :as wemi]
             [palomar.plugins.lrmoo.crm :as crm]
             [palomar.plugins.lrmoo.dataset :as dataset]
+            [palomar.plugins.lrmoo.description :as description]
             [palomar.plugins.lrmoo.export :as export]
             [palomar.plugins.lrmoo.linked-art :as linked-art]
             [palomar.plugins.lrmoo.project :as project]
@@ -52,6 +56,7 @@
             [palomar.plugins.marc21.authority :as marc21-authority]
             [palomar.plugins.marc21.object :as marc21-object]
             [palomar.plugins.marc21.export :as marc21-export]
+            [palomar.plugins.marc21.source :as source]
             [palomar.plugins.mods.export :as mods-export]
             [palomar.runtime :as runtime]
             [palomar.spokes :as spokes]))
@@ -72,14 +77,18 @@
    and the creation of what each record carries (`creation/add-creation`,
    ADR 0069), after keeping the relators each agent occurrence attests
    (`relators/add-relators`, ADR 0071) and lifting the subjects the record
-   states (`subjects/add-subjects`, ADR 0075), which the projection then
-   links to the record's own Expression (`subjects/add-subject-links`).
+   states (`subjects/add-subjects`, ADR 0075) and its descriptive areas
+   (`statements/add-statements`, ADR 0190), which the projection then
+   links to the record's own Expression (`subjects/add-subject-links`). Last
+   come what those areas describe (`description/add-description`, ADR 0198)
+   and every agent with its function (`contributions/add-contributions`,
+   ADR 0199).
    Every spoke normalises to `:canon/*` first (in `to-wemi`)."
-  {:intermarc    (comp creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :intermarc))
+  {:intermarc    (comp contributions/add-contributions description/add-description creation/add-creation events/add-events subjects/add-subject-links wemi/with-identified-agent wemi/derive-wemi relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :intermarc) (partial statements/add-statements :intermarc))
    :intermarc-ng identity        ; the WEMI graph is read by the importer, not projected
-   :unimarc      (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :unimarc))
+   :unimarc      (comp contributions/add-contributions description/add-description creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :unimarc) (partial statements/add-statements :unimarc))
    :dc           (comp subjects/add-subject-links project/project (partial subjects/add-subjects :dc))
-   :marc21       (comp creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :marc21))
+   :marc21       (comp contributions/add-contributions description/add-description creation/add-creation events/add-events subjects/add-subject-links project/project relators/add-relators agent-ids/add-agent-ids (partial subjects/add-subjects :marc21) (partial statements/add-statements :marc21))
    :mods         (comp subjects/add-subject-links project/project (partial subjects/add-subjects :mods))
    :iiif         project/project
    :ead          ead/project
@@ -588,20 +597,36 @@
   [to]
   (get-in exporters [to :scopes]))
 
+(defn- joined-in
+  "The facts of `record` read from its source that the text of claim `a` joins
+   (an extent and its illustrations): what is lost with it where it is all that
+   says them."
+  [record {:keys [value] :as a}]
+  (when (string? value)
+    (let [frags (into #{} (keep :fragment) (model/evidence-of a))]
+      (for [{v :value :as n} (:assertions record)
+            :when (and (zero? (model/stage n)) (string? v) (not (model/out-of-force? n)) (not (str/blank? v))
+                       (str/includes? value (str/trim v)) (some (comp frags :fragment) (model/evidence-of n)))]
+        (ledger/fact n)))))
+
 (defn- withhold-dependants
   "`records` as target `to` may state them, each claim that rests only on one
    taken out of force held for review (`curate/withhold-dependants`, ADR
-   0201), and a loss naming each: `[records losses]`. The pivot itself is
+   0201), its source fields as the curator left them (`curate/as-decided`), and a
+   loss naming each claim withheld: `[records losses]`. The pivot itself is
    written as it is."
   [to records]
   (if (= :edn to)
     [records []]
-    (let [rs (mapv #(curate/withhold-dependants % (not (keeps-history? to))) records)]
+    (let [facts? (not (keeps-history? to))
+          rs     (mapv #(-> (curate/withhold-dependants % facts?) (cond-> facts? (update :record curate/as-decided))) records)]
       [(mapv :record rs)
        (vec (for [{:keys [record withheld]} rs a withheld]
-              (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field (:predicate a)
-                        :value (:value a)
-                        :message (str (pr-str (:predicate a)) " rests on a claim taken out of force: withheld for review")})))])))
+              (ledger/about
+               (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field (:predicate a)
+                         :value (or (get-in a [:value :value/fields :text]) (:value a))
+                         :message (str (pr-str (:predicate a)) " rests on a claim taken out of force: withheld for review")})
+               (cons (ledger/fact a) (joined-in record a)))))])))
 
 (def ^:private identity-profiles
   "The targets that write an identity claim as `owl:sameAs` or Linked Art's
@@ -649,14 +674,21 @@
    `:base-iri` names the nodes Palomar mints (entities, records, their
    appellations) under an institution's IRI prefix instead of `urn:palomar:`,
    in every RDF writer and in Linked Art (`export/*base-iri*`);
-   one that is no IRI prefix ending in `/` or `#` is refused."
+   one that is no IRI prefix ending in `/` or `#` is refused.
+
+   `:transaction-time`, a local date and time in ISO 8601, is when the records
+   are loaded: it is the 005 of a MARC 21 record whose source has none
+   (`source/*transaction-time*`, ADR 0246); any other value is refused."
   ([to records] (export-records to records {}))
-  ([to records {:keys [with-proposals? bare? require-provenance? base-iri]}]
+  ([to records {:keys [with-proposals? bare? require-provenance? base-iri transaction-time]}]
    (when-not (contains? exporters to)
      (throw (ex-info "Unknown target format" {:to to :supported (target-formats)})))
    (when-let [problem (and base-iri (export/base-iri-problem base-iri))]
      (throw (ex-info (str "--base-iri " (pr-str base-iri) " cannot prefix an IRI: " problem)
                      {:base-iri base-iri :problem problem})))
+   (when-let [problem (and transaction-time (source/transaction-time-problem transaction-time))]
+     (throw (ex-info (str "--transaction-time " (pr-str transaction-time) " cannot be a 005: " problem)
+                     {:transaction-time transaction-time :problem problem})))
    (check-accepts! to records)
    (let [{checked :records found :diagnostics} (if (identity-profiles to)
                                                  (identity-check/with-conflicts records)
@@ -672,15 +704,16 @@
                         records)
          unsourced (vec (unsourced-facts to records))]
      (when require-provenance? (refuse-unsourced! unsourced))
-     (let [docs (binding [export/*base-iri* base-iri]
-                  (into [] (comp (map render) (remove str/blank?)) records))]
+     (let [[docs lost] (binding [export/*base-iri* base-iri source/*transaction-time* transaction-time]
+                         [(into [] (comp (map render) (remove str/blank?)) records)
+                          (into [] (mapcat #(concat (losses %) (provenance-losses to %))) records)])]
        {:output   (if bare? (str/join "\n" docs) (wrap to docs)) ; a stream wraps once (`collection`)
         ;; a record the target renders to nothing is refused, its loss
         ;; declared (ADR 0131)
         :written  (count docs)
         :loss     (-> (into (vec found) held)
                       (into unsourced)
-                      (into (mapcat #(concat (losses %) (provenance-losses to %))) records))
+                      (into lost))
         :withheld withheld}))))
 
 (defn- invalid-records
@@ -783,8 +816,8 @@
    `:no-metadata` names an OAI-PMH response's live records it gives no
    metadata for, and `:resumption-token` says the response is one page of a
    longer list. A key `request` does not take is refused."
-  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri guard?] :or {opts {}} :as request}]
-  (check-request! request #{:from :to :source :opts :with-proposals? :fail-on-invalid? :require-provenance? :base-iri :guard?})
+  [{:keys [from to source opts with-proposals? fail-on-invalid? require-provenance? base-iri transaction-time guard?] :or {opts {}} :as request}]
+  (check-request! request #{:from :to :source :opts :with-proposals? :fail-on-invalid? :require-provenance? :base-iri :transaction-time :guard?})
   (when-not (contains? (source-formats) from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
   (when-not (contains? exporters to)
@@ -795,7 +828,7 @@
         ;; quarantined, not written
         ;; record by record, not by id
         checked         (when guard?
-                          (mapv #(vector % (guard-record from to opts % ingest {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
+                          (mapv #(vector % (guard-record from to opts % ingest {:with-proposals? (boolean with-proposals?) :base-iri base-iri :transaction-time transaction-time}))
                                 all))
         quarantine      (when guard? (vec (keep second checked)))
         records         (if guard? (vec (keep (fn [[r q]] (when-not q r)) checked)) all)
@@ -804,7 +837,7 @@
         projection-loss (dx/collect-many records)
         {output :output export-loss :loss withheld :withheld written :written}
         (export-records to records {:with-proposals? with-proposals? :require-provenance? require-provenance?
-                                    :base-iri base-iri})
+                                    :base-iri base-iri :transaction-time transaction-time})
         found           (filter #(= identity-check/code (:code %)) export-loss)
         unsourced       (filter #(= unsourced-code (:code %)) export-loss)]
     (with-account
@@ -908,8 +941,8 @@
    the digest of its record's content and its place.
 
    `:account` and an unknown key of `request` are as in `convert`."
-  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri source-sha256 guard? quarantine census] :as request} emit]
-  (check-request! request #{:from :to :records :with-proposals? :fail-on-invalid? :require-provenance? :base-iri
+  [{:keys [from to records with-proposals? fail-on-invalid? require-provenance? base-iri transaction-time source-sha256 guard? quarantine census] :as request} emit]
+  (check-request! request #{:from :to :records :with-proposals? :fail-on-invalid? :require-provenance? :base-iri :transaction-time
                             :source-sha256 :guard? :quarantine :census})
   (when-not (contains? spokes/plugins from)
     (throw (ex-info "Unknown source format" {:from from :supported (source-formats)})))
@@ -954,14 +987,14 @@
                                 _    (refuse-unchecked-identity! wemi at)
                           ;; guarded (ADR 0090): a record the audit does not
                           ;; vouch for is handed to `quarantine`, not written
-                                held (when guard? (guard-record from to {} wemi [] {:with-proposals? (boolean with-proposals?) :base-iri base-iri}))
+                                held (when guard? (guard-record from to {} wemi [] {:with-proposals? (boolean with-proposals?) :base-iri base-iri :transaction-time transaction-time}))
                                 _    (when (and held quarantine) (quarantine (assoc held :at at)))
                                 {doc :output loss :loss w :withheld}
                                 (if held
                                   {:output "" :loss [] :withheld 0}
                                   (try (export-records to [wemi] {:with-proposals? with-proposals? :bare? true
                                                                   :require-provenance? require-provenance?
-                                                                  :base-iri base-iri})
+                                                                  :base-iri base-iri :transaction-time transaction-time})
                                        (catch clojure.lang.ExceptionInfo e
                                          (if (:unsourced (ex-data e))
                                            (throw (ex-info (str "record " at ": " (ex-message e) "; the streamed conversion is refused there")

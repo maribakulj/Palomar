@@ -9,7 +9,8 @@
    of the rules, and the current engines' numbers on dev. The test split
    is never scored here."
   (:require [clojure.test :refer [deftest is testing]]
-            [palomar.eval.person-reconciliation-hard :as hard]))
+            [palomar.eval.person-reconciliation-hard :as hard]
+            [palomar.mentions :as mentions]))
 
 (defn- texts [ms] (mapv (juxt :text :role :status) ms))
 
@@ -252,9 +253,24 @@
       (is (thrown? clojure.lang.ExceptionInfo (hard/validate {:mentions [{:label :maybe}] :pool []}))))
     (is (map? (:assignments splits)))))
 
+(defn without-trade-marks
+  "The frozen benchmark `b` without the headings of a 723 its records list: a
+   trade mark is no agent, and is read as none (ADR 0241). No mention, no
+   authority and no label of the benchmark comes from one."
+  [b]
+  (update b :records update-vals #(update % :headings (partial filterv (fn [h] (not= "723" (:tag h)))))))
+
+(defn without-participants
+  "What `build` returns when a 703 or a 713 names no agent, as when the
+   benchmark was frozen: a participant is one now (ADR 0270)."
+  [build]
+  (let [all mentions/mentions]
+    (with-redefs [mentions/mentions (fn [& args] (remove #(and (= :agent (:type %)) (#{"703" "713"} (get-in % [:source :field]))) (apply all args)))]
+      (let [built (build)] (dorun (tree-seq coll? seq built)) built))))
+
 (deftest the-benchmark-is-rebuilt-identically-from-the-fixtures
-  (let [built (hard/build)
-        file  (hard/read-edn hard/benchmark-file)]
+  (let [built (without-participants hard/build)
+        file  (without-trade-marks (hard/read-edn hard/benchmark-file))]
     (is (= built file))
     (is (= (hard/split-file-content built) (hard/read-edn hard/splits-file)))))
 

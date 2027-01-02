@@ -1,6 +1,6 @@
 (ns palomar.plugins.intermarc.repeated-heading-test
   "An INTERMARC heading whose name parts repeat (ADR 0080): the 100's name
-   joins its `$a` and its `$m`, one each; when either holds two different
+   joins the `$a` and the `$m` of one field, one each; when either holds two different
    values, which joins with which is not said, so no name is stated, and
    every value is reported lost."
   (:require [clojure.test :refer [deftest is testing]]
@@ -39,9 +39,8 @@
   (testing "three $a: \"Martin\" alone is no name the record gives"
     (is (not-any? #{"Martin" "Martin, Buschjan"} (names three-a)))
     (is (every? (lost three-a) ["Martin" "Buschjan"])))
-  (testing "three 100s: which forename goes with the name is not said"
-    (is (not-any? #(re-find #"^Martin" %) (names three-100)))
-    (is (every? (lost three-100) ["Martin" "Alexander M." "A. M." "Aleksandr M."])))
+  (testing "three 100s: each joins its own parts, and lends none to another"
+    (is (= #{"Martin, Alexander M." "Martin, A. M." "Martin, Aleksandr M."} (names three-100))))
   (testing "the audit finds them faithful (no bibliographic target writes an authority record, ADR 0088)"
     (doseq [src [three-a three-100] to [:ntriples :turtle]]
       (is (= :faithful (fidelity/verdict (fidelity/audit {:from :intermarc :to to :source src :export {:with-proposals? false}})))

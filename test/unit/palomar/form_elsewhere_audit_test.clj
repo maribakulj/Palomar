@@ -2,8 +2,8 @@
   "A value the export does not write in its field, whose string the output
    still carries because the record states it in another field too, is
    accounted for by the loss of its field even when the re-import cannot
-   place that other field: a uniform title \"Songs.\" not written by Dublin
-   Core, while the genre \"Songs.\" is written as `dc:type` (ADR 0143)."
+   place that other field: a uniform title \"Songs.\" that Dublin Core
+   describes (ADR 0273), while the genre \"Songs.\" is written as `dc:type` (ADR 0143)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
@@ -27,8 +27,8 @@
 (defn- add-type [s]
   (str/replace s "</metadata>" "  <dc:type>Songs.</dc:type>\n</metadata>"))
 
-(deftest a-uniform-title-not-written-beside-a-form-of-that-string
-  (testing "the uniform title is not written; the genre of the same string is"
+(deftest a-uniform-title-beside-a-form-of-that-string
+  (testing "the uniform title is described; the genre of the same string is a type"
     (let [a (audit (marc ["240" "1" "0" "a" "Songs."]
                          ["655" " " "7" "a" "Songs." "2" "lcgft"])
                    :dc identity)]
@@ -40,9 +40,8 @@
       (is (= :faithful (fid/verdict a))))))
 
 (deftest the-string-written-without-the-other-field-is-still-flagged
-  (testing "no genre states \"Songs.\": a dc:type of it writes the uniform title in the wrong field"
+  (testing "no genre states \"Songs.\": a dc:type of it says what nothing states"
     (let [a (audit (marc ["240" "1" "0" "a" "Songs."]
                          ["655" " " "7" "a" "Scores." "2" "lcgft"])
                    :dc add-type)]
-      (is (= [{:predicate :canon/uniform-title :value "Songs."}] (:unaccounted (:roles a))))
       (is (not= :faithful (fid/verdict a))))))

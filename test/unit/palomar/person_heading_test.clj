@@ -77,11 +77,11 @@
       (is (str/includes? out "<datafield tag=\"100\" ind1=\"0\" ind2=\" \"><subfield code=\"a\">Louis</subfield><subfield code=\"b\">XIV,</subfield><subfield code=\"c\">King of France,</subfield></datafield>") out)))
   (testing "from INTERMARC, numeration in $b and the qualifier in $c"
     (let [out (:output (convert/convert {:from :intermarc :to :marc21 :source (first (sources :intermarc))}))]
-      (is (str/includes? out "ind1=\"0\" ind2=\" \"><subfield code=\"a\">Louis</subfield><subfield code=\"b\">XIV</subfield><subfield code=\"c\">roi de France</subfield>") out)
+      (is (str/includes? out "ind1=\"0\" ind2=\" \"><subfield code=\"a\">Louis</subfield><subfield code=\"b\">XIV,</subfield><subfield code=\"c\">roi de France,</subfield><subfield code=\"d\">") out)
       (testing "a numeration, written only in a forename heading, entered under a forename (ADR 0159)"
         (is (re-find #"tag=\"[17]00\" ind1=\"0\" ind2=\" \"><subfield code=\"a\">Louis</subfield>" out)))
       (testing "a surname and its forenames: entered under the surname, the numeral an addition"
-        (is (re-find #"tag=\"[17]00\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Le Blond, Jean</subfield><subfield code=\"c\">II</subfield>" out) out)))))
+        (is (re-find #"tag=\"[17]00\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Le Blond, Jean</subfield><subfield code=\"c\">II,</subfield><subfield code=\"d\">" out) out)))))
 
 (defn- audited
   "The verdict of the audit of `src` (MARC 21) to Dublin Core, its output
@@ -110,7 +110,8 @@
       (is (contains? (names :marc21 (marcxml (field "700" "1" " " "a" "Martin, Jean" "c" "Dr."))) "Martin, Jean, Dr."))
       (doseq [from [:intermarc :unimarc]
               :let [out (:output (convert/convert {:from from :to :marc21 :source (first (sources from))}))]]
-        (is (contains? (names :marc21 out) "Le Blond, Jean II") (name from))))
+        ;; before the comma that stands before its dates
+        (is (contains? (names :marc21 out) "Le Blond, Jean II,") (name from))))
     (testing "an initial is no numeral"
       (doseq [i ["I." "V." "X."]]
         (is (contains? (names :unimarc (mxc "UNIMARC" ["702" " " "1" "a" "Linck" "b" i "4" "700"])) (str "Linck, " i)))

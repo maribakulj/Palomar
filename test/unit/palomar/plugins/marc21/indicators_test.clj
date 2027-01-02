@@ -1,7 +1,8 @@
 (ns palomar.plugins.marc21.indicators-test
   "The MARC 21 indicators the exporters write and do not take from a MARC 21
-   source (ADR 0132): no guessed value. The count of nonfiling characters is
-   written when certain, the form of a name LIDO does not state is blank,
+   source (ADR 0132, 0247): no guessed value. The count of nonfiling characters is
+   the source's mark's, or 0, declared for a title that may begin with an
+   article; the form of a name LIDO does not state is blank,
    and every value MARC 21 does not define is declared as a loss. An object
    no work type tells is not written."
   (:require [clojure.string :as str]
@@ -9,16 +10,26 @@
             [palomar.convert :as convert]
             [palomar.plugins.marc21.indicators :as ind]))
 
-(deftest the-nonfiling-count-is-written-only-when-certain
+(deftest the-nonfiling-count-is-said-when-certain
   (testing "a first word that is no article in any language: 0"
     (is (= "0" (ind/nonfiling "Madame Bovary")))
     (is (= "0" (ind/nonfiling "[Sans titre]")) "a leading mark before a word that is no article is not counted")
     (is (= "0" (ind/nonfiling "1984")))
+    (is (= "0" (ind/nonfiling "Jean-Marie")) "no article is four letters before a hyphen")
     (is (= "0" (ind/nonfiling "Война и мир"))))
   (testing "an article, an elision, a prefix, a joined article: not certain"
     (doseq [t ["Les misérables" "The waste land" "L'Étranger" "Der Rhein" "A la recherche du temps perdu"
                "'s Gravenhage" "al-Qur'an" "dell'arte" "Η Ιλιάδα" "الكتاب" "" nil]]
       (is (nil? (ind/nonfiling t)) (pr-str t)))))
+
+(deftest the-nonfiling-count-written-is-the-source-s-mark-or-0
+  (is (= {:digit "4" :stated? true} (ind/filing "The Cambridge journal" 4)))
+  (is (= {:digit "0" :stated? true} (ind/filing "[Neujahrsblatt" 1)) "what the mark skips is no word")
+  (is (= {:digit "0" :stated? false} (ind/filing "Aan de andere kant" 10)) "past nine the indicator has no value")
+  (is (= {:digit "0" :stated? true} (ind/filing "Madame Bovary")))
+  (is (= {:digit "0" :stated? false} (ind/filing "Les misérables")))
+  (is (nil? (ind/filing-loss :r "a 245" "Madame Bovary")))
+  (is (str/includes? (:message (ind/filing-loss :r "a 245" "Les misérables")) "does not say whether filing skips it")))
 
 (deftest an-undefined-indicator-is-found
   (is (= [["245" 2 " "] ["100" 1 " "]]
@@ -37,9 +48,8 @@
 
 (def ^:private stated-elsewhere
   "The indicators no rule gives when the source is not MARC 21: the form of
-   a name and the count of nonfiling characters."
-  #{["100" 1] ["110" 1] ["111" 1] ["700" 1] ["710" 1] ["711" 1] ["600" 1] ["610" 1] ["611" 1]
-    ["245" 2] ["240" 2]})
+   the name of a body that is a subject."
+  #{["610" 1] ["611" 1]})
 
 (deftest every-undefined-indicator-is-of-a-kind-no-rule-gives-and-is-declared
   (doseq [[from path to] sources
@@ -77,7 +87,7 @@
       (is (= 1 records))
       (is (str/includes? output "<datafield tag=\"720\" ind1=\"1\" ind2=\" \"><subfield code=\"a\">Rembrandt</subfield>"))
       (is (not (str/includes? output "tag=\"100\"")))
-      (is (str/includes? output "<datafield tag=\"245\" ind1=\"0\" ind2=\" \">"))
+      (is (str/includes? output "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\">") "its article is not said to be skipped, and that is declared")
       (is (contains? (get-in loss [:by-edge :export :by-source-field]) :lido/creator))
       (is (contains? (get-in loss [:by-edge :export :by-source-field]) :marc21/indicators))))
   (testing "an object no work type tells is not written: no leader says what it is not known to be"

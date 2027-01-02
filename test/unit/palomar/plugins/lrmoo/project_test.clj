@@ -61,12 +61,13 @@
         (is (= (:id (first (view/expressions a)))
                (:id (first (view/expressions (project/project (canon :record/a :canon/title "Correspondance")))))))))))
 
-(deftest empty-record-yields-a-bare-manifestation
-  (testing "no canonical title -> only the Manifestation (the record itself)"
+(deftest a-record-with-no-title-yields-a-manifestation-and-its-expression
+  (testing "no canonical title -> the Manifestation and the Expression it embodies, no Work (ADR 0198)"
     (let [r (project/project (canon :record/e :canon/note "just a note"))]
       (is (= 1 (count (view/manifestations r))))
-      (is (empty? (view/expressions r)))
-      (is (empty? (view/works r))))))
+      (is (= 1 (count (view/expressions r))))
+      (is (empty? (view/works r)))
+      (is (empty? (filter #(= :lrmoo/R33_has_string (:predicate %)) (:assertions r))) "neither has a title"))))
 
 (deftest clustering-is-content-deterministic-no-batch-state
   (testing "two records with the same creator+title collapse to one Work (ADR 0008); each

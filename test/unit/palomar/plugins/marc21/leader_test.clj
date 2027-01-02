@@ -28,7 +28,7 @@
     (is (= [] (inv/errors :marc21 out)))
     (is (= "cjm" (subs (leader-of out) 5 8)) "status, type of record, bibliographic level")
     (is (= " a22" (subs (leader-of out) 8 12)) "Unicode, as the output is")
-    (is (= "uu " (subs (leader-of out) 17 20)) "encoding level and cataloguing form unknown")))
+    (is (= "ua " (subs (leader-of out) 17 20)) "encoding level unknown, the cataloguing form the source's: its description is written as it is")))
 
 (deftest a-record-of-no-known-type-is-not-written
   (let [{:keys [output loss]} (convert/convert {:from :dc :to :marc21 :source dc :opts {:record-id :dc/x}})]
@@ -52,12 +52,13 @@
     (is (= "km" (written :unimarc (bnf "UNIMARC" "     nkm  22        450 "))) "two-dimensional graphics")
     (is (= "tm" (written :unimarc (bnf "UNIMARC" "     nbm  22        450 "))) "a manuscript is MARC 21's t")
     (is (= "mm" (written :unimarc (bnf "UNIMARC" "     nlm  22        450 "))) "an electronic resource, a computer file")
-    (is (nil? (written :unimarc (bnf "UNIMARC" "     nmm  22        450 "))) "multimedia is no kit")
+    (is (= "om" (written :unimarc (bnf "UNIMARC" "     nmm  22        450 "))) "multimedia is MARC 21's o, as the LoC converts it")
     (is (nil? (written :unimarc (bnf "UNIMARC" "     naa  22        450 "))) "an analytic: of a monograph or of a serial?"))
   (testing "INTERMARC (B) guide 22 and 08"
     (is (= "am" (written :intermarc (bnf "INTERMARC" "     c0 m 22        45a "))) "a printed text, a monograph")
     (is (= "as" (written :intermarc (bnf "INTERMARC" "     c0 s 22        45a "))) "a serial")
     (is (= "rm" (written :intermarc (bnf "INTERMARC" "     c0 m 22        45p "))) "an object")
-    (is (nil? (written :intermarc (bnf "INTERMARC" "     c0 m 22        45c "))) "music: printed or manuscript?")
-    (is (nil? (written :intermarc (bnf "INTERMARC" "     c0 m 22        45i "))) "a fixed image: projectable or not?")
+    (is (= "cm" (written :intermarc (bnf "INTERMARC" "     c0 m 22        45c "))) "music, no manuscript by its 009")
+    (is (= "km" (written :intermarc (bnf "INTERMARC" "     c0 m 22        45i "))) "a fixed image, as the BnF converts it")
+    (is (nil? (written :intermarc (bnf "INTERMARC" "     c0 m 22        45g "))) "a recording whose content is not stated")
     (is (nil? (written :intermarc (bnf "INTERMARC" "     c0 d 22        45a "))) "an analytic")))

@@ -1,0 +1,152 @@
+;; The code lists of MARC 21 the coded fields are written with.
+;;
+;; `:countries`: an ISO 3166-1 code and the MARC code of the same country.
+;;   From the Library of Congress's "UNIMARC to MARC 21 Conversion
+;;   Specifications" (August 2001), table 1, "Country code equivalents", where
+;;   it gives a code the current MARC Code List for Countries
+;;   (www.loc.gov/standards/codelists/countries.xml) still has; a country the
+;;   table does not list, by its name in that list. The table prints China's
+;;   ISO code as BN: it is CN. Hong Kong and Macao are entered under China,
+;;   Svalbard and Jan Mayen under Norway, as the list says. An ISO code of
+;;   several MARC countries (PS), of none (AX), or of a country that is no
+;;   more (SU, YU, CS, AN), whose MARC code is obsolete, is not here: no code
+;;   is written for it.
+;; `:languages`: the active codes of the MARC Code List for Languages
+;;   (www.loc.gov/standards/codelists/languages.xml), ISO 639-2/B.
+;; `:term-sources`: the Subject Heading and Term Source Codes and the
+;;   Genre/Form Code and Term Source Codes (www.loc.gov/standards/sourcelist/
+;;   subject.html and genre-form.html, read December 2026): what a 6XX $2 may
+;;   hold.
+{:id :loc/marc-codes
+ :countries
+ {
+  "AD" "an" "AE" "ts" "AF" "af" "AG" "aq" "AI" "am" "AL" "aa" "AM" "ai" "AO" "ao"
+  "AQ" "ay" "AR" "ag" "AS" "as" "AT" "au" "AU" "at" "AW" "aw" "AZ" "aj" "BA" "bn"
+  "BB" "bb" "BD" "bg" "BE" "be" "BF" "uv" "BG" "bu" "BH" "ba" "BI" "bd" "BJ" "dm"
+  "BL" "sc" "BM" "bm" "BN" "bx" "BO" "bo" "BQ" "ca" "BR" "bl" "BS" "bf" "BT" "bt"
+  "BV" "bv" "BW" "bs" "BY" "bw" "BZ" "bh" "CA" "xxc" "CC" "xb" "CD" "cg" "CF" "cx"
+  "CG" "cf" "CH" "sz" "CI" "iv" "CK" "cw" "CL" "cl" "CM" "cm" "CN" "cc" "CO" "ck"
+  "CR" "cr" "CU" "cu" "CV" "cv" "CW" "co" "CX" "xa" "CY" "cy" "CZ" "xr" "DE" "gw"
+  "DJ" "ft" "DK" "dk" "DM" "dq" "DO" "dr" "DZ" "ae" "EC" "ec" "EE" "er" "EG" "ua"
+  "EH" "ss" "ER" "ea" "ES" "sp" "ET" "et" "FI" "fi" "FJ" "fj" "FK" "fk" "FM" "fm"
+  "FO" "fa" "FR" "fr" "GA" "go" "GB" "xxk" "GD" "gd" "GE" "gs" "GF" "fg" "GG" "gg"
+  "GH" "gh" "GI" "gi" "GL" "gl" "GM" "gm" "GN" "gv" "GP" "gp" "GQ" "eg" "GR" "gr"
+  "GS" "xs" "GT" "gt" "GU" "gu" "GW" "pg" "GY" "gy" "HK" "cc" "HM" "hm" "HN" "ho"
+  "HR" "ci" "HT" "ht" "HU" "hu" "ID" "io" "IE" "ie" "IL" "is" "IM" "im" "IN" "ii"
+  "IO" "bi" "IQ" "iq" "IR" "ir" "IS" "ic" "IT" "it" "JE" "je" "JM" "jm" "JO" "jo"
+  "JP" "ja" "KE" "ke" "KG" "kg" "KH" "cb" "KI" "gb" "KM" "cq" "KN" "xd" "KP" "kn"
+  "KR" "ko" "KW" "ku" "KY" "cj" "KZ" "kz" "LA" "ls" "LB" "le" "LC" "xk" "LI" "lh"
+  "LK" "ce" "LR" "lb" "LS" "lo" "LT" "li" "LU" "lu" "LV" "lv" "LY" "ly" "MA" "mr"
+  "MC" "mc" "MD" "mv" "ME" "mo" "MF" "st" "MG" "mg" "MH" "xe" "MK" "xn" "ML" "ml"
+  "MM" "br" "MN" "mp" "MO" "cc" "MP" "nw" "MQ" "mq" "MR" "mu" "MS" "mj" "MT" "mm"
+  "MU" "mf" "MV" "xc" "MW" "mw" "MX" "mx" "MY" "my" "MZ" "mz" "NA" "sx" "NC" "nl"
+  "NE" "ng" "NF" "nx" "NG" "nr" "NI" "nq" "NL" "ne" "NO" "no" "NP" "np" "NR" "nu"
+  "NU" "xh" "NZ" "nz" "OM" "mk" "PA" "pn" "PE" "pe" "PF" "fp" "PG" "pp" "PH" "ph"
+  "PK" "pk" "PL" "pl" "PM" "xl" "PN" "pc" "PR" "pr" "PT" "po" "PW" "pw" "PY" "py"
+  "QA" "qa" "RE" "re" "RO" "rm" "RS" "rb" "RU" "ru" "RW" "rw" "SA" "su" "SB" "bp"
+  "SC" "se" "SD" "sj" "SE" "sw" "SG" "si" "SH" "xj" "SI" "xv" "SJ" "no" "SK" "xo"
+  "SL" "sl" "SM" "sm" "SN" "sg" "SO" "so" "SR" "sr" "SS" "sd" "ST" "sf" "SV" "es"
+  "SX" "sn" "SY" "sy" "SZ" "sq" "TC" "tc" "TD" "cd" "TF" "fs" "TG" "tg" "TH" "th"
+  "TJ" "ta" "TK" "tl" "TL" "em" "TM" "tk" "TN" "ti" "TO" "to" "TR" "tu" "TT" "tr"
+  "TV" "tv" "TW" "ch" "TZ" "tz" "UA" "un" "UG" "ug" "UM" "up" "US" "xxu" "UY" "uy"
+  "UZ" "uz" "VA" "vc" "VC" "xm" "VE" "ve" "VG" "vb" "VI" "vi" "VN" "vm" "VU" "nn"
+  "WF" "wf" "WS" "ws" "YE" "ye" "YT" "ot" "ZA" "sa" "ZM" "za" "ZW" "rh"}
+ :languages
+ #{
+   "aar" "abk" "ace" "ach" "ada" "ady" "afa" "afh" "afr" "ain" "aka" "akk" "alb" "ale"
+   "alg" "alt" "amh" "ang" "anp" "apa" "ara" "arc" "arg" "arm" "arn" "arp" "art" "arw"
+   "asm" "ast" "ath" "aus" "ava" "ave" "awa" "aym" "aze" "bad" "bai" "bak" "bal" "bam"
+   "ban" "baq" "bas" "bat" "bej" "bel" "bem" "ben" "ber" "bho" "bih" "bik" "bin" "bis"
+   "bla" "bnt" "bos" "bra" "bre" "btk" "bua" "bug" "bul" "bur" "byn" "cad" "cai" "car"
+   "cat" "cau" "ceb" "cel" "cha" "chb" "che" "chg" "chi" "chk" "chm" "chn" "cho" "chp"
+   "chr" "chu" "chv" "chy" "cmc" "cnr" "cop" "cor" "cos" "cpe" "cpf" "cpp" "cre" "crh"
+   "crp" "csb" "cus" "cze" "dak" "dan" "dar" "day" "del" "den" "dgr" "din" "div" "doi"
+   "dra" "dsb" "dua" "dum" "dut" "dyu" "dzo" "efi" "egy" "eka" "elx" "eng" "enm" "epo"
+   "est" "ewe" "ewo" "fan" "fao" "fat" "fij" "fil" "fin" "fiu" "fon" "fre" "frm" "fro"
+   "frr" "frs" "fry" "ful" "fur" "gaa" "gay" "gba" "gem" "geo" "ger" "gez" "gil" "gla"
+   "gle" "glg" "glv" "gmh" "goh" "gon" "gor" "got" "grb" "grc" "gre" "grn" "gsw" "guj"
+   "gwi" "hai" "hat" "hau" "haw" "heb" "her" "hil" "him" "hin" "hit" "hmn" "hmo" "hrv"
+   "hsb" "hun" "hup" "iba" "ibo" "ice" "ido" "iii" "ijo" "iku" "ile" "ilo" "ina" "inc"
+   "ind" "ine" "inh" "ipk" "ira" "iro" "ita" "jav" "jbo" "jpn" "jpr" "jrb" "kaa" "kab"
+   "kac" "kal" "kam" "kan" "kar" "kas" "kau" "kaw" "kaz" "kbd" "kha" "khi" "khm" "kho"
+   "kik" "kin" "kir" "kmb" "kok" "kom" "kon" "kor" "kos" "kpe" "krc" "krl" "kro" "kru"
+   "kua" "kum" "kur" "kut" "lad" "lah" "lam" "lao" "lat" "lav" "lez" "lim" "lin" "lit"
+   "lol" "loz" "ltz" "lua" "lub" "lug" "lui" "lun" "luo" "lus" "mac" "mad" "mag" "mah"
+   "mai" "mak" "mal" "man" "mao" "map" "mar" "mas" "may" "mdf" "mdr" "men" "mga" "mic"
+   "min" "mis" "mkh" "mlg" "mlt" "mnc" "mni" "mno" "moh" "mon" "mos" "mul" "mun" "mus"
+   "mwl" "mwr" "myn" "myv" "nah" "nai" "nap" "nau" "nav" "nbl" "nde" "ndo" "nds" "nep"
+   "new" "nia" "nic" "niu" "nno" "nob" "nog" "non" "nor" "nqo" "nso" "nub" "nwc" "nya"
+   "nym" "nyn" "nyo" "nzi" "oci" "oji" "ori" "orm" "osa" "oss" "ota" "oto" "paa" "pag"
+   "pal" "pam" "pan" "pap" "pau" "peo" "per" "phi" "phn" "pli" "pol" "pon" "por" "pra"
+   "pro" "pus" "que" "raj" "rap" "rar" "roa" "roh" "rom" "rum" "run" "rup" "rus" "sad"
+   "sag" "sah" "sai" "sal" "sam" "san" "sas" "sat" "scn" "sco" "sel" "sem" "sga" "sgn"
+   "shn" "sid" "sin" "sio" "sit" "sla" "slo" "slv" "sma" "sme" "smi" "smj" "smn" "smo"
+   "sms" "sna" "snd" "snk" "sog" "som" "son" "sot" "spa" "srd" "srn" "srp" "srr" "ssa"
+   "ssw" "suk" "sun" "sus" "sux" "swa" "swe" "syc" "syr" "tah" "tai" "tam" "tat" "tel"
+   "tem" "ter" "tet" "tgk" "tgl" "tha" "tib" "tig" "tir" "tiv" "tkl" "tlh" "tli" "tmh"
+   "tog" "ton" "tpi" "tsi" "tsn" "tso" "tuk" "tum" "tup" "tur" "tut" "tvl" "twi" "tyv"
+   "udm" "uga" "uig" "ukr" "umb" "und" "urd" "uzb" "vai" "ven" "vie" "vol" "vot" "wak"
+   "wal" "war" "was" "wel" "wen" "wln" "wol" "xal" "xho" "yao" "yap" "yid" "yor" "ypk"
+   "zap" "zbl" "zen" "zha" "znd" "zul" "zun" "zxx" "zza"}
+ :term-sources
+ #{
+   "aass" "aat" "aatnor" "abne" "aedoml" "afo" "afset" "agrifors" "agrovoc" "agrovocf"
+   "agrovocs" "ahecc" "aiatsisl" "aiatsisp" "aiatsiss" "aktp" "albt" "alett" "allars" "amg"
+   "anzsic" "anzsoc" "anzsrc" "apaist" "armarc" "ascdc" "asced" "ascl" "asft" "ashlnl"
+   "asrcrfcd" "asrcseo" "asrctoa" "asth" "ated" "atg" "atla" "aucsh" "ausext" "bare"
+   "barn" "barngf" "bdrc" "bella" "bellobv" "bet" "bgtchm" "bhammf" "bhashe" "bhb"
+   "bib1814" "bibalex" "bibbi" "biccbmc" "bicssc" "bidex" "bisacmt" "bisacrt" "bisacsh" "bjornson"
+   "blcpss" "blmlsh" "blnpn" "bmdb" "bokbas" "bt" "btr" "buscem" "buscxf" "cabt"
+   "cash" "cbk" "cbktrf" "cccv" "cck" "cckthema" "ccsa" "cct" "ccte" "cctf"
+   "cdcng" "ceeus" "cgndb" "cgpa" "chirosh" "cht" "ciesiniv" "cilla" "cjh" "coarrt"
+   "collett" "conorsi" "conorsr" "csahssa" "csalsct" "csapa" "csh" "csht" "cstud" "cyac"
+   "czenas" "czmesh" "dbcsh" "dbn" "dcs" "dct" "ddcri" "ddcrit" "ddcut" "dhb-jdg"
+   "dicgenam" "dicgenes" "dicgentop" "dissao" "dit" "dltlt" "dltt" "doll" "drama" "dtict"
+   "dugfr" "ebfem" "eclas" "eet" "eflch" "eks" "elsst" "embehu" "embiaecid" "embne"
+   "embucm" "embuo" "embus" "embuz" "emnmus" "ept" "erfemn" "ericd" "esar" "est"
+   "estc" "etiras" "etuesh" "etuturkob" "eum" "eurovoc" "eurovocen" "eurovoces" "eurovocfr" "eurovocsl"
+   "fast" "fbg" "fcb" "fes" "fgtpcm" "finmesh" "fire" "flgeo" "fmesh" "fnhl"
+   "francis" "frst" "fssh" "ftamc" "galestne" "gatbeg" "gbd" "gccst" "gcipmedia" "gcipplatform"
+   "gem" "gemet" "gemppg" "geni" "geonames" "geonet" "georeft" "gmd" "gmgpc" "gnd"
+   "gnd-carrier" "gnd-content" "gnd-music" "gnis" "gpn" "gsafd" "gsso" "gst" "gtlm" "gtmm"
+   "gtt" "gttg" "habibe" "habich" "habifr" "habiit" "hamsun" "hapi" "helecon" "henn"
+   "hkcan" "hlasstg" "hoidokki" "homoit" "hrvmesh" "hrvmr" "huc" "humord" "ibsen" "ica"
+   "iconauth" "icpsr" "idas" "idref" "idsbb" "idszbz" "idszbzes" "idszbzna" "idszbzzg" "idszbzzh"
+   "idszbzzk" "iescs" "iest" "ilot" "ilpt" "inist" "inspect" "ipat" "ipsp" "iptcnc"
+   "isbdcontent" "isbdmedia" "isis" "itglit" "itis" "itrt" "jhpb" "jhpk" "jlabsh" "jstor"
+   "juho" "jupo" "jurivoc" "kaa" "kaba" "kao" "kassu" "kauno" "kaunokki" "kdm"
+   "khib" "kito" "kitu" "kkts" "koko" "kssbar" "kta" "kto" "ktpt" "ktta"
+   "kubikat" "kula" "kulo" "kupu" "labloc" "lacnaf" "lapponica" "larpcal" "lcac" "lcdgt"
+   "lcgft" "lcsh" "lcshac" "lcstt" "lctgm" "leaubsh" "lemac" "lemb" "liito" "liv"
+   "lnmmbr" "lobt" "local" "lst" "ltcsh" "lua" "maaq" "maknaz" "maotao" "mar"
+   "marccategory" "marcform" "marcgt" "marcsmd" "masa" "mech" "mero" "mesh" "meshscr" "migfg"
+   "mim" "minecost" "mipfesd" "mmm" "mpirdes" "msc" "msh" "msupplcont" "mtirdes" "mts"
+   "musa" "muso" "musvok-sf" "muzeukc" "muzeukn" "muzeukv" "muzvukci" "naf" "nal" "nalnaf"
+   "nasat" "nbdbgf" "nbdbt" "nbiemnfag" "ncjt" "ncrbs" "ncrcarrier" "ncrcontent" "ncrcpc" "ncrfs"
+   "ncrft" "ncrmat" "ncrmedia" "ncrpm" "ncrpo" "ncrrm" "ncrtr" "ncrvf" "ndlgft" "ndlsh"
+   "neo" "netc" "ngl" "nicem" "nimacsc" "nimafc" "niodt" "nldl" "nlgaf" "nlggf"
+   "nlgkk" "nlgsh" "nli" "nlksh" "nlmnaf" "nmaict" "nmc" "no-ubo-mr" "nom" "noraf"
+   "noram" "norbok" "normesh" "norvok" "noubojur" "noubomn" "nsbncf" "nskps" "nskzs" "nta"
+   "ntc" "ntcpsc" "ntcsd" "ntids" "ntissc" "ntsf" "nzcoh" "nzggn" "nznb" "oabt"
+   "odlt" "ogst" "olacvggt" "opat" "opms" "ordnok" "orgnr" "pana" "pascal" "peakbag"
+   "pepp" "peri" "periodo" "pha" "pkk" "pldi" "pleiades" "pmbok" "pmcsg" "pmont"
+   "pmt" "poha" "poliscit" "popinte" "pplt" "ppluk" "precis" "prnpdi" "proqsc" "proysen"
+   "prvt" "psh" "psychit" "puho" "qlit" "qlsp" "qnaf" "qnlsh" "qrma" "qrmak"
+   "qtglit" "quiding" "radfg" "ram" "rasuqam" "rbbin" "rbgenr" "rbmscv" "rbpap" "rbpri"
+   "rbprov" "rbpub" "rbtyp" "rda" "rdaar" "rdabf" "rdabs" "rdacarrier" "rdacc" "rdaco"
+   "rdacontent" "rdacpc" "rdact" "rdaep" "rdafmn" "rdafnm" "rdafnv" "rdafr" "rdafs" "rdaft"
+   "rdagen" "rdagrp" "rdagw" "rdaill" "rdalay" "rdamat" "rdamedia" "rdami" "rdamt" "rdapf"
+   "rdapm" "rdapo" "rdare" "rdarm" "rdarr" "rdasco" "rdaspc" "rdatb" "rdatc" "rdatr"
+   "rdavf" "renib" "reo" "rero" "rerovoc" "reveal" "rma" "root" "rpe" "rswk"
+   "rswkaf" "rugeo" "rurkp" "rvm" "rvmfast" "rvmgd" "rvmgf" "samisk" "sanb" "sao"
+   "saogf" "sbaa" "sbiao" "sbt" "scbi" "scgdst" "scisshl" "scot" "sears" "sesca"
+   "sfit" "sgc" "sgce" "sgp" "shbe" "she" "shsples" "sigle" "sipri" "sk"
+   "skbb" "skish" "skon" "slem" "slm" "smda" "snt" "socio" "solstad" "sosa"
+   "soto" "spines" "ssg" "stcv" "sthus" "stw" "swd" "swemesh" "taika" "tasmas"
+   "taxhs" "tbjvp" "tef" "tekord" "tept" "tero" "tesa" "tesbhaecid" "test" "tgfbne"
+   "tgfc" "tgn" "tha" "thema" "thesoz" "thia" "thla" "tho" "thub" "tips"
+   "tisa" "tlka" "tlsh" "tmdbm" "tmdbp" "tmdbtv" "tpro" "trfarn" "trfbmb" "trfdh"
+   "trfgr" "trfoba" "trfzb" "trt" "trtsa" "tsaij" "tshd" "tsht" "tsr" "ttka"
+   "ttll" "tucua" "udc" "ukslc" "ula" "ulan" "umitrist" "unbisn" "unbist" "unescot"
+   "unicefirc" "usaidt" "usgst" "valo" "vcaadu" "vffyl" "vgmsgg" "vgmsng" "vmj" "vtp"
+   "waqaf" "watrest" "wgst" "wikidata" "worldcat" "wot" "wpicsh" "ysa" "yso" "zst"}}

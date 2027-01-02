@@ -1,6 +1,6 @@
 # 0078 — INTERMARC's subjects, as the BnF documents them
 
-- Status: Accepted
+- Status: Accepted (partially superseded by [ADR 0230](./0230-a-subject-says-what-its-field-says.md))
 - Date: 2026-12-22
 - Extends: [ADR 0075](./0075-a-subject-is-a-qualified-indexing-assertion.md)
   (the fields it reads; INTERMARC was left unread until its 6XX were

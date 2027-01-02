@@ -10,8 +10,10 @@
    floor projection every format shares.
 
    Honest limits:
-   - Canonical carries **no authority link**, so identity always falls back to the
-     string key (creator + normalised title). That key under-merges title variants
+   - Canonical carries **no link to a title's authority**, so a Work is a guess,
+     keyed by the creator (its name, and the authority numbers its source gives
+     it) and the normalised title, but for a BnF UNIMARC record that links its
+     uniform title (`linked-work`). That key under-merges title variants
      (measured: recall ~0.43, `docs/spikes/entity-resolution.md`) — the price of
      projecting from the floor.
    - WEMI needs an Expression to connect Work and Manifestation (LRMoo has no
@@ -26,10 +28,13 @@
      `:ambiguity-collapsed`. Minted claims default to `:proposed` (ADR 0005)."
   (:require [clojure.string :as str]
             [palomar.diagnostics :as dx]
+            [palomar.mentions :as mentions]
             [palomar.model :as model]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.lrmoo.described :as described]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.qualified :as qualified]
+            [palomar.plugins.statement-export :as statement-export]
             [palomar.rules :as rules]
             [palomar.runtime :as runtime]
             [palomar.text :as text]))
@@ -64,11 +69,11 @@
       (first (filter string? (:value/alternatives (uncertain-title record))))))
 
 (defn- work-title-of
-  "The title that keys the Work/Expression and so decides whether they are minted:
+  "The title that keys the Work/Expression and so decides whether a Work is minted:
    the *uniform* title (`:canon/uniform-title`) when present, the part of it
    that names the work when its field says which (`marcxml/uniform-work-title`:
    not its language or \"Selections\", ADR 0155), else the transcribed
-   `title-of`. The single source of the 'an Expression is minted' condition — the
+   `title-of`. The single source of the 'the Expression has a title' condition — the
    loss accounting (`language-losses`/`ambiguity-losses`) keys on this too, so it
    stays consistent with what `wemi-productions` actually mints."
   [record]
@@ -108,12 +113,39 @@
        (mapcat #(qualified/values record % :canon/lang))
        (keep :coord)
        (filter string?)
-       (map str/lower-case)
+       (map text/lower)
        distinct))
 
+(defn- unimarc? [record] (= "unimarc" (some-> (:kind record) namespace)))
+
+(defn- linked-work
+  "The title authority a BnF UNIMARC `record` links its uniform title to, as the
+   Work of an INTERMARC 145 or 144 `$3` is read (ADR 0171, 0226): `{:id :title}`
+   of the first 500 that has a `$3` and does not say that the resource holds but
+   a part of the work (`$w Extraits`). Nil for another agency's record, whose
+   numbers name its own authorities."
+  [record]
+  (when (unimarc? record)
+    (some (fn [{{:keys [tag subfields]} :locator}]
+            (when (= "500" tag)
+              (let [of (fn [c] (some (fn [[k v]] (when (= c k) (some-> v str/trim not-empty))) subfields))]
+                (when (and (of "3") (not (re-find #"(?iu)^(?:choix|extraits?)$" (str (of "w"))))
+                           (mentions/authority-record record :unimarc subfields "3"))
+                  {:id (of "3") :title (of "a")}))))
+          (:fragments record))))
+
+(defn- unmarked
+  "Title `t` of `record` without the ISBD mark that ends a MARC 21 subfield and
+   introduces the next one (`Ala itke, aitini =`): it is no part of the title. A
+   title that is a mark alone is kept."
+  [record t]
+  (let [v (when (and t (= :marc21 (mentions/source-format record))) (str/trim (statement-export/unmarked t)))]
+    (if (str/blank? v) t v)))
+
 (defn- wemi-productions
-  "WEMI productions from the canonical floor: Manifestation always; Expression
-   when a title is present (the minimal connector); Work when a creator is too.
+  "WEMI productions from the canonical floor: Manifestation and the Expression
+   it embodies always, a record with no title too; Work when it has a title and
+   a creator.
 
    Uniform-title bridging (the WEMI-derivation recall step, ADR 0003 growth): the
    Manifestation keeps the *transcribed* `:canon/title`, but the Work/Expression
@@ -121,7 +153,12 @@
    (`:canon/uniform-title`, e.g. MARC 240) when the record carries one. So two
    editions whose transcribed titles differ but whose uniform title agrees mint the
    *same* Work id and cluster (measured: `docs/eval/bibr-work-clustering.md`). Records
-   with no uniform title fall back to the transcribed title — unchanged behaviour."
+   with no uniform title fall back to the transcribed title.
+
+   A BnF UNIMARC record that links its uniform title to an authority realises
+   that Work, stated (`linked-work`); and a UNIMARC record's Expression is keyed
+   by the transcribed title, as the INTERMARC record of the same resource keys
+   it: one record in two formats embodies one Expression (ADR 0226)."
   [record]
   (let [rid        (:id record)
         prov       (model/provenance {:pass :infer :rule :rule.lrmoo/project :derivation [rid]})
@@ -137,32 +174,37 @@
         ev-title   (or uniform work-title)
         ;; only a creator keys the Work: an edition credited only to its
         ;; publisher or a contributor has no derivable Work
-        agent      (first (agents/creators record))]
+        agent      (agents/work-key record)
+        link       (linked-work record)
+        expr-key   (if (unimarc? record) (or title work-title) work-title)]
     (cond-> [(entity-prod manif :lrmoo/F3_Manifestation mkey prov)]
       ;; the Manifestation's own *transcribed* title is transcription -> certified
       ;; the Expression it embodies is its own (ADR 0070): keyed by the record,
       ;; R4 stated; the Work below is string-key inference -> :proposed, and
       ;; keys on the uniform title when present.
-      title      (conj (assert-prod manif :lrmoo/R33_has_string title (with-evidence-of prov record title) :asserted))
+      title      (conj (assert-prod manif :lrmoo/R33_has_string (unmarked record title) (with-evidence-of prov record title) :asserted))
       ;; the Expression is the record's own (ADR 0041, 0070): which other
       ;; record carries the same one, the floor cannot say; the Work, keyed by
       ;; creator and title, is what clusters editions, proposed
-      work-title (into (let [wkey (when agent [agent (text/norm work-title)])
-                             ;; a single stated language belongs to the Expression,
-                             ;; not the Work: an original and its translation are
-                             ;; one Work, two Expressions
-                             lang (let [ls (distinct-langs record)] (when (= 1 (count ls)) (first ls)))
-                             ekey (cond-> [:record rid (text/norm work-title)] lang (conj lang))
-                             expr (model/mint-entity-id :lrmoo/F2_Expression ekey)
-                             work (when agent (model/mint-entity-id :lrmoo/F1_Work wkey))]
-                         ;; F1 and F2 minted from the same key are distinct ids: the
-                         ;; kind is part of the content hash (`mint-entity-id`).
-                         (cond-> [(entity-prod expr :lrmoo/F2_Expression ekey prov)
-                                  (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)
-                                  (assert-prod expr :lrmoo/R33_has_string expr-title (with-evidence-of prov record ev-title))]
-                           work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
-                                       (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov)
-                                       (assert-prod work :lrmoo/R33_has_string work-title (with-evidence-of prov record ev-title))])))))))
+      :always (into (let [wkey (cond link                   (:id link)
+                                     (and agent work-title) [agent (text/norm work-title)])
+                          wst  (if link :asserted :proposed)
+                          wttl (if link (:title link) work-title)
+                          ;; a single stated language belongs to the Expression,
+                          ;; not the Work: an original and its translation are
+                          ;; one Work, two Expressions
+                          lang (when work-title (let [ls (distinct-langs record)] (when (= 1 (count ls)) (first ls))))
+                          ekey (cond-> [:record rid] expr-key (conj (text/norm expr-key)) lang (conj lang))
+                          expr (model/mint-entity-id :lrmoo/F2_Expression ekey)
+                          work (when wkey (model/mint-entity-id :lrmoo/F1_Work wkey))]
+                      ;; F1 and F2 minted from the same key are distinct ids: the
+                      ;; kind is part of the content hash (`mint-entity-id`).
+                      (cond-> [(entity-prod expr :lrmoo/F2_Expression ekey prov)
+                               (assert-prod manif :lrmoo/R4_embodies (model/reference expr) prov :asserted)]
+                        work-title (conj (assert-prod expr :lrmoo/R33_has_string (unmarked record expr-title) (with-evidence-of prov record ev-title)))
+                        work (into [(entity-prod work :lrmoo/F1_Work wkey prov)
+                                    (assert-prod work :lrmoo/R3_is_realised_in (model/reference expr) prov wst)])
+                        (and work wttl) (conj (assert-prod work :lrmoo/R33_has_string (unmarked record wttl) (with-evidence-of prov record ev-title) wst))))))))
 
 (def mapped-source-fields
   "Canonical predicates the WEMI projection represents. Every other `:canon/*`
@@ -212,7 +254,7 @@
   [record]
   (let [n (count (distinct-langs record))]
     (cond
-      (not (work-title-of record)) []   ; no Expression minted -> no language loss to report
+      (not (work-title-of record)) []   ; no title -> no title's language to report
       (>= n 2) [{:kind  :diagnostic
                  :value (dx/loss {:category     :under-specified
                                   :subject      (:id record)
@@ -262,7 +304,7 @@
    dropped canonical fields, the language under-specification, and an uncertain-
    title ambiguity collapse (ADR 0015 / 0013)."
   [record]
-  (-> (wemi-productions record)
+  (-> (vec (or (described/productions record :rule.lrmoo/project) (wemi-productions record)))
       (into (dropped-losses record))
       (into (language-losses record))
       (into (ambiguity-losses record))))

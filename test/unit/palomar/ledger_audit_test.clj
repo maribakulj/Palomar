@@ -45,8 +45,9 @@
           of  (fn [p v] (some (fn [[[_ q w] e]] (when (= [p v] [q w]) e)) l))]
       (is (= [{:tag "700" :occurrence 1 :index 0 :code "a" :value "Doré, Gustave"}] (:at (of :canon/agent "Doré, Gustave"))))
       (is (= [{:tag "100" :occurrence 0 :index 1 :code "4" :value "aut"}] (:at (of :canon/relator "aut"))))
-      (testing "a native is written through the canonical fact read from it"
-        (is (= [:canon/title] (map second (:through (of :marc21/f245_a "Un titre"))))))
+      (testing "a native of the description is written where the title read from it is"
+        (is (= [{:tag "245" :occurrence 0 :index 0 :code "a" :value "Un titre"}]
+               (:at (of :canon/title "Un titre")) (:at (of :marc21/f245_a "Un titre")))))
       (testing "the unread function term has no $4: its loss names it, and no other relator"
         (is (= [[:canon/relator "marc21:cartooner"]]
                (for [d (mex/export-losses @book)
@@ -68,15 +69,15 @@
     (is (= [{:predicate :canon/relator :value "marc21:cartooner"}]
            (map #(dissoc % :subject) (:unaccounted (broken 'unwritten-relators (constantly nil)))))))
   (testing "a value altered"
-    (let [f (original 'title-fields)
-          a (broken 'title-fields (fn [& xs] (map #(update-in % [:subfields 0 :value] subs 0 5) (apply f xs))))]
+    (let [f (original 'datafields)
+          a (broken 'datafields (fn [r] (map #(cond-> % (= "245" (:tag %)) (update-in [:subfields 0 :value] subs 0 5)) (f r))))]
       (is (= :flagged (fid/verdict a)))
       (is (some #(= "Un ti" (:value %)) (:invented a)))))
   (testing "a note written as one of another kind"
     (is (some #(= "Un résumé" (:value %)) (get-in (broken 'note-kind->tag {}) [:roles :unaccounted]))))
   (testing "a contributor written as a main entry"
     (let [f (original 'agent-fields)
-          a (broken 'agent-fields (fn [r] (map #(update % :tag (fn [t] (get {"700" "100"} t t))) (f r))))]
+          a (broken 'agent-fields (fn [& xs] (map #(update % :tag (fn [t] (get {"700" "100"} t t))) (apply f xs))))]
       (is (some #(= {:predicate :canon/agent :value "Bayard, Émile" :role :contributor} %) (get-in a [:roles :unaccounted]))))))
 
 (deftest a-fault-the-reader-shares-is-seen
@@ -107,11 +108,12 @@
            (:invented (altered #(str/replace % "Doré, Gustave</subfield>" "Doré, Gustave</subfield><subfield code=\"c\">Sir</subfield>")))))))
 
 (deftest one-number-of-two-headings-is-lost-where-it-is-lost
-  (testing "INTERMARC 600 $3 of a subdivision, on no canonical field, is declared
-            though another heading of the record has that number (BnF 34774792)"
+  (testing "INTERMARC 600 $3 of a subdivision, which identifies an element and no
+            heading, is declared though another heading of the record has that
+            number (BnF 34774792)"
     (let [r (first (filter #(= :bnf/cb34774792z (:id %))
                            (:records (convert/to-wemi :intermarc {} (slurp "test/fixtures/documentary/intermarc/sru/intermarcXchange/bib-victor-hugo-start1-max30.xml")))))]
-      (is (some #(and (= :intermarc/f600_3 (get-in % [:detail :loss/source-field])) (= "11932770" (get-in % [:detail :loss/value])))
+      (is (some #(and (= :intermarc/f600_3 (get-in % [:detail :loss/source-field])) (= "11932770" (get-in % [:detail :loss/value :id])))
                 (mex/export-losses r)))
       (is (= :faithful (fid/verdict (fid/audit-record :marc21 r)))))))
 
@@ -205,7 +207,7 @@
                     "another 001"         #(str/replace % ">x4<" ">x999<")
                     "the record twice"    #(when % (str % "\n" %))
                     "another encoding"    #(str/replace % " a22" "  22")
-                    "a level of encoding" #(str/replace % "uu 4500" "7u 4500")
+                    "a level of encoding" #(str/replace % #"u(.) 4500" "7$1 4500")
                     "245 ind2"            #(str/replace % "tag=\"245\" ind1=\"1\" ind2=\"4\"" "tag=\"245\" ind1=\"1\" ind2=\"0\"")
                     "100 ind1"            #(str/replace % "tag=\"100\" ind1=\"1\"" "tag=\"100\" ind1=\"0\"")
                     "700 ind2"            #(str/replace % "tag=\"700\" ind1=\"1\" ind2=\" \"" "tag=\"700\" ind1=\"1\" ind2=\"2\"")}]
@@ -219,7 +221,7 @@
 (deftest a-creator-is-no-publisher
   (let [r (rec-of :unimarc "u1" (df "200" "1 " "a" "Un titre") (df "700" "  " "a" "Petrov Jean"))]
     (is (= :faithful (verdict-of r)))
-    (is (= :flagged (of-fields r (partial map #(cond-> % (= "720" (:tag %)) (-> (assoc :tag "260" :inds nil) (assoc-in [:subfields 0 :code] "b")))))))))
+    (is (= :flagged (of-fields r (partial map #(cond-> % (= "100" (:tag %)) (-> (assoc :tag "260" :inds nil) (assoc-in [:subfields 0 :code] "b")))))))))
 
 (deftest a-heading-stated-twice-is-one-main-entry
   (let [r (rec-of :marc21 "x5" (df "110" "2 " "a" "ACME") (df "110" "2 " "a" "ACME") (df "245" "10" "a" "Un titre"))]

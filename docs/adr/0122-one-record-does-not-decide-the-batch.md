@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-25
+- Amended by: [ADR 0182](./0182-a-marcxchange-record-is-identified-by-its-ark-or-its-001.md) (a MARCXChange record with no ARK)
 - Amends: [ADR 0090](./0090-a-guarded-conversion.md) (what a guarded
   conversion writes)
 
