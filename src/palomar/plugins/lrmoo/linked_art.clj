@@ -702,12 +702,12 @@
    (`assignment`). An agent of no
    function that the Creation or an event (`agents`, names) already says is
    not said to be related as well, nor one of a named function in another that no list
-   names."
+   names, unless the named one is of a copy, and said elsewhere."
   [record creators agents]
   (let [ids   (set (keep #(get % "id") creators))
         names (set (keep #(when-not (get % "type") (cov/twin-text (get % "_label"))) creators))
         said  (into #{} (map cov/twin-text) (concat (map #(get % "_label") creators) agents))
-        named (fn [us] (or (seq (filter (comp :label :type) us)) us))
+        named (fn [us] (or (seq (filter #(and (:label (:type %)) (not= :copy (:in %))) us)) us))
         uses  (for [{n :name node :node us :uses} (contributions/occurrences record) u (named us)]
                 [(actor-ref record node n) u])
         made? (fn [{:keys [iri type name]} {:keys [in status]}]

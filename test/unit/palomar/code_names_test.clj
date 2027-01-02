@@ -59,6 +59,10 @@
       (let [two (x/record :intermarc ["245" "1 " "a" "Vue"] ["702" "  " "a" "Petit" "m" "Jean" "4" "3200" "4" "3150"])]
         (is (= ["Producteur"] (map #(get % "_label") (get (json/read-str (x/out :linked-art two)) "attributed_by"))))
         (is (= {} (x/faults two)))))
+    (testing "beside one of a copy, the agent is"
+      (let [owner (x/record :unimarc ["200" "1 " "a" "Vue"] ["702" " |" "a" "Opperman" "b" "Karl Ivanovič" "4" "570" "4" "390"])]
+        (is (str/includes? (x/plain :linked-art owner) "Opperman, Karl Ivanovič"))
+        (is (= {} (x/faults owner)))))
     (is (= {} (x/faults (r "3150"))))
     (is (= :flagged (x/verdict :linked-art (r "3150") #(str/replace % "\"Producteur\"" "\"3150\""))))))
 
