@@ -42,17 +42,18 @@
       (is (contains? (into #{} (map first) (x/lost to r)) :unimarc/f101_c) (name to)))
     (is (= {} (x/faults r)))))
 
-(deftest a-language-of-no-known-name-is-identified-by-its-code
-  (let [r (x/record :unimarc ["101" "0 " "a" "xxx"] ["200" "1 " "a" "Vue"])
-        l (first (get (json/read-str (x/out :linked-art r)) "language"))]
-    (is (= ["Language" nil [{"type" "Identifier" "content" "xxx"}]] (map l ["type" "_label" "identified_by"])))
+(deftest a-language-of-no-known-name-is-no-language-of-linked-art
+  (let [r (x/record :unimarc ["101" "0 " "a" "xxx"] ["200" "1 " "a" "Vue"])]
+    (is (nil? (get (json/read-str (x/out :linked-art r)) "language")))
+    (is (contains? (into #{} (map first) (x/lost :linked-art r)) :unimarc/f101_a))
     (is (= {} (x/faults r)))))
 
-(deftest a-function-of-no-known-name-is-identified-by-its-code
+(deftest a-function-of-no-known-name-is-declared
   (let [r    (fn [code] (x/record :intermarc ["245" "1 " "a" "Vue"] ["702" "  " "a" "Petit" "m" "Jean" "4" code]))
         type (fn [code] (let [a (first (get (json/read-str (x/out :linked-art (r code))) "attributed_by"))] [(get a "_label") (map #(dissoc % "id") (get a "classified_as"))]))]
     (is (= ["Producteur" [{"type" "Type" "_label" "Producteur"}]] (type "3150")))
-    (is (= [nil [{"type" "Type" "identified_by" [{"type" "Identifier" "content" "3200"}]}]] (type "3200")))
+    (is (= [nil []] (type "3200")))
+    (is (contains? (into #{} (map first) (x/lost :linked-art (r "3200"))) :intermarc/f702_4))
     (is (= {} (x/faults (r "3200"))))
     (is (= {} (x/faults (r "3150"))))
     (is (= :flagged (x/verdict :linked-art (r "3150") #(str/replace % "\"Producteur\"" "\"3150\""))))))

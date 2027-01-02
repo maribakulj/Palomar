@@ -19,9 +19,9 @@ countries, and the country codes of the Library of Congress for MARC 21.
 - A text says the name. An element or an identifier made for a code keeps the code:
   `dc:language`, `languageTerm type="code"`, 041, the IRI of a Language.
 - The label of a Language or of a country in the graph and in Linked Art is its name.
-- A code of no known name is left out of a text, and declared lost. In Linked Art, a
-  Language, or the function of an agent, with such a code (`xxx`, `3200`) has the code as
-  its `Identifier`, and no label.
+- A code of no known name is left out of a text, and declared lost. So is the
+  language (`xxx`) or the function of an agent (`3200`) in Linked Art, where a reference has a
+  label and no place for a code. The graph has the code as an identifier.
 - Fourteen more functions of INTERMARC have a name: the BnF's own in its Dublin Core of the same
   record, or that of the UNIMARC code to which it converts them (`3150`, Producteur).
 - A form or a genre that is a code of frTICO (five lower-case letters, `payur`) has no

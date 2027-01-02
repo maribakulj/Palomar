@@ -310,13 +310,13 @@
 
 (defn- repetition-errors
   "The elements the `output` `to` says twice in the same words: the children of its
-   records, the instruments of a 048 apart, and the statements, events and actors of a node
+   records, the instruments of a 048 apart, and the statements and events of a document
    of Linked Art (ADR 0313)."
   [to output]
   (if (= :linked-art to)
     (for [l (str/split-lines output) :when (not (str/blank? l))
-          m (tree-seq coll? seq (json/read-str l)) :when (map? m)
-          p ["referred_to_by" "used_for" "carried_out_by"] :when (sequential? (get m p)) x (repeated (get m p))]
+          :let [d (json/read-str l)]
+          p ["referred_to_by" "used_for"] x (repeated (get d p))]
       {:predicate (keyword "linked-art" p) :value (or (get x "content") (get x "_label")) :reason :twice})
     (for [e (elements (document output)) :when (#{"metadata" "mods" "record"} (name (:tag e)))
           x (repeated (remove #(or (string? %) (= "048" (attribute % :tag))) (:content e)))]

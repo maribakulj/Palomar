@@ -112,7 +112,7 @@
             (used :published :published-at :published-on "Publishing")
             (used :distributed :distributed-at :distributed-on "Distributing")
             (for [n (nodes d) :when (str/starts-with? (str (get n "id")) "https://isni.org/")] [:identified (label n) (get n "id")])
-            (for [l (as-seq (get d "language"))] [:language (label l)])
+            (for [l (as-seq (get d "language"))] [:language (last (str/split (get l "id") #"/"))])
             ;; the class of a recording or a score has no events: what its record
             ;; transcribes of its publication is a text, in the source's words
             ;; and so does that of a thing

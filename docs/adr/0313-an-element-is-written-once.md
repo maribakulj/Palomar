@@ -12,8 +12,9 @@ Dublin Core element twice in the same words, and 326 a MODS element.
 ## Decision
 
 An element of a Dublin Core or a MODS record, a field of a MARC 21 one, and a
-statement, an event or an actor of a node of Linked Art is written once. Two elements of
-one text and other attributes are two. Inside a field (`264 $a Paris : $b A $a Paris : $b B`)
+statement or an event of a document of Linked Art is written once. Two elements of
+one text and other attributes are two, and so are two creators of one name that Linked Art
+states by name only (ADR 0118): they may be two persons. Inside a field (`264 $a Paris : $b A $a Paris : $b B`)
 the order means something, and nothing is removed. Nor is a 048, whose repetition
 is the number of instruments.
 

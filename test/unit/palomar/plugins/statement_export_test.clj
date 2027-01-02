@@ -159,7 +159,7 @@
     (is (has? m "<language objectPart=\"summary\"><languageTerm type=\"code\" authority=\"iso639-2b\">eng</languageTerm></language>"))
     (is (= 1 (count (re-seq #"ger<" m))) "the original's is no language of the resource")
     (is (re-find #"<relatedItem type=\"original\"><language><languageTerm[^>]*>ger</languageTerm></language></relatedItem>" m))
-    (is (every? (set (elements (dc/->dc-xml r) "description")) ["Language of the original : ger" "Language of the summary : eng"]))
+    (is (every? (set (elements (dc/->dc-xml r) "description")) ["Language of the original : German" "Language of the summary : English"]))
     (is (not-any? #{:original :summary} (map first (concat (lost (mods/export-losses r)) (lost (dc/export-losses r)))))))
   (testing "codes of another list are not said to be ISO 639-2"
     (is (not (has? (mods/->mods-xml (record :marc21 ["041" "07" "a" "fra" "2" "iso639-3"] ["245" "10" "a" "T"])) "iso639-2b")))))

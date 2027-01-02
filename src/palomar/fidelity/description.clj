@@ -110,15 +110,16 @@
 
 (defn- functions
   "`#{[name function]}`: the functions `record`'s source gives each agent it
-   names, each by its code and by its label, nil for one it gives none; and
+   names, each by its code and by its label, nil for one it gives none, or none of a name; and
    `#{[name dates]}`."
   [record]
   (let [ms     (filter #(= :agent (:type %)) (mentions/mentions record))
         labels (get @labels (mentions/source-format record))]
     {:functions (into #{} (for [m ms
-                                c (or (seq (map str/trim (concat (:relators m) (:roles m) (mentions/attested-relators m)))) [nil])
+                                :let [cs (map str/trim (concat (:relators m) (:roles m) (mentions/attested-relators m)))]
+                                c (or (seq cs) [nil])
                                 f (distinct [c (get labels c)])
-                                :when (or f (nil? c))]
+                                :when (or f (not-any? #(get labels %) cs))]
                             [(plain (mentions/full-name record m)) (some-> f text/norm)]))
      :dates     (into #{} (for [m ms :when (:dates m)] [(plain (mentions/full-name record m)) (spaced (get-in m [:dates :text]))]))}))
 
@@ -259,10 +260,7 @@
   "The labels of an Activity's own kinds, which are no agent's function."
   #{"Publishing" "Production" "Distributing"})
 
-(defn- type-labels
-  "The names of the types of node `m`, the code of one that has none."
-  [m]
-  (keep #(or (get % "_label") (get-in % ["identified_by" 0 "content"])) (get m "classified_as")))
+(defn- type-labels [m] (keep #(get % "_label") (get m "classified_as")))
 
 (defn- actor-names
   "The agents `m` says, by property `k` or as statements of it, but the one that gives
@@ -355,7 +353,7 @@
     (distinct
      (for [d (resource-docs record output)
            e (concat (check record (update (assoc (linked-art-claims d) :named? true) :languages
-                                           (partial map (fn [[own? c]] [own? (or (some->> (get d "language") (some #(when (str/ends-with? (str (get % "id")) (str c)) (or (get % "_label") (get-in % ["identified_by" 0 "content"]))))) c)]))))
+                                           (partial map (fn [[own? c]] [own? (or (some->> (get d "language") (some #(when (str/ends-with? (str (get % "id")) (str c)) (get % "_label")))) c)]))))
                      (when-not (class-fits? record (get d "type") contents)
                        [(error :rdf/type (get d "type") :resource-class)])
                      (for [[n p] (displaced (publication-groups record) d)]

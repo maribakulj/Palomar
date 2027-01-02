@@ -24,8 +24,8 @@
 ;; the BnF converts each to; and a code of medium of performance, or another of
 ;; UNIMARC's that no comment names, that of the INTERMARC code of which it is the
 ;; conversion in the BnF's records served in both formats. MARC 21: the terms of the MARC Code List for
-;; Relators. A code with no label here is stated as the identifier of its function, and is
-;; no name of it (ADR 0310).
+;; Relators. A code with no label here is the identifier of its function in the graph, and is
+;; declared lost in Linked Art (ADR 0310).
 {:id :palomar/functions
  :makes
  [;; an author's functions: the part of one who is not the main author

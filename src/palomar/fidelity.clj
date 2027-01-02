@@ -1020,11 +1020,13 @@
             ;; read back only as another of its occurrences (a contributor's
             ;; name, dropped, still the publisher's) is not written (ADR 0142),
             ;; unless the output writes as many occurrences of it in its field
-            ;; as the record states (a heading and a keyword of one string, ADR 0144)
+            ;; as the record states (a heading and a keyword of one string, ADR 0144), or the
+            ;; one element that Dublin Core has for both, but for an agent (ADR 0313)
             n-mine     (occurrences (filter *stated?* (:assertions record)))
             n-got      (occurrences (mapcat :assertions (:records back)))
             role-free? (fn [f v] (or (some (fn [[g q w :as x]] (and (= g f) (= w v) (or (nil? q) (= q (unstated-role to)) (not (contains? mine x))))) got)
-                                     (>= (get n-got [f v] 0) (get n-mine [f v] 0) 2)))
+                                     (>= (get n-got [f v] 0) (get n-mine [f v] 0) 2)
+                                     (and (= :dc to) (not= :canon/agent f) (<= 2 (get n-mine [f v] 0)) (pos? (get n-got [f v] 0)))))
             ;; an agent occurrence is written, where the re-import merges
             ;; two occurrences of one name (two 720s of one string), when the
             ;; relators it alone attests among that name's occurrences are
