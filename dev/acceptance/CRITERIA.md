@@ -15,26 +15,42 @@ with no change to the converter between them.
 | 7 | What readers search and cite by is kept | retention, elements of `ACCESS` | 99 % |
 | 8 | The rest is kept | retention, every other element | 90 % |
 | 9 | Nothing is left undecided | `accept.py`, "to read" | every line read and decided by a cataloguer; none judged false |
-| 10 | The checker itself can be trusted | `selftest.py`; reading by hand, below | no miss, no false alarm |
+| 10 | The checker itself can be trusted | `selftest.py`; reading by hand, below (`reading.tsv`) | no miss, no false alarm |
+| 11 | No code of the source is shown to readers as a word | `report.md`, "Raw codes shown to readers as words" | 0 |
 
-`lot.py` measures 1 to 9, and the self-test of 10, for each source format and target, and gives the exit code (0: all met). Criteria 1, 2, 3 and 5
+`lot.py` measures 1 to 9 and 11, and the self-test of 10, for each source format and target, and gives the exit code (0: all met). Criteria 1, 2, 3 and 5
 alone give that of `accept.py`. Each holds for each source format and each target taken alone: a target that fails does not go into production, the others may.
 
 ## Elements
 
 - **Identity (100 %)**: title proper, main author, date of publication (or the coded date when there is no other), language, type of
   resource, ARK, record number, ISBN, ISSN, ISMN, EAN. A record without one of these is not found, or is taken for another one.
-- **Access (99 %)**: subtitle, parts, parallel, uniform and further titles, statement of responsibility, other agents, their functions and
+- **Access (99 %)**: (each function of an agent counts, not one for all; the ISNI counts apart from the BnF's number, and MARC 21 holds it in $0 "(isni)…" or $1) subtitle, parts, parallel, uniform and further titles, statement of responsibility, other agents, their functions and
   authority numbers, publisher, place, extent, series, edition, notes, contents, abstract, subjects and genres with their authority
-  numbers, publisher's numbers, link to the digital copy, scale, numbering, place and date of a performance. The one in a hundred is for
+  numbers, publisher's numbers, the qualifier of the name of a body or a congress ("Musée de l'Éphèbe (Agde)": without it, another body), the date of what a facsimile reproduces, link to the digital copy, scale, numbering, place and date of a performance. The one in a hundred is for
   a pattern of cataloguing met for the first time; criterion 5 still requires that it be declared.
-- **The rest (90 %)**: variant titles, dimensions, printer, distributor, classification, life dates, trade marks, index terms, copy-level agents…
+- **The rest (90 %)**: variant titles, dimensions, printer, distributor, classification, life dates, trade marks, index terms, copy-level agents, the wording of an old imprint (INTERMARC 260 and 270 $r, where $a $c are normalized), and, in RDF and Linked Art, the date of the making of an object as an event
+  (CIDOC CRM E12 and P4, Linked Art `produced_by.timespan`): in the words of a statement alone, no program can search it…
 
 **Elements a target cannot express** are left out of the count, with the reason: `NO_ELEMENT` and `NO_RECORD` in `lost.py`, printed under the
 retention tables. Dublin Core has no element for the place of publication, country, printer, function of an agent, authority
 numbers, edition, numbering, scale, statement of responsibility, or the facts of a performance; Linked Art gives agents and subjects as references, whose
 dates and authority numbers belong to their own documents; MARC 21 has no record for a performance. To add a line to this list is a
 decision of standards: it needs the clause, never a result.
+
+**Small populations.** Where an element has fewer than 100 cases in a lot, one of them may be missing, provided that it is written somewhere. The reason: under 100 cases, 99 % means every one, so a single
+odd record would fail an element as surely as a fault of the converter, and the lot would say nothing of the rate. Identity stays at 100 % whatever the number. Criterion 5 still requires that the miss be declared.
+
+**The function of an agent** is kept when a reader or a program can tell it: a code of marcrelator, a code of the source under the name of its list, or its label ("Graveur", MARC 21 $e, MODS `roleTerm[@type="text"]`). The reason: marcrelator has no code for some
+functions of the BnF, and the label says them as well. A function given neither way is lost.
+
+**Raw codes** (criterion 11). "Technique et support : pap", "Langue des sous-titres : por", a genre named `payur`: nothing is false, and a reader learns nothing. The reason for a criterion of its own: retention counts such a value as kept, and criterion 1 as true. It is counted
+by kind of code. A code in its own place is right: dc:language, MODS `@type="code"`, MARC 21 041, 044 and the coded fields, P72, identifiers, class numbers. Remedies: the word of the published list (ISO 639-2 names, the BnF's terms), or nothing and a declared loss.
+
+**The list of a heading** ($2: frTAV, RAMEAU) is one of the rest, at 90 %. Two elements are measured apart: a list that can be opened and searched (RAMEAU, FAST, MeSH, LCSH, GND, frTAV), and an internal mark written in its place (GMB_BNU, SGE_OM, Electre, éditeur, frTICO, frTCP, "source non spécifiée":
+`MARKS` in `lost.py`). The reason: without the first a reader no longer knows where to look for the heading; the second says only who supplied the word, and its losses would hide those of the first, or be hidden by them. For the first: MODS `@authority`, CIDOC CRM P71i, MARC 21 6XX $2 when the list has a code there (`ram`, `cdcng`, `fast`, `gnd`, `mesh`, `sears`, `swd`, `lcgft`, `frtav`, which stands in the list of classification schemes, "may also be used" for subjects).
+
+**Any other subfield** is not an element of these tables, but criterion 5 holds for it: when its words stand nowhere in the output, the converter's report of the record must name its field ("other value: 676 $a").
 
 "Kept" counts a value that stands under another meaning ("elsewhere"). A value put where it is false is a false value (criterion 1).
 
@@ -52,8 +68,16 @@ What a rule asks when the converter and the checker disagreed, and the clause.
   028 $e)… The source's own words (INTERMARC 750, 751 $k) are always accepted. Words that the checker does not know are left to read.
 - **243 and 247 exist** in MARC 21: collective uniform title (INTERMARC 140, UNIMARC 501), with its language in $l and its date in $f; former title (INTERMARC 753, UNIMARC 520).
 - **Dublin Core title is "a name given to the resource"**: a parallel title, the second title of an item without a collective one, the title of the part may each have a dc:title, beside one that gives the title proper.
-- **084 needs $2** (MARC 21 084: a number for which no source code would be assigned does not go there). The BnF's own scheme has a code in the list of the LoC, `frbnpnav`, which the page of the field gives as an example.
-- **720 is for a name "not controlled in an authority file or list"**. The field has a $0, but a BnF heading with its authority number is controlled: it goes to 700 or 710. Hence a breach of the definition of the field.
+- **084 needs $2**, a code of the LoC's list of classification schemes (MARC 21 084). The BnF's "Cadre de classement de la Bibliographie nationale française" has none there, so its numbers go to 500, after the name of the scheme. `frbnpnav`, which
+  the page of the field gives as an example, is not in the list, and nothing says that it is this scheme: written in $2 it is a breach. (An earlier version of this line asked for it; that was wrong.)
+- **The function of an agent as a code of the source, in MODS.** `roleTerm@authority` is a free string in the schema; the guidelines ask it to "indicate the source of the code" and the LoC's list of sources (marcrelator, rbmsrel) is not closed. So
+  `authority="intermarc"` or `"unimarc"` is right when the record comes from that format and the code is one of the agent's own; the same code under the other format, under marcrelator, or without a list is not. A reader gets more from the label beside it.
+- **Words that say what a value is must be true of its subfield**: "Ancien possesseur : …" names an agent and one of his functions, "Langue des sous-titres" is UNIMARC 101 $j and INTERMARC 041 $e, "Référence commerciale 4008 (chapitre 1)" a number and its own label, "Dewey
+  Decimal Classification : …" a field 676. Dublin Core has no better element for most of them, and description is "an account of the resource".
+- **An authority number is in every list that the record names for it**: 15225445, Hydrographie, in 615 $2 BnF Cartes et plans and in 607 $2 AFNOR NF Z 44-081 of the same record, is a term of both.
+- **720 may carry an authority number.** The format defines $0 and $1 there since 2023, and the field is "also used for names that have not been formulated according to cataloging rules", when "the structure of the name does not meet the requirements of the other access fields": a body whose first indicator in 710 (inverted, jurisdiction, direct order) the source does not give. It is a less precise access point, no breach.
+ - **A review is no summary**: INTERMARC 833 and UNIMARC 329 are what a critic says of the document. MARC 21 520 says which by its first indicator (blank, Summary; 1, Review). MODS abstract has no such list of values, and takes both.
+ - **A printer-bookseller in his modern form (INTERMARC 260 $e $f) may stand as place and publisher** of an old book, when the address as the book has it is given beside: the cataloguer chose him from that address.
 - **An object was made, not published**: a Production Statement drawn from INTERMARC 260 is right for a single object (009/00 o, 051 tdf alone), false for a publication.
 - **The filing mark \* is no part of a title**, in a related title neither ("Le \*Commissionnaire"): false in every target, even if the BnF's Dublin Core leaves it.
 - **What a target cannot hold.** Dublin Core: the language of the original (language is that of the resource), the owner or binder of one copy (who contributed nothing to the resource). MARC 21: the number of one element of a
@@ -68,9 +92,20 @@ What a rule asks when the converter and the checker disagreed, and the clause.
   one described, or when both are one; "Autre représentation" only when they are not.
 - **A family** is a family in MODS (`@type="family"`) and MARC 21 (first indicator 3), a group in CIDOC CRM and Linked Art, which have one class for bodies and families.
 - **An abbreviated function in the name** ("Baco distrib") is not the name (ISBD 4.3): without it the name is whole. Where nothing says that it is one, the full word stays.
+- **A distributor in a phrase** ("distribué en France par Mindscape France", "[diff. Cartothèque EGG]") is a distributor, under the name alone: MARC 21 264 second indicator 2, MODS `originInfo/@eventType`, CIDOC CRM E7.
+- **A subtitle follows its own title** (ISBD 1.4): "Kleine Suite : op. 13 : op. 29b" gives the second the subtitle of a title that the value leaves out.
+- **The number of a heading is that of its own list**: 11931301, Europe in RAMEAU, is not the number of the heading Europe of FAST, even when one record has both.
+- **An 856 $u that is no address** in the source (520480) is for the cataloguers, like a 100 whose later year comes first.
 - **One company may be publisher and distributor**: each of its statements counts.
 - **An entity of the graph may be named by another form of the same place** (Tōkyō, [Tokyo]); where the description is transcribed, MODS and MARC 21, each field keeps its own.
 - **A record whose only title is a key title** has it as title proper. Where there is a title proper, a variant in its place is false.
+
+- **A place or an actor of an imprint is a plain name.** An entity (CIDOC CRM E53, E39; Linked Art Place, Person, Group) is what the words name, not the words: "impr. en Espagne", "puis Chicago", "Paris, Masson", "In Venetia", "Druck von B. Paul", "Philippe Pigouchet pour Simon Vostre" are
+  phrases, false as entities, true in a statement, in MODS `originInfo` and in MARC 21 260 and 264, which transcribe. The name taken out of the phrase is right when the source names one: Espagne as a place of printing, Atari as a distributor.
+- **"Distribuido por", "distribution", "diffusion", "Vertrieb"** before a name say a distributor in any target that says which event it is: MARC 21 264 second indicator 2, MODS `@eventType="distribution"`, an activity that is no publication. MARC 21 260 $b ("publisher, distributor, etc.") and an `originInfo` without `@eventType` say neither, and are right.
+- **A year before our era** (INTERMARC 008 with a minus sign, "475-470 av. J.-C.") written 0475 is a year of our era: false. Right: the words; a minus sign with the year 0 of ISO 8601 (475 BC is -0474); in MARC 21 008/06 b with blanks, and 046.
+- **028 first indicator says what the number is of.** 0 is a sound recording: false of a game or a film. INTERMARC 028 does not say; the content (051) does.
+- **490 first indicator 0 beside an 830 of the same series** contradicts itself: the indicator says that the series is not traced.
 
 ## Lots
 
@@ -83,6 +118,8 @@ What a rule asks when the converter and the checker disagreed, and the clause.
 - **Random**, and drawn by someone who does not choose the seed after seeing the result: the seed of the lot is the next whole number.
 - **By document type**: 300 printed texts and 50 of each of the eleven other types, 850 records, in both formats where the BnF publishes both. A
   purely random lot would hold three shows and no museum object.
+- **Cut off** (the server of the BnF refuses, 429): the same command goes on where it stopped, from the answers kept in `<lot>.answers`; the draw is the same. That folder may be deleted afterwards.
+- **For development**, `--plan broad.plan` draws about 3 400 records over 55 kinds (centuries, scripts, serials, sets, theses, games…), to find kinds of errors early. It counts for no lot, proves no rate, and its `arks.txt` joins the exclusions.
 - **Recorded**: `lot.json` keeps the seed, the queries, the size of each type and the ARKs. Keep it with the report.
 
 ### What a lot can prove
@@ -114,7 +151,8 @@ corrected with a case it must accept and the false value it must still see (`cas
 ## What remains a human judgement
 
 1. **Reading by hand.** In each lot a cataloguer reads 25 records in full, drawn at random over all types, source beside all outputs,
-   and looks for what the checker did not report. A miss fails the lot, and gives the checker a new rule. With no miss in 50 records the
+   and looks for what the checker did not report. `lot.py` draws them (each kind in turn; the draw is computed from the ARKs of the lot, so it is the same each time and nobody chooses) and writes `report/reading/index.html`, one page for each record, and
+   `report/reading/reading.tsv`, the sheet to fill: `read`, yes; `miss`, what is wrong and was not reported. What the checker said is at the end of the page, closed, to be opened after the reading. The next `lot.py --checked` keeps the sheet, counts it in the verdict, and fails on a miss. A miss fails the lot, and gives the checker a new rule. With no miss in 50 records the
    checker misses something in fewer than 6 % of records: a modest proof, hence its repetition at each lot.
 2. **The findings "to read"**, and a sample of five in each family of false values, before anyone corrects the converter for it.
 3. **Contradictions of the sources** ("for the cataloguers"): the BnF's record says two things. The converter is not at fault; someone must

@@ -78,3 +78,12 @@
   "The targets whose audit of `r` finds a fault."
   [r]
   (vec (remove #(= :faithful (verdict % r)) targets)))
+
+(defn refused?
+  "Whether the audit of the export of `r` to `to` finds a fault once `f` has changed
+   what is written; nil when `f` changes nothing: a seeded fault must be one."
+  [to r f]
+  (let [export convert/export-records, before (output to r)]
+    (when (not= before (f before))
+      (with-redefs [convert/export-records (fn [& args] (update (apply export args) :output #(f (str %))))]
+        (not= :faithful (verdict to r))))))

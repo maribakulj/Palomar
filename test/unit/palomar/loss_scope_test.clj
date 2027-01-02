@@ -1,6 +1,6 @@
 (ns palomar.loss-scope-test
   "A loss accounts only for what it names (ADR 0085). Linked Art writes two
-   subjects of one heading and kind as one node, and reports neither as
+   subjects of one heading, list and number as one node, and reports neither as
    unwritten: a loss that called the second not expressed, naming no value,
    accounted for the first one's heading, dropped."
   (:require [clojure.data.json :as json]
@@ -17,7 +17,7 @@
        "<mxc:controlfield tag=\"001\">FRBNFl1</mxc:controlfield>"
        "<mxc:datafield tag=\"200\" ind1=\"1\" ind2=\" \"><mxc:subfield code=\"a\">Mademoiselle Bony</mxc:subfield></mxc:datafield>"
        "<mxc:datafield tag=\"608\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"3\">11932843</mxc:subfield><mxc:subfield code=\"a\">Portraits</mxc:subfield><mxc:subfield code=\"2\">rameau</mxc:subfield></mxc:datafield>"
-       "<mxc:datafield tag=\"608\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"a\">Portraits</mxc:subfield><mxc:subfield code=\"2\">frTICO</mxc:subfield></mxc:datafield>"
+       "<mxc:datafield tag=\"608\" ind1=\" \" ind2=\" \"><mxc:subfield code=\"3\">11932843</mxc:subfield><mxc:subfield code=\"a\">Portraits</mxc:subfield><mxc:subfield code=\"2\">rameau</mxc:subfield></mxc:datafield>"
        "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
 
 (defn- drop-type [label doc]

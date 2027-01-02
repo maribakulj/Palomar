@@ -3,7 +3,7 @@ import re
 from collections import Counter, defaultdict
 from source import toks, fold
 from text import F, judge
-from checks import TITLE, ALT
+from checks import TITLE, ALT, by_heading
 import tables as T
 LR, CR = "LRMoo 1.0", "CIDOC CRM 7.1"
 
@@ -18,7 +18,7 @@ def shared(g, docs, recs):
             if c.a.get("node") and c.el in ("place", "make_place", "print_place", "dist_place"): P[c.a["node"]].append((d, c))
             elif c.a.get("node") and c.el in ("agent", "maker"): A[c.a["node"]].append((d, c))
     def key(r):
-        u = r.get("uniform"); t = [f for f in (u or r.get("title")) if f.code == "a"]; no = sorted(v for tg, _, s, _ in r.fields if tg in ("144", "145", "500") for c, v in s if c == "3")
+        u = r.get("uniform"); t = [f for f in (u or r.get("title")) if f.code == "a"]; no = sorted(v for tg, _, s, _ in r.fields if tg in ("141", "144", "145", "500") for c, v in s if c == "3")
         return fold(t[0].value) if t else "", {i for h in r.heads if h.main for i in h.ids}, no
     for lab, X in (("Expression", M), ("Work", W)):
         for n, ds in X.items():
@@ -55,13 +55,16 @@ def summary(doc):
         if c.el == "agent":
             k = frozenset(fold(x) for x in toks(c.a["name"] or ""))
             if c.a.get("as_"): s["as:" + str(sorted(k))].add(c.a["as_"])
-            for r in c.a.get("codes", []): s["rel:" + str(sorted(k))].add(r)
+            for r in c.a.get("codes", []): s["rel:" + str(sorted(k))].add(r)        # MARC relators alone: a code of the source (c.a["listed"]) is not the same in the two formats
     return s
 def relators(rec, name):
     """MARC relators of every function the record gives to this name."""
     return {r for h in rec.heads if str(sorted(frozenset(fold(x) for x in toks(h.name())))) == name for k in h.codes for r in T.rel_ok(rec.fmt, k) or ()}
 CODED = {"lang": ("lang",), "ldr06": ("content",), "la_type": ("content",)}
 def differ(a, b, roles): return {f.value.lower() for f in a.get(*roles)} != {f.value.lower() for f in b.get(*roles)}
+def ranked(rec, name, main):
+    """Is this agent, in every heading of his, of primary responsibility (main), or of none? INTERMARC 710 may be the 710 of UNIMARC, which means another thing."""
+    hs = [h for h in rec.heads if str(sorted(frozenset(fold(x) for x in toks(h.name())))) == name]; return bool(hs) and (any(h.main for h in hs) if main else not any(h.main for h in hs))
 def own(doc, rec):
     """Each title is, word for word, one its own source gives."""
     return all(judge(t, TITLE + ALT, rec)[0] in ("ok", "multi") for t in a_title(doc))
@@ -70,15 +73,16 @@ def contradictions(a, b, recA, recB, target):
     A, B, out = summary(a), summary(b), []
     def bad(level, what, x, y, *tags): out.append(F(level, "X INTERMARC and UNIMARC outputs differ: " + what, what, "from INTERMARC: %s | from UNIMARC: %s" % (x, y), "IM %s | UM %s" % (recA.raw(*tags[0]), recB.raw(*tags[1])), "same record, two BnF publications"))
     bag = lambda d: [Counter(fold(x) for x in toks(t)) for t in a_title(d) if not t.startswith("urn:")]
-    if A["title"] and B["title"] and not any(not x - y or not y - x for x in bag(a) for y in bag(b)): bad("false", "title", A["title"], B["title"], ("245", "243"), ("200",))
+    one = {fold(t).replace("|", "") for t in A["title"]} & {fold(t).replace("|", "") for t in B["title"]}
+    if A["title"] and B["title"] and not one and not any(not x - y or not y - x for x in bag(a) for y in bag(b)): bad("false", "title", A["title"], B["title"], ("245", "243"), ("200",))
     elif A["title"] and B["title"] and not A["title"] & B["title"] and not (own(a, recA) and own(b, recB)): bad("read", "title (one longer)", a_title(a), a_title(b), ("245", "243"), ("200",))
     if A["year"] and B["year"] and not A["year"] & B["year"]: bad("false", "date", A["year"], B["year"], ("260", "261", "008"), ("210", "214", "100"))
     for k in ("lang", "isbn", "ldr06", "ldr07", "la_type"):     # a code may differ because the two sources do
-        if A[k] and B[k] and not A[k] & B[k]: bad("source" if k in CODED and (differ(recA, recB, CODED[k]) or k == "ldr06" and B[k] == {recB.leader[6:7]}) else "read" if k in ("ldr06", "la_type") else "false", k, A[k], B[k], ("020", "041", "008", "051"), ("010", "101", "181"))
+        if A[k] and B[k] and not A[k] & B[k]: bad("source" if k in CODED and (differ(recA, recB, CODED[k]) or k == "ldr06" and B[k] == {recB.leader[6:7]} or k == "la_type" and not (recA.content and recB.content)) else "read" if k in ("ldr06", "la_type") else "false", k, A[k], B[k], ("020", "041", "008", "051"), ("010", "101", "181"))
     for k in ("publisher", "place"):
         if A[k] and B[k] and not any(x in y or y in x for x in A[k] for y in B[k]): bad("false", k, A[k], B[k], ("260", "261", "270"), ("210", "214"))
     for k in set(A) & set(B):
-        if k.startswith("as:") and not A[k] & B[k]: bad("false", "creator/contributor", "%s %s" % (k[3:], A[k]), B[k], tuple(h.n for h in recA.heads), tuple(h.n for h in recB.heads))
+        if k.startswith("as:") and not A[k] & B[k]: bad("source" if A[k] == {"contributor"} and ranked(recA, k[3:], False) and ranked(recB, k[3:], True) else "false", "creator/contributor", "%s %s" % (k[3:], A[k]), B[k], tuple(h.n for h in recA.heads), tuple(h.n for h in recB.heads))
         if k.startswith("rel:") and not A[k] & B[k] and not any(x & A[k] and x & B[k] for x in T.UM_REL.values()) and not B[k] <= relators(recA, k[4:]): bad("read", "function", "%s %s" % (k[4:], A[k]), B[k], tuple(h.n for h in recA.heads), tuple(h.n for h in recB.heads))
     return out
 def a_title(d): return [c.value for c in d.claims if c.el in ("title", "title_main")]
@@ -102,6 +106,6 @@ def bnf_dc(doc, ref, target, rec):
         if c.a["as_"] == "contributor" and inc and not ino and tuple(sorted(n.elements())) not in names_:
             main = any(h.tag in (("100", "101", "110", "111") if rec.fmt == "im" else ("700", "710")) and Counter(fold(t) for t in toks(h.name())) == n for h in rec.heads)
             if main: bad("false", "its creator, the main entry of the record, is written contributor", c.a["name"], R["creator"])
-        if c.a["as_"] == "creator" and ino and not inc and not any(h.main and Counter(fold(t) for t in toks(h.name())) == n for h in rec.heads): bad("read", "its contributor is written creator", c.a["name"], R["contributor"])
-    if A["publisher"] and R["publisher"] and not any(p in fold(x) or fold(x) in p for p in A["publisher"] for x in R["publisher"]) and not all(judge(c.value, ("publisher", "distributor", "producer"), rec)[0] in ("ok", "truncated") for c in doc.claims if c.el == "publisher"): bad("false", "publisher", A["publisher"], R["publisher"])
+        if c.a["as_"] == "creator" and ino and not inc and not any(h.main and not Counter(fold(t) for t in toks(h.name())) - n for h in rec.heads): bad("read", "its contributor is written creator", c.a["name"], R["contributor"])
+    if A["publisher"] and R["publisher"] and not any(p in fold(x) or fold(x) in p for p in A["publisher"] for x in R["publisher"]) and not all(judge(c.value, ("publisher", "distributor", "producer", "printer_norm"), rec)[0] in ("ok", "truncated") or by_heading(rec, c, "publisher") for c in doc.claims if c.el == "publisher"): bad("false", "publisher", A["publisher"], R["publisher"])
     return out

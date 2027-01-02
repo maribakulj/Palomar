@@ -618,7 +618,7 @@
   (if-let [c *mints*]
     ;; keyed by what is hashed, the printed parts: two values = but printed
     ;; apart mint apart, as without the cache (K4 review)
-    (let [k [kind (pr-str parts)]]
+    (let [k [kind (model/printed parts)]]
       (or (get @c k) (let [id (model/mint-entity-id kind parts)] (vswap! c assoc k id) id)))
     (model/mint-entity-id kind parts)))
 

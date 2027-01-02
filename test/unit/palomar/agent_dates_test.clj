@@ -2,8 +2,10 @@
   "An agent's dates, as intervals that keep their uncertainty, and when two
    agents' dates cannot be one person's (lot M3). The policy errs towards no
    evidence: what is not read, or read in part, blocks nothing."
-  (:require [clojure.test :refer [deftest is testing]]
-            [palomar.agent-dates :as d]))
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [palomar.agent-dates :as d]
+            [palomar.marc-source :as ms]))
 
 (defn- iv [p] (when p [(:from p) (:to p)]))
 
@@ -164,3 +166,21 @@
                       {:compared [:birth :death] :a {:from 1802 :to 1802 :text "1802"} :b {:from 1895 :to 1895 :text "1895"} :ok? true}
                       {:compared [:death :birth] :a {:from 1870 :to 1870 :text "1870"} :b {:from 1824 :to 1824 :text "1824"} :ok? true}]}
            (d/compatibility (d/parse-life-dates "1802-1870") (d/parse-life-dates "1824-1895"))))))
+
+(deftest the-full-stop-of-an-era-is-its-own
+  (doseq [r [(ms/record :unimarc (ms/unimarc ["200 1" "a" "T"] ["700 1" "a" "Platon" "f" "0427?-0348? av. J.-C." "4" "070"]))
+             (ms/record :intermarc (ms/intermarc ["245 1" "a" "T"] ["100  " "a" "Platon" "d" "0427?-0348? av. J.-C." "4" "0070"]))]]
+    (is (str/includes? (ms/output :dc r) "Platon (0427?-0348? av. J.-C.)"))
+    (is (str/includes? (ms/output :mods r) "type=\"date\">0427?-0348? av. J.-C.<"))
+    (is (= [] (ms/flagged r)))
+    (doseq [to [:dc :mods]] (is (ms/refused? to r #(str/replace % "av. J.-C." "av. J.-C")) to))))
+
+(deftest years-before-our-era-are-none-of-ours
+  (let [coded (fn [v] (ms/record :intermarc (ms/intermarc ["245 1" "a" "Monnaie"] ["260  " "d" "282 avant J.-C."] ["008" (str "200930" v "            aagrc     g  001 ")])))
+        ours  (ms/record :intermarc (ms/intermarc ["245 1" "a" "Monnaie"] ["008" "200930q 0282 0285            aagrc     g  001 "]))]
+    (doseq [r [(coded "q-0300-0200") (coded "s-0282     ") (coded "m-0027 0014")] to ms/targets]
+      (is (= :faithful (ms/verdict to r)) to)
+      (is (not (re-find #"(?<!-)0(?:300|200|282|027|014)\b" (str/replace (ms/output to r) #"urn:\S+" ""))) to)
+      (is (contains? (ms/lost to r) :intermarc/f008) to))
+    (is (str/includes? (ms/output :dc ours) "<dc:date>0282-0285</dc:date>"))
+    (is (ms/refused? :dc (coded "q-0300-0200") #(str/replace % "<dc:date>282 avant J.-C.</dc:date>" "<dc:date>0300-0200</dc:date>")))))

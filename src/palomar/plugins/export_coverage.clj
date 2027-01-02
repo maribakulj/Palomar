@@ -25,7 +25,9 @@
             [palomar.mentions :as mentions]
             [palomar.plugins.agent-ids :as agent-ids]
             [palomar.plugins.agents :as agents]
+            [palomar.plugins.coded-terms :as coded-terms]
             [palomar.model :as model]
+            [palomar.plugins.intermarc :as intermarc]
             [palomar.plugins.qualified :as qualified]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.subjects :as subjects]
@@ -71,6 +73,21 @@
    their value is written as a part of that value, never on its own."
   (into subjects/heading-natives (comp (map :mapping/from) (filter vector?) cat)
         (mapcat :mapping (vals spokes/plugins))))
+
+(defn survey-text
+  "What the native value `v` of `predicate` is written as where a code of it is put in
+   words: a year of a map's 044 (`intermarc/survey-text`), a code that stands for a
+   term (`coded-terms/native-term`)."
+  [predicate v]
+  (or (when-let [code ({:intermarc/f044_a "a" :intermarc/f044_b "b"} predicate)] (intermarc/survey-text code v))
+      (coded-terms/native-term predicate v)
+      v))
+
+(defn native-text
+  "`survey-text`, and the term or the label of a BnF coded value of a heading
+   (`subjects/native-label`)."
+  [predicate v]
+  (if (contains? subjects/heading-natives predicate) (subjects/native-label predicate v) (survey-text predicate v)))
 
 (def coord-bases
   "Qualifier coord → the canonical fields it qualifies. A coord is covered by
@@ -157,10 +174,11 @@
               :message (str (pr-str p) ": " (str/join ", " (map name extra)) " not written " edge-note)})))
 
 (defn twin-text
-  "A string as a twin's value is compared: whitespace collapsed, and without
-   the ISBD punctuation and brackets that end or wrap a heading."
+  "A string as a twin's value is compared: whitespace collapsed, none of any kind at its edges, and without
+   the ISBD punctuation and brackets that end or wrap a heading, nor the parenthesis
+   it opens and does not close."
   [s]
-  (-> (str s) (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
+  (-> (or (tx/strip-space (str s)) "") (str/replace #"^\(([^()]+)$" "$1") (str/replace #"[\[\]]" "") (str/replace #"(?<![\s:;,/=])[\s:;,/=]+$" "") (str/replace #"\s+" " ") str/trim))
 
 (defn source-keys
   "The source places fact `a` was read from: each evidence's fragment, or,
@@ -189,7 +207,7 @@
    (`+* 1601......- 1700......+:XVIIe siècle:`) says more than its label,
    which alone does not write it."
   [record written? & [text]]
-  (let [text    (or text (fn [_ v] v))
+  (let [text    (or text survey-text)
         by-frag (reduce (fn [m a] (reduce #(update %1 %2 (fnil conj []) a) m (source-keys a)))
                         {} (filter #(and (= "canon" (namespace (:predicate %))) (fact-text %) (written? %))
                                    (:assertions record)))]
@@ -264,11 +282,14 @@
         by-key (into #{} (for [a live :when (and (= "canon" (namespace (:predicate a))) (string? (:value a)))
                                k (source-keys a)]
                            [(:predicate a) k]))
-        of     (twins record (constantly true) (fn [p v] (cond-> v (contains? subjects/heading-natives p) subjects/coded-label)))
+        of     (twins record (constantly true) native-text)
         said   (into #{} (comp (filter #(= :import (dx/loss-edge %))) (map (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))))
                      (dx/losses (:diagnostics record)))
         held?  (fn [a p v]
                  (cond
+                   ;; a code of no known meaning
+                   (contains? coded-terms/natives p)
+                   (some? (coded-terms/native-term p v))
                    ;; a fact that cites no place of its source: its subject's
                    (empty? (source-keys a))
                    (some #(and (= (:subject a) (:subject %)) (= v (:value %)) (contains? (native-targets p) (:predicate %))) live)
@@ -357,7 +378,7 @@
   [record target]
   (let [floor (frequencies (for [{:keys [value coord]} (qualified/values record :canon/agent :canon/role)] [value coord]))
         occs  (frequencies (for [m (mentions/mentions record) :when (= :agent (:type m))] [(:name m) (:responsibility m)]))]
-    (for [[[nm role :as k] n] (sort-by (comp pr-str key) occs)
+    (for [[[nm role :as k] n] (sort-by (comp model/printed key) occs)
           :let [f (get floor k 0)]
           :when (and (pos? f) (< f n))]
       (dx/loss {:category :ambiguity-collapsed :subject (:id record) :edge :export :source-field :canon/agent
@@ -444,7 +465,7 @@
                       (when (and (seq es) (every? #(and (seq (:losses %)) (empty? (:at %))) es))
                         {:losses (vec (distinct (mapcat :losses es)))}))))
         ;; a heading's BnF coded value is read into the floor as its label
-        of      (twins record (constantly true) (fn [p v] (cond-> v (contains? subjects/heading-natives p) subjects/coded-label)))
+        of      (twins record (constantly true) native-text)
         carried (group-by (juxt dx/loss-source-field #(get-in % [:detail :loss/value]))
                           (filter #(= :import (dx/loss-edge %)) (dx/losses (:diagnostics record))))]
     (reduce (fn [m a]

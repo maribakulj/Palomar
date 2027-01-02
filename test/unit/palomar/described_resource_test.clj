@@ -152,13 +152,13 @@
 
 (deftest a-distribution-and-a-manufacture-are-their-own-events
   (let [r  (unimarc "a" [["200" "a" "Titre"] ["214" "a" "Lyon" "c" "Le Diffuseur" "d" "1999"]
-                         ["210" "a" "Paris" "c" "L'Éditeur" "d" "1998" "e" "Tours" "g" "L'Imprimeur" "h" "1997"]])
+                         ["210" "a" "Paris" "c" "L'Éditeur" "d" "1998" "e" "Tours" "g" "L'Imprimerie nationale" "h" "1997"]])
         ts (triples r)]
     (testing "a printer produced copies (F32), and is no publisher"
       (let [f32 (some #(when (str/includes? (str (value (first %))) "F32") (value (first %))) ts)
             f30 (some #(when (str/includes? (str (value (first %))) "F30") (value (first %))) ts)]
-        (is (= ["L'Imprimeur"] (mapcat #(strings-of ts %) (objects ts f32 "P14_carried_out_by"))))
-        (is (not-any? #{"L'Imprimeur"} (mapcat #(strings-of ts %) (objects ts f30 "P14_carried_out_by"))))))))
+        (is (= ["L'Imprimerie nationale"] (mapcat #(strings-of ts %) (objects ts f32 "P14_carried_out_by"))))
+        (is (not-any? #{"L'Imprimerie nationale"} (mapcat #(strings-of ts %) (objects ts f30 "P14_carried_out_by"))))))))
 
 (deftest a-record-with-no-title-has-its-expression-and-says-it-has-none
   (doseq [r [(intermarc "i" [["051" "a" "sti"] ["280" "a" "1 photographie"]])

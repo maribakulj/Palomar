@@ -42,7 +42,7 @@
 
 (defn- print-key
   [x]
-  (binding [*print-namespace-maps* false] (pr-str x)))
+  (model/printed x))
 
 (defn- by-print [a b] (compare (print-key a) (print-key b)))
 
@@ -86,9 +86,8 @@
 (defn ->edn-line
   "One record as an IR envelope on one line (no trailing newline)."
   [record]
-  (binding [*print-namespace-maps* false *print-length* nil *print-level* nil]
-    (let [env (stable {:palomar/ir version :record (check! record)})]
-      (read-back! (pr-str env) env))))
+  (let [env (stable {:palomar/ir version :record (check! record)})]
+    (read-back! (model/printed env) env)))
 
 (defn ->edn
   "`records` as an IR document: one envelope per line, newline-terminated (\"\"

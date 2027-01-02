@@ -110,6 +110,7 @@
             [palomar.plugins.lido-rules :as lido-rules]
             [palomar.plugins.marcxml :as marcxml]
             [palomar.plugins.transforms :as tx]
+            [palomar.plugins.unimarc :as unimarc]
             [palomar.rules :as rules]
             [palomar.text :as text]))
 
@@ -235,16 +236,40 @@
     (fn [{nm :name role :role}]
       (let [ms (get named nm)] (or (first (filter #(= role (:responsibility %)) ms)) (first ms))))))
 
+(defn- number-date-place?
+  "Whether the group `m`, of a BnF format, has the number of a meeting, or its date and its
+   place."
+  [m]
+  (let [has (into #{} (keep (fn [[c v]] (when (not-blank v) c))) (get-in m [:source :subfields]))
+        [number date place] ({:intermarc "idl" :unimarc "dfe"} (get-in m [:source :format]))]
+    (boolean (and number (= :group (:kind m)) (or (has (str number)) (and (has (str date)) (has (str place))))))))
+
+(defn- unit?
+  "Whether the heading of `m`, of a BnF format, names a unit of its body (`$b`)."
+  [m]
+  (boolean (some (fn [[c v]] (and (= "b" c) (not-blank v))) (get-in m [:source :subfields]))))
+
+(defn meeting-of-a-body?
+  "True when mention `m`, of a BnF format, names a meeting, or a session, under the body that
+   held it (`France $b Assemblée des notables $d 1788 $l Versailles`): a body, whose
+   heading has a number, a date and a place."
+  [m]
+  (and (number-date-place? m) (unit? m)))
+
 (defn meeting?
   "True when mention `m` of `record` names a meeting, a group its source
    tells from a corporate body by its field (ADR 0118): a MARC21 111, 611
-   or 711, a MODS `name` of type `conference`. A UNIMARC 71X's first
+   or 711, a MODS `name` of type `conference`; an INTERMARC or a UNIMARC one with
+   the number of a meeting, or its date and its place, entered under its own name and no
+   body's (`meeting-of-a-body?`). A UNIMARC 71X's first
    indicator is not read so: the BnF writes 1 for bodies that are no
    meeting (\"Centre international Jules Verne\")."
   [record m]
   (let [ev  (or (:evidence m) (get-in m [:source :evidence]))
-        fld (get-in m [:source :field])]
-    (boolean (case (get-in m [:source :format])
+        fld (get-in m [:source :field])
+        fmt (get-in m [:source :format])]
+    (boolean (case fmt
+               (:intermarc :unimarc) (and (number-date-place? m) (not (unit? m)))
                :marc21 (#{"111" "611" "711"} fld)
                :mods   (= "conference" (:name-type (some (fn [{f :fragment}] (some #(when (= f (:id %)) (:locator %)) (:fragments record))) ev)))
                false))))
@@ -265,14 +290,61 @@
 
 (defn- field-of-mention [m] (:fragment (first (or (:evidence m) (get-in m [:source :evidence])))))
 
+(defn- source-parts
+  "`[code value]` of each subfield of the field of a mention's `source`, trimmed, the
+   blank ones left out."
+  [source]
+  (for [[c v] (:subfields source) :when (not-blank v)] [c (str/trim v)]))
+
+(defn- body-heading
+  "The name of a body as its field of a BnF format (`source`) gives it, joined as the
+   mappings of the format join it: its entry element, its units after full stops and,
+   when `qualified?`, what qualifies each in parentheses after it."
+  [source qualified?]
+  (let [qualifier? (when qualified? (if (= :intermarc (:format source)) #{"c" "q" "i" "d" "l"} #{"c" "d" "f" "e"}))
+        bare       (fn [v] (cond-> v (and (str/starts-with? v "(") (not (str/includes? v ")"))) (subs 1)))]
+    (first (reduce (fn [[out open?] [c v]]
+                     (cond (#{"a" "b"} c)                                 [(if out (str out (if (str/ends-with? out ".") " " ". ") v) v) false]
+                           (not (and out qualifier? (qualifier? c)))      [out open?]
+                           open?                                          [(str (subs out 0 (dec (count out))) " ; " (bare v) ")") true]
+                           :else                                          [(str out " (" (bare v) ")") true]))
+                   [nil false] (source-parts source)))))
+
+(defn- copy-name
+  "The whole name of mention `m`, an agent of one copy, which the floor does not
+   hold: as the mappings of its format join the name of an agent of the resource, a
+   person's numeral and titles after it (`Louis XIV, roi de France`), a body's units
+   and what qualifies them (`body-heading`). Nil for any other mention."
+  [{:keys [type kind source] nm :name}]
+  (when (and (= :provenance type) (#{:intermarc :unimarc} (:format source)))
+    (if (= :group kind)
+      (body-heading source true)
+      (let [im? (= :intermarc (:format source))
+            of  (fn [code] (for [[c v] (source-parts source) :when (= code c)] v))]
+        (str nm
+             (str/join (map #(str " " %) (take 1 (of (if im? "h" "d")))))
+             (str/join (map #(str (if (str/starts-with? % "(") " " ", ") %) (of (if im? "e" "c")))))))))
+
 (defn full-name
   "The whole name of mention `m` of `record`: the floor's `:canon/agent`
    read from the same source field (`field-names`), which keeps a corporate body's
-   subordinate units (ADR 0101), else the mention's own name (its entry element, for a body; ADR 0113)."
+   subordinate units (ADR 0101), else that of an agent of one copy (`copy-name`), else
+   the mention's own name (its entry element, for a body; ADR 0113)."
   [record m]
   (or (::full-name (meta m))
       (get (field-names record) (field-of-mention m))
+      (copy-name m)
       (:name m)))
+
+(defn unqualified-name
+  "`full-name` of mention `m` of `record`, but of a body of a BnF format without what
+   qualifies it (a place, years), which an authority file may say in a field of its
+   own: the name two records of one body share."
+  [record {:keys [kind source] :as m}]
+  (let [whole (full-name record m)]
+    (if (and (= :group kind) (#{:intermarc :unimarc} (:format source)) (= (text/norm whole) (text/norm (body-heading source true))))
+      (body-heading source false)
+      whole)))
 
 (defn local-node
   "The id of `local-agent`."
@@ -345,9 +417,9 @@
      :unimarc   {"700" (um-person :creator) "701" (um-person :contributor) "702" (um-person :contributor)
                  "710" (um-group :creator) "711" (um-group :contributor) "712" (um-group :contributor)
                  "720" (um-family :creator) "721" (um-family :contributor) "722" (um-family :contributor)
-                 ;; provenance or possession, a copy's (the BnF's 2022 notes)
-                 "703" (um-person nil :type :provenance) "713" (um-group nil :type :provenance)
-                 "723" (um-family nil :type :provenance)
+                 ;; provenance or possession (the BnF's 2022 notes), a copy's or a maker's
+                 ;; (`unimarc/of-copy?`)
+                 "703" (um-person :contributor) "713" (um-group :contributor) "723" (um-family :contributor)
                  "600" (um-person nil :type :subject) "601" (um-group nil :type :subject)
                  "602" (um-family nil :type :subject)}}))
 
@@ -479,7 +551,7 @@
         parts (into (sorted-map) (keep (fn [c] (when-let [v (first-of subfields c)] [c v]))) (:parts sp))
         ids   (field-ids subfields (:ids sp))
         arec  (authority-record record fmt subfields (:control sp))
-        typ   (if (and (= :intermarc fmt) (= :agent (:type sp)) (intermarc/of-copy? tag rel)) :provenance (:type sp))]
+        typ   (if (and (= :agent (:type sp)) (case fmt :intermarc (intermarc/of-copy? tag rel) :unimarc (unimarc/of-copy? tag rels) false)) :provenance (:type sp))]
     (when (and nm kind (not (tx/unnamed? nm)))
       (cond-> {:id     [rid tag occurrence]
                :record rid
@@ -495,7 +567,7 @@
                                       :selector {:type :xpath :value (marcxml/xpath-step "datafield" "tag" tag (inc occurrence))}}]}}
         role                 (assoc :role role :roles roles)
         rel                  (assoc :relator rel :relators rels)
-        (and (:responsibility sp) (= :agent typ)) (assoc :responsibility (:responsibility sp))
+        (and (:responsibility sp) (= :agent typ)) (assoc :responsibility (if (:author loc) :creator (:responsibility sp)))
         dts                  (assoc :dates dts)
         (seq parts)          (assoc :name-parts parts)
         (seq (:ids ids))     (assoc :ids (:ids ids))

@@ -1,6 +1,7 @@
 (ns palomar.mxc
   "BnF records written field by field, converted and audited, for the tests."
-  (:require [clojure.string :as str]
+  (:require [clojure.data.json :as json]
+            [clojure.string :as str]
             [palomar.convert :as convert]
             [palomar.diagnostics :as dx]
             [palomar.fidelity :as fid]))
@@ -36,6 +37,13 @@
 
 (defn export [to r] (convert/export-records to [r] {}))
 (defn out [to r] (:output (export to r)))
+
+(defn plain
+  "The output of `r` to `to`, its letters and slashes unescaped when it is JSON."
+  [to r]
+  (if (= :linked-art to)
+    (str/join "\n" (map #(json/write-str (json/read-str %) :escape-unicode false :escape-slash false) (str/split-lines (out to r))))
+    (out to r)))
 
 (defn lost
   "The source fields of the losses of `r` exported `to`, with their values."

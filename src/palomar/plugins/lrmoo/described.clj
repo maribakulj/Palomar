@@ -26,7 +26,7 @@
           k     [(str rid)]
           id    (model/mint-entity-id cls k)
           title (some #(when (and (= :canon/title (:predicate %)) (string? (:value %)) (model/in-force? %)) (:value %)) (:assertions record))
-          made? (some statements/supplied? (statements/of-area record :title))]
+          made? (statements/supplied-only? record)]
       (cond-> [{:kind :entity :value (model/entity {:id id :kind cls :key k :provenance prov})}]
         title (conj {:kind :assertion
                      :value (model/assertion {:subject id :predicate :lrmoo/R33_has_string :value (cond-> title made? statements/bracketed)

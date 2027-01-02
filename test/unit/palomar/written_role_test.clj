@@ -11,6 +11,7 @@
             [clojure.test :refer [deftest is testing]]
             [palomar.convert :as convert]
             [palomar.fidelity :as fid]
+            [palomar.marc-source :as s]
             [palomar.plugins.agents :as agents]))
 
 (defn- marc [& fields]
@@ -162,3 +163,14 @@
         (with-redefs [palomar.convert/exporters
                       (update-in (var-get #'palomar.convert/exporters) [to :render] (fn [g] (comp f g)))]
           (is (= :flagged (fid/verdict (fid/audit-record to r [] {:with-proposals? false}))) (name to)))))))
+
+(deftest a-function-with-no-relator-code-is-named-in-the-bnfs-words
+  (doseq [[from r label] [[:intermarc (s/intermarc ["245 1" "a" "T"] ["701  " "a" "Davis" "m" "Miles" "4" "1470"]) "Trompette"]
+                          [:intermarc (s/intermarc ["245 1" "a" "T"] ["701  " "a" "Davis" "m" "Miles" "4" "1420"]) "Clarinette"]
+                          [:intermarc (s/intermarc ["245 1" "a" "T"] ["700  " "a" "Davis" "m" "Miles" "4" "0730"]) "Transcripteur"]
+                          [:unimarc (s/unimarc ["200 1" "a" "T"] ["702 1" "a" "Davis" "b" "Miles" "4" "545" "4" "btr"]) "Trompette"]
+                          [:unimarc (s/unimarc ["200 1" "a" "T"] ["702 1" "a" "Davis" "b" "Miles" "4" "wcl"]) "Clarinette"]]
+          :let [r (s/record from r)]]
+    (is (re-find (re-pattern (str "<subfield code=\"e\">" label "<")) (s/output :marc21 r)) label)
+    (is (re-find (re-pattern (str ">" label "</roleTerm>")) (s/output :mods r)) label)
+    (doseq [to [:marc21 :mods :dc :linked-art :ntriples]] (is (= :faithful (s/verdict to r)) [label to]))))

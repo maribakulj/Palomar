@@ -82,7 +82,7 @@
   "The fields of titles, per family: a title may be a mark alone (`=`, `/`)."
   {"marc21"    #{"130" "210" "222" "240" "242" "243" "245" "246" "247" "440" "490" "730" "740" "773" "830"}
    "unimarc"   #{"200" "225" "410" "461" "464" "500" "501" "510" "512" "513" "514" "515" "516" "517" "518" "520" "530" "531" "532" "540" "541" "545"}
-   "intermarc" #{"144" "145" "222" "225" "243" "245" "247" "295" "410" "461" "464" "740" "745" "749"}})
+   "intermarc" #{"141" "144" "145" "222" "225" "243" "245" "247" "295" "410" "461" "464" "740" "745" "749" "741"}})
 
 (defn marks-alone?
   "Whether `v`, a subfield of field `tag` of family `ns`, is nothing but the
@@ -238,15 +238,17 @@
    elements, `$a` first (ADR 0155)."
   {"marc21"  {"240" #{"a" "d" "f" "g" "h" "k" "l" "m" "n" "o" "p" "r" "s"}}
    "unimarc" {"500" #{"a" "h" "i" "k" "l" "m" "n" "q" "r" "s" "u" "w"}}
-   "intermarc" {"144" #{"a" "b" "k" "l" "n" "p" "q"} "145" #{"a" "d" "e" "f" "h" "i" "l" "m" "q"}}})
+   "intermarc" {"141" #{"a" "h" "i" "j" "l" "m" "q"} "741" #{"a" "h" "i" "j" "l" "m" "q"} "144" #{"a" "b" "k" "l" "n" "p" "q"} "145" #{"a" "d" "e" "f" "h" "i" "l" "m" "q"}}})
 
 (def uniform-title-elements
   "Per uniform-title field of the BnF's formats, what each subfield of its
    access point is: a UNIMARC 500's as the format defines them, an INTERMARC
-   144's and 145's as the BnF converts them to it."
+   141's (and 741's), 144's and 145's as the BnF converts them to it."
   {"500" {"a" :title "h" :part-number "i" :part-name "k" :date "l" :form "m" :language "n" :misc "q" :version "r" :medium
           "s" :designation "u" :key "w" :form}
    "144" {"a" :title "b" :medium "k" :designation "l" :form "n" :designation "p" :designation "q" :version}
+   "141" {"a" :title "h" :part-number "i" :part-name "j" :date "l" :form "m" :language "q" :version}
+   "741" {"a" :title "h" :part-number "i" :part-name "j" :date "l" :form "m" :language "q" :version}
    "145" {"a" :title "d" :date "e" :misc "f" :misc "h" :part-number "i" :part-name "l" :form "m" :language "q" :version}})
 
 (defn uniform-title-parts
@@ -255,6 +257,12 @@
   [{:keys [tag subfields]}]
   (when-let [kinds (uniform-title-elements tag)]
     (not-empty (vec (for [[c v] subfields :let [k (kinds c) t (some-> v str str/trim not-empty)] :when (and k t)] [k t])))))
+
+(defn review?
+  "Whether the field at `loc`, of a record of format `fmt`, holds what a critic says of the
+   resource: the BnF's 833 and UNIMARC 329, and a MARC 21 520 of first indicator 1."
+  [fmt {:keys [tag ind1]}]
+  (case fmt :intermarc (= "833" tag) :unimarc (= "329" tag) :marc21 (and (= "520" tag) (= "1" (str ind1))) false))
 
 (def ^:private work-codes
   "Per uniform-title field, the codes of the elements that name the work,
@@ -266,6 +274,8 @@
   {"240" [#{"a" "d" "m" "n" "p" "r"} " "]
    "500" [#{"a" "h" "i" "r" "s" "u"} ". "]
    "144" [#{"a" "b" "k" "n" "p"} ". "]
+   "141" [#{"a" "h" "i"} ". "]
+   "741" [#{"a" "h" "i"} ". "]
    "145" [#{"a" "h" "i"} ". "]})
 
 (defn work-title

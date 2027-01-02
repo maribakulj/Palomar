@@ -607,10 +607,11 @@
 (def ^:private event-kinds
   "The events the view writes an agent as the actor of (`P14_carried_out_by`):
    the creation of a Work or an Expression (ADR 0069), the publication or
-   production of a Manifestation (ADR 0036), the making of its copies, and an
+   production of a Manifestation (ADR 0036), the making of its copies or of a thing
+   (ADR 0278), and an
    activity that is a part of one or was done with it (ADR 0199)."
   #{:lrmoo/F27_Work_Creation :lrmoo/F28_Expression_Creation :lrmoo/F30_Manifestation_Creation
-    :lrmoo/F32_Item_Production_Event :crm/E7_Activity})
+    :lrmoo/F32_Item_Production_Event :crm/E12_Production :crm/E7_Activity})
 
 (defn- bare-name
   "A heading without the ISBD punctuation that ends it, as an event's actor is
@@ -648,6 +649,7 @@
   (let [linked (subjects/linked-fragments record)]
     (-> (vec (subject-losses record linked))
         (into (when (manifestation record) (description/without-told (identifiers/part-losses record "the LRMoo RDF view") record)))
+        (into (description/identity-losses record))
         (into (unwritten-losses record linked)))))
 
 (def ^:private subject-preds

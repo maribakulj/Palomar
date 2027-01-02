@@ -32,7 +32,10 @@
       :by-edge         {:import {:total :by-category :by-source-field}
                         :projection {…} :export {…}}
       :by-aspect       {aspect -> count}  ; value, relation, qualifier, class, … (ADR 0033)
-      :source-fields   [… distinct native fields lost, sorted …]}
+      :source-fields   [… distinct fields lost, sorted …]}
+
+   A loss of a canonical field is one event, counted under that field and under each
+   field of the source its value was read from (`dx/loss-source-fields`).
 
    `:total` and `:distinct-losses` differ on purpose (audit R3): the same native
    field can be lost at *both* edges — unmapped on import and again unexpressible
@@ -56,7 +59,7 @@
               :by-edge         (into {} (map (fn [[e es]] [e (edge-report es)]))
                                      (group-by dx/loss-edge ls))
               :by-aspect       (frequencies (map dx/loss-aspect ls))
-              :source-fields   (vec (sort-by str (distinct (keep dx/loss-source-field ls))))}
+              :source-fields   (vec (sort-by str (distinct (mapcat dx/loss-source-fields ls))))}
        records (assoc :records records)))))
 
 ;; ---------------------------------------------------------------------------
@@ -81,15 +84,16 @@
   (reduce (fn [a l]
             (let [cat  (dx/loss-category l)
                   edge (dx/loss-edge l)
-                  f    (dx/loss-source-field l)]
-              (cond-> (-> a
+                  fs   (dx/loss-source-fields l)]
+              (reduce (fn [a f] (-> (update-in a [:by-edge edge :by-source-field f] (fnil inc 0))
+                                    (update :source-fields conj f)))
+                      (-> a
                           (update :total inc)
                           (update-in [:by-category cat] (fnil inc 0))
                           (update-in [:by-aspect (dx/loss-aspect l)] (fnil inc 0))
                           (update-in [:by-edge edge :total] (fnil inc 0))
                           (update-in [:by-edge edge :by-category cat] (fnil inc 0)))
-                f (-> (update-in [:by-edge edge :by-source-field f] (fnil inc 0))
-                      (update :source-fields conj f)))))
+                      fs)))
           acc
           (dx/losses loss-diagnostics)))
 

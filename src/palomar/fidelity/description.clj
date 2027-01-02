@@ -80,7 +80,7 @@
   (if-let [relation (term-labels label)]
     (contains? terms [relation (text/norm t)])
     (case label
-      ("Trade Mark" "Provenance Statement" "Number of a Part" "Uniform Title") (contains? marks [label (text/norm t)])
+      ("Trade Mark" "Provenance Statement" "Number of a Part" "Canceled or Invalid Number" "Uniform Title") (contains? marks [label (text/norm t)])
       "Electronic Location" (contains? marks [label t])
       "Language Statement" (boolean (some #(and (= :language (:area %)) (some #{t} (statements/texts % :text :sung))) ss))
       (if-let [kind (other-languages label)]
@@ -96,6 +96,11 @@
   (into #{} (mapcat #(statements/texts % :text :sung)) (statements/of-area record :language)))
 
 (defn- plain [s] (text/norm (or (events/clean s) (str s))))
+
+(defn- spaced
+  "`s` with its runs of white space collapsed."
+  [s]
+  (str/trim (str/replace (str s) #"\s+" " ")))
 
 (def ^:private labels
   "Format -> function code -> the label its list gives it."
@@ -113,7 +118,7 @@
                                 f (distinct [c (get labels c)])
                                 :when (or f (nil? c))]
                             [(plain (mentions/full-name record m)) (some-> f text/norm)]))
-     :dates     (into #{} (for [m ms :when (:dates m)] [(plain (mentions/full-name record m)) (get-in m [:dates :text])]))}))
+     :dates     (into #{} (for [m ms :when (:dates m)] [(plain (mentions/full-name record m)) (spaced (get-in m [:dates :text]))]))}))
 
 (defn- error [p v reason] {:predicate p :value v :reason reason})
 
@@ -129,7 +134,7 @@
                 (content/object? record)
                 (map #(cond-> % (and (= :publication (:area %)) (contains? #{nil :publication} (statement-export/nature %))) (assoc :event :production))))
         terms (into #{} (map (juxt :relation (comp text/norm :heading))) (subjects/occurrences record))
-        marks (into #{} (map (fn [a] [(case (:kind a) :provenance "Provenance Statement" :part-number "Number of a Part" :uniform-title "Uniform Title" "Trade Mark") (text/norm (:text a))]))
+        marks (into #{} (map (fn [a] [(case (:kind a) :provenance "Provenance Statement" :part-number "Number of a Part" :wrong-number "Canceled or Invalid Number" :uniform-title "Uniform Title" "Trade Mark") (text/norm (:text a))]))
                     (asides/occurrences record :graph))
         marks (into marks (keep #(when (= :canon/digital-object (:predicate %)) ["Electronic Location" (:value %)])) (:assertions record))
         langs (text-languages record)
@@ -140,9 +145,46 @@
       (for [[label t] ss :when (not (stated? floor terms marks label t))] (error :crm/P67i_is_referred_to_by t :statement))
       (for [[n c] fs :when (not ((:functions src) [(plain n) (some-> c text/norm)]))]
         (error :crm/P14_carried_out_by (str n (when c (str " (" c ")"))) :function))
-      (for [[n d] dates :when (not ((:dates src) [(plain n) d]))] (error :crm/P98i_was_born (str n ", " d) :life-dates))))))
+      (for [[n d] dates :when (not ((:dates src) [(plain n) (spaced d)]))] (error :crm/P98i_was_born (str n ", " d) :life-dates))))))
+
+(defn- making-errors
+  "The errors of the production an output gives the made thing of `record`, `said`,
+   `{:dates :places :agents}`: a date its imprint transcribes and the production
+   lacks; and a date, a place or a maker that is none of its imprint's."
+  [record said]
+  (when (content/object? record)
+    (let [ss    (remove #(#{:distribution :copyright :manufacture} (statement-export/nature %)) (statements/of-area record :publication))
+          texts (fn [& ks] (mapcat #(apply statements/texts % ks) ss))
+          known (fn [ks] (let [ts (map letters (apply texts ks))] (fn [v] (some #(str/includes? % (letters v)) ts))))]
+      (concat
+       (for [d (distinct (texts :date)) :when (not (or (events/undated? d) (some #(= (letters d) (letters %)) (:dates said))))]
+         (error :crm/P4_has_time-span d :date-of-making))
+       (for [[k ks p] [[:dates [:date] :crm/P4_has_time-span] [:places [:place] :crm/P7_took_place_at] [:agents [:agent] :crm/P14_carried_out_by]]
+             v (distinct (k said)) :when (not ((known ks) v))]
+         (error p v :of-making))))))
 
 (defn- crm [p] (str export/crm-base p))
+
+(defn- concept-errors
+  "The concepts of an RDF output that are two of `record`'s source: a node that more
+   than one list holds or more than one number identifies, or whose list and number no
+   one subject of the record, nor an element of one, has under its label. A concept is
+   its list and its number, and its label alone names none. `lists` are the `[list
+   node]` pairs; `names` and `ids` give the texts of a node."
+  [record lists names ids]
+  (when (#{:intermarc :unimarc :marc21} (mentions/source-format record))
+    (let [stated (into #{} (for [s (subjects/occurrences record)
+                                 e (cons s (subjects/element-nodes s))]
+                             [(text/norm (str (:heading e))) (some-> (:scheme s) str/trim) (:id e)]))
+          listed (reduce (fn [m [l n]] (update m n (fnil into #{}) (names l))) {} lists)]
+      (for [[n ls] listed
+            :when (not (str/starts-with? (str n) "http"))
+            :let  [ns (into #{} (ids n)) heads (names n)
+                   fits? (fn [[h scheme id]] (and (some #(= h (text/norm (str %))) heads)
+                                                  (every? #(= scheme (str/trim %)) ls)
+                                                  (every? #(= id %) ns)))]
+            :when (and (seq heads) (not-any? fits? stated))]
+        (error :crm/P71_lists (str (first heads)) :two-concepts)))))
 
 (defn rdf-errors
   "The errors (see the ns doc) of the RDF output of `record` whose triples are
@@ -163,17 +205,25 @@
         marc?  (contains? #{:intermarc :unimarc :marc21} (mentions/source-format record))
         lone   (for [e (when marc? (subjects-of "P2_has_type")) :when (and (not (parts e)) (seq (get* e "P14_carried_out_by")))] e)
         texts  (for [s (subjects-of "P67i_is_referred_to_by") n (get* s "P67i_is_referred_to_by")]
-                 [s (first (mapcat names (get* n "P2_has_type"))) (first (get* n "P190_has_symbolic_content"))])]
-    (check record
-           {:languages  (for [s (subjects-of "P72_has_language") l (get* s "P72_has_language")
-                              c (distinct (cond->> (ids l) (str/starts-with? l "http") (cons (last (str/split l #"/")))))]
-                          [(contains? exprs s) c])
-            :statements (for [[s label t] texts :when (not= "Life Dates Statement" label)] [(when (manifs s) label) t])
-            :dates      (for [[s label t] texts :when (= "Life Dates Statement" label) n (names s)] [n t])
-            :functions  (concat (for [e (concat parts lone) a (get* e "P14_carried_out_by") n (names a) c (functions-of e "P2_has_type")] [n c])
-                                (for [e (subjects-of "P141_assigned") a (get* e "P141_assigned") n (names a)
-                                      c (or (seq (functions-of e "P177_assigned_property_of_type")) [nil])]
-                                  [n c]))})))
+                 [s (first (mapcat names (get* n "P2_has_type"))) (first (get* n "P190_has_symbolic_content"))])
+        lists  (for [l (subjects-of "P71_lists") n (get* l "P71_lists")] [l n])]
+    (concat
+     (concept-errors record lists names ids)
+     (making-errors record
+                    (let [es (mapcat #(get* % "P108i_was_produced_by") manifs)]
+                      {:dates  (mapcat (fn [e] (mapcat #(get* % "P82_at_some_time_within") (get* e "P4_has_time-span"))) es)
+                       :places (mapcat names (mapcat #(get* % "P7_took_place_at") es))
+                       :agents (mapcat names (mapcat #(get* % "P14_carried_out_by") es))}))
+     (check record
+            {:languages  (for [s (subjects-of "P72_has_language") l (get* s "P72_has_language")
+                               c (distinct (cond->> (ids l) (str/starts-with? l "http") (cons (last (str/split l #"/")))))]
+                           [(contains? exprs s) c])
+             :statements (for [[s label t] texts :when (not= "Life Dates Statement" label)] [(when (manifs s) label) t])
+             :dates      (for [[s label t] texts :when (= "Life Dates Statement" label) n (names s)] [n t])
+             :functions  (concat (for [e (concat parts lone) a (get* e "P14_carried_out_by") n (names a) c (functions-of e "P2_has_type")] [n c])
+                                 (for [e (subjects-of "P141_assigned") a (get* e "P141_assigned") n (names a)
+                                       c (or (seq (functions-of e "P177_assigned_property_of_type")) [nil])]
+                                   [n c]))}))))
 
 ;; --- Linked Art --------------------------------------------------------------
 
@@ -208,9 +258,11 @@
 (defn- type-labels [m] (keep #(get % "_label") (get m "classified_as")))
 
 (defn- actor-names
-  "The agents `m` says, by property `k` or as statements of it."
+  "The agents `m` says, by property `k` or as statements of it, but the one that gives
+   the dates of a life."
   [m k]
-  (concat (keep #(get % "_label") (get m k)) (keep #(get % "content") (get m "referred_to_by"))))
+  (concat (keep #(get % "_label") (get m k))
+          (keep #(when-not (some #{"Life Dates Statement"} (type-labels %)) (get % "content")) (get m "referred_to_by"))))
 
 (defn- relation?
   "Whether assignment `a` relates the resource to what it is about or to its
@@ -225,6 +277,9 @@
     {:languages  (concat (for [l (get d "language")] [(= "LinguisticObject" (get d "type")) (last (str/split (str (get l "id")) #"/|\\."))])
                          (for [s stmts :when (some #{"Language Statement"} (type-labels s))] [true (get s "content")]))
      :statements (for [s stmts l (type-labels s) :when (or (statement-areas l) (term-labels l) (other-languages l) (#{"Trade Mark" "Provenance Statement" "Number of a Part" "Uniform Title" "Electronic Location"} l))] [l (get s "content")])
+     :dates      (for [x (tree-seq coll? seq (select-keys d ["created_by" "used_for" "attributed_by" "produced_by"]))
+                       :when (map? x) s (get x "referred_to_by") :when (some #{"Life Dates Statement"} (type-labels s))]
+                   (or (next (re-matches #"(?s)(.*) \(([^()]*)\)" (str (get s "content")))) [(get s "content") nil]))
      :functions  (concat (for [p (get-in d ["created_by" "part"]) n (actor-names p "carried_out_by") l (or (seq (type-labels p)) [nil])] [n l])
                          (for [e (get d "used_for") l (remove activity-kinds (type-labels e)) n (actor-names e "carried_out_by")] [n l])
                          (for [a (get d "attributed_by") :when (not (relation? a)) n (actor-names a "assigned")] [n (get a "_label")]))}))
@@ -283,6 +338,11 @@
                      (for [[n p] (displaced (publication-groups record) d)]
                        (error :crm/P7_took_place_at (str n ", " p) :place-of-another))
                      (performance-errors record d)
+                     (let [es (when-let [p (get d "produced_by")] (cons p (get p "part")))]
+                       (making-errors record
+                                      {:dates  (mapcat #(map (fn [n] (get n "content")) (get-in % ["timespan" "identified_by"])) es)
+                                       :places (mapcat #(map (fn [n] (get n "_label")) (get % "took_place_at")) es)
+                                       :agents (mapcat #(actor-names % "carried_out_by") es)}))
                      (when (re-find #"^urn:" (str (get d "_label")))
                        [(error :rdfs/label (get d "_label") :label)]))]
        e))))
@@ -334,5 +394,5 @@
       (let [v (text/norm (str value))]
         (or (boolean (some said (by-fn v)))
             ;; one of no letter or digit (\"??\") is looked for as it is
-            (and (str/blank? v) (boolean (some #(str/includes? % (str value)) strs)))
+            (and (str/blank? v) (boolean (some #(str/includes? % (str/trim (str value))) strs)))
             (holds? v))))))

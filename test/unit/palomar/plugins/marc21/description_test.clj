@@ -151,12 +151,12 @@
     (is (= :faithful (verdict :unimarc src)))))
 
 (deftest a-term-s-source-is-a-code-of-the-library-of-congress
-  (let [src (unimarc ["200" "1 " "a" "T"] ["606" "  " "a" "Chats" "2" "rameau"] ["607" "  " "a" "Lyon" "2" "AFNOR NF Z 44-081"] ["608" "  " "a" "Tract" "2" "frTAV"])
+  (let [src (unimarc ["200" "1 " "a" "T"] ["606" "  " "a" "Chats" "2" "rameau"] ["607" "  " "a" "Lyon" "2" "AFNOR NF Z 44-081"] ["608" "  " "a" "Tract" "2" "frTAV"] ["608" "  " "a" "Affiche" "2" "maison"])
         xml (out :unimarc src)]
-    (is (= [["650" " 7" ["a" "Chats"] ["2" "ram"]] ["651" " 7" ["a" "Lyon"] ["2" "cdcng"]] ["655" " 4" ["a" "Tract"]]]
+    (is (= [["650" " 7" ["a" "Chats"] ["2" "ram"]] ["651" " 7" ["a" "Lyon"] ["2" "cdcng"]] ["655" " 4" ["a" "Tract"]] ["655" " 4" ["a" "Affiche"]]]
            (fields-of xml "650" "651" "655")))
     (testing "one it has no code for is a declared loss"
-      (is (some #(= "frTAV" (get-in % [:detail :loss/value]))
+      (is (some #(= "maison" (get-in % [:detail :loss/value]))
                 (mapcat mex/export-losses (:records (convert/to-wemi :unimarc {} src)))))
       (is (= :faithful (verdict :unimarc src))))))
 

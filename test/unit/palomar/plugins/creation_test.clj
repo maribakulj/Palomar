@@ -196,7 +196,7 @@
 (deftest a-main-entry-in-another-scheme-is-a-presumed-author
   ;; campaign E1 (review of 2026-12-20): a BnF main entry whose code Palomar
   ;; does not read created nothing (UNIMARC creators in role in N-Triples:
-  ;; 98.7 % on 2026-12-17, 0.3 % after C2). 330, "Auteur présumé", is a
+  ;; 98.7 % on 2026-12-17, 0.3 % after C2). 330, "Auteur présumé ou prétendu", is a
   ;; code the function-code table leaves unread (ADR 0073)
   (let [r  (bnf-pivot :unimarc (unimarc-main-entry "330"))
         nm (some #(when (= :canon/agent (:predicate %)) (when (string? (:value %)) (:value %))) (:assertions r))]
@@ -217,7 +217,7 @@
     (testing "Linked Art states no uncertain creation, and attributes the resource to him in that function"
       (let [doc (json/read-str (:output (convert/export-records :linked-art [r] {})))]
         (is (nil? (get doc "created_by")))
-        (is (= [["330" [nm]]]
+        (is (= [["Auteur présumé ou prétendu" [nm]]]
                (for [a (get doc "attributed_by")] [(get a "_label") (map #(get % "_label") (get a "assigned"))])))))))
 
 ;; --- the BnF's function codes, read through the published lists (ADR 0073) ---

@@ -39,6 +39,7 @@
             [palomar.ir :as ir]
             [palomar.loss-report :as lr]
             [palomar.ledger :as ledger]
+            [palomar.text :as text]
             [palomar.model :as model]
             [palomar.plugins :as plug]
             [palomar.plugins.dc.export :as dc-export]
@@ -466,9 +467,9 @@
    records with one digest state the same (ADR 0127): two copies of one
    record a curator decided otherwise do not (ADR 0203)."
   [record]
-  (let [facts (sort (map pr-str (concat (map (juxt :subject :predicate :value #(or (:status %) :asserted)) (:assertions record))
-                                        (map (juxt :about :predicate :value) (:annotations record))
-                                        (map (juxt :id :kind) (:entities record)))))
+  (let [facts (sort (map model/printed (concat (map (juxt :subject :predicate :value #(or (:status %) :asserted)) (:assertions record))
+                                               (map (juxt :about :predicate :value) (:annotations record))
+                                               (map (juxt :id :kind) (:entities record)))))
         md    (java.security.MessageDigest/getInstance "SHA-256")]
     (doseq [f facts] (.update md (.getBytes ^String f "UTF-8")) (.update md (byte-array [10])))
     (.getLong (java.nio.ByteBuffer/wrap (.digest md)))))
@@ -634,6 +635,35 @@
    the records they export (`identity-check`)."
   #{:ntriples :turtle :jsonld :crm :crm-only :nquads :trig :linked-art})
 
+(defn- with-native-fields
+  "`losses` of the export of `record`, each that names a canonical field also naming,
+   under `:loss/native`, the fields of the source its value was read from: the
+   subfields, of the field each fact it is about cites, that hold that value or a
+   part of it. An institution looks for a loss under its own field."
+  [record losses]
+  (let [canon? (fn [f] (and (keyword? f) (= "canon" (namespace f))))]
+    (if-not (some #(canon? (dx/loss-source-field %)) losses)
+      losses
+      (let [family (some #(#{"marc21" "intermarc" "unimarc"} (some-> (:predicate %) namespace)) (:assertions record))
+            locs   (when family (into {} (map (juxt :id :locator)) (:fragments record)))
+            facts  (delay (group-by ledger/fact (:assertions record)))
+            by-val (delay (group-by (juxt :predicate :value) (:assertions record)))
+            letters (fn [s] (str/replace (text/norm (str s)) #"[^\p{L}\p{N}]" ""))
+            fields (fn [{:keys [value] :as a}]
+                     (let [v (letters (if (model/structured-value? value) (get-in value [:value/fields :text]) value))]
+                       (for [f (keep :fragment (model/evidence-of a)) :let [{:keys [tag subfields] x :value} (locs f)]
+                             :when (and tag (seq v))
+                             [c t] (if subfields subfields [[nil x]])
+                             :let [w (letters (if (= "intermarc" family) (subjects/coded-label (str t)) t))]
+                             :when (and (seq w) (or (nil? c) (= w v) (str/includes? v w)))]
+                         (keyword family (str "f" tag (when c (str "_" c)))))))]
+        (if-not family
+          losses
+          (for [l losses :let [f (dx/loss-source-field l) v (get-in l [:detail :loss/value])
+                               ns (when (canon? f)
+                                    (into (sorted-set) (mapcat fields) (or (seq (mapcat #(@facts %) (filter #(= f (second %)) (ledger/facts-of l)))) (when v (@by-val [f v])))))]]
+            (cond-> l (seq ns) (assoc-in [:detail :loss/native] ns))))))))
+
 (defn export-records
   "Render WEMI `records` (from `to-wemi`, possibly curated) to target `to`. Returns
    `{:output String :loss [export-loss…] :withheld n}`.
@@ -706,7 +736,7 @@
      (when require-provenance? (refuse-unsourced! unsourced))
      (let [[docs lost] (binding [export/*base-iri* base-iri source/*transaction-time* transaction-time]
                          [(into [] (comp (map render) (remove str/blank?)) records)
-                          (into [] (mapcat #(concat (losses %) (provenance-losses to %))) records)])]
+                          (into [] (mapcat #(with-native-fields % (concat (losses %) (provenance-losses to %)))) records)])]
        {:output   (if bare? (str/join "\n" docs) (wrap to docs)) ; a stream wraps once (`collection`)
         ;; a record the target renders to nothing is refused, its loss
         ;; declared (ADR 0131)

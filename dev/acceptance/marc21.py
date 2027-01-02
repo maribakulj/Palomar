@@ -13,11 +13,12 @@ B264 = {"0": ("production", "prod_place", "producer", "prod_date"), "1": ("publi
         "3": ("manufacture", "print_place", "printer", "print_date"), "4": ("copyright", "place", "publisher", "copyright_date")}
 B260 = {"a": "place", "b": "publisher", "c": "date", "e": "print_place", "f": "printer", "g": "print_date"}
 MEANING = {  # tag -> {subfield: meaning}; '*' for the other subfields
- "020": {"a": "isbn", "z": "isbn_bad", "q": "qualifier"}, "022": {"a": "issn", "l": "issn", "*": "isbn_bad"}, "024": {"a": "id", "z": "isbn_bad", "q": "qualifier"}, "028": {"a": "pubno", "b": "pubno", "q": "qualifier"}, "035": {"a": "id"}, "040": {"*": "admin"}, "010": {"a": "id"}, "015": {"a": "id"},
- "041": {"a": "lang", "h": "lang_orig", "*": "lang_other"}, "044": {"a": "country21"}, "130": {"*": "uniform"}, "240": {"*": "uniform"}, "242": {"*": "title_alt"}, "243": {"*": "uniform"}, "246": {"*": "title_alt", "i": "label"}, "247": {"*": "title_alt"}, "222": {"*": "title_alt"}, "210": {"*": "title_alt"}, "740": {"*": "title_alt"},
+ "020": {"a": "isbn", "c": "price", "z": "isbn_bad", "q": "qualifier"}, "022": {"a": "issn", "l": "issn", "*": "isbn_bad"}, "024": {"a": "id", "z": "isbn_bad", "q": "qualifier"}, "028": {"a": "pubno", "b": "pubno", "q": "qualifier"}, "035": {"a": "id"}, "040": {"*": "admin"}, "010": {"a": "id"}, "015": {"a": "id"},
+ "041": {"a": "lang", "h": "lang_orig", "*": "lang_other"}, "044": {"a": "country21"}, "130": {"*": "uniform"}, "730": {"*": "uniform"}, "240": {"*": "uniform"}, "242": {"*": "title_alt"}, "243": {"*": "uniform"}, "246": {"*": "title_alt", "i": "label", "h": "gmd", "n": "part", "p": "part"}, "247": {"*": "title_alt"}, "222": {"*": "title_alt"}, "210": {"*": "title_alt"}, "740": {"*": "title_alt"},
  "245": {"a": "title_main", "b": "subtitle", "c": "resp", "n": "part", "p": "part", "h": "gmd"}, "250": {"*": "edition"}, "254": {"*": "music_format"}, "255": {"*": "carto_math"}, "256": {"*": "file_type"}, "260": B260,
  "300": {"a": "extent", "b": "illus", "c": "dims", "e": "accomp"}, "310": {"*": "frequency"}, "336": {"*": "rdacontent"}, "337": {"*": "rdacontent"}, "338": {"*": "rdacontent"}, "362": {"*": "numbering"},
- "490": {"*": "series"}, "830": {"*": "series"}, "440": {"*": "series"}, "505": {"*": "contents"}, "520": {"*": "abstract"}, "856": {"u": "url", "*": "note"}, "080": {"*": "class"}, "082": {"*": "class"}, "084": {"*": "class"}}
+ "490": {"*": "series"}, "830": {"*": "series"}, "440": {"*": "series"}, "505": {"*": "contents"}, "520": {"*": "abstract", "c": "abstract_by"}, "034": {"*": "math34"}, "048": {"a": "ensemble", "b": "soloist"}, "856": {"u": "url", "*": "note"}, "080": {"*": "class"}, "082": {"*": "class"}, "084": {"*": "class"}}
+PART_041 = {"041$b": "language of the summary", "041$e": "language of the libretto", "041$f": "language of the table of contents", "041$g": "language of the accompanying material", "041$j": "language of the subtitles", "041$k": "language of the intermediate text"}
 NAMES = ("100", "110", "111", "700", "710", "711", "720")
 RELATED = ("760", "762", "765", "767", "770", "772", "773", "774", "775", "776", "777", "780", "785", "786", "787")
 SUBJECTS = {"600": "name", "610": "corp", "611": "corp", "630": "title", "647": None, "648": "time", "650": "topic", "651": "geo", "653": None, "655": "genre"}
@@ -31,6 +32,8 @@ def record(r):
     d.leader, d.f008, d.fields, d.f005 = ld, c.get("008", ""), df, [v for t, v in cf if t == "005"]
     d.add("id", c.get("001"), "001"); d.add("ldr06", ld[6:7], "LDR/06"); d.add("ldr07", ld[7:8], "LDR/07"); coded(d)
     for t, i1, i2, s in df: field(d, t, i1, i2, s)
+    for c in d.claims:
+        if c.path in PART_041: c.a["says"] = PART_041[c.path]
     d.valid += format_faults(ld, cf, df); return d
 def coded(d):
     f = d.f008
@@ -48,7 +51,7 @@ def field(d, t, i1, i2, s):
     if t in NAMES: name(d, t, i1, s, g, p); return
     if t in SUBJECTS:
         vals = [norm(v) for c, v in s if c not in "0123456780"]
-        src = {"0": "lcsh", "4": "unnamed", "7": (g("2") or [""])[0]}.get(i2) if t != "653" else None
+        src = {"0": "lcsh", "2": "mesh", "4": "unnamed", "7": (g("2") or [""])[0]}.get(i2) if t != "653" else None
         d.add("genre" if t == "655" else "subject", " ".join(vals), t, vals=vals, kind=SUBJECTS[t], ids=g("0"), scheme=src); return
     if t in RELATED:
         vals = [norm(v) for c, v in s if c not in "0123456789iw" and norm(v)]
@@ -57,7 +60,7 @@ def field(d, t, i1, i2, s):
     if t == "264": kind, *el = B264.get(i2, B264["1"]); m = dict(zip("abc", el))
     for c, v in s:
         if c in "20568" and t != "490": continue
-        d.add(m.get(c, m.get("*", "unknown")), v, p(c), ind=i1 + i2, **({"scheme": {"080": "udc", "082": "ddc"}.get(t, (g("2") or [None])[0]), "edition": (g("2") or [None])[0] if t != "084" else None} if t in ("080", "082", "084") else {}), **({"of": " ".join(norm(v) for k, v in s if k not in "i568")} if m.get(c) == "label" else {}), **({"of": g("az")} if c == "q" and t in ("020", "024", "028") else {}))
+        d.add(m.get(c, m.get("*", "unknown")), v, p(c), ind=i1 + i2, **({"scheme": {"080": "udc", "082": "ddc"}.get(t, (g("2") or [None])[0]), "edition": (g("2") or [None])[0] if t != "084" else None} if t in ("080", "082", "084") else {}), **({"of": " ".join(norm(v) for k, v in s if k not in "i568")} if m.get(c) == "label" else {}), **({"beside": " ".join(g("a"))} if c == "b" and t == "246" else {}), **({"of": g("az")} if c == "q" and t in ("020", "024", "028") else {}))
         if t in ("260", "264") and c in "abc": items.append(({"a": "place", "b": "name", "c": "date"}[c], norm(v)))
     if items: d.events.append({"kind": kind, "strict": kind is not None, "path": t, "items": items, "sequence": t == "260"})
     made = [({"e": "place", "f": "name", "g": "date"}[c], norm(v)) for c, v in s if t == "260" and c in "efg"]
@@ -65,11 +68,13 @@ def field(d, t, i1, i2, s):
 def name(d, t, i1, s, g, p):
     if g("t"): d.add("series", " ".join(g("t")), p("t"))
     nm = " ".join(g("abcqn") if t not in ("111", "711") else g("aqendc"))
-    d.add("agent", nm, t, name=nm, dates=g("d") if t in ("100", "700") else [], codes=g("4"), texts=g("e" if t[1:] != "11" else "j"), ids=g("01"),
+    d.add("agent", nm, t, name=nm, dates=g("d") if t in ("100", "700", "110", "710") else [], codes=g("4"), texts=g("e" if t[1:] != "11" else "j"), ids=g("01"),
           kind={"0": "family" if i1 == "3" else "personal", "1": "corporate", "2": {"1": "personal", "2": "group"}.get(i1)}[t[1]], as_="creator" if t[0] == "1" else None)
     for c, v in s:
         if c not in "abcqn4e015td2jui": d.add("unknown", v, p(c))
 
+# MARC 21 048, the two letters of a code: brass, choruses, electronic, keyboard, larger ensembles, percussion, strings, voices, woodwinds, unspecified
+MEDIUM = {a + b for a, bs in {"b": "abcdefnuyz", "c": "abcdefnuy", "e": "abcdnuyz", "k": "abcdefnuyz", "o": "abcdefnuyz", "p": "abcdnuyz", "s": "abcdefgnuyz", "t": "abcdefnuyz", "v": "abcdefghijnuy", "w": "abcdefghinuyz", "z": "nu"}.items() for b in bs}
 # ------------------------------------------------------------ the format alone
 DATE_TYPE = set("bceikmnpqrstud|")
 def format_faults(ld, cf, df):
@@ -118,9 +123,12 @@ def field_faults(t, i1, i2, s):
     for c, v in s:
         if c == "0" and not re.match(r"\(\S+\)|https?://", v): bad("$0 without its source in parentheses (Appendix A)")
         if c == "2" and " " in v and t[0] == "6": bad("subject source that is no MARC source code")
+        if c == "2" and t == "084" and v not in codes.CLASS_SCHEME: bad("084 $2 that is not in the list of classification scheme source codes")
         if c == "a": out += number_faults(t, i1, v, show(t, s))
         if t == "041" and c not in "2678" and i2 == " " and v not in codes.LANGUAGE: bad("041: %r is not a MARC language code" % v)
-    if t == "720" and n["0"]: bad("720 (uncontrolled name) for a name that carries an authority number")
+    if t == "048":
+        for c, v in s:
+            if c in "ab" and not (v[:2] in MEDIUM and re.fullmatch(r"(\d\d)?", v[2:])): bad("048: %r is not a code of musical instruments and voices" % v)
     return out
 def number_faults(t, i1, v, sh):
     x = re.sub(r"[\s-]", "", v)

@@ -792,7 +792,7 @@
         rid     (keyword "lido" (cond
                                   (and rec-id src) (str (model/encode-name src) "_-" (model/encode-name rec-id))
                                   rec-id           (model/encode-name rec-id)
-                                  :else            (str "h" (model/sha256-hex (pr-str (first node)) 12))))
+                                  :else            (str "h" (model/sha256-hex (model/printed (first node)) 12))))
         as      (for [[p v path] natives]
                   (model/assertion {:subject rid :predicate p :value v
                                     :provenance (model/provenance {:pass :ingest

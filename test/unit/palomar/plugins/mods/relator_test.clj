@@ -17,7 +17,7 @@
        "<name type=\"personal\"><namePart>Writer, Wes</namePart>"
        "<role><roleTerm type=\"code\" authority=\"marcrelator\">cre</roleTerm></role></name>"
        "<name type=\"personal\"><namePart>Other, Oz</namePart>"
-       "<role><roleTerm type=\"code\" authority=\"unimarc\">090</roleTerm></role></name>"
+       "<role><roleTerm type=\"code\" authority=\"unimarc\">995</roleTerm></role></name>"
        "<recordInfo><recordIdentifier>m1</recordIdentifier></recordInfo></mods>"))
 
 (defn- relators [r]
@@ -32,7 +32,7 @@
     (is (= #{["Garland, Judy." "prf"] ["Writer, Wes" "cre"]} (relators (first records))))
     (testing "a code read is not reported; a text term, or a code of another scheme, is"
       (is (= #{"performer"} (about "Garland, Judy.")))
-      (is (= #{"090"} (about "Other, Oz"))))))
+      (is (= #{"995"} (about "Other, Oz"))))))
 
 (defn- marcxml [& fields]
   (str "<collection xmlns=\"http://www.loc.gov/MARC21/slim\"><record>"
@@ -67,7 +67,7 @@
        "<mxc:controlfield tag=\"001\">FRBNFn1</mxc:controlfield>"
        "<mxc:datafield tag=\"200\" ind1=\"1\" ind2=\" \"><mxc:subfield code=\"a\">Le livre</mxc:subfield></mxc:datafield>"
        "<mxc:datafield tag=\"700\" ind1=\" \" ind2=\"1\"><mxc:subfield code=\"a\">Dupont</mxc:subfield><mxc:subfield code=\"b\">Jean</mxc:subfield><mxc:subfield code=\"4\">070</mxc:subfield></mxc:datafield>"
-       "<mxc:datafield tag=\"702\" ind1=\" \" ind2=\"1\"><mxc:subfield code=\"a\">Martin</mxc:subfield><mxc:subfield code=\"b\">Paule</mxc:subfield><mxc:subfield code=\"4\">090</mxc:subfield></mxc:datafield>"
+       "<mxc:datafield tag=\"702\" ind1=\" \" ind2=\"1\"><mxc:subfield code=\"a\">Martin</mxc:subfield><mxc:subfield code=\"b\">Paule</mxc:subfield><mxc:subfield code=\"4\">995</mxc:subfield></mxc:datafield>"
        "</mxc:record></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>"))
 
 (deftest a-function-of-another-list-names-its-list
@@ -75,7 +75,7 @@
         loss (:loss (convert/export-records :mods (:records (convert/to-wemi :unimarc {} unimarc-source)) {}))
         lost (set (keep #(when (= :canon/relator (get-in % [:detail :loss/source-field])) (get-in % [:detail :loss/value])) loss))]
     (is (str/includes? out "<roleTerm type=\"code\" authority=\"marcrelator\">aut</roleTerm>"))
-    (is (str/includes? out "<roleTerm type=\"code\" authority=\"unimarc\">090</roleTerm>"))
+    (is (str/includes? out "<roleTerm type=\"code\" authority=\"unimarc\">995</roleTerm>"))
     (is (empty? lost))))
 
 (deftest every-round-trip-is-faithful

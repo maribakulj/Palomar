@@ -297,13 +297,13 @@
 
 (defn- named
   "Mention `m` of record `r` as both engines compare it (ADR 0211): named by
-   its whole heading (`mentions/full-name`), not by its entry element. A
+   its whole heading (`mentions/unqualified-name`), not by its entry element. A
    person keeps what tells two namesakes apart in the name (the numeration,
    the generation) and the rest beside it (`:designation`); a group is named
    with its units, and its `:parent` is the body they belong to."
   [r m]
   (let [entry (:name m)
-        whole (mentions/full-name r m)
+        whole (mentions/unqualified-name r m)
         d     (if (= :group (:kind m))
                 (when (str/starts-with? (text/norm whole) (str (text/norm entry) " ")) {:parent (text/norm entry)})
                 (not-empty (fs/designation whole entry)))]
@@ -769,7 +769,7 @@
         {:engine     :probabilistic
          :model      version
          :clusters   (vec (for [c (:clusters res)
-                                :let [mids (sort-by pr-str (filter ms (:members c)))]
+                                :let [mids (sort-by model/printed (filter ms (:members c)))]
                                 :when (seq mids)]
                             {:key      (:key c)
                              :authority (:authority c)

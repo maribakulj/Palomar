@@ -42,7 +42,7 @@
    identifier, however spelled, shares a qualified one's id."
   [ns prefix qualifier raw]
   (let [q (str/trim (str qualifier)) r (str/trim (str raw))]
-    (keyword ns (str prefix (slug q) "-" (slug r) "-h" (digest (pr-str [q r]))))))
+    (keyword ns (str prefix (slug q) "-" (slug r) "-h" (digest (model/printed [q r]))))))
 
 (defn from-uri
   "A readable id for URI `uri` from a short `label` taken from it (e.g. its last

@@ -158,19 +158,20 @@
     (is (str/starts-with? (heading "100" "a" "Grimaldi" "e" "maison") "100 3 $a Grimaldi,$c maison")))
   (testing "a body: its own name, a jurisdiction's"
     (is (str/starts-with? (heading "110" "a" "The Beatles") "110 2 $a The Beatles"))
-    (is (str/starts-with? (heading "110" "a" "France" "b" "Dépôt de la guerre") "110 1 $a France$b Dépôt de la guerre"))
-    (is (str/starts-with? (heading "110" "a" "Société de géographie" "b" "Bibliothèque") "110 2 $a Société de géographie$b Bibliothèque")))
+    (is (str/starts-with? (heading "110" "a" "France" "b" "Dépôt de la guerre") "110 1 $a France.$b Dépôt de la guerre"))
+    (is (str/starts-with? (heading "110" "a" "Paris" "b" "Direction du logement") "110 1 $a Paris.$b Direction du logement"))
+    (is (str/starts-with? (heading "110" "a" "Société de géographie" "b" "Bibliothèque") "110 2 $a Société de géographie.$b Bibliothèque")))
   (testing "a mint is no jurisdiction: its place is how it is called"
     (is (str/starts-with? (heading "110" "a" "Turin" "c" "Italie" "q" "atelier monétaire") "110 2 ")))
   (testing "a body whose heading does not say: uncontrolled, and declared"
-    (doseq [kvs [["a" "Paris" "b" "Direction du logement"] ["a" "Lanoux, Claude"]]]
+    (doseq [kvs [["a" "Livourne" "c" "Italie"] ["a" "Lanoux, Claude"]]]
       (is (str/starts-with? (apply heading "110" kvs) "720 2 ") (pr-str kvs)))))
 
 (deftest a-wrong-form-of-name-is-seen
   (let [r    (fn [& fs] (apply intermarc f008 (df "245" "1 " "a" "Un titre") fs))
         hugo (r (df "100" "  " "a" "Hugo" "m" "Victor" "d" "1802-1885" "4" "0070") (df "700" "  " "a" "Doré" "m" "Gustave" "d" "1832-1883" "4" "0440"))
         band (r (df "110" "  " "a" "The Beatles" "4" "0070"))
-        town (r (df "110" "  " "a" "Paris" "b" "Direction du logement" "4" "0070"))]
+        town (r (df "110" "  " "a" "Livourne" "c" "Italie" "4" "0070"))]
     (is (flagged? hugo (swap "tag=\"100\" ind1=\"1\"" "tag=\"100\" ind1=\"0\"")))
     (is (flagged? band (swap "tag=\"110\" ind1=\"2\"" "tag=\"110\" ind1=\"1\"")) "the BnF's UNIMARC codes a group 1, which is no jurisdiction")
     (is (flagged? band (swap "tag=\"110\" ind1=\"2\"" "tag=\"720\" ind1=\"2\"")) "a controlled heading written as an uncontrolled name")

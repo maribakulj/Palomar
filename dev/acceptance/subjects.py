@@ -1,8 +1,9 @@
 """Subject headings: whole, of their kind, in their own list of terms, with the authority number of the element it identifies."""
 import re
 from collections import Counter
-from source import toks
+from source import toks, fold
 from text import judge, cover, verdict
+from relations import label, LABELS, said
 from idents import strip_id, ark_ok
 STD = {"marc21": "MARC 21 6XX", "mods": "MODS 3.7 subject", "dc": "DCMES 1.1 subject", "linked-art": "Linked Art 1.0 about"}
 KIND = {"anyname": {"person", "family", "nametitle", "corp"}, "geo": {"geo"}, "name": {"person", "family", "nametitle"}, "corp": {"corp"}, "topic": {"topic"}, "title": {"title", "nametitle"}, "genre": {"genre"}, "time": set()}
@@ -10,6 +11,14 @@ KIND = {"anyname": {"person", "family", "nametitle", "corp"}, "geo": {"geo"}, "n
 AFNOR, RAMEAU = "AFNOR NF Z 44-081", "rameau"
 IM_LIST = {"616": AFNOR, "617": AFNOR, "619": None, "620": None, "649": None}
 MARC_CODE = {"ram": RAMEAU, "cdcng": AFNOR}
+# the codes of MARC 21 6XX $2 (loc.gov/standards/sourcelist/subject.html) and the names of the same lists in the source
+LIST_NAMES = {"fast": "Faceted application of subject terminology", "fmesh": "Liste systématique et liste permutée des descripteurs français MeSH", "gnd": "Gemeinsame Normdatei", "swd": "Schlagwortnormdatei", "gtt": "GOO-trefwoorden thesaurus",
+              "rasuqam": "Répertoire d'autorités-sujet de l'UQAM", "sao": "Svenska ämnesord", "shbe": "Subject headings in business and economics", "bisacsh": "BISAC Subject Headings", "aat": "Art & architecture thesaurus", "frtav": "frTAV", "mesh": "Medical subject headings", "sears": "Sears list of subject headings",
+              "larpcal": "Lista de assuntos referente ao programa de cadastramento automatizado de livros da USP", "idszbz": "Thesaurus IDS Nebis Zentralbibliothek Zürich", "idsbb": "Thesaurus IDS Basel Bern", "ram": RAMEAU, "cdcng": AFNOR}
+NAMED_LIST = {fold(v): k for k, v in LIST_NAMES.items()}
+def same_list(a, b):
+    """One list under its code and under its name."""
+    a, b = (NAMED_LIST.get(fold(x or ""), fold(x or "")) for x in (a, b)); return a == b
 SUBDIVISION = "jxyz"
 
 def subject(rec, c, target, add, src):
@@ -29,12 +38,15 @@ def heading(rec, c, ct):
         tag, n, kind, vals, ids, voc = h
         used, res = cover(ct, [f for f in rec.fbyn[n] if f.role == "subject"])
         if res or not used: continue
-        miss = [(k, x) for k, x in vals if x and k not in ("u", "zz") and not all(t in ct for t in toks(x))]
-        rank = (len(miss), 0 if kind in KIND.get(c.a.get("kind"), ()) else 1)
+        miss = [(k, x) for k, x in vals if x and k not in ("u", "zz") and not (x.startswith("+*") and all(t in ct for t in toks(period(x)))) and (tag, k) != ("619", "z")       # 619 $z HA, Factums FN: the former file that the term is of; the BnF's UNIMARC puts it in brackets, as a qualifier
+                and not all(t in ct for t in toks(x))]
+        rank = (len(miss), toks(" ".join(period(x) for _, x in vals)) != toks(c.value), 0 if kind in KIND.get(c.a.get("kind"), ()) else 1)
         if best is None or rank < best[0]: best = (rank, h, miss, used)
     return best and best[1:]
 def unknown(rec, c, ct, target, add, src):
     if target == "dc" and judge(c.value, ("class",), rec)[0] == "ok": return       # DCMES subject: "keywords, key phrases, or classification codes"
+    m = re.match(r"([^:]{2,70}?)\s*: (.+)", c.value)        # the same after the name of its scheme, which must be that of the field
+    if target == "dc" and m and said(m.group(1)) in LABELS and judge(m.group(2), ("class",), rec)[0] == "ok": label(rec, c, m.group(1), m.group(2), add, src, "DCMES 1.1 subject: classification codes"); return
     u, res = cover(ct, [f for f in rec.facts if f.role in ("genre", "genre_code", "form_title", "class", "class_other", "added_title", "local")])
     if not res: add("read" if target in ("dc", "linked-art") else "false", "R subject taken from another role: " + u[0].role, c, src(u)); return
     st, fs, n = judge(c.value, ("subject",), rec); verdict(st, fs, n, c, add, src, "subject")
@@ -89,14 +101,22 @@ def authority(rec, c, h, ct, add, raw, std):
 def old_list(rec, n):
     """INTERMARC 619: a free index term for the UNIMARC of the record (610), yet with a list ($2) or a number of a former file ($1 frBN…)."""
     return next(t == "619" and any(c in "12" for c, _ in s) for t, _, s, m in rec.fields if m == n)
+def listed(rec, ids):
+    """The lists that the record names for an authority number, in any heading: 15225445, Hydrographie, in 615 $2 BnF Cartes et plans and in 607 $2 AFNOR NF Z 44-081."""
+    return {(IM_LIST.get(t, RAMEAU) if rec.fmt == "im" else v) for t, _, _, _, num, v in rec.subj if set(num) & set(ids)} - {None, ""}
+def named_by(rec, v):
+    """The lists in which the record finds a heading of these words: 615 $a Video games, once with $2 lcsh and once with $2 lcgft. They say nothing
+    of the number of another list: RAMEAU's 11931301, Europe, is not the number of the heading Europe of FAST."""
+    return {(IM_LIST.get(t, RAMEAU) if rec.fmt == "im" and t != "615" else voc) for t, _, _, vals, _, voc in rec.subj if toks(" ".join(x for _, x in vals)) == toks(v)} - {None, ""}
 def scheme(rec, c, h, add, raw, std):
     """A term is said to come from a list of controlled terms only when the source says so, and from that list."""
-    tag, n, kind, vals, ids, voc = h; said = [x for x in [c.a.get("scheme")] + (c.a.get("vocs") or []) if x]
-    if kind == "genre" and c.a.get("kind") == "genre" or not said: return
+    tag, n, kind, vals, ids, voc = h; lists = [x for x in [c.a.get("scheme")] + (c.a.get("vocs") or []) if x]
+    if kind == "genre" and c.a.get("kind") == "genre" or not lists: return
     true = (voc or None if tag == "615" else IM_LIST[tag] if tag in IM_LIST else RAMEAU) if rec.fmt == "im" else voc or (RAMEAU if ids else None)
-    for s in said:
+    for s in lists:
         s = MARC_CODE.get(s, s)
+        if any(same_list(s, x) for x in listed(rec, ids) | (named_by(rec, c.value) if not c.a.get("ids") else set())): continue
         if old_list(rec, n): add("read", "R free index term that names a list or an old authority number, stated as controlled", c, raw, std, "stated list: %s" % s)
         elif tag == "615" and true is None and s == "unnamed": pass      # MARC 21 6XX second indicator 4: source not specified
         elif kind == "free" or true is None: add("false", "R uncontrolled term stated as a controlled subject", c, raw, std, "stated list: %s" % s)
-        elif s not in (true, "unnamed"): add("false", "R subject said to come from another list", c, raw, std, "stated: %s, source: %s" % (s, true))
+        elif s != "unnamed" and not same_list(s, true): add("false", "R subject said to come from another list", c, raw, std, "stated: %s, source: %s" % (s, true))

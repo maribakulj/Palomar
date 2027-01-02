@@ -12,6 +12,9 @@
    - an INTERMARC 700 or 710 whose author's function the main entry codes too.
      It is the rule by which the BnF converts it to a 701 or 711, and any other
      added entry to a 702 or 712.
+   Neither is when what is described is the score of a work and the function is
+   that of the words alone: the words of a song, and of its version in
+   another language all the more, are not the musical work.
    A MARC 21 7XX is an added entry, and no more is said of it.
    Any other added entry (the composer of a film, a librettist, the author of a
    text whose record has no main entry) did what its function says, a part of
@@ -102,12 +105,17 @@
   (let [ts (content/types record)]
     (or (empty? ts) (and (contains? ts :txt) (every? #{:txt :sti} ts)))))
 
+(def ^:private words-relators
+  "The functions of who made the words of a musical work."
+  #{"aut" "lbt" "lyr"})
+
 (defn- shares-main?
   "Whether added entry `m` is one its record states as a main author, `main` the
-   author's functions its main entries code (see the ns doc)."
-  [main {::keys [relators] :keys [source]}]
+   author's functions its main entries code, `score?` whether what it describes
+   is a score alone (see the ns doc)."
+  [main score? {::keys [relators] :keys [source]}]
   (let [{:keys [format field]} source
-        own (filter agents/author-relators relators)]
+        own (cond->> (filter agents/author-relators relators) score? (remove words-relators))]
     (case format
       :unimarc   (boolean (and (#{"701" "711" "721"} field) (seq own)))
       :intermarc (boolean (and (#{"700" "710"} field) (some main own)))
@@ -120,12 +128,14 @@
    (`agents/presumed-author?`), a translator (`agents/translator?`)."
   [record]
   (let [ms   (mentioned record)
+        cs   (content/types record)
+        score? (and (contains? cs :ntm) (not (contains? cs :txt)))
         main (into #{} (comp (filter #(= :creator (:responsibility %))) (mapcat ::relators) (filter agents/author-relators)) ms)]
     (for [{::keys [relators] :keys [responsibility] :as m} ms
           :let [n (events/clean (mentions/full-name record m))]
           :when (and n (not-empty (text/norm n)))]
       {:name n :mention (dissoc m ::relators) :evidence (first (or (:evidence m) (get-in m [:source :evidence])))
-       :author?     (if (= :creator responsibility) (agents/author? responsibility relators) (shares-main? main m))
+       :author?     (if (= :creator responsibility) (agents/author? responsibility relators) (shares-main? main score? m))
        :presumed?   (boolean (agents/presumed-author? responsibility relators))
        :translator? (agents/translator? relators)})))
 

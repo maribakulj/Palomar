@@ -24,20 +24,24 @@
 
 ;; --- the source of a term -----------------------------------------------------
 
-(def ^:private term-sources
-  "A scheme as a UNIMARC or INTERMARC source names it -> the code the LoC's
-   Subject Heading and Term Source Codes give it: RAMEAU, and the AFNOR
-   standard of the BnF's geographic headings."
-  {"rameau" "ram" "AFNOR NF Z 44-081" "cdcng"})
+(def ^:private term-names
+  "The name of a list of terms, in lower case, as a UNIMARC or INTERMARC source
+   gives it -> its code: the title the LoC's Source Codes print, or the BnF's own
+   name of it (`marc-codes.edn`, `:term-names`, `:bnf-names`)."
+  (delay (into {} (for [m [(:term-names @codes) (:bnf-names @codes)] [n c] m] [(text/lower n) c]))))
 
 (defn term-source
   "What a 6XX `$2` holds for `scheme`, of a source of format `fmt`: a MARC 21
-   one's own; else its code in the LoC's lists, or nil when they have none:
-   `$2` holds no other value."
-  [fmt scheme]
+   one's own; else its code in the LoC's lists (`term-names`, or the code it
+   is), or nil when they have none: `$2` holds no other value. The code of a
+   classification (`:class-sources`) serves for the source of a subject heading, as
+   the LoC's list of them says, and not for that of a `genre?` (655, bd655 `$2`: its
+   own list, and that of subject headings)."
+  [fmt scheme genre?]
   (if (= :marc21 fmt)
     scheme
-    (let [c (get term-sources scheme scheme)] (when (contains? (:term-sources @codes) c) c))))
+    (let [s (str/trim (str scheme)) c (get @term-names (text/lower s) s)]
+      (when (or (contains? (:term-sources @codes) c) (and (not genre?) (contains? (:class-sources @codes) c))) c))))
 
 ;; --- the type of record ------------------------------------------------------
 
@@ -49,17 +53,26 @@
   "MARC 21 Leader/07, bibliographic level."
   #{"a" "b" "c" "d" "i" "m" "s"})
 
+(def ^:private recorded
+  "INTERMARC 640 `$b`, the genre of a recording -> the content type a record with that
+   genre codes in its 051: 10300 is \"enregistrement parlé\", the others kinds of music,
+   as the BnF's UNIMARC of the same records says in words (608) and codes (record
+   label 6)."
+  (into {"10300" "spw"} (map #(vector % "prm")) ["10200" "10700" "10800" "10900" "11000" "11300" "11500" "11700" "12200"]))
+
 (defn- intermarc-type
   "The MARC 21 Leader/06 of an INTERMARC (B) record of guide position 22
    `code`, as the BnF converts the record to UNIMARC and the LoC UNIMARC to
    MARC 21 (ADR 0195), or nil. Music (`c`) and maps (`e`) are manuscript or
    not (`content/manuscript?`). A sound recording (`g`)
    is told by its content types (051 `$a`): performed music, alone or beside
-   speech, is `j`; speech or other sounds, `i`; with none, nothing says
-   which, and it has no type."
+   speech, is `j`; speech or other sounds, `i`; with none, by the genre of the
+   recording (640 `$b`, `recorded`); with neither, nothing says which, and it has no
+   type."
   [record code]
   (let [manuscript? (content/manuscript? record)
-        kinds       (set (f/subfield-values record "051" "a"))]
+        kinds       (or (not-empty (set (f/subfield-values record "051" "a")))
+                        (set (keep recorded (f/subfield-values record "640" "b"))))]
     (case code
       "a" "a"
       "c" (if manuscript? "d" "c")
@@ -79,15 +92,52 @@
    collection). An analytic (`d`) is a part of a monograph or of a serial."
   {"m" "m" "s" "s" "c" "c"})
 
+(defn- site?
+  "Whether an INTERMARC record of leader `l`, a serial's, is of a Web site that is
+   updated (008 position 35, `w`): an integrating resource, whose parts do not stay apart."
+  [record l]
+  (and (= "s" (subs l 8 9))
+       (boolean (some #(when-let [{:keys [tag value]} (:locator %)] (and (= "008" tag) (< 35 (count (str value))) (= \w (nth value 35)))) (:fragments record)))))
+
 (def ^:private unimarc-types
   "UNIMARC record label position 6, type of record -> MARC 21 Leader/06: the
    LoC's UNIMARC to MARC 21 specifications, record label 6."
   {"a" "a" "b" "t" "c" "c" "d" "d" "e" "e" "f" "f" "g" "g" "i" "i" "j" "j" "k" "k" "l" "m" "m" "o" "r" "r"})
 
+(def ^:private unimarc-contents
+  "UNIMARC 181 `$c`, an RDA content type code -> the type of record of a resource of
+   that content, in MARC 21: for a record label that leaves its position 6 blank. A
+   cartographic data set (`crd`) is cartographic material (`e`), not a computer file
+   (`m`) for being data."
+  (into {} (for [[ty cs] {"a" ["txt" "tct"] "c" ["ntm" "tcm"] "e" ["cri" "crm" "crt" "crn" "crf" "crc" "crd"] "g" ["tdi" "tdm"] "k" ["sti" "tci"]
+                          "j" ["prm"] "i" ["spw" "snd"] "m" ["cop" "cod"] "r" ["tdf" "tcf"]}
+                 c cs]
+             [c ty])))
+
+(defn- unimarc-type
+  "The MARC 21 Leader/06 of a UNIMARC record of label position 6 `code`; of a blank
+   one, that of its content types (181 `$c`) when they are all of one, and nil when
+   a 200 `$b` says it is a manuscript."
+  [record code]
+  (or (unimarc-types code)
+      (when (= " " code)
+        (let [tys (into #{} (map unimarc-contents) (f/subfield-values record "181" "c"))]
+          (when (and (= 1 (count tys)) (not-any? #(re-find #"(?i)manuscri" %) (f/subfield-values record "200" "b")))
+            (first tys))))))
+
 (def ^:private unimarc-levels
   "UNIMARC record label position 7 -> MARC 21 Leader/07. An analytic (`a`)
    is a part of a monograph or of a serial, which MARC 21 tells apart."
   {"m" "m" "s" "s" "i" "i" "c" "c"})
+
+(defn- unimarc-level
+  "The MARC 21 Leader/07 of a UNIMARC record of label position 7 `code`; of a blank
+   one, a monograph's when its type of date (100 `$a` 8) is one that UNIMARC keeps for
+   monographs (`d` to `i`), which a continuing resource never has."
+  [record code]
+  (or (unimarc-levels code)
+      (when (and (= " " code) (some #(and (< 8 (count %)) (re-find #"[dfghi]" (subs % 8 9))) (for [{l :locator} (:fragments record) :when (= "100" (:tag l)) [c v] (:subfields l) :when (= "a" c)] (str v))))
+        "m")))
 
 (defn- native-leader [record ns]
   (some #(when (and (= (keyword ns "leader") (:predicate %)) (string? (:value %)) (model/in-force? %)
@@ -106,10 +156,10 @@
           (when (and (marc21-types ty) (marc21-levels lv))
             [(if (#{"a" "c" "d" "n" "p"} st) st "n") ty lv])))
       (when-let [l (native-leader record "unimarc")]
-        (let [st (subs l 5 6) ty (unimarc-types (subs l 6 7)) lv (unimarc-levels (subs l 7 8))]
+        (let [st (subs l 5 6) ty (unimarc-type record (subs l 6 7)) lv (unimarc-level record (subs l 7 8))]
           (when (and ty lv) [(if (#{"c" "d" "n" "p"} st) st "n") ty lv])))
       (when-let [l (native-leader record "intermarc")]
-        (let [st (subs l 5 6) ty (intermarc-type record (subs l 22 23)) lv (intermarc-levels (subs l 8 9))]
+        (let [st (subs l 5 6) ty (intermarc-type record (subs l 22 23)) lv (if (site? record l) "i" (intermarc-levels (subs l 8 9)))]
           (when (and ty lv) [(if (#{"c" "d" "n"} st) st "n") ty lv])))))
 
 (defn leader
@@ -140,20 +190,33 @@
    continuing or a monograph's multiple dates, and its `p`, a date of
    uncertain year, a questionable one. The `d` of a resource that is no serial
    nor an integrating resource (a map in sheets, issued from 1874 to 1968), is a
-   monograph's multiple dates too: MARC 21 keeps `c` and `d` for continuing
-   resources, its levels `s` and `i`."
+   monograph's multiple dates too: MARC 21 keeps `c`, `d` and `u` for continuing
+   resources, its levels `s` and `i`. An unknown
+   date or status is `:unknown`, which its dates decide (`undecided`)."
   [fmt level code]
   (case fmt
     :marc21    (when (re-matches #"[bcdeikmnpqrstu]" code) code)
-    :unimarc   (let [t (unimarc-date-types code)] (if (and (= "d" t) (not (#{"s" "i"} level))) "m" t))
+    :unimarc   (let [t (unimarc-date-types code)] (cond (#{"n" "u"} t) :unknown (#{"s" "i"} level) t (= "d" t) "m" :else t))
     :intermarc (case code
                  ("s" "q" "m") code
                  "d" (if (#{"s" "i"} level) "d" "m")
                  "c" (if (#{"s" "i"} level) "c" "m")
                  "p" "q"
-                 "n" "u"
+                 "n" :unknown
                  nil)
     nil))
+
+(defn- undecided
+  "The 008/06 of a resource of bibliographic `level` whose date or status is unknown,
+   by its first and second years `y1` and `y2`: no year at all is unknown dates (`n`),
+   which a known year denies; one year is the start of a continuing resource of unknown
+   status (`u`, whose second date is `uuuu`), and the single date (`s`) of any other;
+   of two, nothing says what they are, and it is nil."
+  [level y1 y2]
+  (let [known? #(and % (not= "uuuu" %))]
+    (cond (known? y2) nil
+          (known? y1) (if (#{"s" "i"} level) "u" "s")
+          :else       "n")))
 
 (defn- year
   "A coded date `s`, its four positions, as MARC 21 writes it: its digits, and
@@ -211,20 +274,22 @@
         [ty d1 d2] (map dpart [:type :first :second])
         ;; a questionable date is one between two (q); with one date alone it
         ;; is a single probable one (s), and MARC 21 says so (008/06)
-        dtype   (when ty (let [t (date-type fmt level (:text ty))] (if (and (= "q" t) (nil? d2)) "s" t)))
+        typed   (when ty (let [t (date-type fmt level (:text ty))] (if (and (= "q" t) (nil? d2)) "s" t)))
         ;; the four positions as coded: a blank says more there than no digit
         raw     (fn [[a b]] (let [v (str (case fmt :unimarc (first (for [{l :locator} (:fragments record) :when (= "100" (:tag l)) [c v] (:subfields l) :when (= "a" c)] v))
                                                (f/control-value record "008")))]
                               (when (<= b (count v)) (subs v a b))))
         at      (case fmt :unimarc {:first [9 13] :second [13 17]} :intermarc {:first [8 12] :second [13 17]} {:first [7 11] :second [11 15]})
-        y1      (some-> d1 :text (as-> v (year (or (raw (:first at)) v))))
+        coded   (fn [d k] (some-> d :text (as-> v (year (or (raw (k at)) v)))))
+        dtype   (if (= :unknown typed) (undecided level (coded d1 :first) (coded d2 :second)) typed)
+        y1      (or (coded d1 :first) (when (= "n" dtype) "uuuu"))
         ;; of a type whose definition gives its second date, that one
         ;; a single date (s) has no second
         y2      (cond (= "s" dtype)       "    "
                       (= "e" dtype)       (some-> d2 :text (as-> v (when (re-matches #"\d{4}|\d{2}" v) (subs (str v "  ") 0 4))))
-                      d2                  (some-> d2 :text (as-> v (year (or (raw (:second at)) v))))
+                      d2                  (coded d2 :second)
                       (= "c" dtype)       "9999"
-                      (= "u" dtype)       "uuuu")
+                      (#{"u" "n"} dtype)  "uuuu")
         country (first (statements/of-area record :country))
         cp      (first (:parts country))
         cc      (some-> cp country-code)
@@ -263,6 +328,45 @@
                (coded-008 record fmt (nth (record-type record) 2 nil))))
          :tag "008"))
 
+;; --- 034 -----------------------------------------------------------------------
+
+(defn- map-data
+  "The 034 of the coded scale and coordinates of a map, an INTERMARC 042 or a UNIMARC
+   123, which code them as it does: a field for each scale, as the Library of Congress
+   has two, the coordinates in the first, and the first indicator, whether a scale is
+   given (1) or not (0)."
+  [record fmt]
+  (when-let [tag ({:intermarc "042" :unimarc "123"} fmt)]
+    (apply concat
+           (for [{loc :locator} (:fragments record) :when (= tag (:tag loc))
+                 :let [fact (fn [c v] [(:id record) (keyword (name fmt) (str "f" tag "_" c)) v])
+                       of   (fn [c] (for [[k v] (:subfields loc) :when (and (= c k) (not (str/blank? v)))] (piece c (str/trim v) [(fact c v)])))
+                       kind (filter #(#{"a" "b" "z"} (:value %)) (take 1 (of "a")))
+                       [b & more] (filter #(re-matches #"\d+" (:value %)) (of "b"))
+                       box  (when (statements/map-box loc) (mapcat of ["d" "e" "f" "g"]))]
+                 :when (and (seq kind) (or b box))]
+             (cons (field "034" (concat kind (when b [b]) box) [(if b "1" "0") " "])
+                   (for [b more] (field "034" (concat kind [b]) ["1" " "])))))))
+
+(defn instrument?
+  "Whether `v` is the code of an instrument or a voice, with its number of parts
+   (`va02`) or without, of the MARC list."
+  [v]
+  (boolean (when-let [[_ c] (re-matches #"([a-z]{2})(\d{2})?" (str v))] (contains? (:instruments @codes) c))))
+
+(defn- instruments
+  "The 048 of the coded instruments and voices of a piece of music: an INTERMARC 048,
+   which has MARC 21's subfields, or a UNIMARC 128, whose `$b` are the performers of an
+   ensemble and `$c` the soloists, as the Library of Congress converts them. A code of
+   another list is not written."
+  [record fmt]
+  (when-let [[tag cs] ({:intermarc ["048" {"a" "a" "b" "b"}] :unimarc ["128" {"b" "a" "c" "b"}]} fmt)]
+    (for [{loc :locator} (:fragments record) :when (= tag (:tag loc))
+          :let [ps (for [[c v] (:subfields loc) :let [v (str/trim (str v))] :when (and (cs c) (instrument? v))]
+                     (piece (cs c) v [[(:id record) (keyword (name fmt) (str "f" tag "_" c)) v]]))]
+          :when (seq ps)]
+      (field "048" ps))))
+
 ;; --- 041 and 044 ---------------------------------------------------------------
 
 (def ^:private language-codes
@@ -292,7 +396,8 @@
               [ind1 " "])])))
 
 (defn fields
-  "`{:fields :losses}` of `record`'s languages and countries: the 041 and 044
+  "`{:fields :losses}` of `record`'s languages, countries, map data and instruments: the
+   041, 044, 034 and 048
    of a UNIMARC or INTERMARC source (a MARC 21 one's 041 is written as it is,
    `palomar.plugins.marc21.description`), and a loss for each code no field
    nor the 008 writes."
@@ -304,7 +409,7 @@
         f044   (when (< 1 (count all))
                  (let [ps (for [[s p] all :let [c (country-code p)] :when c] (piece "a" c (conj (area-facts s) (part-fact s p))))]
                    (when (seq ps) [(field "044" ps)])))
-        out    (concat (mapcat (partial language-field fmt) langs) f044)
+        out    (concat (mapcat (partial language-field fmt) langs) f044 (map-data record fmt) (instruments record fmt))
         said   (into (set (:facts (field-008 record))) (comp (mapcat :subfields) (mapcat :facts)) out)
         lost?  (fn [s p] (not (said (part-fact s p))))]
     {:fields out

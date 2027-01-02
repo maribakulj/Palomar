@@ -1,0 +1,190 @@
+# INTERMARC code -> term of the BnF: the 608, 329 and 333 of its UNIMARC of the same records. tag, subfield, code, records in both formats, term. A code without a term has none there.
+640	a	10201	9	chanson anglophone
+640	a	10202	20	chanson d'autres langues
+640	a	10203	26	chanson francophone
+640	a	10501	16	film burlesque, comédie
+640	a	10503	3	film musical
+640	a	10506	13	film d'aventures et d'action
+640	a	10507	3	film d'horreur
+640	a	10509	2	film de science-fiction
+640	a	10510	23	film dramatique
+640	a	10511	1	film érotique
+640	a	10512	7	film fantastique
+640	a	10514	9	film policier, thriller, espionnage
+640	a	10515	20	film pornographique
+640	a	10517	4	western
+640	a	10701	10	blues
+640	a	10703	47	jazz
+640	a	10704	2	jazz-rock
+640	a	10801	1	comédie musicale, opérette
+640	a	10803	5	musique de film
+640	a	10902	6	musique baroque (1600-1750)
+640	a	10904	5	musique contemporaine (depuis 1945)
+640	a	10905	1	musique de scène
+640	a	10906	11	musique dramatique vocale
+640	a	10907	8	musique instrumentale de chambre
+640	a	10908	7	musique instrumentale orchestrale
+640	a	10909	12	musique instrumentale soliste
+640	a	10910	6	musique sacrée
+640	a	10911	6	musique vocale avec choeur
+640	a	10912	7	musique vocale soliste
+640	a	11103	1	ambiance
+640	a	11301	11	musique du monde Amérique latine
+640	a	11302	4	folk, country
+640	a	11303	12	musique d'inspiration folklorique et folklore adapté
+640	a	11304	12	musique traditionnelle étrangère
+640	a	11305	3	musique traditionnelle française
+640	a	11308	1	musique du monde Afrique
+640	a	11310	1	musique du monde Antilles
+640	a	11311	5	musique du monde Asie/Océanie
+640	a	11312	3	musique du monde Europe
+640	a	11313	2	musique du monde Moyen Orient/pays arabes
+640	a	11503	4	metal, hard rock
+640	a	11504	5	rap, hip hop
+640	a	11505	2	reggae, ragga
+640	a	11506	10	rhythm and blues, soul, funk, R'n'b
+640	a	11507	56	pop, rock
+640	a	11509	3	rock 'n' roll, rockabilly
+640	a	11510	1	techno
+640	a	11511	2	world
+640	a	11512	9	disco, rap
+640	a	11513	3	rock alternatif
+640	a	11601	1	sons d'animaux
+640	a	11701	4	musette
+640	a	11702	5	
+640	a	11703	1	
+640	a	11706	2	variétés électro-acoustiques
+640	a	11707	11	variétés instrumentales occidentales
+640	a	11708	1	
+640	a	12001	52	jeu d'arcade ou d'action
+640	a	12002	4	jeu de réflexion
+640	a	12003	19	jeu de rôle, d'aventure, de plate-forme
+640	a	12004	14	jeu de simulation
+640	a	12005	2	jeu sérieux
+640	a	12102	2	art vidéo
+640	a	12201	8	techno
+640	a	12202	5	disco, dance music
+640	a	12203	1	electro
+640	b	10100	1	bruitage
+640	b	10200	56	chanson
+640	b	10300	49	enregistrement parlé
+640	b	10400	1	études et recherches
+640	b	10500	113	fiction
+640	b	10600	3	humour
+640	b	10700	58	jazz, blues et gospel
+640	b	10800	7	musique (divers)
+640	b	10900	52	musique classique
+640	b	11000	6	musique de genre
+640	b	11100	1	musique fonctionnelle
+640	b	11200	1	musique non spécifiée
+640	b	11300	123	musiques du monde
+640	b	11400	187	non fiction
+640	b	11500	91	rock
+640	b	11600	2	sons naturels
+640	b	11700	29	variété instrumentale et vocale
+640	b	12000	84	jeu vidéo
+640	b	12100	6	création
+640	b	12200	16	musiques électroniques
+645	a	1101	4	archives
+645	a	1103	21	institutionnel
+645	a	1104	9	diffusion à la radio
+645	a	1105	1	diffusion à la télévision
+645	a	1106	200	édition commerciale
+645	a	1107	286	édition phonographique
+645	a	1108	75	édition vidéo commerciale
+645	a	1112	20	téléchargement
+645	a	1114	5	associatif
+645	b	1203	4	document d'origine : institutionnel
+645	b	1205	33	document d'origine : diffusion à la télévision
+645	b	1210	22	document d'origine : salle de cinéma commerciale
+645	b	1213	1	document d'origine : diffusion en ligne
+645	c	1301	4	adolescence
+645	c	1302	3	audiovisuel d'entreprise
+645	c	1303	21	autoformation
+645	c	1304	19	enfance
+645	c	1305	12	enseignement
+645	c	1306	2	enseignement préscolaire : maternelle
+645	c	1307	2	enseignement scolaire
+645	c	1308	18	enseignement scolaire primaire
+645	c	1309	15	enseignement scolaire secondaire
+645	c	1310	3	enseignement supérieur
+645	c	1311	2	enseignement technique
+645	c	1312	13	formation professionnelle, formation continue
+645	c	1313	12	jeunesse
+645	c	1314	5	petite enfance
+645	c	1315	4	publicité
+645	c	1316	1	service public
+645	c	1318	20	adulte
+645	c	1319	3	expert, spécialiste
+645	c	1320	4	ludo-éducatif
+645	c	1321	1	recherche
+645	c	1322	2	promotion
+645	d	1401	6	animation
+645	d	1402	1	animation avec marionnettes
+645	d	1403	12	anthologie ou récital
+645	d	1404	2	bande originale de film
+645	d	1408	5	cours, conférence
+645	d	1409	10	court métrage
+645	d	1410	1	débat
+645	d	1412	2	dessin animé
+645	d	1413	1	didacticiel
+645	d	1414	1	document brut
+645	d	1415	14	documentaire
+645	d	1419	3	entretien
+645	d	1421	1	feuilleton
+645	d	1427	11	jeu
+645	d	1430	12	lecture
+645	d	1432	4	magazine
+645	d	1433	7	manuel scolaire
+645	d	1434	27	méthode de langue
+645	d	1435	1	méthode de musique
+645	d	1438	2	réalité spectacle
+645	d	1439	1	récit, portrait
+645	d	1440	1	reportage
+645	d	1441	6	série
+645	d	1443	14	vidéomusique
+645	d	1444	1	périodique sonore
+645	d	1445	3	collectage
+645	d	1449	2	congrès
+645	d	1450	2	compilation
+645	d	1451	3	single
+645	d	1457	1	réalité virtuelle
+645	d	5401	21	logiciel(s) d'application
+645	d	5402	1	logiciel(s) pilote
+645	d	5403	1	logiciel(s) système
+645	d	5404	4	logiciel(s) utilitaire(s)
+645	e	1502	9	enregistrement événement/spectacle
+645	e	1504	2	réalisation dans un lieu public
+645	e	1505	12	présence d'un public
+645	f	1601	24	adaptation
+645	f	1602	4	scénario original
+645	g	1702	10	Oeuvre d'origine : conte, nouvelle, récit
+645	g	1704	11	Oeuvre d'origine : oeuvre audiovisuelle
+645	g	1707	1	Oeuvre d'origine : oeuvre chorégraphique
+645	g	1708	1	Oeuvre d'origine : oeuvre iconographique
+645	g	1709	2	Oeuvre d'origine : oeuvre littéraire
+645	g	1710	1	Oeuvre d'origine : oeuvre musicale
+645	g	1711	6	Oeuvre d'origine : oeuvre théâtrale
+645	g	1713	12	Oeuvre d'origine : roman
+645	g	1716	1	Oeuvre d'origine : texte sacré
+833	l	JnAlbum	4	Albums
+833	l	JnBDessi	21	Bandes dessinées
+833	l	JnContes	3	Contes, légendes et folklore
+833	l	JnDActiv	2	Documentaires : activités, loisirs et divers
+833	l	JnDArts	1	Documentaires : arts
+833	l	JnDGen	2	Documentaires : généralités
+833	l	JnDHuma	2	Documentaires : sciences humaines
+833	l	JnDScT	2	Documentaires : sciences et techniques
+833	l	JnMultim	3	Multimédia
+833	l	JnPoeCom	1	Poésies, comptines et chansons
+833	l	JnRomPre	1	Premières lectures
+833	l	JnRoman	5	Romans
+833	m	JAg0399	1	À partir de 3 ans
+833	m	JAg0699	1	À partir de 6 ans
+833	m	JAg0999	1	À partir de 9 ans
+833	m	JAg1199	5	À partir de 11 ans
+833	m	JAg1399	4	À partir de 13 ans
+833	n	AviC3	1	Pourquoi pas ?
+833	n	AviC4	7	Intéressant
+833	n	AviC5	2	Bravo !
+833	n	AviC6	3	Coup de coeur !

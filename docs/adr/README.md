@@ -246,8 +246,33 @@ decision from being read as shipped code (an audit honesty rule).
 | [0272](./0272-a-performance-is-an-activity.md) | A performance is an activity | Accepted |
 | [0273](./0273-a-trade-mark-is-a-note-where-nothing-is-made-for-it.md) | A trade mark is a note where a format has nothing for it | Accepted |
 | [0274](./0274-the-type-of-a-resource-is-said-by-its-codes.md) | The type of a resource is said by its codes too | Accepted |
+| [0275](./0275-the-order-of-a-field-says-what-goes-with-what.md) | The order of a field says what goes with what | Accepted |
+| [0276](./0276-a-coded-year-is-kept-as-it-is-coded.md) | A coded year is kept as it is coded | Accepted |
+| [0277](./0277-a-note-is-read-with-what-its-field-says-it-is.md) | A note is read with what its field says it is | Accepted |
+| [0278](./0278-the-making-of-an-object-is-a-production.md) | The making of an object is a production | Accepted |
+| [0279](./0279-what-is-measured-of-a-coin-a-track-or-a-map.md) | What is measured or credited of a coin, a track or a map is said | Accepted |
 | [0250](./0250-a-mark-says-what-a-year-is-of.md) | A mark says what a year is of | Accepted |
 | [0251](./0251-nothing-is-said-of-an-agent-whose-name-is-out-of-force.md) | Nothing is said of an agent whose name is out of force | Accepted |
 | [0252](./0252-the-audit-holds-an-output-against-tables-of-its-own.md) | The audit holds an output against tables of its own | Accepted |
 | [0253](./0253-a-subfield-that-is-read-is-written-or-declared.md) | A subfield that is read is written or declared | Accepted |
 | [0254](./0254-a-record-takes-a-time-proportional-to-its-length.md) | A record takes a time proportional to its length | Accepted |
+| [0280](./0280-a-body-is-named-with-what-tells-it-from-another.md) | A body is named with what tells it from another | Accepted |
+| [0281](./0281-a-concept-is-its-list-and-its-number.md) | A concept is its list and its number | Accepted |
+| [0282](./0282-an-isni-is-an-address-and-a-function-has-its-name.md) | An ISNI is an address, and a function has its name | Accepted |
+| [0283](./0283-a-field-marc-21-has-once.md) | A field MARC 21 has once | Accepted |
+| [0284](./0284-a-value-is-judged-in-its-own-field.md) | A value is judged in its own field | Accepted |
+| [0285](./0285-the-uniform-title-of-an-anonymous-work.md) | The uniform title of an anonymous work | Accepted |
+| [0286](./0286-a-code-is-its-term.md) | A code is its term, and a heading is whole | Accepted |
+| [0287](./0287-who-made-the-words-of-a-score.md) | Who made the words of a score did not make the work | Accepted |
+| [0288](./0288-what-the-other-subfields-say.md) | What the other subfields say | Accepted |
+| [0289](./0289-what-marc-21-has-a-field-for.md) | What MARC 21 has a field for | Accepted |
+| [0290](./0290-a-record-has-the-type-its-other-codes-say.md) | A record has the type its other codes say | Accepted |
+| [0291](./0291-a-703-of-an-author-names-an-author.md) | A 703 of an author names an author | Accepted |
+| [0292](./0292-linked-art-gives-the-dates-of-a-life.md) | Linked Art gives the dates of a life | Accepted |
+| [0293](./0293-a-body-of-no-stated-form-is-an-index-term.md) | A body of no stated form is an index term | Accepted |
+| [0294](./0294-the-audit-takes-an-element-where-marc-21-has-it.md) | The audit takes an element where MARC 21 has it | Accepted |
+| [0295](./0295-an-imprint-names-only-what-is-a-plain-name.md) | An imprint names only what is a plain name | Accepted |
+| [0296](./0296-a-code-says-what-its-list-says.md) | A code says what its list says, for its own subfield | Accepted |
+| [0297](./0297-who-did-something-to-a-copy-and-who-drew-a-map.md) | Who did something to a copy, and who drew a map | Accepted |
+| [0298](./0298-a-wrong-number-and-a-year-before-our-era.md) | A wrong number, and a year before our era, are said to be so | Accepted |
+| [0299](./0299-the-audit-holds-the-kind-of-a-text.md) | The audit holds the kind of a text, and not its words only | Accepted |

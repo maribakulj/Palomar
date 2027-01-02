@@ -33,7 +33,7 @@ def agent(rec, c, target, add, src):
     m0 = min(sum(m.values()) for m, _ in cand); hs = [h for m, h in cand if sum(m.values()) == m0]; raw = rec.raw(*[h.n for h in hs])
     if m0: add("false", "A truncated: agent name", c, raw, std, "missing: " + " ".join(next(m for m, h in cand if sum(m.values()) == m0)))
     hs = authority(rec, c, hs, add, raw, std); raw = rec.raw(*[h.n for h in hs])
-    life(c, hs, add, raw, std); nature(rec, c, hs, add, raw, std); function(rec, c, hs, add, raw, std)
+    life(c, hs, add, raw, std); nature(rec, c, hs, add, raw, std); function(rec, c, hs, add, raw, std); own_codes(rec, c, hs, add, raw, std)
     responsibility(rec, c, hs, target, add, raw); level(rec, c, hs, add, raw); direct(rec, c, hs, add, raw)
 
 def unknown_name(rec, c, nt, add, src, std):
@@ -67,13 +67,38 @@ def life(c, hs, add, raw, std):
             sure = {p[at].strip() for x in own for p in [re.split(r"\s*-\s*", x)] if len(p) == 2}
             if y.strip() in sure and re.fullmatch(r"\d{4}", y.strip()): continue
             add("false", "A %s dated %s" % (k, "by a year the source gives as uncertain" if any(re.sub(r"\D", "", y)[:4] in x for x in own) else "by a year that is not the source's"), c, raw, "CIDOC CRM E67/E69, P4, P82", y)
+def life_stated(rec, c, target, add, src):
+    """A name and its life dates in one statement: both are those of one heading."""
+    nt = Counter(toks(c.value)); hs = [h for h in rec.heads if h.dates and not Counter(toks(h.name())) - nt]
+    if any(not nt - Counter(toks(" ".join(v for _, v in h.parts + h.quals) + " " + h.dates[0])) and not Counter(toks(h.dates[0])) - nt for h in hs): return
+    add("false", "A altered: life dates stated beside a name", c, rec.raw(*[h.n for h in hs]) or src(rec.get("agent")), "CIDOC CRM P67, P4; the dates of the heading")
+MEETING = {"im": set("idl"), "um": set("def")}        # number, date, place of a congress: INTERMARC 110 $i $d $l, UNIMARC 710 $d $f $e
 def nature(rec, c, hs, add, raw, std):
     """Person, body or family, in the words of the target. CIDOC CRM has one class for the last two (E74 Group: "group"); MODS
     (@type family) and MARC 21 (first indicator 3) name the family."""
     kind = c.a.get("kind"); own = ["family" if h.family else {"p": "personal", "c": "corporate"}[h.kind] for h in hs]
+    if kind == "conference" and any(h.kind == "c" and MEETING[rec.fmt] & {k for k, _ in h.quals} for h in hs): return
     if kind and not any(kind == k or kind == "group" and k != "personal" for k in own): add("false", "E a %s given as %s" % (own[0], kind), c, raw, std, "INTERMARC $e famille, maison, or second indicator 5; UNIMARC 720-722" if "family" in own else "")
     if c.path.endswith("name") and kind == "corporate" and c.a.get("dates"): add("breach", "V date of a corporate name parsed apart", c, raw, "MODS 3.7 namePart@type: date is not used when parsing the dates of a corporate name")
 
+def spoken(rec, c, label, value, add, src):
+    """An agent in words, after the name of his function: "Ancien possesseur : Bonaparte, Roland (1858-1924)". The name is that of a heading,
+    the function one of its own. -> False when the words before the colon name no function"""
+    means = [T.LABEL[rec.fmt].get(T.label_key(x)) for x in label.split(",")]
+    if not all(means): return False
+    hs = [h for _, h in candidates(rec, Counter(toks(value)))]; std = MARC + "; the function that the words state"
+    if not hs: st, fs, n = judge(value, ("agent",), rec); verdict("partial" if st in ("ok", "multi") else st, fs, n, c, add, src, "agent in words"); return True
+    has = {k for h in hs for k in h.codes}
+    if not all(m & has for m in means): add("false", "R wrong function in words: %s for %s" % (label, ",".join(sorted(has)) or "none"), c, rec.raw(*[h.n for h in hs]), std)
+    return True
+LISTS = {"intermarc": "im", "unimarc": "um"}        # MODS roleTerm@authority is a free string (schema), here the format whose function codes these are; the list of the LoC (marcrelator, rbmsrel) is not closed
+def own_codes(rec, c, hs, add, raw, std):
+    """MODS roleTerm type="code" with the name of its list: a relator of MARC, or a function code of the source, as such."""
+    for who, k in c.a.get("listed", []):
+        codes = [x for h in hs for x in h.codes]
+        if LISTS.get(who) is None: add("breach" if not who else "read", "V code of a function without the list it comes from" if not who else "R list of functions that the checker does not know", c, raw, "MODS 3.7 roleTerm@type, code: authority should be used to indicate the source of the code", "%s %s" % (who, k)); continue
+        if LISTS[who] != rec.fmt: add("false", "R function code said to come from another list", c, raw, MODS + " roleTerm@authority", "%s, in %s: the source is %s" % (k, who, rec.fmt))
+        elif k not in codes: add("false", "R wrong function: code %s for %s" % (k, ",".join(sorted(set(codes)))), c, raw, MARC)
 def function(rec, c, hs, add, raw, std):
     """The function said of the agent is one of his own, as a MARC relator, as a code of the source or as its label."""
     codes = [k for h in hs for k in h.codes]; has = sorted(set(codes))
@@ -129,6 +154,7 @@ def direct(rec, c, hs, add, raw):
     if not c.a.get("direct") or c.a.get("lvl") not in ("work", "expression") or any(creates(rec, h, c.a["lvl"]) for h in hs): return
     codes = ",".join(k for h in hs for k in h.codes); raw_note = "content %s, function %s" % ("/".join(sorted(rec.content)), codes or "none")
     if "tdi" in rec.content and c.a["lvl"] == "expression" and any(k in AUTHOR_OF["words"] for h in hs for k in h.codes):      # he made a part of the film, its words
+        if c.a.get("told"): return          # beside it, in the same creation, his own part of it and its function (CIDOC CRM P9, P14, P2)
         add("read", "E author of the words of a film stated as the film's creator, without his function", c, raw, LRM + " F28", raw_note); return
     what = "a work or a text" if c.path.startswith("created_by") else "the " + c.a["lvl"].capitalize()
     add("false", "E stated as the creator of %s, neither field nor function says so" % what, c, raw, LRM + ", CIDOC CRM P14: active participation in the creation", raw_note)

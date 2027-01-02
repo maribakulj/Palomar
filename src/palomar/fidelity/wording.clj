@@ -100,17 +100,47 @@
           :when (and said? (not-any? #(or (str/starts-with? l %) (str/starts-with? % l)) made) (not-any? #(str/starts-with? % l) given))]
       {:predicate :canon/title :value t :reason :supplied-title})))
 
+(defn- types-of-content
+  "The Leader/06 a MARC 21 record of the RDA content type `code` may have (MARC 21
+   bibliographic, Leader, 06): what it is of, and its manuscript."
+  [code]
+  (condp re-matches (str/trim code)
+    #"cr.|crd"   #{\e \f}
+    #"txt|tct"   #{\a \t}
+    #"ntm|tcm"   #{\c \d}
+    #"cop|cod"   #{\m}
+    #"prm"       #{\j}
+    #"spw|snd"   #{\i}
+    #"tdi|tdm"   #{\g}
+    #"sti|tci"   #{\k}
+    nil))
+
 (defn- level-errors
   "What the 008 of the MARC 21 `output` of a BnF record says of its dates that
-   the level of its leader denies: a continuing resource's type (`c`, `d`) in a
-   record of no serial."
-  [output]
-  (for [d [(document output)] r (elements d) :when (= "record" (local r))
-        :let [raw  (fn [n t] (str (some #(when (and (map? %) (= n (local %)) (or (nil? t) (= t (get-in % [:attrs :tag])))) (apply str (:content %))) (:content r))))
-              ldr  (raw "leader" nil)
-              f008 (raw "controlfield" "008")]
-        :when (and (< 7 (count ldr)) (< 6 (count f008)) (#{\c \d} (nth f008 6)) (not (#{\s \b \i} (nth ldr 7))))]
-    {:predicate :marc21/f008 :value (subs f008 6 7) :reason :type-of-date}))
+   the level of its leader denies: a continuing resource's type (`c`, `d`, `u`) in a
+   record of no serial. Also the level of a serial (`s`) given to a Web site that is
+   updated, as its INTERMARC 008 says (position 35, `w`): an integrating resource.
+   Dates said unknown (`n`) beside a year, in a record of a BnF source. And the type of
+   record that no content type of a UNIMARC source whose label leaves its own blank
+   allows (`types-of-content`)."
+  [record output]
+  (let [native (into #{} (keep #(some-> (:predicate %) namespace)) (:assertions record))
+        blank? (some #(and (= :unimarc/leader (:predicate %)) (= " " (subs (str (:value %) "       ") 6 7))) (:assertions record))
+        kinds  (when blank? (keep types-of-content (for [{l :locator} (:fragments record) :when (= "181" (:tag l)) [c v] (:subfields l) :when (and (= "c" c) v)] v)))
+        site? (some (fn [{:keys [locator]}] (and (= "008" (:tag locator)) (re-find #"^.{35}w" (str (:value locator))))) (when (some #(= "intermarc" (some-> (:predicate %) namespace)) (:assertions record)) (:fragments record)))]
+    (for [d [(document output)] r (elements d) :when (= "record" (local r))
+          :let [raw  (fn [n t] (str (some #(when (and (map? %) (= n (local %)) (or (nil? t) (= t (get-in % [:attrs :tag])))) (apply str (:content %))) (:content r))))
+                ldr  (raw "leader" nil)
+                f008 (raw "controlfield" "008")]
+          fault (when (< 7 (count ldr))
+                  [(when (and (< 6 (count f008)) (#{\c \d \u} (nth f008 6)) (not (#{\s \b \i} (nth ldr 7))))
+                     {:predicate :marc21/f008 :value (subs f008 6 7) :reason :type-of-date})
+                   (when (and (not (native "marc21")) (< 15 (count f008)) (= \n (nth f008 6)) (re-find #"\d" (subs f008 7 15)))
+                     {:predicate :marc21/f008 :value (subs f008 6 15) :reason :type-of-date})
+                   (when (and (seq kinds) (not-any? #(% (nth ldr 6)) kinds)) {:predicate :marc21/leader :value (subs ldr 6 7) :reason :type-of-record})
+                   (when (and site? (= \s (nth ldr 7))) {:predicate :marc21/leader :value (subs ldr 7 8) :reason :level})])
+          :when fault]
+      fault)))
 
 (defn- time-errors
   "The 005 of the MARC 21 `output` of `record` that is not the time its source
@@ -346,7 +376,7 @@
   [to record output]
   (concat
    (:errors (agent-details to record output))
-   (when (and (= :marc21 to) (bnf? record)) (level-errors output))
+   (when (and (= :marc21 to) (bnf? record)) (level-errors record output))
    (when (= :marc21 to) (time-errors record output))
    (when (= :dc to) (dc-type-errors record output))
    (when (= :mods to) (supplied-errors record output))

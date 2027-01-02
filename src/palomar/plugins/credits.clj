@@ -34,7 +34,7 @@
    native ones it is read from; nil when it gives none. What ends the
    subfield before the next is no part of them, unless it is the dots that the
    BnF writes for the digits of a year it does not know, `17..`, or for one to
-   come, `....`."
+   come, `....`, or the stop of an abbreviation (`0427-0348 av. J.-C.`)."
   [record]
   (let [live  (remove model/out-of-force? (:assertions record))
         frag  (fn [a] (some :fragment (model/evidence-of a)))
@@ -46,7 +46,9 @@
         (let [tag (:tag (locs f))]
           (when-let [as (seq (for [a (at f) :let [[code tags] (date-codes (namespace (:predicate a)))]
                                    :when (and tags tag (re-matches tags tag) (= (str "f" tag "_" code) (name (:predicate a))))] a))]
-            (when-let [t (let [v (str/trim (str (:value (first as))))] (if (str/ends-with? v "..") v (plain v)))]
+            (when-let [t (let [v (str/trim (str (:value (first as))))] (cond (str/ends-with? v "..")                                v
+                                                                             (re-find #"(?:\p{Lu}|Chr)\.[\s,;]*$" v) (str/replace v #"[\s,;]+$" "")
+                                                                             :else                                                   (plain v)))]
               {:text t :facts [(ledger/fact (first as))]})))))))
 
 (defn without-told

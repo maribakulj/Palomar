@@ -10,6 +10,7 @@
             [palomar.plugins.authorship :as authorship]
             [palomar.plugins.content :as content]
             [palomar.plugins.events :as events]
+            [palomar.plugins.imprint-names :as imprint-names]
             [palomar.plugins.identifiers :as identifiers]
             [palomar.plugins.subjects :as subjects]))
 
@@ -43,7 +44,7 @@
     {:marc21    [["260  " "a" "Paris :" "b" "Hachette diffusion," "c" "1998"] [:linked-art :mods]]
      :unimarc   [["210  " "a" "Paris" "c" "Hachette diffusion" "d" "1998"] [:linked-art :mods]]
      :intermarc [["260  " "a" "Paris" "c" "Hachette diffusion" "d" "1998"] [:linked-art :mods]]}]
-   ["the formula of no name made a name" {#'events/unnamed? (constantly false)} :no-name
+   ["the formula of no name made a name" {#'events/unnamed? (constantly false) #'imprint-names/agent? (constantly true)} :no-name
     {:marc21    [["260  " "a" "Paris :" "b" "[s.n.]," "c" "1998"] [:ntriples :linked-art :dc :mods]]
      :unimarc   [["210  " "a" "Paris" "c" "[s.n.]" "d" "1998"] [:ntriples :linked-art :dc :mods]]
      :intermarc [["260  " "a" "Paris" "c" "[s.n.]" "d" "1998"] [:ntriples :linked-art :dc :mods]]}]

@@ -65,13 +65,14 @@
 
 (def ^:private link-fields
   "The fields of a conventional title that link the authority record of a work,
-   145 (a title), then 144 (of music), each `[$3 $a]`; and the subfield of a
+   145 (a title), 141 (of a text with no author), then 144 (of music), each `[$3 $a]`; and the subfield of a
    144 that says the resource holds but a part of it (`Choix`, `Extraits`)."
   [[:intermarc/f145_3 :intermarc/f145_a nil]
+   [:intermarc/f141_3 :intermarc/f141_a nil]
    [:intermarc/f144_3 :intermarc/f144_a :intermarc/f144_l]])
 
 (defn- work-links
-  "The title authorities `record`'s 145, then 144, link to: `{:id $3 :title
+  "The title authorities `record`'s 145, 141, then 144, link to: `{:id $3 :title
    :source-field}`, both of one field, the title that of the work, with its part
    and, of music, its medium and number (`marcxml/work-title`; nil when it has
    none), in order. A 144 of a selection names a work of which the resource holds a part,
@@ -109,7 +110,7 @@
         ;; (ADR 0151)
         ;; the title the resource has in the view: in brackets when the
         ;; cataloguer made it
-        shown (fn [t] (cond-> t (some statements/supplied? (statements/of-area record :title)) statements/bracketed))
+        shown (fn [t] (cond-> t (statements/supplied-only? record) statements/bracketed))
         m245  (or (field record :canon/title) (field record :intermarc/f245_a))
         title (or m245 (:title link))
         auth  (or (field record :intermarc/f100_3) (agents/work-key record) (field record :intermarc/f100_a))
@@ -142,6 +143,8 @@
   #{:intermarc/f145_3   ; -> F1_Work id
     :intermarc/f144_3   ; -> the same, of music (not of a selection)
     :intermarc/f144_a
+    :intermarc/f141_3   ; -> the same, of a text with no author
+    :intermarc/f141_a
     :intermarc/f145_a   ; -> F1_Work title
     :intermarc/f100_3   ; -> F1_Work key (author authority), with no 145 $3
     :intermarc/f245_a   ; -> Manifestation title
@@ -156,7 +159,8 @@
   (let [{link :source-field} (work-link record)]
     (and (contains? mapped-source-fields p)
          (not (and (= :intermarc/f100_3 p) link))
-         (or (not (#{:intermarc/f144_3 :intermarc/f144_a} p)) (= :intermarc/f144_3 link)))))
+         (or (not (#{:intermarc/f144_3 :intermarc/f144_a} p)) (= :intermarc/f144_3 link))
+         (or (not (#{:intermarc/f141_3 :intermarc/f141_a} p)) (= :intermarc/f141_3 link)))))
 
 (defn- source-fields [record]
   (->> (:assertions record)

@@ -220,13 +220,13 @@
 
 (defn- coded-origin
   "The `originInfo` of a coded date: a date of no stated event, or that of the
-   performance the record describes, by its `type`, in its machine form, its two
-   years the ends of a period."
+   performance the record describes, by its `type`, in its machine form when its
+   year is known whole, its two years the ends of a period."
   [s]
   (let [ps (se/written s "date" "performance date")]
     (wrap "originInfo" ""
           (for [[p point] (map vector ps ["start" "end"])]
-            (el "dateOther" (str (when (= "performance date" (:at p)) " type=\"performance\"") " encoding=\"w3cdtf\"" (when (next ps) (attr "point" point))) (:text p))))))
+            (el "dateOther" (str (when (= "performance date" (:at p)) " type=\"performance\"") "" (when (re-matches #"\d{4}" (:text p)) " encoding=\"w3cdtf\"") (when (next ps) (attr "point" point))) (:text p))))))
 
 (defn- cartographics
   "The `subject/cartographics` of a material statement: one per scale, each
@@ -426,6 +426,7 @@
    :credits  ["<note type=\"performers\">" "</note>"]
    :production-credits  ["<note type=\"creation/production credits\">" "</note>"]
    :bibliography        ["<note type=\"bibliography\">" "</note>"]
+   :thesis              ["<note type=\"thesis\">" "</note>"]
    :frequency           ["<originInfo><frequency>" "</frequency></originInfo>"]
    :audience            ["<targetAudience>" "</targetAudience>"]
    :system-requirements ["<note type=\"system details\">" "</note>"]
@@ -439,10 +440,17 @@
   (wrap "location" "" [(wrap "holdingSimple" "" [(wrap "copyInformation" "" [(el "note" (str (attr "type" type)) text)])])]))
 
 (defn- note-elements
-  "`[open close value]` for each of `record`'s notes, by `:canon/note-kind`."
+  "`[open close value]` for each of `record`'s notes, by `:canon/note-kind`; an abstract that is
+   a review (`marcxml/review?`) is labelled one, as the Library of Congress maps a 520."
   [record open close]
-  (for [{:keys [value coord]} (qualified/values record :canon/note :canon/note-kind)]
-    (let [[o c] (get note-kind->element coord [open close])] [o c value])))
+  (let [fmt     (mentions/source-format record)
+        fields  (into {} (map (juxt :id :locator)) (:fragments record))
+        reviews (into #{} (for [a (:assertions record)
+                                :when (and (= :canon/note (:predicate a)) (some #(marcxml/review? fmt (fields %)) (keep :fragment (model/evidence-of a))))]
+                            (:subject a)))]
+    (for [{:keys [value coord] :as n} (qualified/values record :canon/note :canon/note-kind)]
+      (let [[o c] (get note-kind->element coord [open close])]
+        [(if (and (= :abstract coord) (reviews (qualified/subject n))) "<abstract displayLabel=\"Review\">" o) c value]))))
 
 (def ^:private creator-role
   "The role a creator's `<name>` is written with: the MARC relator term the
@@ -705,7 +713,7 @@
     (for [{:keys [value kind misfit qualifier qualifies part? locator] :as i} (remove :none? (identifiers/occurrences record))
           :let [type  (when (marc-source? i)
                         (case (or kind misfit)
-                          (:isbn :issn :ismn :ean :lccn) (name (or kind misfit))
+                          (:isbn :issn :ismn :isrc :ean :lccn) (name (or kind misfit))
                           :publisher-number              (number-types (identifiers/number-type fmt locator))
                           nil))
                 part? (and part? (marc-source? i))
@@ -751,10 +759,12 @@
   "The element of what `record` says of its resource in words
    (`palomar.plugins.asides`): a trade mark or a label, a `note` of that type;
    the agent of a copy, a `note` of the copy (`copyInformation`), of the type the
-   Library of Congress gives its history."
-  [{:keys [kind text relators]}]
-  (if (= :provenance kind)
-    (copy-note (case (first relators) "fmo" "ownership" "dnr" "acquisition" nil) text)
+   Library of Congress gives its history; a number its source says is wrong, an
+   `identifier` of its type and `@invalid`."
+  [{:keys [kind text relators number]}]
+  (case kind
+    :provenance   (copy-note (case (first relators) "fmo" "ownership" "dnr" "acquisition" nil) text)
+    :wrong-number (el "identifier" (str (attr "type" (name (:kind number))) (attr "invalid" "yes") (attr "displayLabel" (:qualifier number))) (:value number))
     (el "note" " type=\"trade mark\"" text)))
 
 (defn ->mods-xml

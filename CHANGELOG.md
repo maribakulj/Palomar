@@ -18,6 +18,65 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
 
 ### Added
 
+- **A phrase of an imprint is no name** (ADR 0295): only a text that is certainly a plain name is a
+  Place or an actor of the graph and of Linked Art. `impr. en Espagne` and `Lyon chez Brunet`
+  are transcribed, and declared. **Breaking:** the graph has fewer places and actors of
+  imprints.
+- **A code says what its list says** (ADR 0296): the surveys of a map, the review of a book (520 with first
+  indicator 1), the type of a date, the list of a genre, a technique, and 37 more functions
+  by name.
+- **An annotator of a copy is of the copy** in UNIMARC too, and the body that drew a map none heads
+  is its creator (ADR 0297).
+- **A wrong ISBN is said to be wrong in every target**, and the years of a coin before our
+  era are no longer years of ours (ADR 0298).
+- **The audit holds the kind of a text** (ADR 0299), and not its words only.
+- **An id does not depend on the printer's options of the caller**: with a `*print-length*` set, as
+  many a REPL has, two entities could take one id.
+- **MARC 21 has records it refused** (ADR 0290): a recording with no content type, a UNIMARC record
+  whose label is blank and whose coded fields say what it is. An updated Web site
+  is an integrating resource, no serial.
+- **Linked Art gives the dates of a life** (ADR 0292), in a text beside the activity
+  that names the person.
+- **A 703 of an author is a contributor in INTERMARC too** (ADR 0291), a body of no stated form as a
+  subject is a 653 and no 610 with a blank indicator, and a meeting entered under a body is that
+  body's, in a 110 or a 710 (ADR 0293). **Breaking:** these people are
+  agents of the graph, and no provenance.
+- **The function of a meeting is the `$j` of its 711** and no longer its `$e`, a subordinate
+  unit; the titles a UNIMARC 464 lists are contents, and an INTERMARC 255 `$e` is a
+  numbering (ADR 0294).
+- **A body is named with what tells it from another** (ADR 0280): `Geological survey
+  (Etats-Unis)`, `Conseil d'État (13..-1791)`. A meeting has its number, its date and its
+  place (MARC 21 111 and 711, MODS `conference`). An agent of a copy is named whole
+  (`Louis XIV, roi de France`), and a UNIMARC 703 of a scenarist is a contributor.
+  Most bodies that were a 720 have a 710. **Breaking:** the name of such a body, and
+  the nodes of the graph made from it, change.
+- **A concept is its list and its number** (ADR 0281): `Europe` of RAMEAU and `Europe`
+  of FAST are two nodes, where one had both lists. MARC 21 names the lists the
+  Library of Congress codes (`fast`, `gnd`, `swd`, `sears`, `frtav`), by their titles. The
+  mark of a former catalogue follows its term. **Breaking:** the IRI of a subject
+  with a list or a number changes.
+- **An ISNI is the `$1` of its agent in MARC 21**, as its address, and 48 functions have
+  their names (ADR 0282).
+- **What MARC 21 has once is written once** (ADR 0283): a second uniform title is a
+  730, the unknown status of a monograph is no serial's, and who made another title
+  is said in a 500.
+- **A loss names the field of its source** (ADR 0284): the report counts a loss of a
+  canonical value under the source's own subfield too (`intermarc/f041_a`). The audit of
+  Dublin Core, MODS and Linked Art no longer takes a value for written because another
+  field has the same.
+- **The uniform title of an anonymous classic or a sacred text** (INTERMARC 141, 741) is in
+  every target (ADR 0285).
+- **The codes of the audiovisual catalogue and of the reviews of children's books are
+  written as their terms** (ADR 0286): `chanson`, `À partir de 9 ans`. A 649 keeps its
+  second part, and a bookseller's class is an index term.
+- **Who wrote the words of a score is no longer a maker of the Work** (ADR 0287). The binding said
+  after a wrong ISBN is the right one's, a transcribed title is in no brackets, and a value that
+  ends with a space is said once. **Breaking:** the IRI of such a Work changes.
+- **About forty more subfields of the BnF's records are written** (ADR 0288): links to parents,
+  supplements, other editions and reproductions, incipits, watermarks, the state of a print,
+  the transcribed imprint of an old book. The others are declared, each by its name.
+- **MARC 21 has the instruments of a piece in 048** and a responsibility in another script
+  in 880 (ADR 0289). The function of a meeting is in the `$j` of its 711, not in `$e`.
 - **The 005 of MARC 21 can be supplied** (ADR 0246): `--transaction-time
   2027-01-01T12:00:00`, `:transaction-time` in the library, for `convert`, `report`
   and `audit`. It is written in the records whose source has none. Without it the
@@ -35,6 +94,19 @@ targets, loss-aware; conformance; streaming; the full CLI). WP-9
   RDF and Linked Art (ADR 0271, 0272): an E22 and an E7, `HumanMadeObject` and
   `Activity`. The 120 performances of the acceptance records are no longer
   refused. **Breaking:** the IRI of such a resource is no longer an F3's.
+- **A field is read in its order** (ADR 0275). Each title of a field keeps its own
+  subtitle, each number its own qualifier. A wrong number is a MARC 21 `020 $z` and
+  `invalid="yes"` in MODS. An actor is stated only with a name: `distribué en France
+  par …` is transcribed. `Dokeo +` keeps its sign. The audit reads the fields again with
+  tables of its own. **Breaking:** the IRIs made from such a name change.
+- **Coded dates are kept as they are coded** (ADR 0276): `18??`, `1928-192?`, in every
+  target. The year of a copyright (INTERMARC 260 `$i`) is read.
+- **More fields of the BnF's records are read** (ADR 0277, 0279): theses (MARC 21 502,
+  read and written), originals, provenance, old imprints, filming, coins, credits and
+  durations of tracks, prices, survey dates, and the coded scale and coordinates of maps
+  (MARC 21 034).
+- **The making of an object is an E12 Production**, `produced_by` in Linked Art, with its time,
+  place and makers (ADR 0278).
 - **The type of a resource is said by its codes** (ADR 0274): MODS has a
   `typeOfResource`, RDF and Linked Art the content, when no designation says it.
   A trade mark is a description in Dublin Core and a note, `Marque : …`, in

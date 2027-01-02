@@ -27,7 +27,7 @@ def examples(f, xs):
         out += ["- `%s` %s→%s, %s = `%s`" % (x["ark"], x["from"], x["target"], x["element"], esc(x["output"])[:200]), "  - source: `%s`" % esc(x["source"] or "—")[:400], "  - %s%s" % (x["standard"], "; " + x["note"] if x["note"] else "")]
     return out + [""]
 
-STATES = ("kept", "elsewhere", "altered", "truncated", "missing", "record absent", "no element", "no record type")
+STATES = ("kept", "elsewhere", "altered", "truncated", "as text", "missing", "record absent", "no element", "no record type")
 def rows(run):
     out = {}
     for (t, fmt, name, st), n in run.miss.items(): out.setdefault((name, fmt, t), Counter())[st] += n
@@ -52,7 +52,7 @@ def below(run):
     out = []
     for (n, fmt, t), c in rows(run).items():
         s = sum(c.values()) - c["no element"] - c["no record type"]; k = c["kept"] + c["elsewhere"]
-        if t in TS and s and (t, n) not in lost.NO_ELEMENT and k < lost.least(n) * s: out.append((n, fmt, t, k, s))
+        if t in TS and s and (t, n) not in lost.NO_ELEMENT and not lost.enough(n, k, s): out.append((n, fmt, t, k, s))
     return out
 def below_table(run):
     out = ["## Elements kept less than the criteria ask", "", "| element | asked | from | " + " | ".join(HEAD[t] for t in TS) + " |", "|---" * (len(TS) + 3) + "|"]; by = {}
@@ -66,6 +66,17 @@ def undeclared_table(run):
     out = ["## Losses the converter does not declare", "", how, "", "| element | from | to | values lost and not declared | example |", "|---|---|---|---|---|"]
     for (t, fmt, n), k in sorted(run.undeclared.items(), key=lambda x: -x[1]): out.append("| %s | %s | %s | %d | %s: %s |" % (n, FMT[fmt], HEAD.get(t, t), k, *map(esc, example(run, (t, fmt, n)))))
     return out + [""]
+def raw_table(run):
+    """Codes of the source that an output shows as words."""
+    out = ["## Raw codes shown to readers as words", "", "| from | to | a code of | times | records | example |", "|---|---|---|---|---|---|"]
+    return out + ["| %s | %s | %s | %d | %d | %s: %s |" % (FMT[f], HEAD[t], k, len(xs), len({a for a, *_ in xs}), xs[0][0], esc("%s = %s" % xs[0][1:])[:120]) for (f, t, k), xs in sorted(run.raw.items(), key=lambda x: -len(x[1]))] + [""]
+def other_table(run):
+    """Subfields whose words stand nowhere in an output, field by field: declared or not, whatever they mean."""
+    out = ["## Words of the source that stand nowhere in the output, by subfield", "", "Lost / in the source. Function codes, authority numbers, lists, copies and coded data are left out. A word that is given in another form (a date, a country) counts as lost here; the tables of retention judge by the meaning.", "",
+           "| from | subfield | " + " | ".join(HEAD[t] for t in TS) + " | a record |", "|---" * (len(TS) + 3) + "|"]
+    for (fmt, k), by in sorted(run.other.items(), key=lambda x: -max([v[0] for t, v in x[1].items() if t != "dc"] or [0])):
+        if any(v[0] for t, v in by.items()): out.append("| %s | %s | %s | %s |" % (FMT[fmt], k, " | ".join("%d/%d" % tuple(by[t][:2]) if t in by and by[t][0] else "" for t in TS), next(v[2] for v in by.values() if v[2])))
+    return out + [""]
 def write(run, out, dt):
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "findings.jsonl"), "w", encoding="utf-8") as f:
@@ -75,7 +86,7 @@ def write(run, out, dt):
         for (n, a, t), c in sorted(rows(run).items()): f.write("\t".join(map(str, (n, a, t, *(c[s] for s in STATES), run.undeclared[(t, a, n)]))) + "\n")
     fams = families(run); L = ["# Acceptance report", "", "%.0f s. Records in: %s" % (dt, ", ".join("%s→%s %d" % (a, b, n) for (a, b, _), n in sorted(run.n.items()))), ""]
     for lv in ("false", "breach"): L += ["## " + TITLE[lv], "", "Number of records, in all and per output.", ""] + summary_table(fams.get(lv, []))
-    L += undeclared_table(run) + below_table(run) + retention(run)
+    L += undeclared_table(run) + below_table(run) + raw_table(run) + retention(run) + other_table(run)
     for lv in ("read", "source", "measure"): L += ["## " + TITLE[lv], ""] + summary_table(fams.get(lv, []))
     for lv in TITLE: L += ["## " + TITLE[lv] + ", with examples", ""] + [x for f, xs in fams.get(lv, []) for x in examples(f, xs)]
     open(os.path.join(out, "report.md"), "w", encoding="utf-8").write("\n".join(L) + "\n")

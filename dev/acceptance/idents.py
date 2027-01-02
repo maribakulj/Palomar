@@ -15,6 +15,7 @@ def isbn13(s):
 
 def isbn_ok(s):
     """Length and check digit (ISO 2108)."""
+    s = s.upper()
     if re.fullmatch(r"\d{9}[\dX]", s): return sum((10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(s)) % 11 == 0
     return bool(re.fullmatch(r"97[89]\d{10}", s)) and sum(int(c) * (3 if i % 2 else 1) for i, c in enumerate(s)) % 10 == 0
 NOID = "0123456789bcdfghjkmnpqrstvwxz"
@@ -37,18 +38,46 @@ def labels(rec, f):
         if x.role != "qualif": break
         out.append(x)
     return out
+def of_field(rec, f):
+    """UNIMARC 010 $b qualifies the ISBN of $a, and $z is the wrong number that the document gives for it: $a X $z Y $b br. says that X is a paperback.
+    -> (the labels that follow the number f, whatever wrong numbers stand between, and whether the field has several numbers)"""
+    xs = sorted((x for x in rec.fbyn[f.n] if x.role in NUMBER + ("qualif",)), key=lambda x: x.pos); out = []
+    for x in xs:
+        if x.pos <= f.pos: continue
+        if x.role not in ("qualif", "badid"): break
+        if x.role == "qualif": out.append(x)
+    return out, sum(x.role not in ("qualif", "badid") for x in xs) > 1
 def numbered(rec, v): return [f for f in rec.get(*NUMBER) if strip_id(f.value) == strip_id(v) or isbn13(strip_id(f.value)) == strip_id(v)]
 def labelled(rec, c, number, label, add, src):
     """A label stated beside a number is the one the source gives to that number."""
     fs = [f for n in number for f in numbered(rec, n)]
     if not fs: add("false", "A absent from the source: identifier", c, src(rec.get(*NUMBER)), "", str(number)); return
     if any(not cover(toks(label), labels(rec, f) + [x._replace(value=w) for x in [f] for w in re.findall(r"\(([^)]*)\)", f.value)])[1] for f in fs): return
+    for f in fs:
+        xs, several = of_field(rec, f) if f.role in ("isbn", "ismn") and any(x.role == "badid" for x in rec.fbyn[f.n]) else ([], False)
+        if xs and not cover(toks(label), xs)[1]:
+            if several: add("source", "R label after a wrong number, in a field of several numbers: the source does not say of which", c, src(fs), "UNIMARC 010 $b, $z")
+            return
     st, x, n = judge(label, ("qualif",), rec)
     if st in ("ok", "multi"): add("false", "R label of one number given to another", c, src(fs), "MODS 3.7 relatedItem/part; MARC 21 $q", "%s: the source says %s" % (number, [x.value for f in fs for x in labels(rec, f)]))
     else: verdict(st, x, n, c, add, src, "qualifier of a number")
 def qualifier(rec, c, target, add, src): labelled(rec, c, c.a["of"], c.value, add, src)
 def component(rec, c, target, add, src):
     if not no_number(c, rec.get("pubno"), add, src): labelled(rec, c, [c.value], c.a["label"], add, src)
+SPOKEN = re.compile(r"((?:ISBN|ISSN|ISMN|EAN)(?: erronée?)?|référence commerciale|issue number|publisher number|numéro d'éditeur)\s*:?\s+(.+)", re.I)
+def part_number(rec, c, add, src):
+    """A number of one part, in words: "ISBN 8431305614 (v. 1)", "Référence commerciale 4008 (chapitre 1)". The number is of the kind that
+    the words name, its label the one the source gives to it. -> True when the value is of that form and its number is the source's"""
+    m = SPOKEN.fullmatch(c.value)
+    if not m: return False
+    kind = m.group(1).lower(); wrong = " erron" in kind; role = "badid" if wrong else kind if kind in NUMBER else "pubno"; value = m.group(2)
+    fs = [f for f in rec.get(*NUMBER) for n in {f.value, strip_id(f.value), isbn13(strip_id(f.value))} if value == n or value.startswith(n + " (")]
+    if not fs: add("false", "A absent from the source: identifier", c, src(rec.get(*NUMBER)), "", value); return True
+    if wrong and not any(f.role == "badid" or not (isbn_ok(strip_id(f.value)) or ean_ok(strip_id(f.value))) for f in fs): add("false", "R valid number called erroneous", c, src(fs)); return True
+    if not any(f.role == role or {f.role, role} <= {"isbn", "ean", "badid"} for f in fs): add("false", "R number called %s, which is another kind" % m.group(1), c, src(fs)); return True
+    f = max(fs, key=lambda f: len(f.value)); rest = next(value[len(n):] for n in (f.value, strip_id(f.value), isbn13(strip_id(f.value))) if value.startswith(n)).strip()
+    if rest: labelled(rec, c, [f.value], re.sub(r"^\(|\)$", "", rest), add, src)
+    return True
 def publisher_number(rec, c, add, src):
     """028 and MODS identifier: the kind of number is the one UNIMARC 071 ind1 gives (LoC conversion table: 071 ind1 -> 028 ind1)."""
     st, fs, n = judge(c.value, ("pubno", "label", "qualif", "extid", "ismn", "ean"), rec)
@@ -72,7 +101,7 @@ def ident(rec, c, add, src):
     if c.path == "024$a" and all(f.role in ("isbn", "issn", "issnl") for f in fs): add("breach", "V ISBN or ISSN written in 024, not in 020 / 022", c, src(fs), "MARC 21 024: only for a number that cannot be accommodated in another field (020, 022), 020 $z for an invalid ISBN"); return
     if c.path == "024$a" and c.a["ind"][0] in "23" and not any(f.role == {"2": "ismn", "3": "ean"}[c.a["ind"][0]] for f in fs): add("false", "R number of 024 given as " + {"2": "an ISMN", "3": "an EAN"}[c.a["ind"][0]], c, src(fs), "MARC 21 024 ind1")
     if c.path == "identifier" and not ty and all(f.role in ("isbn", "issn", "issnl", "ismn", "ean") for f in fs): add("read", "R standard number without its type", c, src(fs), "MODS identifier@type")
-    if roles and not any(f.role in roles or (el == "isbn" and f.role == "ean" and s[:3] in ("978", "979")) for f in fs):
+    if roles and not any(f.role in roles or c.a.get("invalid") and f.role == "badid" or (el == "isbn" and f.role == "ean" and s[:3] in ("978", "979")) for f in fs):
         add("false", "R identifier typed %s is a %s" % (el if el != "id" else ty, fs[0].role), c, src(fs)); return
     if not roles and all(f.role in ("link_issn", "link_isbn", "link_id") for f in fs): add("false", "R identifier of another resource given to this one", c, src(fs)); return
     if all(f.role == "badid" for f in fs) and not c.a.get("invalid") and el != "isbn_bad": add("false", "R cancelled or erroneous identifier given as valid", c, src(fs)); return

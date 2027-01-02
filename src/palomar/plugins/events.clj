@@ -41,6 +41,7 @@
   (:require [clojure.string :as str]
             [palomar.model :as model]
             [palomar.plugins.content :as content]
+            [palomar.plugins.imprint-names :as imprint-names]
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.statements :as statements]
             [palomar.plugins.transforms :as tx]
@@ -53,7 +54,8 @@
    keyword or a map from the second indicator to one (`:else`, any other
    indicator's; `field-kind`), of which only `event-kinds` make an event; `:unpublished`, the kind of the field of a
    record that types its resource as unpublished; and the subfield codes
-   of the `:place`, `:agent` and `:date`."
+   of the `:place`, `:agent` and `:date`, which `:transcribed` and `:misplaced`
+   change for a field whose locator has that key."
   ;; the imprint of a resource MARC 21 types as unpublished records its
   ;; production (`:unpublished`, ADR 0136)
   {"marc21"    {"260" {:kind :publication :unpublished :production :place "a" :agent "b" :date "c"}
@@ -69,7 +71,11 @@
    ;; 21 260. 261 is a production, 263 a further address, as the BnF
    ;; converts each to UNIMARC (ADR 0190). The 260 of a manuscript or of a made
    ;; thing is of its production
-   "intermarc" {"260" {:kind {"2" nil "4" nil :else :publication} :unpublished :production :place "a" :agent "c" :date "d"}
+   "intermarc" {"260" {:kind {"1" :publication "2" nil "4" nil :else :publication} :unpublished :production :place "a" :agent "c" :date "d"
+                       ;; beside its own words, `$r`, the elements as the catalogue has
+                       ;; them; a date and a place each in the other's place are neither
+                       ;; (`intermarc/imprint-form`)
+                       :transcribed {:place "e" :agent "f"} :misplaced {:place nil :agent nil :date nil}}
                 "261" {:kind :production :place "a" :agent "c" :date "d"}
                 "263" {:kind :publication :place "a" :agent "c" :date "d"}}})
 
@@ -133,15 +139,24 @@
 (def ^:private function-before
   "A distributor's function set before the name it says it of, as it opens a
    transcribed name: `distrib. X`, `distributed by X`, `distributed [...] by X`,
-   `diff. X`, `diffusion : X`."
-  #"(?iu)^(?:distrib\.(?:\s+(?:by|par)\b)?|distribu[eé] par\b|distributed\b(?:[\s.…\[\]()]*by\b)?|distributeur\b\s*:|diff\.(?:\s+par\b)?|diffus[eé] par\b|diffusion\s*:|distribution\s*:)\s*")
+   `distribué en France par X`, `distribuido por X`, `vertrieb durch X`, `diff. X`,
+   `diffusion : X`, `distribution X`."
+  #"(?iu)^(?:(?-i:distribution)\s+(?=\p{Lu})|(?-i:diffusion)\s+(?=\p{Lu})|(?:distribu[ií][dt][oa]s?|difundid[oa]s?|diffus[oa])\s+(?:[^:;]{0,60}?\b)?(?:por|da|dal|dalla|pela|pelo|per)\b|vertrieb(?:en)?\s*(?::|(?:durch|von|bei)\b)|distrib\.(?:\s+(?:by|par)\b)?|distribu[eé]e?s?(?!\p{L})[^:;]{0,60}?\bpar\b|distributed\b(?:[^:;]{0,60}?\bby\b)?|distributeur\b\s*:|diff\.(?:\s+par\b)?|diffus[eé]e?s?(?!\p{L})[^:;]{0,60}?\bpar\b|diffusion\s*:|distribution\s*:)\s*")
 
 (def ^:private function-after
   "A function set apart after the name it says it of: in brackets of its own
    that hold nothing but words of functions (`X [distrib.]`, `X [prod.
    délégué]`, `X (éd., diff.)`), or `X distrib.`."
-  (let [word "(?:distrib(?:\\.|ut(?:eur|rice|or|ion)s?)?|diff(?:\\.|useur|usion)?|prod(?:\\.|uct(?:eur|rice|or)s?)?|[eé]d(?:\\.|it(?:\\.|eur|or)s?)?|publ(?:\\.|isher)?|d[eé]l[eé]gu[eé]e?s?|ex[eé]cuti(?:f|ve)s?|associ[eé]e?s?)"]
+  (let [word "(?:vertrieb|auslieferung|distrib(?:\\.|ut(?:eur|rice|or|ion)s?)?|diff(?:\\.|useur|usion)?|prod(?:\\.|uct(?:eur|rice|or)s?)?|[eé]d(?:\\.|it(?:\\.|eur|or)s?)?|publ(?:\\.|isher)?|d[eé]l[eé]gu[eé]e?s?|ex[eé]cuti(?:f|ve)s?|associ[eé]e?s?)"]
     (re-pattern (str "(?iu)(?<!\\s)\\s*(?:[\\[(]\\s*" word "(?:(?:\\s*[,;&/]\\s*|\\s+(?:et|and)\\s+|\\s+)" word ")*\\s*[\\])]|\\sdistrib\\.?)\\s*[:;,]?\\s*$"))))
+
+(defn- unwrapped
+  "`s` without the one pair of square brackets that encloses the whole of it,
+   other brackets within (`[Arrow films [distrib.]]`)."
+  [s]
+  (let [[_ in] (re-matches #"(?s)\s*\[(.*)\]\s*" s)
+        depths (reductions (fn [d c] (case c \[ (inc d) \] (dec d) d)) 0 in)]
+    (if (and in (str/includes? in "[") (not-any? neg? depths)) in s)))
 
 (defn distributor?
   "Whether the transcribed name `s` says of its agent that it distributes, and
@@ -152,24 +167,39 @@
    publisher too."
   [s]
   (let [v     (str/trim (str/replace (str s) #"^[\s\[(]+" ""))
-        after (second (re-find #"[\[(]([^\[\]()]*)[\])]*$" (str/replace v #"(?<![\s:;,])[\s:;,]+$" "")))]
+        ;; in brackets that hold nothing but functions: another name there is of the one
+        ;; who distributes (`Edilivre (distrib. Hachette)`)
+        after (re-find function-after (unwrapped (str s)))]
     (boolean
      (or (re-find function-before v)
          (re-find #"(?iu)\sdistrib\.?\s*$" v)
          (and after (re-find distributes after) (not (re-find publishes after)))))))
 
+(defn- apart?
+  "Whether the distributor's name `s` has its function as a formula set apart from it
+   (`diff. X`, `distribué par X`, `X [distrib.]`), not as its first word (`Distributed Art
+   Publishers`)."
+  [s]
+  (let [v (str/trim (str/replace (str s) #"^[\s\[(]+" "")) m (re-find function-before v)]
+    (boolean (or (and m (re-find #"(?iu)[.:]|(?<!\p{L})(?:by|par|por|pela|pelo|da|dal|dalla|per|durch|von|bei)\s*$" m))
+                 (re-find function-after (unwrapped (str s)))
+                 (re-find #"(?iu)\sdistrib\.?\s*$" v)))))
+
 (def ^:private second-agent
   "A distributor's function set after a name and before another one: `Le Seuil,
    diff. Belin`, `Le Seuil [distrib. Sodis]`."
-  #"(?<![\s,;/\[(])\s*[,;/\[(][\s,;/\[(]*(?iu:distrib(?:\.|u(?:[eé]|tion|teur))|distributed|diff(?:\.|us(?:[eé]|ion|eur)))(?iu:\s+(?:by|par))?[\s:]+\p{Lu}")
+  #"(?<![\s,;:/\[(])\s*[,;:/\[(][\s,;:/\[(]*(?iu:distrib(?:\.|u(?:[eé]|tion|teur))|distributed|diff(?:\.|us(?:[eé]|ion|eur)))(?iu:\s+(?:by|par))?[\s:]+\p{Lu}")
 
-(defn- unwrapped
-  "`s` without the one pair of square brackets that encloses the whole of it,
-   other brackets within (`[Arrow films [distrib.]]`)."
-  [s]
-  (let [[_ in] (re-matches #"(?s)\s*\[(.*)\]\s*" s)
-        depths (reductions (fn [d c] (case c \[ (inc d) \] (dec d) d)) 0 in)]
-    (if (and in (str/includes? in "[") (not-any? neg? depths)) in s)))
+(def no-name
+  "What opens, or is, a transcribed statement that is a phrase and not a name: a
+   function (`imp. de L. Parent`, `typis Congregationis`), a relation (`chez
+   l'auteur`, `apud C. Bilanconum`), someone whose name is not there
+   (`l'auteur`, `éditeurs divers`). Words a firm's name begins with too (`Pour la
+   science`, `Impr. Lussaud`) open a phrase in lower case only."
+  (re-pattern (str "(?u)(?:impr?\\.|[Ii]mpr?\\. d[eu]s?\\b|(?i:imprim[eé]e?s? (?:par|chez)\\b|printed\\b|gedruckt\\b|t[yi]p\\.|typis\\b|litt?eris\\b|litt\\.|lith\\.|excud|ex (?:off|typ)|"
+                   "apud\\b|(?:impensis|sump?tibus|expensis)\\b|ap?presso\\b|nak[łl]adem\\b|na tipogr|en casa de\\b|a costa de\\b|aux? d[eé]pens\\b|"
+                   "se (?:vend|trouve)|chez\\b|per\\b|por\\b|par\\b|bei\\b|bey\\b|distribu(?:[eé]|ted)e?s?(?!\\p{L})|diffus[eé]e?s?(?!\\p{L}))|(?:for|by|to|pour)\\b).*|"
+                   "(?i:(?:(?:l['’]|the |les? |der |el )?(?:auteurs?|authors?|artistes?|artists?|autor|verfasser)|(?:(?:noms|[eé]diteurs|libraires|publishers) )?divers|s\\.\\s?n\\.?\\s?,.*))")))
 
 (defn agent-name
   "The name of the agent the transcribed publisher statement `s` names, clean
@@ -178,12 +208,36 @@
    function is what the agent did, and no part of its name. A firm's name may
    hold the word (`Hachette diffusion`): it is kept whole. Nil when nothing is
    left, and for a statement of two agents (`Le Seuil, diff. Belin`), the name of
-   neither."
+   neither, nor for what is no plain name (`no-name`, `imprint-names/agent?`): it is
+   transcribed, and who it means is not said (`unidentified`)."
   [s]
   (let [v (str/replace (unwrapped (str s)) function-after "")
         [_ open body] (re-matches #"(?s)([\s\[(]*)(.*)" v)]
     (when-not (re-find second-agent body)
-      (clean (str open (str/replace body function-before ""))))))
+      (let [n (clean (str open (str/replace body function-before "")))]
+        (when (and n (not (re-matches no-name n)) (imprint-names/agent? n)) n)))))
+
+(defn place-name
+  "The name of the place the transcribed statement `s` names, clean (`clean`). Nil
+   when it is no plain name (`imprint-names/place?`): a phrase (`impr. en Espagne`), a
+   street, a name with the rest of an imprint (`Paris : Diapofilm, 1979`). It is
+   transcribed, and no place is identified by it (`unidentified`)."
+  [s]
+  (let [n (clean s)] (when (and n (imprint-names/place? n)) n)))
+
+(defn unidentified
+  "Why the transcribed text `s` of `kind` (`:place`, `:agent`, and those of a manufacture,
+   `:theatre`) identifies no place or nobody, as a reason, or nil: it is no plain name
+   (`place-name`, `agent-name`), and no formula that says there is none (`unnamed?`)."
+  [kind s]
+  (let [n (clean s)]
+    (when (and n (not-empty (text/norm n)) (not (unnamed? n)))
+      (case kind
+        (:place :manufacture-place)
+        (when-not (place-name s) (str (pr-str s) " is transcribed, and is no plain name of a place: no place is identified by it"))
+        (:agent :manufacturer :theatre)
+        (when-not (agent-name s) (str (pr-str s) " is transcribed, and is no plain name: nobody is identified by it"))
+        nil))))
 
 (def ^:private year
   "A year as a date statement transcribes it, in brackets or not, whole or not
@@ -260,14 +314,22 @@
    `:distribution`, `:copyright`, `:manufacture`, `:unspecified`, or nil, by
    part, in order.
 
+   `event` is what the field states of itself, by an indicator: of a field that says it is
+   of a publication, a name is a publisher, whatever its words (`Distributed Art
+   Publishers`, `Diff. CDE`); but one after a publisher's, with its function set apart
+   (`apart?`), adds who distributes to it (`Freytag & Berndt`, `[diff. Cartothèque EGG]`).
+
    The parts are read by group (`groups`). A distributor is one by its own name
    (`distributor?`); its place is the distribution's when no other name of its
    group is there; a date is of what it says (`date-nature`), else of the
    distribution when every name of the field distributes."
-  [parts]
+  [parts event]
   (let [parts  (vec parts)
         agents (fn [is] (filter #(= :agent (:kind (parts %))) is))
-        dist?  (fn [i] (distributor? (:text (parts i))))
+        named  (fn [i] (distributor? (:text (parts i))))
+        dist?  (fn [i] (and (named i)
+                            (or (not= :publication event)
+                                (and (apart? (:text (parts i))) (some (complement named) (agents (range i)))))))
         all?   (fn [is] (let [as (agents is)] (and (seq as) (every? dist? as))))
         whole? (all? (range (count parts)))]
     (into [] (for [g (groups parts) i g
@@ -309,12 +371,20 @@
           :let [{:keys [tag ns]} (first hs)]]
       {:fragment  fid
        :tag       tag
-       :spec      (get-in field-events [ns tag])
+       :spec      (let [spec (get-in field-events [ns tag]) loc (locs fid)]
+                    (merge spec (when (:transcribed loc) (:transcribed spec)) (when (:misplaced loc) (:misplaced spec))))
        :locator   (locs fid)
        ;; every occurrence of a code, in order: a 260 may name two places and
        ;; two publishers, and each is part of the event
        :subfields (reduce (fn [m {:keys [code value ev]}] (update m code (fnil conj []) [value ev]))
                           {} hs)})))
+
+(defn- stated-event
+  "The event the field of spec `spec` says it is of by its second indicator;
+   nil for one that says none (a 210, a 260 of none), and for the 260 of what was made and
+   not published."
+  [spec {:keys [ind2 unpublished]}]
+  (let [k (when-not (and unpublished (contains? spec :unpublished)) (:kind spec))] (when (map? k) (get k ind2))))
 
 (defn- own-parts
   "Field occurrence `occ` with the subfields that are of the event its field
@@ -322,12 +392,13 @@
    distributor's; and `:groups`, those parts group by group when the field tells
    several publishers apart (`part-groups`)."
   [{:keys [spec locator] :as occ}]
-  (let [kinds  (into {} (for [k [:place :agent :date]] [(get spec k) k]))
+  (let [event  (stated-event spec locator)
+        kinds  (into {} (for [k [:place :agent :date] :when (get spec k)] [(get spec k) k]))
         parts  (for [[c v] (:subfields locator) :let [k (kinds c)] :when k] {:kind k :code c :text (str/trim (str v))})
-        said   (map (fn [p e] (assoc p :of e)) parts (part-events parts))
+        said   (map (fn [p e] (assoc p :of e)) parts (part-events parts event))
         others (into #{} (comp (filter :of) (map (juxt :code :text))) said)]
     (-> occ
-        (assoc :distributed? (let [as (filter #(= :agent (:kind %)) parts)] (boolean (and (seq as) (every? #(distributor? (:text %)) as))))
+        (assoc :distributed? (let [as (filter #(= :agent (:kind %)) parts)] (boolean (and (not= :publication event) (seq as) (every? #(distributor? (:text %)) as))))
                :groups       (part-groups (remove :of said)))
         (update :subfields (fn [m] (into {} (for [[c vs] m] [c (vec (remove #(others [c (str/trim (first %))]) vs))])))))))
 
@@ -377,7 +448,7 @@
    evidence]` pairs, without the formulas that name none."
   [kind pairs]
   (distinct (for [[v ev] pairs
-                  :let [c (if (= :agent kind) (agent-name v) (clean v))]
+                  :let [c (if (= :agent kind) (agent-name v) (place-name v))]
                   :when (and c (not-empty (text/norm c)) (not (unnamed? c)))]
               [c ev])))
 

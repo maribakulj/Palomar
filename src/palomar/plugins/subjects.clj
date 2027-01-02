@@ -35,6 +35,7 @@
             [palomar.diagnostics :as dx]
             [palomar.ledger :as ledger]
             [palomar.model :as model]
+            [palomar.plugins.coded-terms :as coded-terms]
             [palomar.plugins.lrmoo.ntriples :as nt]
             [palomar.plugins.lrmoo.view :as view]
             [palomar.plugins.transforms :as tx]
@@ -110,7 +111,8 @@
             "605" {:kind :work}
             "606" {:kind :topic}
             "607" {:kind :place}
-            "608" {:kind :genre :relation :form}
+            ;; `$k` says who gives the term, not what it is
+            "608" {:kind :genre :relation :form :control (conj (:control unimarc) "k")}
             ;; a category of subject of the system `$2` names (the BnF's
             ;; cartographic and audiovisual lists)
             "615" {:kind :topic}
@@ -224,16 +226,19 @@
   "INTERMARC (B) subject tag -> how to read the field, as the BnF documents
    it (ADR 0078): `:kind` (a keyword, or a function of the field's locator),
    `:relation`, `:scheme` (the vocabulary the field implies, the one the
-   BnF's own UNIMARC of the record names: an INTERMARC subject field carries
-   no `$2`, but a 615, whose it is), `:parts`, the subfields that are a part of an element of the
+   BnF's own UNIMARC of the record names, which a `$2` of the field's own overrides:
+   a 615 has one, and a 606 may), `:parts`, the subfields that are a part of an element of the
    heading, and `:subdivisions`, the codes that start a subdivision, with its
    kind. Every other subfield is not part of the heading; a `$3` is an
-   authority number (`authority-ids`). In 619, `$z` is a period when it is a date, and
-   otherwise not read (`:dated-only`, ADR 0080); `$2` is the term's source
-   (`:sources`)."
+   authority number (`authority-ids`). `$yy` says where the place of the `$y`
+   before it is. In 619, `$z` is a period when it is a date, and otherwise the
+   mark of the former catalogue the term comes from (`:dated-only`), which
+   follows the heading, as in the BnF's UNIMARC 610; `$2` is the term's source
+   (`:sources`), as a 689's. A 640, a 645 or an 833 is `:codes`: each subfield a term
+   of its own, by its code (`coded-terms/term`)."
   (let [subdivisions {"x" :topic "y" :place "z" :period}
         spec (fn [kind relation scheme parts & [subs]]
-               {:kind kind :relation relation :scheme scheme :parts (set (map str parts))
+               {:kind kind :relation relation :scheme scheme :parts (cond-> (set (map str parts)) (contains? (or subs subdivisions) "y") (conj "yy"))
                 :subdivisions (or subs subdivisions) :dated-only #{} :sources #{}})]
     {"600" (spec (fn [{:keys [ind2]}] (if (= "5" ind2) :family :person)) :about "rameau" "adeghmos7")
      "601" (spec :work :about "rameau" "adefghios7")
@@ -253,10 +258,17 @@
                         {"x" :topic "y" :place "i" :period "z" :period})
                   :dated-only #{"z"} :sources #{"2"})
      ;; a term of no list, which the BnF converts to a UNIMARC 610; a 649 is
-     ;; one of the recorded sound's older catalogues
+     ;; one of the recorded sound's older catalogues, its `$b` a precision of it
      "620" (spec :term :index-term nil "a" {})
-     "649" (spec :term :index-term nil "a" {})
+     "649" (spec :term :index-term nil "ab" {})
      "641" (spec :genre :form "frTICO" "a" {"z" :period})
+     ;; the codes of the audiovisual catalogue, each a term of its own
+     "640" (assoc (spec :genre :form "frTAV" "ab" {}) :codes true)
+     "645" (assoc (spec :genre :form "frTAV" "abcdefg" {}) :codes true)
+     ;; the genre of a book for children, as its review has it
+     "833" (assoc (spec :genre :form "CNLJ" "l" {}) :codes true)
+     ;; the class a bookseller or a publisher puts the resource in, in words
+     "689" (assoc (spec :term :index-term nil "aq" {}) :sources #{"2"})
      "646" (spec :genre :form "frTICO" "a" {})
      "647" (spec :genre :form "frTCP" "a" {})}))
 
@@ -267,6 +279,12 @@
   [v]
   (or (some-> (or (re-matches #"\+\*.*\+:(.*):" v) (re-matches #":(.+):\+.*\+" v)) second tx/strip-space)
       v))
+
+(defn native-label
+  "What a heading has for the value `v` of the native subfield `predicate`: the term
+   of a code, else the label of a coded value."
+  [predicate v]
+  (or (coded-terms/native-term predicate v) (coded-label v)))
 
 (defn- coded-data
   "What a BnF coded value says beside its label (`coded-label`): the bounds of
@@ -280,17 +298,18 @@
 
 (defn- add-part
   "Element `el` (`{:text :last}`, `:last` the code of its last part) with
-   part `v` of code `c`: a precision (`$g`) in parentheses, the precisions
+   part `v` of code `c`: a precision (`$g`, `$yy`) in parentheses, the precisions
    that follow one another in one (`Tibre (Italie ; cours d'eau)`), the
    rest of the element (`$s`) after a space, any other part after a comma."
   [{:keys [text last] :as el} c v]
-  (assoc el
-         :last c
-         :text (cond (str/blank? text) v
-                     (and (= "g" c) (= "g" last) (str/ends-with? text ")")) (str (subs text 0 (dec (count text))) " ; " v ")")
-                     (= "g" c) (str text " (" v ")")
-                     (= "s" c) (str text " " v)
-                     :else (str text ", " v))))
+  (let [c (if (= "yy" c) "g" c)]
+    (assoc el
+           :last c
+           :text (cond (str/blank? text) v
+                       (and (= "g" c) (= "g" last) (str/ends-with? text ")")) (str (subs text 0 (dec (count text))) " ; " v ")")
+                       (= "g" c) (str text " (" v ")")
+                       (= "s" c) (str text " " v)
+                       :else (str text ", " v)))))
 
 (defn read-intermarc
   "The subject the INTERMARC field at `locator` states, read by `spec` (an
@@ -309,6 +328,9 @@
                                els)))
                          [{:kind nil :text ""}]
                          sfs)
+        ;; the mark of a former catalogue, after the whole heading; alone it is no term
+        marks    (for [[c v] sfs :when (and (contains? dated-only c) (not (dated? v)))] (str " (" v ")"))
+        els      (cond-> els (and (seq marks) (not (str/blank? (:text (first els))))) (update-in [(dec (count els)) :text] str (str/join marks)))
         main     (:text (first els))
         ids      (authority-ids
                   (second (reduce (fn [[n out] [c v]]
@@ -322,7 +344,7 @@
       {:heading      (str/join " -- " (cons main (map :text subs)))
        :kind         (if (keyword? kind) kind (kind locator))
        :relation     relation
-       :scheme       (if (= ::named scheme) (some (fn [[c v]] (when (= "2" c) v)) sfs) scheme)
+       :scheme       (or (when-not (contains? sources "2") (some (fn [[c v]] (when (= "2" c) v)) sfs)) (when-not (= ::named scheme) scheme))
        :id           (:id ids)
        :element-ids  (:element-ids ids)
        :source       (some (fn [[c v]] (when (contains? sources c) v)) sfs)
@@ -382,8 +404,11 @@
     :intermarc
     (fn [{:keys [tag occurrence] :as loc}]
       (when-let [spec (get intermarc-fields tag)]
-        (when-let [s (read-intermarc spec loc)]
-          [[s (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")]])))
+        (let [xp (str "*[local-name()='datafield'][@tag='" tag "'][" (inc occurrence) "]")]
+          (if (:codes spec)
+            (for [[c v] (:subfields loc) :when (contains? (:parts spec) c) :let [t (coded-terms/term tag v)] :when t]
+              [{:heading t :kind (:kind spec) :relation (:relation spec) :scheme (:scheme spec) :subdivisions []} xp])
+            (when-let [s (read-intermarc spec loc)] [[s xp]])))))
     (let [specs (get fields fmt)]
       (fn [{:keys [tag occurrence] :as loc}]
         (when-let [spec (get specs tag)]
@@ -395,8 +420,14 @@
    `record` hold, read by `read-subject` (`reader`)."
   [read-subject record]
   (let [rid (:id record)
-        found (mapcat (fn [{fid :id loc :locator}] (when loc (for [[s xp] (read-subject loc)] [fid s xp])))
-                      (:fragments record))]
+        found (mapcat (fn [{fid :id loc :locator}] (when loc (for [[s xp] (read-subject loc)] [fid s xp (:tag loc)])))
+                      (:fragments record))
+        ;; a code that several fields repeat is one term
+        found (second (reduce (fn [[seen out] [_ s _ tag :as x]]
+                                (if (:codes (get intermarc-fields tag))
+                                  (if (seen (:heading s)) [seen out] [(conj seen (:heading s)) (conj out x)])
+                                  [seen (conj out x)]))
+                              [#{} []] found))]
     (vec
      (apply concat
             (map-indexed
@@ -431,26 +462,6 @@
 (def ^:private rules-by-format
   (into {} (map (fn [fmt] [fmt (rule fmt)])) (conj (keys fields) :intermarc :mods :dc)))
 
-(defn- undated-losses
-  "One import-edge loss per undated value of an INTERMARC subfield read only
-   when it is a date (`:dated-only`, a 619 `$z`): the BnF documents it as the
-   term's source or a chronological subdivision, and undated nothing tells
-   which, so it is not read (ADR 0080)."
-  [record]
-  (for [{:keys [locator]} (:fragments record)
-        :let  [{:keys [dated-only]} (get intermarc-fields (:tag locator))]
-        :when (seq dated-only)
-        [c v] (:subfields locator)
-        :let  [t (text v)]
-        :when (and t (contains? dated-only c) (not (dated? t)))]
-    (dx/loss {:category     :dropped
-              :subject      (:id record)
-              :edge         :import
-              :source-field (keyword "intermarc" (str "f" (:tag locator) "_" c))
-              :value        t
-              :message      (str "INTERMARC " (:tag locator) " $" c " " (pr-str t)
-                                 " is the term's source or a period, and undated nothing tells which: not read")})))
-
 (defn- coded-losses
   "One import-edge loss per coded value of an INTERMARC subject field, which
    is read by its label: what its code says beside it, the two bounds of a
@@ -478,7 +489,7 @@
   [fmt record]
   (let [r (:record (runtime/run-phase record [(rules-by-format fmt)] :normalize))]
     (if (= :intermarc fmt)
-      (let [ls (concat (undated-losses r) (coded-losses r))]
+      (let [ls (coded-losses r)]
         (cond-> r (seq ls) (update :diagnostics (fnil into []) ls)))
       r)))
 
@@ -519,7 +530,7 @@
                                          source (assoc source #{:canon/subject-source}))]
                     [(native fmt tag code) targets]))
          (into {} (for [[tag {:keys [sources dated-only]}] intermarc-fields
-                        [code targets] (merge {"3" numbered}
+                        [code targets] (merge {"3" numbered "2" #{:canon/subject-scheme}}
                                               (zipmap sources (repeat #{:canon/subject-source}))
                                               (zipmap dated-only (repeat #{:canon/subject})))]
                     [(native :intermarc tag code) targets]))))
@@ -773,16 +784,24 @@
   [{:keys [id subdivisions]}]
   (or (empty? subdivisions) (some? id)))
 
-(defn- element-nodes
+(defn element-nodes
   "The elements of subject `s` that have their own authority number, as
-   subjects of their own: `{:heading :kind :id :order}`."
-  [{:keys [kind subdivisions element-ids] :as s}]
+   subjects of their own, of its list: `{:heading :kind :scheme :id :order}`."
+  [{:keys [kind scheme subdivisions element-ids] :as s}]
   (for [[order id] element-ids
         :let [d (some #(when (= order (:order %)) %) subdivisions)]
         :when (or d (zero? order))]
     (if d
-      {:heading (:text d) :id id :order order :kind (if (= :form (:kind d)) :topic (:kind d))}
-      {:heading (main-part s) :id id :order order :kind kind})))
+      {:heading (:text d) :scheme scheme :id id :order order :kind (if (= :form (:kind d)) :topic (:kind d))}
+      {:heading (main-part s) :scheme scheme :id id :order order :kind kind})))
+
+(defn- concept-key
+  "What the node of subject or element `s` of record `rid` is minted from: its
+   heading and its kind, and the list and the number it has. A concept is its
+   place in a list: one label in two lists, or under two numbers, names two."
+  [rid {:keys [heading kind id] :as s}]
+  (let [of [(written-scheme s) id]]
+    (cond-> [(str rid) heading (str (some-> kind name))] (some some? of) (conj of))))
 
 (defn element-identifiers
   "`{:fragment :order :node :id}` for each element of `record`'s subjects
@@ -790,8 +809,8 @@
    subject, its order in the heading, its node and its authority number."
   [record]
   (let [ents (set (map :id (:entities record)))]
-    (for [s (occurrences record) {:keys [heading kind id order] :as e} (element-nodes s)
-          :let [n (model/mint-entity-id (node-class e) [(str (:id record)) heading (str (some-> kind name))])]
+    (for [s (occurrences record) {:keys [id order] :as e} (element-nodes s)
+          :let [n (model/mint-entity-id (node-class e) (concept-key (:id record) e))]
           :when (ents n)]
       {:fragment (:fragment s) :order order :node n :id id})))
 
@@ -838,9 +857,9 @@
             entity (fn [pr id k key & [iri]] {:kind :entity :value (model/entity (cond-> {:id id :kind k :key key :provenance pr} iri (assoc :iri iri)))})
             claim  (fn [pr s p v & [st]] {:kind :assertion :value (model/assertion {:subject s :predicate p :value v :status (or st :asserted) :provenance pr})})
             refer  model/reference
-            node-of (fn [pr {:keys [heading kind] :as s} iri]
+            node-of (fn [pr {:keys [heading] :as s} iri]
                       (let [class (node-class s)
-                            key   (or iri [(str rid) heading (str (some-> kind name))])
+                            key   (or iri (concept-key rid s))
                             id    (model/mint-entity-id class key)]
                         [id [(entity pr id class key iri) (claim pr id :crm/P190_has_symbolic_content heading)]]))
             text-of (fn [pr {:keys [heading fragment]} k extra]
@@ -883,12 +902,12 @@
                        :when (and els (not= :index-term (:relation s)))]
                    (let [px   (prov :rule.subjects/term fragment)
                          node (first (node-of px s (iri-id s)))
-                         key  [(str rid) "compound" (:heading s)]
+                         key  (into [(str rid) "compound"] (rest (concept-key rid s)))
                          e65  (model/mint-entity-id :crm/E65_Creation key)]
                      (concat [(entity px e65 :crm/E65_Creation key) (claim px node :crm/P94i_was_created_by (refer e65))]
-                             (mapcat (fn [e] (let [[id ps] (node-of px (dissoc e :id) nil)]
+                             (mapcat (fn [e] (let [[id ps] (node-of px e nil)]
                                                (concat ps [(claim px e65 :crm/P15_was_influenced_by (refer id))]
-                                                       (lists px (assoc e :scheme (:scheme s)) id))))
+                                                       (lists px e id))))
                                      els)))))))))))
 
 (def ^:private link-rule

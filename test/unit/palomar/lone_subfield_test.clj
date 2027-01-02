@@ -3,6 +3,7 @@
    field of its own, is in the output or is declared lost, in every target."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [palomar.convert :as convert]
             [palomar.marc-source :as s]
             [palomar.plugins.export-coverage :as coverage]))
 
@@ -51,6 +52,47 @@
             :let [r (s/record fmt ((s/source fmt) (title fmt) field))]
             to s/targets]
       (is (told? to r (keyword (name fmt) (str "f" (subs (first field) 0 3) "_" (second field))) v) (str fmt field " " to)))))
+
+;; --- a value that another field has too ------------------------------------------
+
+(def ^:private lettered
+  "The `subfields` that may hold any text."
+  (remove (fn [[_ tag _]] (#{"041" "101" "102"} tag)) subfields))
+
+(defn- native [fmt tag code] (keyword (name fmt) (str "f" tag "_" code)))
+
+(deftest a-value-of-another-field-is-not-this-one-s
+  (testing "a subfield a target does not write and declares lost is declared lost too when its text is the title's"
+    (is (= [] (vec (apply concat
+                          (pmap (fn [[fmt tag code :as f]]
+                                  (let [with (fn [v] (s/record fmt ((s/source fmt) (title fmt) [(str tag "  ") code v])))
+                                        own  (with (value tag)) echo (with "Base title") p (native fmt tag code)]
+                                    (for [to s/targets :when (and (contains? (s/lost to own) p) (not (str/includes? (s/output to own) (value tag))) (not (contains? (s/lost to echo) p)))] [to f])))
+                                lettered)))))))
+
+(deftest the-audit-sees-a-value-only-another-field-wrote
+  (doseq [[fmt field p] [[:unimarc ["606  " "a" "Aides" "5" "Base title"] :unimarc/f606_5]
+                         [:unimarc ["225  " "a" "Aides" "z" "Base title"] :unimarc/f225_z]
+                         [:intermarc ["100  " "a" "Hugo" "r" "Base title"] :intermarc/f100_r]]
+          :let [r       (s/record fmt ((s/source fmt) (title fmt) field))
+                export  convert/export-records
+                silent  (fn [& args] (update (apply export args) :loss (partial remove #(= p (:loss/source-field (:detail %))))))]
+          to [:dc :mods :linked-art :ntriples]]
+    (testing (str field " " to)
+      (is (contains? (s/lost to r) p))
+      (is (= :faithful (s/verdict to r)))
+      (is (not= :faithful (with-redefs [convert/export-records silent] (s/verdict to r)))))))
+
+(deftest a-subfield-of-a-code-of-two-letters-is-told
+  (testing "as any the source misspells: written, or declared lost by its own code"
+    (is (= [] (vec (for [[fmt tags] {:intermarc ["100" "245" "260" "300" "606" "615" "619" "676" "700" "999"]
+                                     :unimarc   ["200" "210" "215" "300" "606" "615" "700" "999"]
+                                     :marc21    ["100" "245" "260" "500" "650" "653" "999"]}
+                         tag tags code ["yy" "ab" "aa"]
+                         :let [r (s/record fmt ((s/source fmt) (title fmt) [(str tag "  ") "a" "Zorg" code "Qwert"]))]
+                         to s/targets
+                         :when (not (and (told? to r (native fmt tag code) "Qwert") (= :faithful (s/verdict to r))))]
+                     [fmt tag code to]))))))
 
 (deftest an-invalid-language-code-is-declared
   (let [r (s/record :marc21 (s/marc21 ["24510" "a" "T"] ["0411 " "a" "eng" "h" "en"]))]

@@ -312,8 +312,9 @@
                     (filter #(and (contains? kinds (:kind %)) (or (not (used (:order %))) (and (= :date (:kind %)) (= "originInfo" (local e)))) (not (some #{(:order %)} acc))
                                   (fits-event? e place s %)) (:parts s)))
             ;; a cartographics has its elements in the schema's order, and a
-            ;; series its responsibility and number after its title
-            free? (or (= "subject" (local e)) (and (= "relatedItem" (local e)) (or (= "related" (second place)) (#{"note" "identifier"} (get place 2)))))
+            ;; series its responsibility and number after its title; the date of a
+            ;; variant title is in its `title`, before the `subTitle`
+            free? (or (= "subject" (local e)) (= "variant" (second place)) (and (= "relatedItem" (local e)) (or (= "related" (second place)) (#{"note" "identifier"} (get place 2)))))
             ps    (if free? ps (filter #(< from (:order %)) ps))
             ;; a title the cataloguer made is in the brackets ISBD has for it
             made? (and (= [:dc "title"] place) (= "243" (get-in s [:locator :tag])))
@@ -329,9 +330,9 @@
 
 (def ^:private part-codes
   "Field of a uniform title -> the codes of the number and of the name of a part,
-   and of its other elements (UNIMARC 500; INTERMARC 144 and 145, as the BnF
+   and of its other elements (UNIMARC 500; INTERMARC 141, 741, 144 and 145, as the BnF
    converts them to it)."
-  {"500" ["h" "i" #{"a" "k" "l" "m" "n" "q" "r" "s" "u" "w"}] "144" [nil nil #{"a" "b" "k" "l" "n" "p" "q"}] "145" ["h" "i" #{"a" "d" "e" "f" "l" "m" "q"}]})
+  {"500" ["h" "i" #{"a" "k" "l" "m" "n" "q" "r" "s" "u" "w"}] "141" ["h" "i" #{"a" "j" "l" "m" "q"}] "741" ["h" "i" #{"a" "j" "l" "m" "q"}] "144" [nil nil #{"a" "b" "k" "l" "n" "p" "q"}] "145" ["h" "i" #{"a" "d" "e" "f" "l" "m" "q"}]})
 
 (defn- uniform-titles
   "`record`'s uniform titles of a BnF field: `{:number :name :rest}`, the texts of
@@ -365,7 +366,7 @@
    these."
   [record to es]
   (let [ids (identifiers/occurrences record)
-        words (for [{:keys [kind text note facts]} (asides/occurrences record to)] {:kind kind :text (norm text) :note (norm note) :qualifies facts})
+        words (for [{:keys [kind text note facts number]} (asides/occurrences record to)] {:kind kind :number number :text (norm text) :note (norm note) :qualifies facts})
         hit (fn [e]
               (case (local e)
                 ;; Dublin Core says in words what it is
@@ -374,7 +375,9 @@
                 "location" (when-let [n (reduce (fn [x tag] (let [[c & more] (children x)] (when (and (nil? more) (= tag (local c))) c))) e ["holdingSimple" "copyInformation" "note"])]
                              (some #(when (and (= :provenance (:kind %)) (= (:text %) (norm (text n)))) %) words))
                 "identifier" (when (= "yes" (attribute e :invalid))
-                               (some #(when (and (:misfit %) (not (:part? %)) (= (norm (:value %)) (norm (text e)))) %) ids))
+                               (or (some #(when (and (:misfit %) (not (:part? %)) (= (norm (:value %)) (norm (text e)))) %) ids)
+                                   ;; one its source says is wrong, and of what
+                                   (some #(when (let [n (:number %)] (and n (= (norm (:value n)) (norm (text e))) (= (name (:kind n)) (attribute e :type)) (= (:qualifier n) (attribute e :displayLabel)))) %) words)))
                 "relatedItem" (when (= "constituent" (attribute e :type))
                                 (let [[part id & more] (children e) t (first (children part))]
                                   (when (and (empty? more) (= ["part" "identifier" "text"] (map local [part id t])))
@@ -426,8 +429,10 @@
           [used kept]
           (reduce (fn [[used kept] e]
                     (let [ls  (when (and (map? e) (not (and orphan? (beside? e)))) (seq (leaves e)))
-                          hit (when ls (some (fn [s] (when-let [os (explain e ls s (get used (:fragment s) #{}))] [(:fragment s) os]))
-                                             (concat unlost ss)))]
+                          ;; of two fields of one date, each has its own element
+                          hits (when ls (keep (fn [s] (when-let [os (explain e ls s (get used (:fragment s) #{}))] [(:fragment s) os]))
+                                              (concat unlost ss)))
+                          hit  (or (some (fn [[f os :as h]] (when (not-every? (get used f #{}) os) h)) hits) (first hits))]
                       (if hit
                         [(update used (first hit) (fnil into #{}) (second hit)) kept]
                         [used (conj kept e)])))

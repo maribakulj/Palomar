@@ -15,6 +15,7 @@
    when a field contradicts a claim, never what the output should say."
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
+            [palomar.plugins.coded-terms :as coded-terms]
             [palomar.xml :as rx]))
 
 ;; --- texts ---------------------------------------------------------------------
@@ -73,12 +74,12 @@
 
 (def ^:private imprint-fields
   "Format -> tag of a publication area -> the codes of its agents and dates, and
-   by its second indicator the event it is of."
+   by its second indicator the event it is of, which wins over the words of its names."
   {:marc21    {"260" {:agents #{"b" "f"} :dates #{"c" "g"}}
                "264" {:agents #{"b"} :dates #{"c"} :event {"0" :production "1" :publication "2" :distribution "3" :manufacture "4" :copyright}}}
    :unimarc   {"210" {:agents #{"c" "g"} :dates #{"d" "h"}}
                "214" {:agents #{"c"} :dates #{"d"} :event {"0" :publication "1" :production "2" :distribution "3" :manufacture "4" :copyright}}}
-   :intermarc {"260" {:agents #{"c"} :dates #{"d"} :event {"2" :distribution "4" :distribution}}
+   :intermarc {"260" {:agents #{"c"} :dates #{"d"} :event {"1" :publication "2" :distribution "4" :distribution}}
                "261" {:agents #{"c"} :dates #{"d"}} "262" {:agents #{"c"} :dates #{"d"}} "263" {:agents #{"c"} :dates #{"d"}}}})
 
 ;; --- names ---------------------------------------------------------------------
@@ -99,20 +100,30 @@
 
 (def ^:private distributes
   "A name given with the function of distributing, set before it, or after it in
-   brackets or by its abbreviation; not a name that holds the word."
-  #"(?iu)^[\[(\s]*(?:distrib(?:\.|ut(?:ed|eur\s*:)|u[eé])|diff\.|diffus(?:[eé]\b|ion\s*:))|\p{L}[^\[\]()]*[\[(](?:[^\[\]()]*(?<!\p{L}))?(?:distrib|diff)[^\[\]()]*[\])]|\sdistrib\.?\s?[:;,]?\s*$")
+   brackets that hold functions alone, or by its abbreviation; not a name that holds the word, nor one
+   whose brackets name somebody else (`Edilivre (distrib. Hachette)`)."
+  (let [function "(?:distrib|diff|vertrieb|[eé]d|prod|publ|d[eé]l[eé]g|ex[eé]c|assoc|et|and)\\p{L}*\\.?"]
+    (re-pattern (str "(?iu)^[\\[(\\s]*(?:distrib(?:\\.|ut(?:ed|eur\\s*:)|u[eé]|u[ií][dt][oa]s?\\s|ution\\s*:|(?-i:ution)\\s(?-i:\\p{Lu}))|diff\\.|vertrieb|difundid[oa]s? |diffus(?:[eé]\\b|[oa] |ion\\s*:|(?-i:ion)\\s(?-i:\\p{Lu})))"
+                     "|[\\p{L})\\]][^\\[\\]()]*[\\[(](?=[^\\[\\]()]*(?<!\\p{L})(?:distrib|diff|vertrieb))\\s*" function "(?:[\\s,;&/]+" function ")*\\s*[\\])]|\\sdistrib\\.?\\s?[:;,]?\\s*$"))))
 
 (def ^:private publishes-too #"(?iu)[\[(](?:[^\[\]()]*(?<!\p{L}))?(?:[eé]d|prod|publ)")
 
 (defn- distributor-only? [s] (boolean (and (re-find distributes (str s)) (not (re-find publishes-too (str s))))))
 
+(defn- further-distributor?
+  "Whether `v`, one of the agents `names` of a field of a publication, is said to distribute what the
+   first of them publishes: by a formula of its own, before it or after it."
+  [names v]
+  (boolean (and (seq names) (not= v (first names)) (not (distributor-only? (first names)))
+                (re-find #"(?iu)^[\[(\s]*(?:(?:distrib|diff)\.|(?:distribu|diffus)[^:]*\b(?:par|by|por|da)\b|(?:distribution|diffusion|distributeur)\s*:)|[\[(]\s*(?:distrib|diff)\p{L}*\.?\s*[\])]+\s*$|\sdistrib\.?\s*$" v))))
+
 (def ^:private agent-fields
   "Format -> the tag of an agent's field -> whether the agent is a main one, who
    may have made the content; any other made it only as its translator."
   {:marc21    (into {} (concat (for [t ["100" "110" "111"]] [t true]) (for [t ["700" "710" "711" "720"]] [t false])))
-   :unimarc   (into {} (concat (for [t ["700" "701" "710" "711" "720" "721" "716" "730"]] [t true]) (for [t ["702" "712" "722"]] [t false])))
+   :unimarc   (into {} (concat (for [t ["700" "701" "710" "711" "720" "721" "716" "730"]] [t true]) (for [t ["702" "712" "722" "703" "713" "723"]] [t false])))
    ;; an INTERMARC added entry may share the main one's function
-   :intermarc (into {} (for [t ["100" "101" "110" "700" "701" "702" "703" "710" "711" "712" "720" "721" "722" "730" "732"]] [t true]))})
+   :intermarc (into {} (for [t ["100" "101" "110" "700" "701" "702" "703" "710" "711" "712" "720" "721" "722" "730" "731" "732" "736" "737"]] [t true]))})
 
 (def ^:private functions
   "Format -> function code or term -> what it is: a translation; one of those
@@ -133,30 +144,30 @@
    a field of no one kind."
   [fmt {:keys [tag ind1]}]
   (case fmt
-    :marc21    (if (= "024" tag) ({"2" :ismn "3" :ean} ind1) ({"020" :isbn "022" :issn} tag))
-    :unimarc   ({"010" :isbn "011" :issn "013" :ismn "073" :ean} tag)
-    :intermarc ({"020" :isbn "022" :issn "024" :ismn "038" :ean} tag)))
+    :marc21    (if (= "024" tag) ({"0" :isrc "2" :ismn "3" :ean} ind1) ({"020" :isbn "022" :issn} tag))
+    :unimarc   ({"010" :isbn "011" :issn "013" :ismn "016" :isrc "073" :ean} tag)
+    :intermarc ({"020" :isbn "022" :issn "024" :ismn "030" :isrc "038" :ean} tag)))
 
 (def ^:private subject-relations
   "Format -> subject tag -> whether the resource is about it, is of that form, or is only
    indexed by it."
   (let [table (fn [about form index] (merge (zipmap about (repeat :about)) (zipmap form (repeat :form)) (zipmap index (repeat :index))))]
     {:marc21    (table ["600" "610" "611" "630" "647" "648" "650" "651"] ["655"] ["653"])
-     :unimarc   (table ["600" "601" "602" "604" "605" "606" "607"] ["608"] ["610"])
-     :intermarc (table ["600" "601" "602" "603" "604" "605" "606" "607" "610" "616" "617"] ["608" "641" "646" "647"] ["619"])}))
+     :unimarc   (table ["600" "601" "602" "604" "605" "606" "607" "615"] ["608"] ["610"])
+     :intermarc (table ["600" "601" "602" "603" "604" "605" "606" "607" "610" "616" "617"] ["608" "640" "641" "645" "646" "647" "833"] ["619" "620" "649" "689"])}))
 
 (def ^:private content-codes
-  "RDA content type code -> what it is of."
-  (into {} (for [[k cs] {:text ["txt" "tct"] :speech ["spw"] :image ["sti" "tci" "si3" "cri" "crm" "tdi" "tdm"] :data ["cop" "cod" "crd"]
-                         :other ["ntm" "tcm" "prm" "snd" "tdf" "tcf"]}
+  "RDA content type code, or the BnF's `mm9` (a multimedia program) -> what it is of."
+  (into {} (for [[k cs] {:text ["txt" "tct"] :speech ["spw"] :image ["sti" "tci" "si3" "cri" "crm" "tdi" "tdm"] :data ["cop" "cod" "crd" "mm9"]
+                         :score ["ntm" "tcm"] :other ["prm" "snd" "tdf" "tcf"]}
                  c cs] [c k])))
 
 (def ^:private leader-contents
   "Format -> the position of the type of record in the leader -> what each is of."
   (let [types (fn [m] (into {} (for [[k cs] m c cs] [c k])))]
-    {:marc21    [6 (types {:text "at" :speech "i" :image "efgk" :data "m" :other "cdjr"})]
-     :unimarc   [6 (types {:text "ab" :speech "i" :image "efgk" :data "l" :other "cdjr"})]
-     :intermarc [22 (types {:text "at" :image "ehi" :data "s" :other "cgo"})]}))
+    {:marc21    [6 (types {:text "at" :speech "i" :image "efgk" :data "m" :score "cd" :other "jr"})]
+     :unimarc   [6 (types {:text "ab" :speech "i" :image "efgk" :data "l" :score "cd" :other "jr"})]
+     :intermarc [22 (types {:text "at" :image "ehi" :data "s" :score "c" :other "go"})]}))
 
 ;; --- the source ------------------------------------------------------------------
 
@@ -214,7 +225,7 @@
   (for [{:keys [tag subfields]} fs
         :let [main? (get-in agent-fields [fmt tag])]
         :when (and (some? main?) (made-of? (letters n) (map second subfields)))]
-    [main? (for [[c v] subfields :when (or (= "4" c) (and (= :marc21 fmt) (= "e" c)))]
+    [main? (for [[c v] subfields :when (or (= "4" c) (and (= :marc21 fmt) (= (if (#{"111" "711"} tag) "j" "e") c)))]
              (get-in functions [fmt (str/trim (str/replace (unaccented v) #"[.,;:]" ""))] :unknown))]))
 
 ;; --- what a source contradicts -------------------------------------------------------
@@ -226,7 +237,7 @@
       (:copyright :distribution)
       (not (or (= event own) (empty? ins) (and (= :copyright event) (= \t coded))
                (some (fn [[e names v]] (or (= event e (date-nature v) e) (= event e) (= event (date-nature v))
-                                           (and (= :distribution event) (seq names) (every? distributor-only? names))))
+                                           (and (= :distribution event) (not= :publication e) (seq names) (every? distributor-only? names))))
                      ins)))
       false)))
 
@@ -234,14 +245,26 @@
   (let [ins (imprints fmt fs :agents n)
         as  (mapcat second (named fmt fs n))]
     (case event
-      :distribution (and (seq ins) (not-any? (fn [[e _ v]] (or (= :distribution e) (re-find distributes v))) ins) (not (some #{:distributor} as)))
-      :publication  (and (seq ins) (every? (fn [[e _ v]] (or (= :distribution e) (distributor-only? v))) ins) (not (some #{:publisher} as)))
+      :distribution (and (seq ins) (not-any? (fn [[e names v]] (or (= :distribution e) (further-distributor? names v) (and (not= :publication e) (re-find distributes v)))) ins) (not (some #{:distributor} as)))
+      :publication  (and (seq ins) (every? (fn [[e names v]] (or (= :distribution e) (further-distributor? names v) (and (not= :publication e) (distributor-only? v)))) ins) (not (some #{:publisher} as)))
       false)))
 
 (defn- maker-denied? [fmt fs n]
   (let [as (named fmt fs n)]
     (and (seq as)
          (not-any? (fn [[main? fns]] (or (some #{:translator} fns) (and main? (or (empty? fns) (some #{:unknown} fns))))) as))))
+
+(defn- words-only?
+  "Whether `n` did no more, for a score of contents `cs`, than the words of it, and
+   in an added entry: a musical work is its composer's."
+  [fmt fs cs n]
+  (let [words ({:intermarc #{"0070" "0470" "0510" "0110"} :unimarc #{"070" "480" "520"}} fmt)
+        own   (filter (fn [{:keys [subfields]}] (made-of? (letters n) (map second subfields))) (filter #(get (agent-fields fmt) (:tag %)) fs))]
+    (boolean (and words (cs :score) (not (cs :text)) (seq own)
+                  (every? (fn [{:keys [tag subfields]}]
+                            (and (not (#{["intermarc" "100"] ["intermarc" "110"] ["unimarc" "700"] ["unimarc" "710"]} [(name fmt) tag]))
+                                 (when-let [ks (seq (for [[c v] subfields :when (= "4" c)] (str/trim v)))] (every? words ks))))
+                          own)))))
 
 (defn- number-denied? [fmt fs kind t]
   (let [l (letters t)
@@ -250,12 +273,19 @@
 
 (defn- subject-denied? [fmt fs relations t]
   (let [l  (letters t)
+        ;; the fields whose heading it begins with, each with how much of it
         rs (for [{:keys [tag subfields]} fs
-                 :let [r (get-in subject-relations [fmt tag])
-                       heads (for [[c v] subfields :when (= "a" c)] (letters v))]
-                 :when (and r (some #(and (seq %) (str/starts-with? l %)) heads))]
-             r)]
-    (and (seq rs) (not-any? relations rs))))
+                 :let [r     (get-in subject-relations [fmt tag])
+                       term  (fn [c v] (coded-terms/native-term (keyword (name fmt) (str "f" tag "_" c)) v))
+                       heads (for [[c v] subfields :let [t (term c v)] :when (or t (= "a" c) (and (= "689" tag) (= "q" c)))] (letters (or t v)))
+                       ;; a heading goes on with its subdivisions
+                       whole (letters (str/join (for [[c v] subfields :when (re-matches #"[a-z]" c)] v)))
+                       held  (filter #(and (seq %) (str/starts-with? l %)) heads)]
+                 :when (and r (seq held))]
+             [(apply max (count (take-while true? (map = l whole))) (map count held)) r])
+        ;; `Jazz` is not what says `jazz, blues et gospel`
+        most (when (seq rs) (apply max (map first rs)))]
+    (and most (not-any? relations (for [[n r] rs :when (= most n)] r)))))
 
 (defn- class-denied? [cs class]
   (not (case class
@@ -279,7 +309,7 @@
                              :date    (when (date-denied? fmt fs coded detail t) [:canon/date :event-of-date])
                              :agent   (when (agent-denied? fmt fs detail t) [:canon/agent :event-of-agent])
                              :name    (when (nameless? t) [:canon/agent :no-name])
-                             :maker   (when (maker-denied? fmt fs t) [:canon/agent :no-maker])
+                             :maker   (when (or (maker-denied? fmt fs t) (and (= :work detail) (words-only? fmt fs cs t))) [:canon/agent :no-maker])
                              :number  (when (number-denied? fmt fs detail t) [:canon/identifier :kind-of-number])
                              :subject (when (subject-denied? fmt fs detail t) [:canon/subject :relation-of-subject])
                              :class   (when (class-denied? cs t) [:rdf/type :resource-class]))]
@@ -302,7 +332,7 @@
                            (for [k (kids e "dateIssued")] [:date :publication (text k)])
                            (for [k (kids e "dateOther") :when (= "distribution" (attr k :type))] [:date :distribution (text k)])))
     "name"       [[:name nil (str/join ", " (map text (remove #(attr % :type) (kids e "namePart"))))]]
-    "identifier" (when-let [k (#{"isbn" "issn" "ismn" "ean"} (attr e :type))] [[:number (keyword k) (text e)]])
+    "identifier" (when-let [k (#{"isbn" "issn" "ismn" "isrc" "ean"} (attr e :type))] [[:number (keyword k) (text e)]])
     "subject"    (for [k (take 1 (kids e)) :when (not (#{"cartographics" "hierarchicalGeographic"} (local k)))] [:subject #{:about :index} (text k)])
     "genre"      [[:subject #{:form} (text e)]]
     nil))
@@ -324,7 +354,7 @@
       (cond
         (= "264" tag) (let [ev ({"1" :publication "2" :distribution "4" :copyright} ind2)]
                         (concat (for [n (of "b")] [:agent ev n]) (for [d (of "c") :when (not= :publication ev)] [:date ev d])))
-        (#{"020" "022" "024"} tag) (when-let [k ({"020" :isbn "022" :issn "0242" :ismn "0243" :ean} (if (= "024" tag) (str tag ind1) tag))]
+        (#{"020" "022" "024"} tag) (when-let [k ({"020" :isbn "022" :issn "0240" :isrc "0242" :ismn "0243" :ean} (if (= "024" tag) (str tag ind1) tag))]
                                      (for [n (of "a" "y" "z")] [:number k n]))
         (re-matches #"[17](?:00|10|11|20)" tag) (for [n (of "a")] [:name nil n])
         :else (when-let [r (get-in subject-relations [:marc21 tag])] (for [t (take 1 (of "a"))] [:subject #{r} t]))))))
@@ -332,7 +362,7 @@
 (defn- labels [m k] (keep #(get % "_label") (get m k)))
 
 (defn- linked-art-claims [d]
-  (let [did (fn [m k] (concat (labels m k) (when (get m "referred_to_by") (keep #(get % "content") (get m "referred_to_by")))))]
+  (let [did (fn [m k] (concat (labels m k) (when (get m "referred_to_by") (keep #(when-not (some #{"Life Dates Statement"} (map (fn [t] (get t "_label")) (get % "classified_as"))) (get % "content")) (get m "referred_to_by")))))]
     (concat
      [[:class nil (get d "type")]]
      (for [e (get d "used_for") :let [ev ({"Publishing" :publication "Distributing" :distribution} (first (labels e "classified_as")))]
@@ -380,7 +410,7 @@
      (concat
       (mapcat (fn [[e _]] (event e :publication)) (pairs (str lrmoo "R24_created")))
       (mapcat (fn [[e _]] (when (some #{"Distributing"} (mapcat names (get* e (str crm "P2_has_type")))) (event e :distribution))) (pairs (str crm "P16_used_specific_object")))
-      (for [p ["R17_created" "R16_created"] [e _] (pairs (str lrmoo p)) n (did e) w [:name :maker]] [w nil n])
+      (for [[p level] [["R17_created" nil] ["R16_created" :work]] [e _] (pairs (str lrmoo p)) n (did e) w [:name :maker]] [w level n])
       (for [[_ o] (pairs (str crm "P129_is_about")) n (take 1 (names o))] [:subject #{:about} n])
       (for [[s o] (pairs (str lrmoo "R3_is_realised_in")) x [s o] t (get* x (str crm "P2_has_type")) n (take 1 (names t))] [:subject #{:form} n])
       (for [[_ o] (pairs (str crm "P67i_is_referred_to_by"))

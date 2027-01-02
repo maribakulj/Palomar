@@ -142,8 +142,9 @@
                 "<dateOther encoding=\"w3cdtf\" point=\"start\">1981</dateOther><dateOther encoding=\"w3cdtf\" point=\"end\">1985</dateOther>")))
     (testing "the second year of a reprint is no end of a period"
       (is (= ["1981"] (elements (dc/->dc-xml (r "r" "1981" "1885")) "date"))))
-    (testing "a year partly unknown is no year"
-      (is (empty? (elements (dc/->dc-xml (r "s" "19.." "    ")) "date")))))
+    (testing "a year partly unknown is said as it is coded, and is no W3CDTF date"
+      (is (= ["19.."] (elements (dc/->dc-xml (r "s" "19.." "    ")) "date")))
+      (is (has? (mods/->mods-xml (r "s" "19.." "    ")) "<dateOther>19..</dateOther>"))))
   (testing "a copyright date dates no publication: it leaves the coded one"
     (let [r (record :marc21 ["008" "150506s1968    fr            000 0 fre d"] ["245" "10" "a" "T"] ["264" " 4" "c" "P 1968"])]
       (is (= ["1968" "P 1968"] (elements (dc/->dc-xml r) "date")))
@@ -193,8 +194,8 @@
     (is (every? (lost (dc/export-losses r)) [[:edition "2e éd."] [:scale "1:80 000"] [:numbering "N° 1 (1900)-"] [:iso-3166 "FR"]]))))
 
 (deftest a-standard-number-has-its-type
-  (let [m (mods/->mods-xml (record :unimarc ["010" "  " "a" "2-07-010001-1"] ["011" "  " "a" "1284-151X"] ["073" " 0" "a" "9782070100019"] ["200" "  " "a" "T"]))]
-    (is (has? m "<identifier type=\"isbn\">2-07-010001-1</identifier>"))
+  (let [m (mods/->mods-xml (record :unimarc ["010" "  " "a" "2-07-010001-4"] ["011" "  " "a" "1284-151X"] ["073" " 0" "a" "9782070100019"] ["200" "  " "a" "T"]))]
+    (is (has? m "<identifier type=\"isbn\">2-07-010001-4</identifier>"))
     (is (has? m "<identifier type=\"issn\">1284-151X</identifier>"))
     (is (has? m "<identifier type=\"ean\">9782070100019</identifier>"))
     (is (has? m "<identifier>FRBNF1</identifier>") "a number of no list has none")))
