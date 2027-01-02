@@ -31,3 +31,11 @@ ENTITIES = sum([
   ("distribuido por, 264 _2", "im", ATARI, "marc21", marc(f("264", " 1", a="Paris :", b="Alpha,", c="1987"), f("264", " 2", b="distribuido por Atari")), None, F), ("distribuido por, 264 _1", "im", ATARI, "marc21", marc(f("264", " 1", a="Paris :", b="Alpha,", c="1987"), f("264", " 1", b="distribuido por Atari")), "distributor, so called", F),
   ("distribution SAEM, 264 _1", "im", SAEM, "marc21", marc(f("264", " 1", a="Paris :", b="Alpha,", c="1987"), f("264", " 1", b="distribution SAEM Transport presse")), "distributor, so called", F)],
 ], [])
+
+# a plain name left in the words of a statement is a loss; a phrase left there is none (lost.imprint)
+AS_PLACE, AS_ACTOR = "plain place name of an imprint, as an entity", "plain name of a publisher, printer or distributor, as an entity"
+SAID = lambda s: nt(statements=[("Publication Statement", s)])
+LOST = [("a publisher's name with a small letter inside", "im", one(("a", "Tōkyō"), ("c", "Iwanami shoten"), ("d", "1987")), "ntriples", SAID("Tōkyō : Iwanami shoten, 1987"), AS_ACTOR, 1),
+ ("the same as an actor", "im", one(("a", "Tōkyō"), ("c", "Iwanami shoten"), ("d", "1987")), "ntriples", nt(events=[("F30", "Iwanami shoten", "Tōkyō", "1987")]), AS_ACTOR, 0),
+ ("a place in Arabic script", "im", one(("a", "دمشق"), ("c", "Alpha"), ("d", "1987")), "ntriples", SAID("دمشق : Alpha, 1987"), AS_PLACE, 1), ("the same as a Place", "im", one(("a", "دمشق"), ("c", "Alpha"), ("d", "1987")), "linked-art", la(events=[("F30", "Alpha", "دمشق", "1987")]), AS_PLACE, 0),
+ ("a phrase, in the statement alone", "im", DRUCK, "ntriples", SAID("Wien : Druck von B. Paul, 1887"), AS_ACTOR, 0), ("a place in a phrase, in the statement alone", "im", MASSON, "ntriples", SAID("Paris, Masson, 1987"), AS_PLACE, 0)]

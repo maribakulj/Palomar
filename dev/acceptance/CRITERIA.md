@@ -31,6 +31,8 @@ alone give that of `accept.py`. Each holds for each source format and each targe
   a pattern of cataloguing met for the first time; criterion 5 still requires that it be declared.
 - **The rest (90 %)**: variant titles, dimensions, printer, distributor, classification, life dates, trade marks, index terms, copy-level agents, the wording of an old imprint (INTERMARC 260 and 270 $r, where $a $c are normalized), and, in RDF and Linked Art, the date of the making of an object as an event
   (CIDOC CRM E12 and P4, Linked Art `produced_by.timespan`): in the words of a statement alone, no program can search it…
+  Likewise, in RDF and Linked Art, a plain place name and a plain name of a publisher, printer or distributor as an entity (E53, E39; Place, Group). Counted: what is beyond doubt one name ("Iwanami shoten", "Livraria Duas cidades", "دمشق"), not what has a comma,
+  a figure, a bracket or an abbreviated function ("Loft [prod.]", "17-Saint-Jean-d'Angély"). A Linked Art PropositionalObject can have no activity (`used_for`): it is left out.
 
 **Elements a target cannot express** are left out of the count, with the reason: `NO_ELEMENT` and `NO_RECORD` in `lost.py`, printed under the
 retention tables. Dublin Core has no element for the place of publication, country, printer, function of an agent, authority

@@ -40,6 +40,11 @@ def actor(v):
     if STREET.search(v): return "an address"
     if re.search(r"\s;|;\s|\s:|:\s|\betc\.?$", v): return "several actors, or an actor and another thing"
     return None
+NOT_BARE_SIGN = re.compile(r"[(\[\]?=+,/\d]|^\W*(?:impr?|ipr|distrib|diff|éd|ed|prod|typ|lith|druck)\b|\b(?:impr\.|imprimeur|éditeur|libraire|graveur)", re.I); LOWER = re.compile(r"[^\w'’]*[a-zß-öø-ÿ]")
+def bare_name(rec, v, kind):
+    """Is this value, beyond doubt, one name and nothing else? Asked before its absence is counted: no sign, no comma, no figure, no abbreviated
+    function, no small letter at its head (Iwanami shoten, Livraria Duas cidades, دمشق, Đà nẵng). Narrower than place() and actor(), which judge what is written."""
+    w = v.strip().strip("[]").strip(); return bool(w) and not LOWER.match(w) and not NOT_BARE_SIGN.search(w) and not (place(rec, w) if kind == "place" else actor(w))
 PRINTS = re.compile(r"\b(?:impr?\.|imprim\w*|impress\w*|impreso|printed|gedruckt|druck|stampat\w*|achevé d'imprimer)(?!\w)", re.I); DISTRIBUTED = re.compile(r"\b(?:distribu\w*|diffus\w*|diff\.|vertrieb\w*)(?!\w)", re.I)
 def taken_out(rec, el, v):
     """The plain name taken out of a phrase of the source: Chicago of "puis Chicago", Masson of "Paris, Masson", Atari of "distribuido por Atari".

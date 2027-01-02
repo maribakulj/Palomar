@@ -4,7 +4,8 @@ import re
 from collections import Counter, defaultdict
 from source import toks, fold, bare
 from text import find
-from checks import is_object
+import entity
+from checks import is_object, ENTITY, no_place, no_name
 from subjects import identified, period, same_list, LIST_NAMES
 from idents import strip_id, isbn13, NONE
 import codes
@@ -81,7 +82,7 @@ def missing(rec, doc, target=None):
     for f in t[:1]: out.append(("title proper", f.value, key(f), said.state(f.value, TT[:3] if f.role == "title" else TT) or "kept"))
     if doc and t and t[0].tag == "243" and target not in BRACKETED:
         out.append((SUPPLIED, t[0].value, "f243", "kept" if any("[" in (c.a.get("raw") or "") or c.a.get("supplied") == "yes" for e in TT for c in said.claims if c.el == e) else "missing"))
-    values(rec, said, ELEMENT, out); agents(rec, said, out); values(rec, said, ELEMENT2, out); dates(rec, said, out); making(rec, doc, out, target); coded(rec, said, out); numbers(rec, said, out); subjects(rec, said, out, target); values(rec, said, ELEMENT3, out); return out
+    values(rec, said, ELEMENT, out); agents(rec, said, out); values(rec, said, ELEMENT2, out); dates(rec, said, out); making(rec, doc, out, target); imprint(rec, doc, out, target); coded(rec, said, out); numbers(rec, said, out); subjects(rec, said, out, target); values(rec, said, ELEMENT3, out); return out
 def values(rec, said, elements, out, but=()):
     for name, roles, els, only in elements:
         for v, f in {f.value: f for f in reversed(rec.get(*roles)) if (not only or f.code in only) and f.tag not in but and not unknown(f.value) and (name != "link to digital copy" or ADDRESS.match(f.value))}.items():
@@ -128,6 +129,15 @@ def making(rec, doc, out, target):
     statement are not a date that one can search."""
     d = [f for f in rec.get("date", "prod_date") if re.search(r"\d{3}", f.value)]
     if target in ("ntriples", "linked-art") and is_object(rec) and d: out.append((MAKING, d[0].value, key(d[0]), "kept" if doc and any(e["kind"] == "thing" and e.get("date") for e in doc.events) else "as text"))
+NAMED_PLACE, NAMED_ACTOR = "plain place name of an imprint, as an entity", "plain name of a publisher, printer or distributor, as an entity"
+def imprint(rec, doc, out, target):
+    """RDF and Linked Art: a name that is nothing but a name (entity.bare_name) can be a Place or an actor, which a program searches and links;
+    in the words of a statement alone it cannot. Linked Art gives a PropositionalObject no activity (used_for): there the statement is all."""
+    if target not in ("ntriples", "linked-art") or rec.performance or not doc or any(c.el == "la_type" and c.value == "PropositionalObject" for c in doc.claims): return
+    low = lambda v: tuple(x.lower() for x in toks(v)); named = {low(c.value) for c in doc.claims if c.el in ENTITY and (c.a.get("node") or c.a.get("stated"))}
+    for name, kind, roles in ((NAMED_PLACE, "place", ("place", "print_place", "dist_place", "prod_place")), (NAMED_ACTOR, "actor", ("publisher", "printer", "distributor", "producer"))):
+        for v, f in {f.value: f for f in reversed(rec.get(*roles)) if low(f.value) and not no_place(f.value) and not no_name(f.value) and not unknown(f.value) and entity.bare_name(rec, f.value, kind)}.items():
+            out.append((name, v, key(f), "kept" if low(v) in named else "as text"))
 def coded(rec, said, out):
     for r, nm, els in (("lang", "language", ("lang",)), ("lang_orig", "language of the original", ("lang_orig", "lang_other")), ("country", "country", ("country", "country21"))):
         told = {f.value.lower() for f in rec.get(r) if f.tag == "041" and f.code == "a"} if r == "lang" else set()         # 041 $a says another language than 008: two sources, and the field decides
