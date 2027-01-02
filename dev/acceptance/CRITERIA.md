@@ -31,6 +31,8 @@ alone give that of `accept.py`. Each holds for each source format and each targe
   a pattern of cataloguing met for the first time; criterion 5 still requires that it be declared.
 - **The rest (90 %)**: variant titles, dimensions, printer, distributor, classification, life dates, trade marks, index terms, copy-level agents, the wording of an old imprint (INTERMARC 260 and 270 $r, where $a $c are normalized), and, in RDF and Linked Art, the date of the making of an object as an event
   (CIDOC CRM E12 and P4, Linked Art `produced_by.timespan`): in the words of a statement alone, no program can search it…
+  Likewise, in RDF and Linked Art, a plain place name and a plain name of a publisher, printer or distributor as an entity (E53, E39; Place, Group). Counted: what is beyond doubt one name ("Iwanami shoten", "Livraria Duas cidades", "دمشق"), not what has a comma,
+  a figure, a bracket or an abbreviated function ("Loft [prod.]", "17-Saint-Jean-d'Angély"). A Linked Art PropositionalObject can have no activity (`used_for`): it is left out.
 
 **Elements a target cannot express** are left out of the count, with the reason: `NO_ELEMENT` and `NO_RECORD` in `lost.py`, printed under the
 retention tables. Dublin Core has no element for the place of publication, country, printer, function of an agent, authority
@@ -48,7 +50,7 @@ functions of the BnF, and the label says them as well. A function given neither 
 by kind of code. A code in its own place is right: dc:language, MODS `@type="code"`, MARC 21 041, 044 and the coded fields, P72, identifiers, class numbers. Remedies: the word of the published list (ISO 639-2 names, the BnF's terms), or nothing and a declared loss.
 
 **The list of a heading** ($2: frTAV, RAMEAU) is one of the rest, at 90 %. Two elements are measured apart: a list that can be opened and searched (RAMEAU, FAST, MeSH, LCSH, GND, frTAV), and an internal mark written in its place (GMB_BNU, SGE_OM, Electre, éditeur, frTICO, frTCP, "source non spécifiée":
-`MARKS` in `lost.py`). The reason: without the first a reader no longer knows where to look for the heading; the second says only who supplied the word, and its losses would hide those of the first, or be hidden by them. For the first: MODS `@authority`, CIDOC CRM P71i, MARC 21 6XX $2 when the list has a code there (`ram`, `cdcng`, `fast`, `gnd`, `mesh`, `sears`, `swd`, `lcgft`, `frtav`, which stands in the list of classification schemes, "may also be used" for subjects).
+`MARKS` in `lost.py`). The reason: without the first a reader no longer knows where to look for the heading; the second says only who supplied the word, and its losses would hide those of the first, or be hidden by them. For the first: MODS `@authority`, CIDOC CRM P71i, MARC 21 6XX $2 when the list has a code there (`ram`, `cdcng`, `fast`, `gnd`, `mesh`, `sears`, `swd`, `lcgft`, `frtav`, which stands in the list of classification schemes, "may also be used" for subjects: 600 to 651). MARC 21 655 takes its $2 from another list, Genre/Form Code and Term Source Codes, where frTAV has no code: 655 with second indicator 4 and without $2 is right, and its list is not counted there.
 
 **Any other subfield** is not an element of these tables, but criterion 5 holds for it: when its words stand nowhere in the output, the converter's report of the record must name its field ("other value: 676 $a").
 
@@ -105,6 +107,12 @@ What a rule asks when the converter and the checker disagreed, and the clause.
 - **"Distribuido por", "distribution", "diffusion", "Vertrieb"** before a name say a distributor in any target that says which event it is: MARC 21 264 second indicator 2, MODS `@eventType="distribution"`, an activity that is no publication. MARC 21 260 $b ("publisher, distributor, etc.") and an `originInfo` without `@eventType` say neither, and are right.
 - **A year before our era** (INTERMARC 008 with a minus sign, "475-470 av. J.-C.") written 0475 is a year of our era: false. Right: the words; a minus sign with the year 0 of ISO 8601 (475 BC is -0474); in MARC 21 008/06 b with blanks, and 046.
 - **028 first indicator says what the number is of.** 0 is a sound recording: false of a game or a film. INTERMARC 028 does not say; the content (051) does.
+- **The number of the book sold with a recording** (INTERMARC 028 $b livre, partition) is no number of a recording: 028 first indicator 5 (or 2, 3, printed music), not 0.
+- **240 needs 100, 110 or 111.** MARC 21 240: the uniform title "when the bibliographic description is entered under a main entry field" of a person, a body or a meeting. Without one (Bible, Ars moriendi) the uniform title is the main entry: 130, and 245 first indicator 1.
+- **"Arr. pour orgue" is $o** of 240 and 130, arranged statement for music; $k is a form (Choix, Extraits).
+- **An object that bears a picture or words is an object.** Where the source calls the whole "Objet" (INTERMARC 245, 243 $d) and says tdf among its contents, a fan or a hand screen, Linked Art `HumanMadeObject`. A kit ("Multimédia multisupport") in which one piece is an object may be a PropositionalObject.
+- **The id of an access point is an IRI** (JSON-LD, Linked Art): 162522, the number that UNIMARC 856 $u has for the picture of a cover, is none, and is read as an address relative to the document. The source is odd; the output is invalid. Right: nothing, and a declared loss, as in MARC 21 and MODS.
+- **856 first indicator blank** ("no information provided") where the source says 4, HTTP: no false value, a statement left out; counted as a measure.
 - **490 first indicator 0 beside an 830 of the same series** contradicts itself: the indicator says that the series is not traced.
 
 ## Lots

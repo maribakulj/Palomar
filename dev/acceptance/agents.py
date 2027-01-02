@@ -116,7 +116,7 @@ def function(rec, c, hs, add, raw, std):
         if k not in codes: add("false", "R wrong function: code %s for %s" % (k, ",".join(has)), c, raw, MARC)
     for t in c.a.get("texts", []):
         if t in codes or t in terms: continue
-        mean = T.LABEL[rec.fmt].get(T.label_key(t))
+        mean = T.LABEL[rec.fmt].get(T.label_key(t)) or T.LABEL[rec.fmt].get(T.words_of(t))
         if mean is None: add("read", "R function label unknown to the checker", c, raw, std, t)
         elif not mean & set(codes): add("false", "R wrong function: %s for %s" % (t, ",".join(has) or "none"), c, raw, MARC)
 
