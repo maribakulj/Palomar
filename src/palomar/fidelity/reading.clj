@@ -80,8 +80,8 @@
 (def ^:private numbers
   "Format -> number field -> the subfields of a number, right or wrong, and those
    that say what the number is of."
-  {:unimarc   (zipmap ["010" "013" "073"] (repeat [#{"a" "z"} #{"b"}]))
-   :intermarc (zipmap ["020" "024" "038"] (repeat [#{"a" "z"} #{"b"}]))})
+  {:unimarc   (assoc (zipmap ["010" "013" "073"] (repeat [#{"a" "z"} #{"b"}])) "071" [#{"a"} #{"c"}])
+   :intermarc (assoc (zipmap ["020" "024" "038"] (repeat [#{"a" "z"} #{"b"}])) "028" [#{"a"} #{"b" "c" "t"}])})
 
 (defn- digits [s] (str/replace (str s) #"(?i)[^\dX]" ""))
 

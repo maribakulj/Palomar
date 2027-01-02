@@ -153,7 +153,8 @@
                          w (or (get-in relator-names [lang (copy-relators k)]) (credits/function-label k) (when (and (= :marc21 fmt) (not (some #{c} relators))) (str/replace c #"[\s.,]+$" "")))]
                    :when w]
                [w c])]
-    {:words (distinct (map first said)) :codes (into #{} (map second) said)}))
+    ;; a code and the word for it say one function
+    {:words (reduce (fn [ws [w]] (if (some #(.equalsIgnoreCase ^String w %) ws) ws (conj ws w))) [] said) :codes (into #{} (map second) said)}))
 
 (defn- provenance-asides [record lang]
   (for [{:keys [mention fragment] nm :name :as a} (copy-agents record)

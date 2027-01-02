@@ -130,6 +130,14 @@
                         (digits (get-in value [:value/fields :text])))))
         (:assertions record)))
 
+(declare number-type)
+
+(defn- stated-number?
+  "Whether the field of `loc` says which of a publisher's numbers it gives (a
+   matrix number, a plate number)."
+  [fam loc]
+  (contains? #{"0" "1" "2" "3" "4"} (number-type (keyword fam) loc)))
+
 (defn occurrences
   "`record`'s identifiers, in order: `{:value :kind :leading :misfit :qualifier :part?
    :none? :locator}`. `:kind` is nil when the field states none or the value has not
@@ -150,17 +158,21 @@
                 locs (keep frags (keep :fragment (model/evidence-of a)))
                 of  (fn [loc] (get-in kinds [fam (or (:type loc) (:tag loc))]))
                 ;; of the fields that give one number, one whose kind it has
-                ;; the form of says the most
-                loc (or (some #(when (some-> (of %) (well-formed? v)) %) locs) (first locs))
+                ;; the form of says the most; a publisher's of no stated kind, the least
+                loc (or (some #(when (and (some-> (of %) (well-formed? v)) (or (not= :publisher-number (of %)) (stated-number? fam %))) %) locs)
+                        (some #(when (some-> (of %) (well-formed? v)) %) locs) (first locs))
                 k   (of loc)
                 fit (and k (well-formed? k v))
                 [_ lead told] (re-matches #"([^(]*[^(\s])\s*\((.*)\)\s*" v)
                 lead? (boolean (and k lead (well-formed? k lead)))
-                qs  (when (:subfields loc) ((quals loc) v))
+                ;; what another of those fields says it is the number of, when this one
+                ;; does not
+                from (or (some #(when (and (:subfields %) (seq ((quals %) v))) %) (cons loc locs)) loc)
+                qs  (when (:subfields from) ((quals from) v))
                 q   (not-empty (str/join ", " (concat (when lead? [told]) (map (comp tx/strip-space second) qs))))
                 n   (some->> q (re-find part-number) second text/lower)]]
       {:value v :kind (when fit k) :leading (when (and (not fit) lead?) k) :misfit (when (and k (not fit) (not lead?)) k)
-       :qualifier q :qualifies (vec (native-facts record fam loc qs))
+       :qualifier q :qualifies (vec (native-facts record fam from qs))
        :none? (no-number? v)
        :part? (boolean (and n (not (contains? @own (first (digits n))))))
        :fact (ledger/fact a) :locator loc})))

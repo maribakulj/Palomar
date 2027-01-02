@@ -242,7 +242,7 @@
         (is (some #(= :intermarc/f606_z (get-in % [:detail :loss/source-field])) (:loss (convert/export-records to [r] {}))) to)
         (is (= :faithful (fid/verdict (fid/audit-record to r))) to)))))
 
-;; --- MODS (ADR 0260) ---------------------------------------------------------
+;; --- MODS (ADR 0300) ---------------------------------------------------------
 
 (defn- mods-audited [] (fid/audit-record :mods @book))
 

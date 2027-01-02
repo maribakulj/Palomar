@@ -1,5 +1,5 @@
 (ns palomar.mods-ledger-test
-  "ADR 0260: what an independent review of the MODS ledger found, each case
+  "ADR 0300: what an independent review of the MODS ledger found, each case
    a fault the audit did not see, or an honest document it flagged."
   (:require [clojure.string :as str]
             [clojure.test :refer [are deftest is testing]]
@@ -144,3 +144,129 @@
     (let [r (rec :unimarc (df "200" "1 " "a" "T") (df "610" "0 " "a" "Chats" "b" "Chiens"))]
       (doseq [to [:mods :dc :marc21]]
         (is (some #(= :unimarc/f610_b (get-in % [:detail :loss/source-field])) (:loss (convert/export-records to [r] {}))) (name to))))))
+
+;; --- a second review: what an element may not say, and what belongs together ------
+
+(defn- moved
+  "The verdict when the elements the exporter makes pass through `f`, as a
+   vector; its ledger follows."
+  [r f]
+  (broken r {'elements (comp f vec)}))
+
+(defn- nth-of [es tag n] (nth (keep-indexed (fn [i e] (when (= tag (:tag e)) i)) es) n))
+
+(deftest an-attribute-nothing-states-is-seen
+  (let [r (rec :marc21 (df "020" "  " "a" "9780877790013" "q" "hbk") (df "240" "10" "a" "Bible") (df "245" "00" "a" "T") (df "041" "1 " "a" "fre" "h" "eng")
+               (df "264" " 1" "a" "Paris :" "b" "A," "c" "1999") (df "310" "  " "a" "Monthly") (df "490" "1 " "a" "Ser" "x" "1234-5679")
+               (df "506" "  " "a" "Closed") (df "600" "10" "a" "Hugo" "t" "Hernani") (df "600" "10" "a" "Hugo") (df "650" " 0" "a" "Cats" "v" "Maps"))]
+    (is (= :faithful (verdict r)))
+    (are [from to] (let [o (output r)] (is (str/includes? o from)) (= :flagged (written-as r #(str/replace % from to))))
+      "<titleInfo><title>T<"                            "<titleInfo type=\"translated\"><title>T<"
+      "<titleInfo><title>T<"                            "<titleInfo valueURI=\"http://viaf.org/viaf/1\"><title>T<"
+      "type=\"uniform\""                                "type=\"uniform\" otherType=\"Cover title\""
+      "<relatedItem type=\"series\"><titleInfo>"        "<relatedItem type=\"series\"><titleInfo supplied=\"yes\">"
+      "<identifier type=\"issn\">"                      "<identifier type=\"issn\" invalid=\"yes\">"
+      "type=\"original\""                               "type=\"original\" otherType=\"intermediate translation\""
+      "<relatedItem type=\"original\"><language>"       "<relatedItem type=\"original\"><language objectPart=\"summary\">"
+      "<originInfo><frequency>"                         "<originInfo eventType=\"distribution\"><frequency>"
+      "restriction on access\""                         "restriction on access\" displayLabel=\"digital reproduction\""
+      "authority=\"lcsh\"><name type=\"personal\"><namePart>" "authority=\"lcsh\"><name type=\"personal\"><namePart type=\"date\">"
+      "authority=\"lcsh\"><titleInfo><title>Hugo"       "authority=\"lcsh\"><titleInfo type=\"translated\"><title>Hugo"
+      "<genre>Maps"                                     "<genre authority=\"rameau\">Maps"
+      "www.loc.gov/mods/v3\" version"                   "www.loc.gov/mods/v4\" version"))
+  (testing "a date of an imprint is no date of an unstated event"
+    (is (= :flagged (written-as (rec :marc21 (df "260" "  " "a" "Paris :" "b" "A," "c" "1999")) #(str/replace % "dateIssued>" "dateOther>"))))))
+
+(deftest what-belongs-together-is-in-one-element
+  (let [two  (rec :marc21 (df "245" "00" "a" "T") (df "264" " 1" "a" "Paris :" "b" "A ;" "a" "Lyon :" "b" "B," "c" "1999"))
+        host (rec :marc21 (df "245" "00" "a" "T :" "b" "sub") (df "773" "08" "t" "Host" "g" "p. 1"))
+        part (fn [es tag n i] (get-in es [(nth-of es tag n) :content i]))
+        cut  (fn [es tag n i] (update-in es [(nth-of es tag n) :content] #(into (subvec % 0 i) (subvec % (inc i)))))
+        add  (fn [es tag n i x] (update-in es [(nth-of es tag n) :content] #(into (conj (subvec % 0 i) x) (subvec % i))))]
+    (is (= [:faithful :faithful] [(verdict two) (verdict host)]))
+    (testing "a publisher with the place of another"
+      (is (= :flagged (moved two (fn [es] (-> es (add "originInfo" 0 2 (part es "originInfo" 1 1)) (cut "originInfo" 1 1)))))))
+    (testing "the date that closes the field, in one of its two publishers' alone"
+      (is (= :flagged (moved two #(cut % "originInfo" 0 2)))))
+    (testing "an element written twice"
+      (is (= :flagged (moved (rec :marc21 (df "245" "00" "a" "T") (df "260" "  " "c" "1999")) (fn [es] (conj es (es (nth-of es "originInfo" 0))))))))
+    (testing "one thing said in two elements"
+      (are [r tag] (= :flagged (moved r (fn [es] (conj (cut es tag 0 1) (assoc (es (nth-of es tag 0)) :content [(part es tag 0 1)])))))
+        host "relatedItem"
+        host "titleInfo"
+        two  "originInfo"))))
+
+(deftest the-qualifier-of-a-number-is-of-its-field
+  (let [r     (rec :marc21 (df "020" "  " "a" "9780877790013" "q" "hbk") (df "020" "  " "z" "0877790018") (df "245" "00" "a" "T"))
+        label (fn [e] (some #(when (= "displayLabel" (first %)) %) (:attrs e)))]
+    (is (= :faithful (verdict r)))
+    (is (= :flagged (moved r (fn [es] (let [[i j] [(nth-of es "identifier" 0) (nth-of es "identifier" 1)] l (label (es i))]
+                                        (is l)
+                                        (-> es (update-in [i :attrs] (partial filterv (complement #{l}))) (update-in [j :attrs] conj l)))))))))
+
+(deftest the-note-of-a-copy-says-all-it-claims
+  (let [r   (rec :intermarc (df "245" "1 " "a" "Titre" "d" "Texte imprimé")
+                 (df "700" "  " "3" "11914482" "w" ".0..b....." "a" "Juin" "m" "Hubert" "d" "1926-1987" "4" "4010") (df "723" "  " "a" "Thomson TO7" "d" "1982-1984"))
+        ;; the text and its ledger both changed
+        say (fn [from to] (let [walk (fn walk [e] (if (:tag e) (update e :content (partial mapv walk)) (update e :text str/replace from to)))]
+                            (is (str/includes? (output r) from))
+                            (moved r (partial mapv walk))))]
+    (is (= :faithful (verdict r)))
+    (are [from to] (= :flagged (say from to))
+      "Juin, Hubert" "Juin"
+      "Juin, Hubert" "Hubert, Juin"
+      " (1926-1987)" ""
+      "(1926-1987)"  "(1987-1926)"
+      "Thomson TO7"  "Thomson TO7 TO7"
+      "1982-1984"    "1984-1982")
+    (is (= :flagged (moved r (fn [es] (conj es (es (nth-of es "location" 0)))))) "a note written twice")))
+
+(deftest the-dates-of-a-life-keep-their-direction
+  (are [date wrong] (let [r (rec :unimarc (df "200" "1 " "a" "T") (df "700" " |" "a" "A" "f" date "4" "070"))]
+                      (is (= :faithful (verdict r)))
+                      (= :flagged (written-as r #(str/replace % (str ">" date "<") (str ">" wrong "<")))))
+    "1868-"     "-1868"
+    "1868-"     "1868"
+    "?-1900"    "1900-"
+    "....-1700" "1700")
+  (testing "the full stop of an abbreviation is its own"
+    (is (str/includes? (output (rec :unimarc (df "200" "1 " "a" "T") (df "700" " |" "a" "A" "f" "0044 av. J.-C." "4" "070"))) ">0044 av. J.-C.<"))))
+
+(deftest a-value-two-fields-give-is-said-for-each
+  (let [roe  (df "700" "1 " "a" "Roe" "d" "1900-1950" "4" "aut")
+        lost (fn [r] (some #(= :marc21/f700_d (get-in % [:detail :loss/source-field])) (:loss (convert/export-records :mods [r] {}))))
+        both (rec :marc21 (df "245" "00" "a" "T") roe (df "700" "1 " "a" "Doe" "d" "1900-1950" "4" "aut"))
+        drop-date (fn [es] (update-in es [(nth-of es "name" 1) :content] (partial filterv #(not= "date" (get-in % [:attrs 0 1])))))]
+    (is (= :faithful (verdict both)))
+    (is (not (lost both)))
+    (is (= :flagged (broken both {'elements   (comp drop-date vec)
+                                  'still-lost (partial remove #(= :marc21/f700_d (get-in % [:detail :loss/source-field])))}))
+        "the dates of one of two people, and no loss")
+    (testing "one field's, not written, is declared though another's is"
+      (let [r (rec :marc21 (df "245" "00" "a" "T") roe (df "700" "1 " "a" "Doe" "d" "1900-1950" "e" "former owner" "5" "DLC"))]
+        (is (lost r))
+        (is (= :faithful (verdict r)))))))
+
+(deftest an-owner-who-is-an-author-is-both
+  (let [r (rec :marc21 (df "100" "1 " "a" "Hugo" "4" "ill") (df "245" "00" "a" "T") (df "700" "1 " "a" "Hugo" "4" "fmo" "5" "DLC"))]
+    (is (= :faithful (verdict r)))
+    (is (= :flagged (moved r (partial filterv #(not= "name" (:tag %))))) "the loss of the one excuses no loss of the other")))
+
+(deftest each-mark-has-its-own-edition
+  (let [r (rec :unimarc (df "200" "1 " "a" "T") (df "676" "  " "a" "759" "v" "22" "a" "915" "v" "23"))]
+    (is (str/includes? (output r) "edition=\"22\">759<"))
+    (is (str/includes? (output r) "edition=\"23\">915<"))
+    (is (= :faithful (verdict r)))
+    (is (= :flagged (written-as r #(-> % (str/replace "\"22\"" "@@") (str/replace "\"23\"" "\"22\"") (str/replace "@@" "\"23\"")))))))
+
+(deftest two-printers-are-told-apart
+  (let [r (rec :unimarc (df "200" "1 " "a" "T") (df "210" "  " "a" "Paris" "c" "A" "d" "1978" "e" "Grosrouvre" "g" "impr. B" "e" "Lyon" "g" "impr. C"))]
+    (is (= 2 (count (re-seq #"eventType=\"manufacture\"" (output r)))))
+    (is (re-find #"Lyon</placeTerm></place><publisher>impr. C" (output r)))
+    (is (= :faithful (verdict r)))))
+
+(deftest a-barcode-given-as-a-publisher-s-number-too-is-one
+  (let [r (rec :intermarc (df "245" "1 " "a" "T" "d" "Enregistrement sonore") (df "028" "  " "e" "Atlantic" "a" "075678598890" "c" "pochette") (df "038" "  " "a" "075678598890"))]
+    (is (str/includes? (output r) "<identifier type=\"ean\" displayLabel=\"pochette\">075678598890<"))
+    (is (= :faithful (verdict r)))
+    (is (empty? (:misattributed (fid/audit-record :mods r))))))

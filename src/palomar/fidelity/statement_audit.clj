@@ -263,7 +263,7 @@
                      "dateIssued"    (contains? #{nil :publication} ev)
                      "dateCreated"   (= :creation ev)
                      "copyrightDate" (= :copyright ev)
-                     "dateOther"     (= (get place 3) (when-not (= :unspecified ev) (some-> ev name)))
+                     "dateOther"     (and ev (= (get place 3) (when-not (= :unspecified ev) (name ev))))
                      "publisher"     (not (contains? #{:unspecified :copyright} ev))
                      true))))))
 

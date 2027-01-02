@@ -436,6 +436,7 @@
         names (into #{} (map :name) off)
         live  (when (seq names) (filter #(and (string? (:value %)) (not (model/out-of-force? %))) (:assertions record)))
         told  (into #{} (comp (filter agents/written?) (map :name)) (agents/occurrences record))
+        theirs (into #{} (map agents/subject) off)
         keys  (into #{} (mapcat source-keys) (filter #(and (= :canon/agent (:predicate %)) (names (:value %)) (not (told (:value %)))) live))
         loss  (fn [p v message] (dx/loss {:category :dropped :subject (:id record) :edge :export :source-field p
                                           :value v :aspect :value :cause :inexpressible :message message}))]
@@ -443,7 +444,7 @@
      (for [nm names]
        (ledger/about (loss :canon/agent nm (str (pr-str nm) " did something to one copy, by every function the record codes for it: "
                                                 target " describes the resource, and does not name it"))
-                     (for [a live :when (and (= :canon/agent (:predicate a)) (= nm (:value a)))] (ledger/fact a))))
+                     (for [a live :when (and (= :canon/agent (:predicate a)) (= nm (:value a)) (theirs (:subject a)))] (ledger/fact a))))
      (for [{p :predicate v :value :as a} live
            :when (and (contains? (native-targets p) :canon/agent) (some keys (source-keys a)))]
        (ledger/about (loss p v (str (pr-str p) " " (pr-str v) " names an agent of one copy, which " target " does not name"))

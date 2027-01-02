@@ -34,7 +34,8 @@
    emitted from the record's `:source` so the trip is id-stable. Like the LRMoo/DC/
    MARC21 exporters this is kept out of the plugin `:exporter` slot to avoid a
    require cycle — wiring is the `palomar.convert` assembly step."
-  (:require [clojure.string :as str]
+  (:require [clojure.set :as set]
+            [clojure.string :as str]
             [palomar.agent-equivalence :as eq]
             [palomar.diagnostics :as dx]
             [palomar.ledger :as ledger]
@@ -68,7 +69,7 @@
 ;;
 ;; An element is `{:tag :attrs [[name value facts] …] :content [child …]}`, a
 ;; child an element or a text, `{:text :facts}`. The document (`render`) and
-;; the ledger (`leaves`) are both read off it (ADR 0168, 0260).
+;; the ledger (`leaves`) are both read off it (ADR 0168, 0300).
 
 (defn- el
   "An element `tag` of `attrs` (`[name value]`, or `[name value facts]` for
@@ -342,11 +343,11 @@
   (let [whole? (headings event)
         ps     (remove #(= :label (:kind %)) (se/written s))
         title? (fn [p] (or whole? (= "title" (:at p))))
-        label  (first (se/written s "displayLabel"))]
+        label  (seq (se/written s "displayLabel"))]
     (wrap "titleInfo"
           [["type" (case event :abbreviated "abbreviated" :parallel "translated" "alternative")]
            ["otherType" (when-not (= :parallel event) (statements/event-label :variant event))]
-           ["displayLabel" (:text label) (when label [(se/part-fact s label)])]]
+           ["displayLabel" (when label (str/join " ; " (map :text label))) (map (partial se/part-fact s) label)]]
           (cons (some->> (composed :variant s (filter title? ps)) (el "title" nil))
                 (for [{:keys [at text] :as p} (remove title? ps)] (el at nil (part-text s p (se/unmarked text))))))))
 
@@ -383,8 +384,15 @@
    `@authority`, or its name, the source's or its field's, as its
    `@displayLabel`."
   [{:keys [event] :as s}]
-  (let [attr (fn [nm at] (when-let [p (first (se/written s at))] [nm (:text p) [(se/part-fact s p)]]))]
-    (for [p (se/written s "classification")]
+  (let [marks (se/written s "classification")]
+    (for [p marks
+          :let [next-mark (some #(when (< (:order p) (:order %)) (:order %)) marks)
+                ;; the one of the field is every mark's; of several, each is the one
+                ;; of the mark before it
+                attr (fn [nm at]
+                       (let [qs (se/written s at)
+                             q  (if (next qs) (first (filter #(< (:order p) (:order %) (or next-mark Long/MAX_VALUE)) qs)) (first qs))]
+                         (when q [nm (:text q) [(se/part-fact s q)]])))]]
       (el "classification"
           [["authority" (case event :dewey "ddc" :udc "udc" nil)]
            (attr "edition" "edition")
@@ -878,7 +886,14 @@
    naming only the facts no element writes after all (what an identifier is
    the number of, a subject's language), and none that names no other."
   [record losses]
-  (let [told (into #{} (comp (mapcat leaves) (mapcat peek)) (elements record))]
+  (let [source (reduce (fn [m a] (update m (ledger/fact a) (fnil into #{}) (keep :fragment (model/evidence-of a)))) {} (:assertions record))
+        ;; the fields each element is written from, those of its identifier or its
+        ;; agent when it has one: a value two fields give may be written for one
+        from   (fn [fs]
+                 (let [own (filter #(contains? #{:canon/identifier :canon/agent} (second %)) fs)]
+                   (if (seq own) (into #{} (mapcat source) own) (reduce set/intersection (map #(set (source %)) fs)))))
+        said   (reduce (fn [m e] (let [fs (distinct (mapcat peek (leaves e)))] (if (seq fs) (let [fr (from fs)] (reduce (fn [m f] (update m f (fnil into #{}) fr)) m fs)) m))) {} (elements record))
+        told   (fn [f] (when-let [fr (said f)] (or (= "canon" (namespace (second f))) (every? fr (source f)))))]
     (keep (fn [l]
             (let [fs (ledger/facts-of l)]
               (if (some told fs)
@@ -1029,7 +1044,7 @@
    (asides/without-said record :mods)))
 
 (defn export-ledger
-  "The ledger (`palomar.ledger`, ADR 0168, 0260) of `record`'s MODS export: for
+  "The ledger (`palomar.ledger`, ADR 0168, 0300) of `record`'s MODS export: for
    each fact it states, the places `->mods-xml` writes it in, or the losses
    of `export-losses` that name it. A place is `{:tag :occurrence :index
    :code :value}`: the text or attribute of that `code` (`leaves`) and value, at

@@ -26,7 +26,11 @@
    dates, and the fields it does so in."
   {"intermarc" ["d" #"[17](?:00|01|02|03|20|21|22|25|26|27)"] "unimarc" ["f" #"7[02][0-2]"] "marc21" ["d" #"[17]00"]})
 
-(defn- plain [v] (-> (str v) (str/replace #"[\s.,;:]+$" "") str/trim not-empty))
+(defn- plain
+  "`v` without what ends its subfield before the next; the full stop of an
+   abbreviation (`av. J.-C.`, `18th cent.`) is its own."
+  [v]
+  (-> (str v) (str/replace #"[\s,;:]+$" "") (str/replace #"(?<!\.-?\p{Lu}|\bcent)\.$" "") str/trim not-empty))
 
 (defn life-dates
   "A function of an agent occurrence of `record` (`agents/occurrences`) to the

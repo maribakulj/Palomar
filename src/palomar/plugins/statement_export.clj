@@ -318,14 +318,17 @@
    apart: those of one event (`nature`), and, when the field tells several
    publishers apart (`events/part-groups`), those of one publisher; a date that
    closes the field dates each of them. A place that is not written, a formula
-   for none (`[S.l.]`), still tells its publisher from the next."
+   for none (`[S.l.]`), still tells its publisher from the next. The printers of
+   a field are told apart in the same way."
   [s]
   (mapcat (fn [ps]
             (let [n     (nature s (first ps))
                   here  (into #{} (keep :order) ps)
-                  gs    (when-let [gs (events/part-groups (filter #(and (:order %) (= n (nature s %))) (:parts s)))]
-                          (seq (keep #(not-empty (filterv (comp here :order) %)) gs)))
-                  close (when gs (let [d (last (last gs))] (when (and (= :date (:kind d)) (not-any? #(= :date (:kind %)) (mapcat identity (butlast gs)))) d)))]
+                  gs    (when-let [gs (events/part-groups (for [p (:parts s) :when (and (:order p) (= n (nature s p)))]
+                                                            ;; printers are told apart as publishers are
+                                                            (update p :kind #(case % :manufacture-place :place :manufacturer :agent :manufacture-date :date %))))]
+                          (seq (keep (fn [g] (not-empty (filterv #(and (here (:order %)) (some #{(:order %)} (map :order g))) ps))) gs)))
+                  close (when gs (let [date? (comp #{:date :manufacture-date} :kind) d (last (last gs))] (when (and (date? d) (not-any? date? (mapcat identity (butlast gs)))) d)))]
               (if gs (map #(if (and close (not (identical? % (last gs)))) (conj (vec %) close) %) gs) [ps])))
           (partition-by #(nature s %) (written s))))
 

@@ -141,7 +141,7 @@
                    :accepts #{:object}
                    :collection ["<collection xmlns=\"http://www.loc.gov/MARC21/slim\">" "</collection>"]}
    :mods       {:render mods-export/->mods-xml       :losses mods-export/export-losses
-                ;; what the export says of each fact, for the audit (ADR 0168, 0260)
+                ;; what the export says of each fact, for the audit (ADR 0168, 0300)
                 :ledger mods-export/export-ledger
                 :accepts #{:bibliographic :digital}
                 :collection ["<modsCollection xmlns=\"http://www.loc.gov/mods/v3\">" "</modsCollection>"]}

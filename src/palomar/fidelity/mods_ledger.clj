@@ -1,5 +1,5 @@
 (ns palomar.fidelity.mods-ledger
-  "The audit of a MODS export by its ledger (ADR 0260), as
+  "The audit of a MODS export by its ledger (ADR 0300), as
    `palomar.fidelity.ledger-audit` audits MARC 21's.
 
    The ledger says, for each fact of the record, the elements it was written
@@ -21,7 +21,9 @@
    A coord must be in the element of the value it qualifies. The attributes
    that say how an element is to be taken are checked too (`attribute-faults`).
    What the document says that no fact claims is invented."
-  (:require [clojure.string :as str]
+  (:require [clojure.data.xml :as xml]
+            [clojure.set :as set]
+            [clojure.string :as str]
             [palomar.agent-equivalence :as eq]
             [palomar.diagnostics :as dx]
             [palomar.fidelity.ledger-audit :as la]
@@ -117,10 +119,11 @@
 
 (defn- part-kind
   "What the part of a `subject` whose chain is `chain` names."
-  [[_ {:keys [tag attrs]}]]
+  [[_ {:keys [tag attrs]} {leaf :tag}]]
   (case tag
-    "topic" :topic "geographic" :place "temporal" :period "genre" :genre "titleInfo" :work
-    "name" (name-kinds (attrs "type")) nil))
+    "topic" :topic "geographic" :place "temporal" :period "genre" :genre
+    "titleInfo" (when (= "title" leaf) :work)
+    "name" (when (= "namePart" leaf) (name-kinds (attrs "type"))) nil))
 
 (def ^:private date-roles
   "`[date element, its type, its originInfo's eventType]` -> the event of the
@@ -187,13 +190,16 @@
    its source subfield does not (the `$b` of a MARC 21 245): by the mark the
    title before it ends with, a parallel title after `=`, another one after
    `;`, and other title information after any other."
-  [l {:keys [parts]} {:keys [kind order]}]
-  (or (not= :remainder kind)
-      (let [before (last (filter #(and (= :proper (:kind %)) (< (:order %) order)) parts))
-            mark   (second (re-find #"([=;])\s*$" (str (:text before))))
-            [info] (:chain l)]
-        (= (case mark "=" ["title" "translated"] ";" ["title" nil] ["subTitle" nil])
-           (let [el (:tag (peek (:chain l)))] [el (when (= "title" el) (get-in info [:attrs "type"]))])))))
+  [l {:keys [area parts]} {:keys [kind order]}]
+  (if (not= :remainder kind)
+    ;; a title is marked as a translation when its field says it is parallel
+    (or (not= :title area) (not= "title" (:tag (peek (:chain l))))
+        (= (= :parallel kind) (= "translated" (get-in (first (:chain l)) [:attrs "type"]))))
+    (let [before (last (filter #(and (= :proper (:kind %)) (< (:order %) order)) parts))
+          mark   (second (re-find #"([=;])\s*$" (str (:text before))))
+          [info] (:chain l)]
+      (= (case mark "=" ["title" "translated"] ";" ["title" nil] ["subTitle" nil])
+         (let [el (:tag (peek (:chain l)))] [el (when (= "title" el) (get-in info [:attrs "type"]))])))))
 
 (defn- whole-in?
   "Whether the leaf at `i` of `leaves` holds `t`, the text of a part, with
@@ -207,20 +213,25 @@
         bare (fn [s] (-> (la/norm (str s)) (str/replace #"^[\s/:;=,+.\-–—|]+" "") (str/replace #"(\s*[/:;=,]|\s+\+)\s*$" "") str/trim))]
     (str/includes? (la/norm text) (bare t))))
 
+(defn- title-starts
+  "The orders of the parts of a title or series statement that start a title."
+  [{:keys [area parts]}]
+  (case area
+    :title (into #{} (keep (fn [{:keys [kind order] :as p}]
+                             (when (or (#{:proper :further :other-author :parallel} kind)
+                                       (and (= :remainder kind)
+                                            (not (title-told? {:chain [{:tag "titleInfo" :attrs {}} {:tag "subTitle" :attrs {}}]} {:area area :parts parts} p))))
+                               order)))
+                 parts)
+    (:series :series-entry) (into #{} (keep #(when (#{:title :parallel} (:kind %)) (:order %))) parts)
+    nil))
+
 (defn- one-title-each?
   "Whether the title parts of each element (`told`, `[leaf part]`, parts of
    statement `s`) are of one title: its first and those that follow it up to
    the next. In a series, each `titleInfo` has one."
-  [{:keys [area parts]} told]
-  (let [starts (case area
-                 :title  (into #{} (keep (fn [{:keys [kind order] :as p}]
-                                           (when (or (#{:proper :further :other-author :parallel} kind)
-                                                     (and (= :remainder kind)
-                                                          (not (title-told? {:chain [{:tag "titleInfo" :attrs {}} {:tag "subTitle" :attrs {}}]} {:parts parts} p))))
-                                             order)))
-                               parts)
-                 (:series :series-entry) (into #{} (keep #(when (#{:title :parallel} (:kind %)) (:order %))) parts)
-                 nil)
+  [{:keys [area] :as s} told]
+  (let [starts (title-starts s)
         title  (fn [p] (max 1 (count (filter #(<= % (:order p)) starts))))]
     (or (nil? starts)
         (every? (fn [ps] (>= 1 (count (distinct (map title ps)))))
@@ -311,16 +322,44 @@
 
 ;; --- attributes ---------------------------------------------------------------------
 
-(def ^:private known-attributes
-  "The attributes each element may have; what most of them say is judged with
-   the fact the element holds (`standard`, `statement-audit/meanings`)."
-  {"titleInfo" #{"type" "valueURI" "supplied" "otherType" "displayLabel"} "note" #{"type" "displayLabel"} "form" #{"authority"} "originInfo" #{"eventType"}
-   "placeTerm" #{"type" "authority"} "dateOther" #{"type" "encoding" "point"} "relatedItem" #{"type" "otherType" "displayLabel"}
-   "identifier" #{"type" "invalid" "displayLabel"} "language" #{"objectPart"} "languageTerm" #{"type" "authority"}
-   "classification" #{"authority" "edition" "displayLabel"} "namePart" #{"type"} "nameIdentifier" #{"type"}
-   "name" #{"type" "valueURI"} "roleTerm" #{"type" "authority" "authorityURI"} "accessCondition" #{"type" "displayLabel"}
-   "subject" #{"lang" "authority" "valueURI"} "genre" #{"lang" "authority" "valueURI"}
-   "topic" #{"valueURI"} "geographic" #{"valueURI"} "temporal" #{"valueURI"}})
+(defn- known-attributes
+  "The attributes the last element of `chain` may have, in the top-level element
+   the chain starts with, for what that one holds: a part of a statement of
+   `area`, or none; `leaf` is the element its text is in. What they say is judged with the fact the element holds
+   (`standard`, `statement-audit/meanings`) or below; any other is one the record
+   says nothing of."
+  [chain area leaf]
+  (let [[{top :tag {:strs [type]} :attrs} & inner] chain
+        tag  (:tag (peek chain))
+        item (when (= "relatedItem" top) (case area (:host :series :series-entry :related) area (if (= "constituent" type) :constituent :translation)))]
+    (if (empty? inner)
+      (case top
+        "titleInfo"       (cond (= :variant area) #{"type" "otherType" "displayLabel"} (= "uniform" type) #{"type"} :else #{"type" "supplied"})
+        "note"            (if (= :country area) #{"displayLabel"} #{"type"})
+        "originInfo"      (if (and (contains? #{:publication nil} area) (not= "frequency" leaf)) #{"eventType"} #{})
+        "relatedItem"     (case item :related #{"type" "otherType" "displayLabel"} :translation (if type #{"type"} #{"otherType"}) #{"type"})
+        "identifier"      #{"type" "invalid" "displayLabel"}
+        "language"        #{"objectPart"}
+        "classification"  #{"authority" "edition" "displayLabel"}
+        "name"            #{"type" "valueURI"}
+        "accessCondition" (if (= "use and reproduction" type) #{"type" "displayLabel"} #{"type"})
+        ("subject" "genre") #{"lang" "authority" "valueURI"}
+        #{})
+      (case [top tag]
+        ["originInfo" "placeTerm"]     #{"type" "authority"}
+        ["originInfo" "dateOther"]     #{"type" "encoding" "point"}
+        ["physicalDescription" "form"] #{"authority"}
+        ["location" "note"]            #{"type"}
+        ["name" "namePart"]            #{"type"}
+        ["name" "nameIdentifier"]      #{"type"}
+        ["name" "roleTerm"]            #{"type" "authority" "authorityURI"}
+        ["relatedItem" "titleInfo"]    (if (= :series item) #{"type"} #{})
+        ["relatedItem" "note"]         #{"type"}
+        ["relatedItem" "identifier"]   (if (= :constituent item) #{"type" "invalid"} #{"type"})
+        (["language" "languageTerm"] ["relatedItem" "languageTerm"]) #{"type" "authority"}
+        ["subject" "name"]             #{"type" "valueURI"}
+        (["subject" "titleInfo"] ["subject" "topic"] ["subject" "geographic"] ["subject" "temporal"] ["subject" "genre"]) #{"valueURI"}
+        #{}))))
 
 (defn- attribute-faults
   "`[name value]` for each attribute of the leaves of `field` that says what
@@ -334,9 +373,11 @@
    of a performance, and `own-title?` that it gives a title the resource bears."
   [{:keys [leaves]} held {:keys [show? own-title?]}]
   (concat
-   (for [{:keys [chain]} leaves {t :tag as :attrs} chain [k v] as
-         :when (not (contains? (known-attributes t) k))]
-     [(str t ".@" k) v])
+   (let [area (:area (first (some first (map held (range (count leaves))))))]
+     (for [{:keys [chain]} leaves n (range 1 (inc (count chain)))
+           :let [upto (subvec chain 0 n) {t :tag as :attrs} (peek upto) known (known-attributes upto area (:tag (peek chain)))]
+           [k v] as :when (not (contains? known k))]
+       [(str t ".@" k) v]))
    (for [[i {:keys [value chain]}] (map-indexed vector leaves)
          :let [[s p] (first (held i))
                {t :tag as :attrs} (peek chain)
@@ -360,10 +401,13 @@
          [k v] want
          :when (not= v (as k))]
      [(str t ".@" k) (str (as k))])
-   ;; what a `relatedItem` says it is, where no statement's event is judged by it
+   ;; what is once in an element: a name, its dates, its numbers; the part a
+   ;; number is of, and that number
    (let [{t :tag as :attrs} (ffirst (map :chain leaves))]
-     (when (and (= "relatedItem" t) (contains? #{"host" "series"} (as "type")))
-       (for [k ["otherType" "displayLabel"] :when (as k)] [(str t ".@" k) (as k)])))
+     (when (or (= "name" t) (= ["relatedItem" "constituent"] [t (as "type")]))
+       (let [once (fn [{:keys [code value chain]}] (if (= "nameIdentifier" code) [code value] [code (when (= "namePart" code) (get-in (peek chain) [:attrs "type"]))]))]
+         (for [[[code _] n] (frequencies (map once (remove #(= "role/roleTerm" (:code %)) leaves))) :when (< 1 n)]
+           [(str t "." (str/replace code "/" ".")) "repeated"]))))
    ;; another title is one, in MODS's own terms
    (when-let [[s _] (some first (map held (range (count leaves))))]
      (when (= :variant (:area s))
@@ -391,19 +435,28 @@
                   (< 0 n (count (str/replace t #"\s*[/:;=,]\s*$" ""))) (re-find #"[\s'’\-\[(\"«]$" (subs t 0 n)))
          [["titleInfo.nonSort" ""]])))))
 
+(def ^:private mods-namespace
+  "The namespace of an element of MODS, as `clojure.data.xml` names it."
+  (namespace (xml/qname "http://www.loc.gov/mods/v3" "mods")))
+
 (defn- outside
   "`[name value]` for what MODS `document` says around its elements: a text
    beside them, an attribute of the record or of the collection but the
    version the export writes."
   [document]
-  (let [root (rx/parse-str document)
-        coll? (= "modsCollection" (local root))]
-    (for [[e as] (if coll? [[root {}] [(first (children root)) {"version" "3.7"}]] [[root {"version" "3.7"}]])
-          :when e
-          [nm v] (concat (when-not (str/blank? (text e)) [[(local e) (str/trim (text e))]])
-                         (for [k (distinct (concat (keys as) (keys (attributes e)))) :let [v ((attributes e) k)] :when (not= v (as k))]
-                           [(str (local e) ".@" k) (str v)]))]
-      [nm v])))
+  (let [root  (rx/parse-str document)
+        coll? (= "modsCollection" (local root))
+        odd   (fn odd [e] (if (= (namespace (:tag e)) mods-namespace) (mapcat odd (children e)) [e]))]
+    (concat
+     (for [e (odd root)] [(local e) (str "of the namespace " (pr-str (namespace (:tag e))))])
+     (for [e (if coll? (cons (first (children root)) (rest (children root))) [root]) :when (or (not= "mods" (local e)) (and coll? (not (identical? e (first (children root))))))]
+       [(local e) "beside the record"])
+     (for [[e as] (if coll? [[root {}] [(first (children root)) {"version" "3.7"}]] [[root {"version" "3.7"}]])
+           :when e
+           [nm v] (concat (when-not (str/blank? (text e)) [[(local e) (str/trim (text e))]])
+                          (for [k (distinct (concat (keys as) (keys (attributes e)))) :let [v ((attributes e) k)] :when (not= v (as k))]
+                            [(str (local e) ".@" k) (str v)]))]
+       [nm v]))))
 
 ;; --- what a loss says ---------------------------------------------------------------
 
@@ -443,6 +496,11 @@
              "marc21"    (re-matches #"f[17]00_d" (name p))
              false)))
 
+(defn- bare
+  "The text `v` without what ends a subfield before the next."
+  [v]
+  (str/replace (la/norm (str v)) #"[\s.,;:]+$" ""))
+
 (defn- doubts
   "What the dates `v` leave open, each with the digits before it: `16..`, `17..?`."
   [v]
@@ -458,34 +516,49 @@
    "marc21:fmo" ["Former owner" "ownership"] "marc21:dnr" ["Donor" "acquisition"] "marc21:bnd" ["Binder" nil]})
 
 (defn- words-told?
-  "Whether the words of `t` are words of the facts `fs`, and it has the words of
-   each of them that is no code."
+  "Whether the text `t` says each of the facts `fs`, sign for sign but what ends
+   its subfield, and no word more, nor one more often than they do."
   [t fs]
-  (let [ws   (fn [v] (if (string? v) (map la/norm (la/words v)) []))
-        here (set (ws t))
-        said (into #{} (mapcat (comp ws last)) fs)]
-    (and (seq here) (every? said here))))
+  (let [ws    (fn [v] (frequencies (map la/norm (la/words v))))
+        [t n] [(la/norm (str t)) (ws t)]
+        ;; a canonical fact says what its field's own subfields do
+        sum   (fn [pred] (apply merge-with + {} (map (comp ws last) (filter (comp pred namespace second) fs))))
+        told  (merge-with max (sum #{"canon"}) (sum (complement #{"canon"})))]
+    (and (seq fs) (not (str/blank? t))
+         (every? (fn [[_ _ v]] (and (str/includes? t (bare v)) (every? (set (doubts t)) (doubts v)))) fs)
+         (every? (fn [[w k]] (<= k (told w 0))) n))))
 
 (defn- function-code
-  "`[words type]` of the function a native or canonical fact of an agent of a copy
-   codes, nil for a fact that is no function."
+  "`[words type]` of the function a native fact of an agent of a copy codes, nil for
+   a fact that is no function."
   [fmt [_ p v]]
-  (when (or (= :canon/relator p) (re-find #"_4$" (name p)) (and (= :marc21 fmt) (re-find #"_e$" (name p))))
+  (when (or (re-find #"_4$" (name p)) (and (= :marc21 fmt) (re-find #"_e$" (name p))))
     (let [v (str/trim (str v)) k (if (str/includes? v ":") v (str (name fmt) ":" v))]
       (or (copy-functions k) (when-let [n (wording/function-name k)] [(str/replace n #"[\s.,]+$" "") nil])))))
 
 (defn- copy-note-ok?
   "Whether the note `l` of a copy says what the facts `fs` of its agent do: each
    function they code by its name, and no other, of the type that has; then the
-   name and the dates."
-  [fmt {:keys [value chain]} fs]
+   name, in the order of its field (one of `locs`), and the dates, in parentheses."
+  [fmt {:keys [value chain]} fs locs]
   (when-let [[_ label who] (re-matches #"(?s)(.+?)(?: : |: )(.+)" (str value))]
     (let [fns   (distinct (keep #(function-code fmt %) fs))
           said  (set (str/split label #", "))
+          type  (get-in (peek chain) [:attrs "type"])
           names (or (not-empty (into #{} (map first) fns)) #{"Intervenant sur l'exemplaire" "Agent of the copy"})]
       (and (if (seq fns) (= said names) (and (= 1 (count said)) (every? names said)))
-           (contains? (or (not-empty (into #{} (map second) fns)) #{nil}) (get-in (peek chain) [:attrs "type"]))
-           (words-told? who (remove #(or (function-code fmt %) (= :canon/role (second %))) fs))))))
+           (contains? (or (not-empty (into #{} (map second) fns)) #{nil}) type)
+           ;; the MARC relator its function was read into is that function
+           (every? (fn [[_ p v]] (or (not= :canon/relator p) (not (#{"fmo" "dnr" "bnd"} v)) (= type (second (copy-functions (str "marc21:" v)))))) fs)
+           (let [fs     (remove #(or (function-code fmt %) (#{:canon/role :canon/relator} (second %))) fs)
+                 code   (fn [[_ p _]] (second (re-matches #"f\d{3}_(.)" (name p))))
+                 dates? (comp #{(if (= :unimarc fmt) "f" "d")} code)
+                 at     (fn [[_ _ v]] (str/index-of (la/norm who) (bare v)))
+                 place  (fn [f] (some (fn [{:keys [subfields]}] (first (keep-indexed (fn [i [c v]] (when (and (= c (code f)) (= (la/norm v) (la/norm (last f)))) i)) subfields))) locs))]
+             (and (words-told? who fs)
+                  (every? (fn [f] (or (str/ends-with? (la/norm who) (str "(" (la/norm (last f)) ")")) (not (life-field? (second f))))) (filter dates? fs))
+                  (let [name-parts (sort-by place (filter #(and (not (dates? %)) (place %)) fs))]
+                    (apply <= 0 (map at name-parts)))))))))
 
 (def ^:private mark-fields
   "The fields of a trade mark, or of the label a publisher's number is of."
@@ -498,25 +571,27 @@
    said in, says them as MODS does: a trade mark in a `note` of that type, an
    agent of a copy in a note of the copy, a number its source says is wrong in an
    `identifier` of its type and `@invalid`, and what it is the number of in its
-   `@displayLabel`. Nil for an element of none of these."
-  [fmt source leaves held]
+   `@displayLabel`. They are read from one field, but for a label several name.
+   Nil for an element of none of these."
+  [fmt source frags leaves held]
   (let [{t :tag as :attrs} (ffirst (map :chain leaves))
         fs   (distinct (mapcat val held))
         l    (first leaves)
-        wrong? (fn [[_ p _]] (boolean (re-find #"_[yz]$" (name p))))]
+        wrong? (fn [[_ p _]] (boolean (re-find #"_[yz]$" (name p))))
+        one?   (or (seq (apply set/intersection (or (seq (keep #(not-empty (set (frags %))) fs)) [nil]))) (apply = (map #(la/norm (nth % 2)) fs)))]
     (cond
       (= ["note" "trade mark"] [t (as "type")])
-      (boolean (and (every? #(mark-fields (field-name (second %))) fs) (every? #(la/word-in? (:value l) (nth % 2)) fs) (words-told? (:value l) fs)))
+      (boolean (and (every? #(mark-fields (field-name (second %))) fs) one? (words-told? (:value l) fs)))
 
       (and (= "location" t) (= "holdingSimple/copyInformation/note" (:code l)) (not-any? #(= :canon/note (second %)) fs))
-      (boolean (copy-note-ok? fmt l fs))
+      (boolean (and one? (copy-note-ok? fmt l fs (mapcat source fs))))
 
       (and (= "identifier" t) (seq fs) (not-any? #(= :canon/identifier (second %)) fs))
       (let [{value "." label "@displayLabel"} (into {} (map (juxt :code :value)) leaves)
             [n & more] (filter wrong? fs) quals (remove wrong? fs)]
-        (boolean (and n (empty? more) (= (la/norm (nth n 2)) (la/norm value)) (= "yes" (as "invalid"))
+        (boolean (and n (empty? more) one? (= (la/norm (nth n 2)) (la/norm value)) (= "yes" (as "invalid"))
                       (some #(= (as "type") (number-type fmt %)) (source n))
-                      (if label (and (words-told? label quals) (every? #(la/word-in? label (nth % 2)) quals)) (empty? quals))))))))
+                      (if label (words-told? label quals) (empty? quals))))))))
 
 (defn- authority-said?
   "Whether the leaf `l` names the authority record of number `v`, of
@@ -539,6 +614,59 @@
          (if-let [n (wording/function-name v)]
            (and (= ["text" nil] [type authority]) (= (la/norm n) (la/norm value)))
            (and scheme (= ["code" scheme c] [type authority value]))))))
+
+;; --- what belongs together ---------------------------------------------------------
+
+(defn- publishers-apart?
+  "Whether the parts `ws` (`[part places]`, in order) of a publication statement,
+   all of one event, are in an `originInfo` for each publisher: each holds
+   parts that follow one another, a place and the agent after it in the same one; the
+   date that closes the field is in each; and none holds two publishers of two
+   places."
+  [ws]
+  (let [ws     (vec ws)
+        dates  (filter #(= :date (:kind (first %))) ws)
+        els    (into #{} (mapcat second) ws)
+        close? (fn [[p]] (and (= 1 (count dates)) (= :date (:kind p)) (= p (first (peek ws)))))
+        kind   (fn [[p]] (case (:kind p) (:place :manufacture-place) :place (:agent :manufacturer) :agent :other))
+        runs   (fn [ks] (->> ks (remove #(= :other (kind %))) (partition-by kind) (partition-all 2)
+                             (filter (fn [[a b]] (and b (= :place (kind (first a))))))
+                             (map (fn [[a _]] (set (map #(la/norm (bare (:text (first %)))) a))))))]
+    (and (every? (fn [[_ es :as w]] (if (close? w) (= es els) (= 1 (count es)))) ws)
+         (every? (fn [[a b]] (or (not= [:place :agent] [(kind a) (kind b)]) (not= (inc (:order (first a))) (:order (first b))) (= (second a) (second b)))) (partition 2 1 ws))
+         (every? (fn [el]
+                   (let [is (keep-indexed (fn [i [_ es :as w]] (when (and (contains? es el) (not (close? w))) i)) ws)]
+                     (and (if (empty? is) (= 1 (count els)) (= (count is) (inc (- (last is) (first is)))))
+                          (let [rs (remove #(every? (fn [t] (re-find #"(?iu)^\W*s\.? ?[ln]\b|^\W*$" t)) %) (runs (map ws is)))] (or (empty? rs) (apply = rs))))))
+                 els))))
+
+(defn- class-pairs-ok?
+  "Whether each class mark has the edition and the scheme its field gives it: the
+   one that follows it before the next mark; the only one of the field for all."
+  [ps]
+  (every? (fn [[marks k]]
+            (let [qs (filter #(= k (:kind (first %))) ps)]
+              (every? (fn [[q es]]
+                        (= es (into #{} (mapcat second)
+                                    (if (next qs)
+                                      (take-last 1 (filter #(< (:order (first %)) (:order q)) marks))
+                                      marks))))
+                      qs)))
+          (for [k [:edition :scheme]] [(sort-by (comp :order first) (filter #(= :number (:kind (first %))) ps)) k])))
+
+(defn- units-ok?
+  "Whether the parts `ps` (`[part places]`) of statement `s` that belong together are
+   in one element of a tag: those of one title, of one publisher, of one
+   related resource."
+  [{:keys [area] :as s} ps]
+  (let [ps   (sort-by (comp :order first) ps)
+        one? (fn [ps] (every? #(= 1 (count %)) (vals (update-vals (group-by ffirst (mapcat second ps)) distinct))))]
+    (case area
+      :title          (let [starts (title-starts s)] (every? one? (vals (group-by (fn [[p]] (if (= :medium (:kind p)) [:medium (:order p)] (count (filter #(<= % (:order p)) starts)))) ps))))
+      :publication    (every? publishers-apart? (partition-by #(se/nature s (first %)) ps))
+      :classification (class-pairs-ok? ps)
+      (:edition :performance :numbering :physical :coded-date :series :series-entry :host :variant :related) (one? ps)
+      true)))
 
 ;; --- the judgement --------------------------------------------------------------------
 
@@ -569,6 +697,9 @@
         claims  (for [[f {:keys [at]}] entries p at] [p f])
         by-leaf (reduce (fn [m [p f]] (update-in m [(el-of p) (:index p)] (fnil conj []) f)) {} claims)
         facts-in (fn [place] (distinct (mapcat val (by-leaf place))))
+        placed   (reduce (fn [m [f {:keys [at]}]] (if-let [[s p] (when (seq at) (parts f))] (update m (:fragment s) (fnil conj []) [s p (set (map el-of at))]) m)) {} entries)
+        ;; the parts of one unit are in one element (`apart?`)
+        whole?   (memoize (fn [fragment] (let [ps (placed fragment)] (units-ok? (ffirst ps) (map (comp vec rest) ps)))))
         ;; an element that holds a statement holds one, and its claimed parts
         ;; explain every leaf of it
         explained?
@@ -576,7 +707,7 @@
          (fn [place]
            (let [fs (facts-in place) sps (map parts fs)]
              (boolean
-              (and (every? some? sps) (= 1 (count (distinct (map (comp :fragment first) sps))))
+              (and (every? some? sps) (= 1 (count (distinct (map (comp :fragment first) sps)))) (whole? (:fragment (ffirst sps)))
                    (let [s    (ffirst sps)
                          mine (into #{} (map (comp :order second)) sps)
                          e    (get-in fields [place :element])
@@ -589,7 +720,7 @@
                            (by-leaf place))
                    (one-title-each? (ffirst sps) (for [[i fs] (by-leaf place) f fs] [(get-in fields [place :leaves i]) (second (parts f))])))))))
         ;; what an element of no statement says in words (`aside-ok?`)
-        aside   (memoize (fn [place] (let [held (by-leaf place)] (when (seq held) (aside-ok? fmt #(keep locs (source %)) (get-in fields [place :leaves]) held)))))
+        aside   (memoize (fn [place] (let [held (by-leaf place)] (when (seq held) (aside-ok? fmt #(keep locs (source %)) source (get-in fields [place :leaves]) held)))))
         ;; a uniform title whose field tells its elements apart, each in its own
         uniform? (memoize (fn [place] (some (fn [f] (when-let [u (uniform f)] (when (and (= "uniform" ((attributes (get-in fields [place :element])) "type")) (sa/uniform-said? (get-in fields [place :element]) u)) f))) (facts-in place))))
         ;; a part that several elements of its field may repeat: the date that
@@ -599,6 +730,12 @@
                                      (let [own (filter #(= (se/nature s p) (se/nature s %)) (:parts s))]
                                        (and (= (:order p) (apply max (map :order own))) (= 1 (count (filter #(= :date (:kind %)) own))))))
                                 (and (= :classification (:area s)) (contains? #{:edition :scheme} (:kind p))))))
+        ;; the source fields an element is written from: those its identifier or its
+        ;; agent was read from, else those every native value it says is in
+        from-of (memoize (fn [place]
+                           (let [fs (facts-in place) mine (filter #(contains? #{:canon/identifier :canon/agent} (second %)) fs)]
+                             (if (seq mine) (into #{} (mapcat source) mine) (apply set/intersection (or (seq (map #(set (source %)) fs)) [#{}]))))))
+        canon-of (reduce (fn [m [f frs]] (if (= "canon" (namespace (second f))) (reduce #(update %1 %2 (fnil conj []) f) m frs) m)) {} source)
         ;; the elements each value is written in, by its subject
         homes   (reduce (fn [m [[s p _] {:keys [at]}]] (update m [s p] (fnil into #{}) (map el-of) at)) {} entries)
         at-home? (fn [[s p _ :as f] at]
@@ -662,8 +799,7 @@
 
               ;; the dates of a life, with the name its field gives
               (and (not= "canon" (namespace predicate)) (every? #(= ["name" "namePart" "date"] [(:tag (first (:chain %))) (:code %) (get-in (peek (:chain %)) [:attrs "type"])]) ls))
-              {:class (if (and (life-field? predicate) (every? #(= (la/words value) (la/words (:value %))) ls)
-                               (every? #(= (doubts value) (doubts (:value %))) ls)) :present :misplaced)}
+              {:class (if (and (life-field? predicate) (every? #(= [(bare value) (doubts value)] [(bare (:value %)) (doubts (:value %))]) ls)) :present :misplaced)}
 
               (not= "canon" (namespace predicate))
               {:class (if (every? (fn [[p l]] (and (contains? #{"identifier" "relatedItem"} (:tag p)) (la/word-in? (:value l) value) (qualifier? p l))) (map vector at ls)) :present :misplaced)}
@@ -692,7 +828,11 @@
               ;; the number of an authority record, by the address it gives
               (and (contains? #{:canon/agent-authority :canon/subject-id :canon/subject-element-id} predicate)
                    (not (link? (text-of f))))
-              {:class (if (and (every? some? @norms) (every? #(authority-said? fmt org (text-of f) %) ls)) :present :misread)}
+              {:class (if (and (every? some? @norms) (every? #(authority-said? fmt org (text-of f) %) ls)
+                               ;; the only number of an agent is there by its address too
+                               (or (not= [:canon/agent-authority "FrPBN"] [predicate org]) (nil? (eq/bnf-ark (text-of f)))
+                                   (< 1 (count (filter #(= :canon/agent-authority (second %)) (stated (first f)))))
+                                   (every? #(= #{"@valueURI" "nameIdentifier"} (set (map :code %))) (vals (group-by el-of at))))) :present :misread)}
 
               ;; a code of a trade list, a note that is no subject
               (and (= :canon/subject predicate) (every? #(= ["note" "index term"] [(:tag (first (:chain %))) (get-in (first (:chain %)) [:attrs "type"])]) ls))
@@ -720,16 +860,31 @@
         (fn [f {:keys [at] :as e}]
           (let [;; said in words, with the other facts of its field
                 {words true own false} (group-by #(and (la/holds? fields %) (some? (aside (el-of %)))) at)]
-            (if (every? #(aside (el-of %)) words)
-              (if (seq own) (written* f (assoc e :at (vec own))) {:class :present})
+            (cond
+              ;; once for each field that says it
+              (not (and (every? #(aside (el-of %)) words)
+                        (<= (count (distinct (map el-of words))) (max 1 (count (source f))))))
               ;; a native value written otherwise is not written
-              {:class (if (= "canon" (namespace (second f))) :misread :misplaced)})))
+              {:class (if (= "canon" (namespace (second f))) :misread :misplaced)}
+              :else
+              (if (seq own) (written* f (assoc e :at (vec own))) {:class :present}))))
         of
         (fn of [[_ predicate value :as f]]
           (let [{:keys [at through losses] :as e} (entries f)]
             (cond
               (nil? e)      {:class :silent}
-              (seq at)      (written f e)
+              (seq at)      (let [v (written f e)]
+                              ;; a native value is said for each field that gives it, or is
+                              ;; said to be lost
+                              (if (or (= "canon" (namespace predicate)) (not= :present (:class v)) (la/absence-loss losses predicate)
+                                      (every? (fn [fr] (or (some #(contains? (from-of (el-of %)) fr) at)
+                                                           (some #(and (or (contains? (cov/native-targets predicate) (second %)) (and (= :canon/relator (second %)) (re-find #"_4$" (name predicate))))
+                                                                       (or (= :canon/relator (second %)) (la/word-in? (str (text-of %)) value))
+                                                                       (contains? #{:present :weakened} (:class (of %))))
+                                                                 (canon-of fr))))
+                                              (source f)))
+                                v
+                                {:class :misplaced}))
               (seq through)
               (let [js   (map (juxt identity of) through)
                     done (filter (comp #{:present :weakened} :class second) js)
