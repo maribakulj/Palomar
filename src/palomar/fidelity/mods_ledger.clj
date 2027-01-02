@@ -38,6 +38,7 @@
             [palomar.plugins.record-id :as record-id]
             [palomar.plugins.statement-export :as se]
             [palomar.plugins.statements :as statements]
+            [palomar.text :as tx]
             [palomar.xml :as rx]))
 
 ;; --- the document ----------------------------------------------------------------
@@ -633,7 +634,7 @@
    all of one event, are in an `originInfo` for each publisher: each holds
    parts that follow one another, a place and the agent after it in the same one; the
    date that closes the field is in each; and none holds two publishers of two
-   places."
+   places. `Paris` and `[Paris]` are one place: the brackets say who gives it."
   [ws]
   (let [ws     (vec ws)
         dates  (filter #(= :date (:kind (first %))) ws)
@@ -642,7 +643,7 @@
         kind   (fn [[p]] (case (:kind p) (:place :manufacture-place) :place (:agent :manufacturer) :agent :other))
         runs   (fn [ks] (->> ks (remove #(= :other (kind %))) (partition-by kind) (partition-all 2)
                              (filter (fn [[a b]] (and b (= :place (kind (first a))))))
-                             (map (fn [[a _]] (set (map #(la/norm (bare (:text (first %)))) a))))))]
+                             (map (fn [[a _]] (set (map #(tx/norm (:text (first %))) a))))))]
     (and (every? (fn [[_ es :as w]] (if (close? w) (= es els) (= 1 (count es)))) ws)
          (every? (fn [[a b]] (or (not= [:place :agent] [(kind a) (kind b)]) (not= (inc (:order (first a))) (:order (first b))) (= (second a) (second b)))) (partition 2 1 ws))
          (every? (fn [el]

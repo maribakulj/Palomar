@@ -265,6 +265,17 @@
     (is (re-find #"Lyon</placeTerm></place><publisher>impr. C" (output r)))
     (is (= :faithful (verdict r)))))
 
+(deftest a-place-in-brackets-is-the-same-place
+  (let [imprint (fn [a b] (rec :intermarc (df "245" "1 " "a" "T") (df "260" "  " "a" a "c" "Planète" "a" b "c" "Livre accès" "d" "1998-")))
+        swapped #(-> % (str/replace "<publisher>Planète<" "@@") (str/replace "<publisher>Livre accès<" "<publisher>Planète<") (str/replace "@@" "<publisher>Livre accès<"))
+        count-of #(count (re-seq #"<originInfo" (output %)))]
+    (doseq [[n r] [[1 (imprint "Paris" "[Paris]")] [2 (imprint "Paris" "[Lyon]")]]]
+      (is (= n (count-of r)))
+      (is (= :faithful (verdict r)))
+      (is (= :flagged (written-as r swapped))))
+    (testing "two places in one element are still seen"
+      (is (= :flagged (written-as (imprint "Paris" "[Lyon]") #(str/replace % #"<dateIssued[^>]*>1998-</dateIssued></originInfo>\s*<originInfo>" "")))))))
+
 (deftest a-barcode-given-as-a-publisher-s-number-too-is-one
   (let [r (rec :intermarc (df "245" "1 " "a" "T" "d" "Enregistrement sonore") (df "028" "  " "e" "Atlantic" "a" "075678598890" "c" "pochette") (df "038" "  " "a" "075678598890"))]
     (is (str/includes? (output r) "<identifier type=\"ean\" displayLabel=\"pochette\">075678598890<"))
