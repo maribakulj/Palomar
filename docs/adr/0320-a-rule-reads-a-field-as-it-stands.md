@@ -42,9 +42,16 @@ records: a field is read the same whatever fields stand beside it, and the floor
 does not depend on evidence. Without evidence, the former reading loses or changes
 5 186 of 10 717 claims of 1 275 records; this one, none.
 
-**It removes no false value.** On 5 292 BnF records it changes 11 MODS documents,
+**It removes no false value of the MODS**, and the rule engine writes only a part of it
+(about a quarter of the values, by the counter-check of PR 182): no place, publisher, date
+or title. It says nothing of the readers that are not the engine. On 5 292 BnF records it changes 11 MODS documents,
 by the order of their elements alone. Put in the version that preceded the V1
-corrections, it leaves the 302 false values the independent checker finds there.
+corrections, it leaves the 302 false values the independent checker finds there; but the MODS of that version wrote no place and no publisher, so their faults
+could not show.
+
+The principle does remove false values elsewhere. `events/own-parts`, which the graph and
+Linked Art read, told two subfields apart by their text; PR 182 tells them by their rank
+in the field, and counts 81 false values fewer of 132.
 
 A mapping reads the source at import, before any decision is taken: it does not look
 at the status of a native value.
@@ -70,6 +77,12 @@ Not proposed, for want of a fault that asks for it:
   id and every stored pivot.
 - **Premises of derived claims** (ADR 0201, alternatives). The place of a subfield gives
   them an address. It is a matter of curation, to be judged by faults of curation.
+
+## To settle with PR 182
+
+Here an unread subfield keeps its rank in the XPath (`marcxml`). `ranked` in `events`, of
+PR 182, gives it none. Whichever is merged second must make the two count alike; a test
+of PR 182 covers the case.
 
 ## Alternatives considered
 
