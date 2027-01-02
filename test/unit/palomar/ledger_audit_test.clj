@@ -10,6 +10,7 @@
             [palomar.fidelity.ledger-audit :as ledger-audit]
             [palomar.ledger :as ledger]
             [palomar.plugins.marc21.export :as mex]
+            [palomar.plugins.mods.export]
             [palomar.plugins.subjects]))
 
 (defn- df [tag ind & sfs]
@@ -240,3 +241,101 @@
       (doseq [to [:ntriples :linked-art]]
         (is (some #(= :intermarc/f606_z (get-in % [:detail :loss/source-field])) (:loss (convert/export-records to [r] {}))) to)
         (is (= :faithful (fid/verdict (fid/audit-record to r))) to)))))
+
+;; --- MODS (ADR 0300) ---------------------------------------------------------
+
+(defn- mods-audited [] (fid/audit-record :mods @book))
+
+(defn- mods-var [n] (ns-resolve 'palomar.plugins.mods.export n))
+
+(defn- mods-broken
+  "The audit of the MODS export with the result of its private `var-name`
+   passed through `f`."
+  [var-name f]
+  (let [g @(mods-var var-name)]
+    (with-redefs-fn {(mods-var var-name) (fn [& xs] (f (apply g xs)))} mods-audited)))
+
+(deftest mods-each-fact-has-its-place-or-its-loss
+  (let [a (mods-audited)
+        l ((convert/ledger-of :mods) @book)
+        of (fn [p v] (some (fn [[[_ q w] e]] (when (= [p v] [q w]) e)) l))]
+    (is (= :faithful (fid/verdict a)) (pr-str a))
+    (is (= (:checked a) (+ (:present a) (:reported a))))
+    (testing "a place is a text or an attribute of the n-th top-level element"
+      (is (= [{:tag "name" :occurrence 2 :index 0 :code "namePart" :value "Doré, Gustave"}] (:at (of :canon/agent "Doré, Gustave"))))
+      (is (= [{:tag "subject" :occurrence 0 :index 0 :code "@authority" :value "lcsh"}] (:at (of :canon/subject-scheme "lcsh")))))))
+
+(deftest mods-a-fault-the-ledger-follows-is-seen
+  (testing "a note written as one of another kind"
+    (is (some #(= "Un résumé" (:value %))
+              (get-in (mods-broken 'note-elements (partial map #(assoc % :tag "note"))) [:roles :unaccounted]))))
+  (testing "a value left out with no loss"
+    (is (some #(= "Un sommaire" (:value %)) (:unaccounted (mods-broken 'note-elements (constantly nil))))))
+  (testing "a contributor written with a creator's role"
+    (let [role {:tag "role" :attrs [] :content [{:tag "roleTerm" :attrs [["type" "text"]] :content [{:text "creator" :facts []}]}]}]
+      (is (= :flagged (fid/verdict (mods-broken 'agent-elements (partial map #(cond-> % (= "name" (:tag %)) (update :content conj role)))))))))
+  (testing "a function left out, with no loss"
+    (is (some #(= "marc21:cartooner" (:value %)) (:unaccounted (mods-broken 'relator-roles (constantly nil)))))))
+
+(deftest mods-a-lost-kind-excuses-no-other-kind
+  (testing "a term of no stated type is written as a topic, its kind declared
+            lost; written as a place, it says what the source does not"
+    (let [term (-> (convert/to-wemi
+                    :marc21 {}
+                    (str "<record xmlns=\"http://www.loc.gov/MARC21/slim\"><leader>00000nam a2200000 i 4500</leader>"
+                         "<controlfield tag=\"001\">x2</controlfield>"
+                         (df "245" "00" "a" "Un titre") (df "653" "  " "a" "Paris") "</record>"))
+                   :records first)
+          part (mods-var 'subject-kind->part)
+          v    #(fid/verdict (fid/audit-record :mods term))]
+      (is (= :faithful (v)))
+      (is (= :flagged (with-redefs-fn {part (assoc @part :topic (:place @part))} v))))))
+
+(deftest an-attribute-is-escaped
+  (testing "a quotation mark in a scheme's code does not end the attribute"
+    (is (= "<subject authority=\"a&quot;b\"></subject>"
+           (@(mods-var 'render) (@(mods-var 'el) "subject" [["authority" "a\"b"]]))))))
+
+(def ^:private described
+  (delay (rec-of :marc21 "x3"
+                 (df "020" "  " "a" "9782070413119" "q" "broché")
+                 (df "041" "0 " "a" "fre" "b" "eng")
+                 (df "245" "04" "a" "Les misérables ;" "b" "Hernani /" "c" "Victor Hugo")
+                 (df "260" "  " "a" "Paris :" "b" "Hetzel," "c" "1862")
+                 (df "300" "  " "a" "2 vol. ;" "c" "18 cm")
+                 (df "490" "0 " "a" "Une série ;" "v" "3")
+                 (df "650" " 0" "a" "Romans" "x" "Histoire" "y" "19e siècle"))))
+
+(deftest mods-each-text-and-attribute-says-what-the-record-does
+  (let [out     (:output (convert/export-records :mods [@described] {}))
+        verdict (fn [o] (with-redefs [convert/exporters (assoc-in convert/exporters [:mods :render] (constantly o))]
+                          (fid/verdict (fid/audit-record :mods @described))))
+        body    (second (re-find #"(?s)(<mods .*</mods>)" out))]
+    (is (= :faithful (verdict body)) body)
+    (doseq [[was is*] [["<publisher>Hetzel</publisher>" "<publisher>Paris</publisher>"]
+                       ["<title>Hernani</title>" "<subTitle>Hernani</subTitle>"]
+                       ["<nonSort>Les </nonSort><title>" "<title>Les "]
+                       [" type=\"statement of responsibility\"" ""]
+                       [" objectPart=\"summary\"" ""]
+                       [" authority=\"iso639-2b\"" " authority=\"rfc3066\""]
+                       [" type=\"isbn\"" ""]
+                       ["type=\"isbn\"" "type=\"isbn\" invalid=\"yes\""]
+                       [" displayLabel=\"broché\"" " displayLabel=\"relié\""]
+                       [" type=\"series\"" " type=\"host\""]
+                       ["<partNumber>3</partNumber>" ""]
+                       ["2 vol. ; 18 cm" "2 vol. ; 19 cm"]
+                       ["<topic>Histoire</topic><temporal>19e siècle</temporal>" "<temporal>19e siècle</temporal><topic>Histoire</topic>"]
+                       ["</mods>" "  <typeOfResource manuscript=\"yes\"/>\n</mods>"]
+                       ["<recordIdentifier>x3</recordIdentifier>" ""]]]
+      (testing (str was " -> " is*)
+        (is (str/includes? body was) body)
+        (is (= :flagged (verdict (str/replace-first body was is*))))))))
+
+(deftest mods-a-statement-is-in-its-own-elements
+  (testing "a native value is written, or lost, with the parts read from it,
+            several codes in one subfield included"
+    (let [r (rec-of :marc21 "x4" (df "041" "0 " "a" "engfre") (df "245" "00" "a" "Un titre"))
+          l ((convert/ledger-of :mods) r)
+          e (some (fn [[[_ p v] e]] (when (= [:marc21/f041_a "engfre"] [p v]) e)) l)]
+      (is (= #{"eng" "fre"} (into #{} (map #(get-in % [2 :value/fields :text])) (:through e))))
+      (is (= :faithful (fid/verdict (fid/audit-record :mods r)))))))

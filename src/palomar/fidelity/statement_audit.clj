@@ -38,7 +38,7 @@
 (defn- text [e] (apply str (filter string? (:content e))))
 (defn- attribute [e k] (get-in e [:attrs k]))
 
-(defn- mods-leaves
+(defn mods-leaves
   "The leaves of MODS element `e`: `[[place text] …]`, a place a vector of the
    names and the types that give it its meaning."
   [e]
@@ -121,7 +121,7 @@
 
 ;; --- what each place is for ------------------------------------------------------
 
-(def ^:private meanings
+(def meanings
   "A place -> the area it is for and the kinds of part it may hold."
   (let [title    #{:proper :further :other-author :remainder}
         physical #{:extent :details :dimensions :accompanying}
@@ -263,7 +263,7 @@
                      "dateIssued"    (contains? #{nil :publication} ev)
                      "dateCreated"   (= :creation ev)
                      "copyrightDate" (= :copyright ev)
-                     "dateOther"     (= (get place 3) (when-not (= :unspecified ev) (some-> ev name)))
+                     "dateOther"     (and ev (= (get place 3) (when-not (= :unspecified ev) (name ev))))
                      "publisher"     (not (contains? #{:unspecified :copyright} ev))
                      true))))))
 
@@ -282,24 +282,24 @@
 (defn- take-parts
   "The parts among `ps`, in order, whose texts, with nothing but punctuation
    between, make the whole of `t`; nil when they do not. One part only when
-   `one?`."
+   `one?`. A part of punctuation only (a BnF date of `-`) is the whole of `t`."
   [t ps one?]
-  (loop [t (norm t) ps ps acc []]
+  (loop [t (norm t) ps ps acc [] whole (norm t)]
     (let [t (str/replace-first t (re-pattern (str "^" between)) "")]
       (cond
-        (str/blank? t)                (when (seq acc) acc)
+        (str/blank? t)                (if (seq acc) acc (some->> ps (filter #(= whole (norm (:text %)))) first vector))
         (or (empty? ps) (and one? (seq acc))) nil
         :else
         (let [n (needle (:text (first ps)))
               ;; the marks a leaf starts with may be the part's own
               n (str/replace-first n (re-pattern (str "^" between)) "")]
           (if (and (seq n) (str/starts-with? t n) (re-find #"^($|[^\p{L}\p{N}])" (subs t (count n))))
-            (recur (subs t (count n)) (rest ps) (conj acc (first ps)))
-            (recur t (rest ps) acc)))))))
+            (recur (subs t (count n)) (rest ps) (conj acc (first ps)) whole)
+            (recur t (rest ps) acc whole)))))))
 
 (defn- in-area? [area s] (if (set? area) (contains? area (:area s)) (= area (:area s))))
 
-(defn- explain
+(defn explain
   "The orders of the parts of statement `s`, but those `used`, that element `e`
    of `leaves` holds, or nil when one of its leaves is not explained."
   [e leaves s used]
@@ -334,7 +334,7 @@
    converts them to it)."
   {"500" ["h" "i" #{"a" "k" "l" "m" "n" "q" "r" "s" "u" "w"}] "141" ["h" "i" #{"a" "j" "l" "m" "q"}] "741" ["h" "i" #{"a" "j" "l" "m" "q"}] "144" [nil nil #{"a" "b" "k" "l" "n" "p" "q"}] "145" ["h" "i" #{"a" "d" "e" "f" "l" "m" "q"}]})
 
-(defn- uniform-titles
+(defn uniform-titles
   "`record`'s uniform titles of a BnF field: `{:number :name :rest}`, the texts of
    each, with the facts they are (`:fact`, `:qualifies`)."
   [record]
@@ -348,7 +348,7 @@
                     (for [b (:assertions record) :when (and (keyword? (:predicate b)) (re-matches native (name (:predicate b))) (some (comp fr :fragment) (model/evidence-of b)))]
                       [(:subject b) (:predicate b) (:value b)]))})))
 
-(defn- uniform-said?
+(defn uniform-said?
   "Whether the `titleInfo` `e` is uniform title `u`: its number and its name in
    their own elements, the rest in order in the title."
   [e {:keys [number rest] nm :name}]

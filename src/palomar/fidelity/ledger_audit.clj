@@ -44,7 +44,7 @@
             [palomar.plugins.statements :as statements]
             [palomar.plugins.transforms :as tx]))
 
-(defn- norm
+(defn norm
   "A value as it is compared: white space trimmed and its runs collapsed."
   [v]
   (if (string? v) (str/replace (or (tx/strip-space v) "") #"\s+" " ") v))
@@ -56,7 +56,7 @@
          :canon/statement-area  #{:canon/statement-part}
          :canon/statement-event #{:canon/statement-part}))
 
-(defn- contexts
+(defn contexts
   "Function of a fact of assertions `as` to its context: `{coord keyword}`,
    the coords stated on its subject that qualify its predicate."
   [as]
@@ -66,7 +66,7 @@
     (fn [[subject predicate _]]
       (into {} (filter (fn [[c _]] (contains? (context-coords c) predicate))) (by subject)))))
 
-(defn- said
+(defn said
   "What a fact says apart from its subject, as it is compared: its predicate
    and value; of a subdivision, its text (its kind is its context)."
   [[_ predicate value]]
@@ -94,7 +94,7 @@
         (and (= p q) (contains? #{:canon/title :canon/agent :canon/date} p) (string? v) (string? w)
              (str/starts-with? w v) (boolean (re-matches #"\s?[/:;,.=]" (subs w (count v))))))))
 
-(defn- full-context
+(defn full-context
   "`context` of a fact, with a subdivision's kind."
   [context [_ predicate value :as f]]
   (cond-> (context f)
@@ -304,7 +304,7 @@
                       (for [[n d] (merge (zipmap (remove same (sort (keys ws))) left) same)] [[tag n] d]))))
           wrote)))
 
-(defn- aligned
+(defn aligned
   "`entries` with each place where the document holds it (`align`); a place
    it does not hold is at no occurrence."
   [entries fields]
@@ -313,7 +313,7 @@
                  (fn [e] (cond-> e
                            (:at e) (update :at (partial mapv #(cond-> % (:index %) (assoc :occurrence (to [(:tag %) (:occurrence %)]))))))))))
 
-(defn- holds?
+(defn holds?
   "True when `fields` hold what the ledger says it wrote at `place`: that
    value, under that code, at that index of that field."
   [fields {:keys [tag occurrence index code value]}]
@@ -329,7 +329,7 @@
   "The agent roles ranked by how much they say (ADR 0142)."
   {:contributor 1 :creator 2})
 
-(defn- overstates?
+(defn overstates?
   "True when coord `c`, `stated` by the record, is `read`, in the context
    `r`, as one that says another thing or more, which the loss of what the
    record states does not account for: a contributor as a creator; a subject of
@@ -348,7 +348,7 @@
                                  (and (= :genre read) (= :form (:canon/subject-relation r)))))
     false))
 
-(defn- context-loss
+(defn context-loss
   "The loss among `losses` that says coord `c` of a fact of `predicate` is
    not carried, or nil."
   [losses predicate c]
@@ -359,7 +359,7 @@
    granularity or provenance is lost."
   #{:qualifier :granularity :provenance})
 
-(defn- absence-loss
+(defn absence-loss
   "The loss among `losses` that says a fact of `predicate` is not written,
    or nil: one of its value, or, for a coord, of the coord, or, for the
    authority number of an element, of the field of the source it was read from
@@ -373,18 +373,18 @@
            %)
         losses))
 
-(defn- text-at
+(defn text-at
   "The text of `fields` at `places`: their subfields, joined."
   [fields places]
   (str/join " " (for [p (distinct (map (juxt :tag :occurrence) places)) [_ v] (:subfields (fields p))] v)))
 
-(defn- word-in? [text v]
+(defn word-in? [text v]
   (let [v (cov/twin-text v)]
     (or (= v (cov/twin-text text))
         (boolean (and (seq v) (re-find (re-pattern (str "(?<![\\p{L}\\p{N}])" (java.util.regex.Pattern/quote v) "(?![\\p{L}\\p{N}])"))
                                        (norm (str/replace text #"[\[\]]" ""))))))))
 
-(defn- words [s] (re-seq #"[\p{L}\p{M}\p{N}]+" (str s)))
+(defn words [s] (re-seq #"[\p{L}\p{M}\p{N}]+" (str s)))
 
 (defn- in-order? [xs ys]
   (empty? (reduce (fn [xs y] (if (= (first xs) y) (rest xs) xs)) xs ys)))
